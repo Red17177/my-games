@@ -771,6 +771,7 @@
 
     this.dom.btnPause.textContent = this.state === 'paused' ? '▶ 继续' : '⏸ 暂停';
     this.input.setTouchVisible(this.state === 'playing');
+    this._scheduleResize();
   };
 
   NaiwaGame.prototype._showBanner = function (title, sub, duration) {
