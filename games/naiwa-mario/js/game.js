@@ -23,7 +23,7 @@
     return s;
   }
 
-  // ==================== 键盘 + 触屏统一输入管理 ====================
+  // ==================== 键盘 + 多指触屏统一输入管理 ====================
   function InputController() {
     this.keyDown = Object.create(null);
     this.touchCounts = {
@@ -38,7 +38,10 @@
       dash: false,
       down: false
     };
-    this.touchPointers = Object.create(null); // pointerId -> { action, el }
+    this.activeTouches = Object.create(null); // touch.identifier -> { action, el }
+    this.mouseActive = null; // { action, el }，用于电脑鼠标测试虚拟按键
+    this.lastTouchTime = 0;
+    this.touchButtons = [];
     this.touchEnabled = false;
     this.touchRoot = null;
 
@@ -70,6 +73,12 @@
     global.addEventListener('blur', function () {
       self.reset();
     });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) self.reset();
+      });
+    }
   };
 
   InputController.prototype.detectTouchDevice = function () {
@@ -78,6 +87,52 @@
       (global.navigator && global.navigator.maxTouchPoints > 0) ||
       (global.matchMedia && global.matchMedia('(pointer: coarse)').matches)
     );
+  };
+
+  // 根据触点屏幕坐标精确查找命中的虚拟按键（含 4px 边缘舒适容差，滑出即刻松开）
+  InputController.prototype._findButtonAtPoint = function (clientX, clientY) {
+    var pad = 4;
+    for (var i = 0; i < this.touchButtons.length; i++) {
+      var item = this.touchButtons[i];
+      var rect = item.el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      if (
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad
+      ) {
+        return item;
+      }
+    }
+    return null;
+  };
+
+  // 根据当前所有活跃的 touch.identifier 与鼠标状态重算按键计数与高亮，彻底杜绝卡键
+  InputController.prototype._recomputeTouchState = function () {
+    this.touchCounts.left = 0;
+    this.touchCounts.right = 0;
+    this.touchCounts.down = 0;
+    this.touchCounts.dash = 0;
+    this.touchCounts.jump = 0;
+
+    for (var id in this.activeTouches) {
+      if (Object.prototype.hasOwnProperty.call(this.activeTouches, id)) {
+        var act = this.activeTouches[id].action;
+        if (act && Object.prototype.hasOwnProperty.call(this.touchCounts, act)) {
+          this.touchCounts[act]++;
+        }
+      }
+    }
+
+    if (this.mouseActive && Object.prototype.hasOwnProperty.call(this.touchCounts, this.mouseActive.action)) {
+      this.touchCounts[this.mouseActive.action]++;
+    }
+
+    for (var i = 0; i < this.touchButtons.length; i++) {
+      var item = this.touchButtons[i];
+      item.el.classList.toggle('active', this.touchCounts[item.action] > 0);
+    }
   };
 
   InputController.prototype.bindTouchDom = function (rootEl) {
@@ -90,37 +145,129 @@
     });
 
     var buttons = rootEl.querySelectorAll('.t-btn[data-action]');
+    this.touchButtons = [];
     buttons.forEach(function (btn) {
-      var action = btn.getAttribute('data-action');
+      self.touchButtons.push({
+        action: btn.getAttribute('data-action'),
+        el: btn
+      });
+    });
 
-      var release = function (e) {
-        var entry = self.touchPointers[e.pointerId];
-        if (!entry) return;
-        delete self.touchPointers[e.pointerId];
-        if (self.touchCounts[entry.action] > 0) {
-          self.touchCounts[entry.action]--;
+    // 1. 原生多指 Touch Events（基于 touch.identifier 独立追踪每根手指）
+    rootEl.addEventListener(
+      'touchstart',
+      function (e) {
+        self.lastTouchTime = Date.now();
+        if (NM.Audio) NM.Audio.ensure();
+        var handled = false;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var t = e.changedTouches[i];
+          var hit = self._findButtonAtPoint(t.clientX, t.clientY);
+          if (hit) {
+            self.activeTouches[t.identifier] = hit;
+            handled = true;
+          }
         }
-        if (self.touchCounts[entry.action] <= 0) {
-          self.touchCounts[entry.action] = 0;
-          entry.el.classList.remove('active');
+        if (handled) {
+          e.preventDefault();
+          self._recomputeTouchState();
         }
-      };
+      },
+      { passive: false }
+    );
 
-      btn.addEventListener('pointerdown', function (e) {
+    rootEl.addEventListener(
+      'touchmove',
+      function (e) {
+        self.lastTouchTime = Date.now();
+        var changed = false;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          var t = e.changedTouches[i];
+          var prev = self.activeTouches[t.identifier];
+          var hit = self._findButtonAtPoint(t.clientX, t.clientY);
+
+          if (prev) {
+            changed = true;
+            if (!hit) {
+              // 手指滑出按钮边缘：立刻松开，防止卡键
+              delete self.activeTouches[t.identifier];
+            } else if (hit.action !== prev.action) {
+              // 仅在左/右方向键间平滑滑切，防止右手误触其他功能键
+              var isDirSwitch =
+                (prev.action === 'left' || prev.action === 'right') &&
+                (hit.action === 'left' || hit.action === 'right');
+              if (isDirSwitch) {
+                self.activeTouches[t.identifier] = hit;
+              } else {
+                delete self.activeTouches[t.identifier];
+              }
+            }
+          }
+        }
+        if (changed) {
+          e.preventDefault();
+          self._recomputeTouchState();
+        }
+      },
+      { passive: false }
+    );
+
+    var handleTouchEnd = function (e) {
+      self.lastTouchTime = Date.now();
+      var changed = false;
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        var tid = e.changedTouches[i].identifier;
+        if (self.activeTouches[tid]) {
+          delete self.activeTouches[tid];
+          changed = true;
+        }
+      }
+
+      // 兜底核对当前屏幕上仍存在的手指，清理任何残留 identifier
+      var liveIds = Object.create(null);
+      for (var j = 0; j < e.touches.length; j++) {
+        liveIds[e.touches[j].identifier] = true;
+      }
+      for (var id in self.activeTouches) {
+        if (Object.prototype.hasOwnProperty.call(self.activeTouches, id) && !liveIds[id]) {
+          delete self.activeTouches[id];
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        e.preventDefault();
+        self._recomputeTouchState();
+      }
+    };
+
+    rootEl.addEventListener('touchend', handleTouchEnd, { passive: false });
+    rootEl.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+
+    // 2. 桌面鼠标点按兼容（方便在电脑上点开“🕹 触控”预览调试）
+    this.touchButtons.forEach(function (item) {
+      item.el.addEventListener('mousedown', function (e) {
+        if (Date.now() - self.lastTouchTime < 500) return;
         e.preventDefault();
         if (NM.Audio) NM.Audio.ensure();
-        if (self.touchPointers[e.pointerId]) return;
-        self.touchPointers[e.pointerId] = { action: action, el: btn };
-        self.touchCounts[action] = (self.touchCounts[action] || 0) + 1;
-        btn.classList.add('active');
-        try {
-          btn.setPointerCapture(e.pointerId);
-        } catch (err) {}
+        self.mouseActive = item;
+        self._recomputeTouchState();
       });
+    });
 
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('lostpointercapture', release);
+    global.addEventListener('mousemove', function (e) {
+      if (!self.mouseActive) return;
+      var hit = self._findButtonAtPoint(e.clientX, e.clientY);
+      if (!hit || hit.action !== self.mouseActive.action) {
+        self.mouseActive = null;
+        self._recomputeTouchState();
+      }
+    });
+
+    global.addEventListener('mouseup', function () {
+      if (!self.mouseActive) return;
+      self.mouseActive = null;
+      self._recomputeTouchState();
     });
   };
 
@@ -139,18 +286,9 @@
   };
 
   InputController.prototype.resetTouch = function () {
-    for (var pid in this.touchPointers) {
-      if (Object.prototype.hasOwnProperty.call(this.touchPointers, pid)) {
-        var entry = this.touchPointers[pid];
-        if (entry && entry.el) entry.el.classList.remove('active');
-      }
-    }
-    this.touchPointers = Object.create(null);
-    this.touchCounts.left = 0;
-    this.touchCounts.right = 0;
-    this.touchCounts.down = 0;
-    this.touchCounts.dash = 0;
-    this.touchCounts.jump = 0;
+    this.activeTouches = Object.create(null);
+    this.mouseActive = null;
+    this._recomputeTouchState();
   };
 
   InputController.prototype.reset = function () {
@@ -219,11 +357,13 @@
     this._initTouch();
     this._bindUI();
     this._bindHotkeys();
+    this._bindViewportResize();
 
     // 加载预览关卡作为开始菜单后的生动背景
     this._loadLevel(0, true);
     this.state = 'menu';
     this._syncModals();
+    this._scheduleResize();
     requestAnimationFrame(this._loop.bind(this));
   }
 
@@ -233,6 +373,7 @@
     };
     this.dom = {
       canvas: $('gameCanvas'),
+      canvasFrame: $('canvasFrame'),
       hudLevel: $('hudLevel'),
       hudScore: $('hudScore'),
       hudCoins: $('hudCoins'),
@@ -293,10 +434,81 @@
           self.input.setTouchEnabled(true);
           self._syncTouchButton();
           self.input.setTouchVisible(self.state === 'playing');
+          self._scheduleResize();
         }
       },
       { once: true, passive: true }
     );
+  };
+
+  NaiwaGame.prototype._bindViewportResize = function () {
+    var self = this;
+    var onResize = function () {
+      self._scheduleResize();
+    };
+    var onOrientation = function () {
+      self.input.resetTouch();
+      self._scheduleResize();
+      // iOS/Android 屏幕旋转动画完成后二次校准布局尺寸
+      setTimeout(function () {
+        self.resizeCanvas();
+      }, 160);
+      setTimeout(function () {
+        self.resizeCanvas();
+      }, 360);
+    };
+
+    global.addEventListener('resize', onResize);
+    global.addEventListener('orientationchange', onOrientation);
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', onResize);
+    }
+    if (global.screen && global.screen.orientation && global.screen.orientation.addEventListener) {
+      global.screen.orientation.addEventListener('change', onOrientation);
+    }
+  };
+
+  NaiwaGame.prototype._scheduleResize = function () {
+    var self = this;
+    if (this._resizeRaf) return;
+    this._resizeRaf = requestAnimationFrame(function () {
+      self._resizeRaf = 0;
+      self.resizeCanvas();
+    });
+  };
+
+  // 按 16:9 比例动态计算并设置画布显示尺寸，保证铺满可用容器且绝不溢出或被遮挡
+  NaiwaGame.prototype.resizeCanvas = function () {
+    var canvas = this.dom.canvas;
+    var frame = this.dom.canvasFrame;
+    if (!canvas || !frame) return;
+
+    var rect = frame.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    var frameStyle = global.getComputedStyle ? global.getComputedStyle(frame) : null;
+    var padX = frameStyle
+      ? (parseFloat(frameStyle.paddingLeft) || 0) + (parseFloat(frameStyle.paddingRight) || 0)
+      : 0;
+    var padY = frameStyle
+      ? (parseFloat(frameStyle.paddingTop) || 0) + (parseFloat(frameStyle.paddingBottom) || 0)
+      : 0;
+
+    // 预留画布外边框与微弱安全间距（box-sizing: border-box，此处为容器可用盒尺寸）
+    var availW = Math.max(160, rect.width - padX - 4);
+    var availH = Math.max(90, rect.height - padY - 4);
+
+    var targetRatio = VIEW_W / VIEW_H;
+    var dispW = availW;
+    var dispH = dispW / targetRatio;
+
+    if (dispH > availH) {
+      dispH = availH;
+      dispW = dispH * targetRatio;
+    }
+
+    canvas.style.width = Math.floor(dispW) + 'px';
+    canvas.style.height = Math.floor(dispH) + 'px';
   };
 
   NaiwaGame.prototype._syncTouchButton = function () {
@@ -332,6 +544,7 @@
       self.input.setTouchEnabled(!self.input.touchEnabled);
       self._syncTouchButton();
       self.input.setTouchVisible(self.state === 'playing');
+      self._scheduleResize();
     });
 
     this.dom.btnMute.addEventListener('click', function () {
