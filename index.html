@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090a10">
+  <meta name="description" content="打开个人游戏收藏，随时开始下一场冒险。">
+  <title>游戏大厅 · 我的游戏收藏</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./games-data.js" defer></script>
+  <script src="./index.js" defer></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="site-header">
+      <a class="wordmark" href="./index.html" aria-label="返回游戏大厅首页">
+        <span class="wordmark-icon" aria-hidden="true">✳</span>
+        <span>PLAYROOM</span>
+      </a>
+      <span class="collection-label"><span class="status-dot" aria-hidden="true"></span> PERSONAL COLLECTION</span>
+    </header>
+
+    <section class="hero" aria-labelledby="page-title">
+      <span class="eyebrow">YOUR NEXT FAVORITE GAME</span>
+      <h1 id="page-title">放下日常，<span>开始游戏。</span></h1>
+      <p class="hero-description">一间属于你的迷你游戏厅。挑一款喜欢的，尽情玩一会儿。</p>
+      <div class="collection-count" aria-live="polite"><span id="game-count">—</span> 款游戏 <span class="count-separator" aria-hidden="true">/</span> 随时开玩</div>
+    </section>
+
+    <section class="library" aria-labelledby="library-heading">
+      <div class="section-heading">
+        <div>
+          <span class="section-kicker">THE COLLECTION</span>
+          <h2 id="library-heading">游戏收藏</h2>
+        </div>
+        <span class="section-note">挑一款，马上开局 <span aria-hidden="true">↘</span></span>
+      </div>
+      <div id="game-grid" class="game-grid" aria-live="polite" aria-label="游戏列表"></div>
+      <noscript><p class="empty-state">启用浏览器 JavaScript 后即可查看游戏。</p></noscript>
+    </section>
+
+    <footer class="site-footer">
+      <a class="footer-mark" href="./index.html">✳ &nbsp; PLAYROOM</a>
+      <span>留一点时间，玩点开心的。</span>
+      <span>MADE FOR A LITTLE FUN</span>
+    </footer>
+  </main>
+</body>
+</html>

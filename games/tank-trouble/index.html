@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>TANK TROUBLE // 霓虹战术版</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部战术状态栏 -->
+    <header class="top-hud">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">TANK TROUBLE</span>
+        <span class="brand-tag">NEON TACTICAL</span>
+      </div>
+
+      <div id="scoreboard" class="scoreboard" aria-label="比分板">
+        <!-- 由 game.js 动态渲染各玩家得分卡片 -->
+      </div>
+
+      <div class="hud-actions">
+        <span id="roundBadge" class="round-badge">ROUND 1</span>
+        <span id="netStatusBadge" class="net-badge">LOCAL</span>
+        <button id="btnAudio" class="hud-btn" title="开关音效 (M)">🔊 音效</button>
+        <button id="btnPause" class="hud-btn" title="暂停 (P)">⏸ 暂停</button>
+        <button id="btnQuickRestart" class="hud-btn" title="一键重开本局 (R)">↻ 重开</button>
+        <button id="btnBackLobby" class="hud-btn hud-btn-accent" title="返回大厅 (Esc)">⌂ 大厅</button>
+      </div>
+    </header>
+
+    <!-- 主战区 -->
+    <main class="arena-wrap">
+      <div class="canvas-stage" id="canvasStage">
+        <canvas id="gameCanvas" width="960" height="640"></canvas>
+
+        <!-- 右下角战术小地图 -->
+        <div class="minimap-panel" id="minimapPanel">
+          <div class="minimap-header">
+            <span>TACTICAL RADAR</span>
+            <span id="aliveCountLabel">ALIVE 0/0</span>
+          </div>
+          <canvas id="minimapCanvas" width="180" height="126"></canvas>
+        </div>
+
+        <!-- 手机 / 平板虚拟触控层（单人模式：左摇杆+右开火/倒车；双人平板模式：左右分屏双控） -->
+        <div id="touchControls" class="touch-controls layout-single hidden" aria-label="虚拟触控操作区">
+          <div class="touch-cluster touch-left">
+            <div id="joyP1" class="vjoy-base p1-stick" data-slot="p1">
+              <div class="vjoy-ring"></div>
+              <div class="vjoy-knob"></div>
+              <span class="vjoy-tag">P1</span>
+            </div>
+            <button type="button" id="btnTouchFireP1Dual" class="touch-btn touch-fire-btn p1-btn dual-only" data-slot="p1" data-action="fire">FIRE</button>
+          </div>
+
+          <div class="touch-cluster touch-right">
+            <button type="button" id="btnTouchRevP1" class="touch-btn touch-rev-btn single-only" data-slot="p1" data-action="reverse">倒车</button>
+            <button type="button" id="btnTouchFireP1" class="touch-btn touch-fire-btn p1-btn single-only" data-slot="p1" data-action="fire">开火</button>
+
+            <button type="button" id="btnTouchFireP2" class="touch-btn touch-fire-btn p2-btn dual-only" data-slot="p2" data-action="fire">FIRE</button>
+            <div id="joyP2" class="vjoy-base p2-stick dual-only" data-slot="p2">
+              <div class="vjoy-ring"></div>
+              <div class="vjoy-knob"></div>
+              <span class="vjoy-tag">P2</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部操作提示条 -->
+        <div class="controls-bar" id="controlsBar">
+          <span><b>P1:</b> WASD / 方向键移动 · <kbd>Space</kbd> 开火</span>
+          <span id="p2ControlHint" class="hidden"><b>P2:</b> 方向键移动 · <kbd>Enter</kbd> / <kbd>M</kbd> 开火</span>
+          <span><kbd>R</kbd> 快速重开 · <kbd>P</kbd> 暂停 · <kbd>M</kbd> 静音</span>
+        </div>
+
+        <!-- 回合公告横幅（残局倒计时 / 击杀 / 胜负提示） -->
+        <div id="roundBanner" class="round-banner hidden">
+          <div id="roundBannerTitle" class="banner-title">ROUND OVER</div>
+          <div id="roundBannerSub" class="banner-sub"></div>
+        </div>
+
+        <!-- 暂停遮罩 -->
+        <div id="pauseOverlay" class="overlay-modal hidden">
+          <div class="modal-card compact-card">
+            <h2 class="modal-title">战术暂停</h2>
+            <p class="modal-desc">战场时间已冻结，随时可恢复交战。</p>
+            <div class="modal-actions">
+              <button id="btnResume" class="btn-primary">继续战斗</button>
+              <button id="btnPauseRestart" class="btn-secondary">重开回合</button>
+              <button id="btnPauseLobby" class="btn-ghost">返回大厅</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 整场胜负结算弹窗 -->
+        <div id="matchOverOverlay" class="overlay-modal hidden">
+          <div class="modal-card victory-card">
+            <div class="victory-crown">★ VICTORY ★</div>
+            <h2 id="winnerTitle" class="modal-title">PLAYER 1 获胜</h2>
+            <p id="winnerSub" class="modal-desc">统治了整座霓虹迷宫</p>
+            <div id="finalScoreList" class="final-score-list"></div>
+            <div class="modal-actions">
+              <button id="btnRematch" class="btn-primary">再来一局 (R)</button>
+              <button id="btnMatchLobby" class="btn-secondary">返回大厅</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 启动大厅弹窗 -->
+    <div id="lobbyOverlay" class="overlay-modal">
+      <div class="modal-card lobby-card">
+        <div class="lobby-header">
+          <div>
+            <a class="btn-ghost btn-lobby-home" href="../../index.html">← 返回游戏大厅</a>
+            <div class="lobby-kicker">TACTICAL RICOCHET ARENA</div>
+            <h1 class="lobby-title">TANK TROUBLE <span class="accent-text">// 霓虹迷宫</span></h1>
+          </div>
+          <div class="lobby-badge">v1.0 · MODULAR</div>
+        </div>
+
+        <!-- 模式标签页 -->
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="solo">单人 vs AI 混战</button>
+          <button class="tab-btn" data-tab="versus">本地双人同屏</button>
+          <button class="tab-btn" data-tab="online">联机房间大厅</button>
+        </div>
+
+        <!-- Tab 1: 1P vs AI -->
+        <section class="tab-panel active" id="tab-solo">
+          <div class="config-grid">
+            <div class="config-item">
+              <label for="soloAiCount">AI 敌人数量</label>
+              <div class="segmented" id="soloAiCountGroup">
+                <button type="button" class="seg-btn" data-value="1">1 名 AI</button>
+                <button type="button" class="seg-btn active" data-value="2">2 名 AI</button>
+                <button type="button" class="seg-btn" data-value="3">3 名 AI</button>
+              </div>
+            </div>
+
+            <div class="config-item">
+              <label for="soloDifficulty">AI 战术智商</label>
+              <div class="segmented" id="soloDifficultyGroup">
+                <button type="button" class="seg-btn" data-value="casual">新兵</button>
+                <button type="button" class="seg-btn active" data-value="tactical">战术</button>
+                <button type="button" class="seg-btn" data-value="ace">王牌</button>
+              </div>
+            </div>
+
+            <div class="config-item">
+              <label>获胜目标积分</label>
+              <div class="segmented" id="soloTargetScoreGroup">
+                <button type="button" class="seg-btn" data-value="3">3 分</button>
+                <button type="button" class="seg-btn active" data-value="5">5 分</button>
+                <button type="button" class="seg-btn" data-value="10">10 分</button>
+              </div>
+            </div>
+
+            <div class="config-item">
+              <label>迷宫规模</label>
+              <div class="segmented" id="soloMazeSizeGroup">
+                <button type="button" class="seg-btn" data-value="compact">紧凑</button>
+                <button type="button" class="seg-btn active" data-value="standard">标准</button>
+                <button type="button" class="seg-btn" data-value="large">大型</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="weapon-preview-strip">
+            <div class="wp-chip"><span class="wp-dot laser"></span>反弹激光 (瞄准线)</div>
+            <div class="wp-chip"><span class="wp-dot frag"></span>破片散弹 (二次引爆)</div>
+            <div class="wp-chip"><span class="wp-dot missile"></span>迷宫追踪导弹</div>
+            <div class="wp-chip"><span class="wp-dot gatling"></span>高速连发机枪</div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="hint-text">操作：<b>WASD</b> 或 <b>方向键</b> 移动，<b>Space</b> 开火（注意子弹反弹自伤！）</div>
+            <button id="btnStartSolo" class="btn-primary btn-lg">启动单人混战</button>
+          </div>
+        </section>
+
+        <!-- Tab 2: Local 2P -->
+        <section class="tab-panel" id="tab-versus">
+          <div class="config-grid">
+            <div class="config-item">
+              <label>附加 AI 人机</label>
+              <div class="segmented" id="versusAiCountGroup">
+                <button type="button" class="seg-btn active" data-value="0">纯双人对决</button>
+                <button type="button" class="seg-btn" data-value="1">+1 AI</button>
+                <button type="button" class="seg-btn" data-value="2">+2 AI</button>
+              </div>
+            </div>
+
+            <div class="config-item">
+              <label>获胜目标积分</label>
+              <div class="segmented" id="versusTargetScoreGroup">
+                <button type="button" class="seg-btn" data-value="3">3 分</button>
+                <button type="button" class="seg-btn active" data-value="5">5 分</button>
+                <button type="button" class="seg-btn" data-value="10">10 分</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dual-keys-card">
+            <div class="key-box p1-box">
+              <div class="key-title">PLAYER 1 (青色)</div>
+              <div class="key-detail"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶 · <kbd>Space</kbd> 开火</div>
+            </div>
+            <div class="key-box p2-box">
+              <div class="key-title">PLAYER 2 (洋红)</div>
+              <div class="key-detail"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> 驾驶 · <kbd>Enter</kbd> 或 <kbd>M</kbd> 开火</div>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="hint-text">双人同屏模式中，P1 固定使用 WASD，P2 固定使用方向键，互不冲突。</div>
+            <button id="btnStartVersus" class="btn-primary btn-lg">开启双人对决</button>
+          </div>
+        </section>
+
+        <!-- Tab 3: Online Room Lobby (NetworkAdapter Architecture) -->
+        <section class="tab-panel" id="tab-online">
+          <div class="online-info-banner">
+            <strong>联机同步架构已就绪（NetworkAdapter）：</strong>
+            核心模拟已与输入源完全解耦，支持 WebSocket / WebRTC 状态同步扩展。下方可直接测试本地回环同步，或填入自建信令服务器地址接入在线对战。
+          </div>
+
+          <div class="online-form-grid">
+            <div class="input-group">
+              <label for="netTransportSelect">传输适配协议</label>
+              <select id="netTransportSelect" class="tactical-input">
+                <option value="loopback">LocalLoopbackAdapter (本地回环测试)</option>
+                <option value="websocket">WebSocketAdapter (ws:// / wss://)</option>
+                <option value="webrtc">WebRTCAdapter (P2P DataChannel 预留)</option>
+              </select>
+            </div>
+            <div class="input-group">
+              <label for="netEndpointInput">服务器 / 信令地址</label>
+              <input id="netEndpointInput" class="tactical-input" type="text" value="ws://localhost:8787/tank-room" placeholder="ws://your-server:port" />
+            </div>
+            <div class="input-group">
+              <label for="netPlayerNameInput">玩家代号</label>
+              <input id="netPlayerNameInput" class="tactical-input" type="text" value="COMMANDER-01" maxlength="16" />
+            </div>
+            <div class="input-group">
+              <label for="netRoomCodeInput">房间号</label>
+              <div class="room-code-row">
+                <input id="netRoomCodeInput" class="tactical-input" type="text" value="NEON-742" maxlength="12" />
+                <button type="button" id="btnGenRoomCode" class="btn-secondary btn-sm">随机</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="room-roster-box">
+            <div class="roster-header">
+              <span>房间状态：<strong id="onlineStateLabel">未连接</strong></span>
+              <span id="onlinePingLabel" class="mono-dim">RTT: -- ms</span>
+            </div>
+            <div id="onlineLogBox" class="online-log">
+              等待创建或加入房间...（参考 js/network.js 中的 NetworkAdapter 接口）
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="online-btn-group">
+              <button type="button" id="btnHostRoom" class="btn-secondary">创建房间 (Host)</button>
+              <button type="button" id="btnJoinRoom" class="btn-secondary">加入房间 (Join)</button>
+            </div>
+            <button type="button" id="btnStartOnlineMatch" class="btn-primary">启动联机沙盒测试</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- 按严格依赖顺序加载普通脚本（支持直接双击 file:// 打开，无 CORS 问题） -->
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/maze.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
