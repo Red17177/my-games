@@ -15,8 +15,11 @@
 
   var canvas = null;
   var ctx = null;
+  var minimapCanvas = null;
+  var minimapCtx = null;
   var viewW = 960;
   var viewH = 540;
+  var camScale = 1;
   var dpr = 1;
 
   // 游戏状态：'menu' | 'playing' | 'levelup' | 'paused' | 'gameover' | 'victory'
@@ -105,7 +108,7 @@
      ======================================================================== */
   function cacheDom() {
     var ids = [
-      'gameCanvas', 'rageVignette',
+      'gameCanvas', 'minimapCanvas', 'rageVignette',
       'hudExpFill', 'hudExpText',
       'hudKills', 'hudZodiacDefeated',
       'hudLevelBadge', 'hudHpText', 'hudHpDelayed', 'hudHpFill',
@@ -130,21 +133,52 @@
     if (canvas) {
       ctx = canvas.getContext('2d');
     }
+    minimapCanvas = dom.minimapCanvas;
+    if (minimapCanvas) {
+      minimapCtx = minimapCanvas.getContext('2d');
+    }
   }
 
   function resizeCanvas() {
     if (!canvas) return;
-    viewW = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 960);
-    viewH = Math.max(240, global.innerHeight || document.documentElement.clientHeight || 540);
+    var rawW = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 960);
+    var rawH = Math.max(240, global.innerHeight || document.documentElement.clientHeight || 540);
     dpr = Math.min(2, global.devicePixelRatio || 1);
 
-    canvas.width = Math.round(viewW * dpr);
-    canvas.height = Math.round(viewH * dpr);
-    canvas.style.width = viewW + 'px';
-    canvas.style.height = viewH + 'px';
+    // 手机横屏（宽大于高且屏幕高度较小）微调摄像机缩放系数，视野更开阔、实体比例更舒服
+    var isCompactLandscape = rawW > rawH && rawH <= 540;
+    camScale = isCompactLandscape ? clamp(rawH / 620, 0.72, 0.90) : 1;
+    viewW = rawW / camScale;
+    viewH = rawH / camScale;
+
+    canvas.width = Math.round(rawW * dpr);
+    canvas.height = Math.round(rawH * dpr);
+    canvas.style.width = rawW + 'px';
+    canvas.style.height = rawH + 'px';
 
     if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(dpr * camScale, 0, 0, dpr * camScale, 0, 0);
+    }
+
+    if (minimapCanvas && minimapCtx) {
+      var rect = minimapCanvas.getBoundingClientRect();
+      var mw = Math.max(76, Math.round(rect.width || 118));
+      var mh = Math.max(76, Math.round(rect.height || 118));
+      if (minimapCanvas.width !== Math.round(mw * dpr) || minimapCanvas.height !== Math.round(mh * dpr)) {
+        minimapCanvas.width = Math.round(mw * dpr);
+        minimapCanvas.height = Math.round(mh * dpr);
+      }
+      minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // 尺寸/横竖屏切换后及时校正镜头边界，避免视口越界
+    var dims = global.NaiwaWorld ? global.NaiwaWorld.getDimensions() : { width: 6000, height: 6000 };
+    if (state === 'menu') {
+      cam.x = Math.max(0, dims.width * 0.5 - viewW * 0.5);
+      cam.y = Math.max(0, dims.height * 0.5 - viewH * 0.5);
+    } else {
+      cam.x = clamp(cam.x, 0, Math.max(0, dims.width - viewW));
+      cam.y = clamp(cam.y, 0, Math.max(0, dims.height - viewH));
     }
   }
 
@@ -155,11 +189,61 @@
     dom.btnMute.title = muted ? '已静音（点击开启）' : '音效已开启（点击静音）';
   }
 
+  function lockLandscapeOrientation() {
+    try {
+      if (global.screen && global.screen.orientation && typeof global.screen.orientation.lock === 'function') {
+        var lockPromise = global.screen.orientation.lock('landscape');
+        if (lockPromise && typeof lockPromise.then === 'function') {
+          lockPromise.then(function () {
+            setTimeout(resizeCanvas, 80);
+          }).catch(function () {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  function tryEnterLandscapeFullscreen() {
+    var fsHandled = false;
+    try {
+      var docEl = document.documentElement;
+      var reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+      if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        var fsPromise = reqFs.call(docEl);
+        if (fsPromise && typeof fsPromise.then === 'function') {
+          fsHandled = true;
+          fsPromise.then(function () {
+            lockLandscapeOrientation();
+            setTimeout(resizeCanvas, 80);
+          }, function () {
+            lockLandscapeOrientation();
+          });
+        }
+      }
+    } catch (e) {}
+
+    if (!fsHandled) {
+      lockLandscapeOrientation();
+    }
+  }
+
   function bindUIEvents() {
     global.addEventListener('resize', resizeCanvas);
     global.addEventListener('orientationchange', function () {
       setTimeout(resizeCanvas, 120);
     });
+    document.addEventListener('fullscreenchange', function () {
+      setTimeout(resizeCanvas, 80);
+    });
+    document.addEventListener('webkitfullscreenchange', function () {
+      setTimeout(resizeCanvas, 80);
+    });
+    try {
+      if (global.screen && global.screen.orientation && typeof global.screen.orientation.addEventListener === 'function') {
+        global.screen.orientation.addEventListener('change', function () {
+          setTimeout(resizeCanvas, 100);
+        });
+      }
+    } catch (e) {}
 
     if (dom.btnStartGame) {
       dom.btnStartGame.addEventListener('click', function () {
@@ -167,6 +251,7 @@
           global.NaiwaAudio.unlock();
           global.NaiwaAudio.playUiClick();
         }
+        tryEnterLandscapeFullscreen();
         startNewRun();
       });
     }
@@ -383,6 +468,10 @@
     state = 'menu';
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
+    if (minimapCanvas && minimapCtx) {
+      minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      minimapCtx.clearRect(0, 0, minimapCanvas.width / dpr, minimapCanvas.height / dpr);
+    }
     refreshStartRecordsUI();
     if (dom.startModal) dom.startModal.classList.remove('hidden');
   }
@@ -630,10 +719,123 @@
   }
 
   /* ========================================================================
-     6. 分层画面渲染（背景 → 草丛与掉落 → 地面危险 → 技能底层 → 实体 → 障碍物 → 特效 → 屏幕边缘指示器）
+     6. 实时小地图渲染（6000×6000 全图缩放：亮绿主角 / 红点生肖 / 金点彩蛋 / 闪烁大红点奶蛙）
+     ======================================================================== */
+  function renderMinimap() {
+    if (!minimapCanvas || !minimapCtx) return;
+    var mw = minimapCanvas.width / dpr;
+    var mh = minimapCanvas.height / dpr;
+    if (mw <= 0 || mh <= 0) return;
+
+    var W = global.NaiwaWorld;
+    var E = global.NaiwaEnemies;
+    var S = global.NaiwaSkills;
+    var dims = W ? W.getDimensions() : { width: 6000, height: 6000 };
+    var worldW = dims.width || 6000;
+    var worldH = dims.height || 6000;
+
+    minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    minimapCtx.clearRect(0, 0, mw, mh);
+
+    // 淡草地底色与当前摄像机视野框
+    minimapCtx.fillStyle = 'rgba(42, 82, 34, 0.35)';
+    minimapCtx.fillRect(0, 0, mw, mh);
+
+    var camMx = (cam.x / worldW) * mw;
+    var camMy = (cam.y / worldH) * mh;
+    var camMw = Math.max(4, (viewW / worldW) * mw);
+    var camMh = Math.max(4, (viewH / worldH) * mh);
+    minimapCtx.strokeStyle = 'rgba(255, 255, 240, 0.35)';
+    minimapCtx.lineWidth = 1;
+    minimapCtx.strokeRect(camMx, camMy, camMw, camMh);
+
+    var bosses = E ? E.getActiveBosses() : [];
+    var zodiacList = [];
+    var easterList = [];
+    var finalList = [];
+
+    for (var i = 0; i < bosses.length; i++) {
+      var b = bosses[i];
+      if (!b || b.dead) continue;
+      if (b.bossCategory === 'final') finalList.push(b);
+      else if (b.bossCategory === 'easter') easterList.push(b);
+      else zodiacList.push(b);
+    }
+
+    // 1) 未击杀的生肖 Boss：红点
+    for (var zi = 0; zi < zodiacList.length; zi++) {
+      var zb = zodiacList[zi];
+      var zbx = clamp((zb.x / worldW) * mw, 3, mw - 3);
+      var zby = clamp((zb.y / worldH) * mh, 3, mh - 3);
+      minimapCtx.fillStyle = '#FF4D4F';
+      minimapCtx.beginPath();
+      minimapCtx.arc(zbx, zby, 2.9, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+
+    // 2) 彩蛋 Boss：金点
+    for (var ei = 0; ei < easterList.length; ei++) {
+      var eb = easterList[ei];
+      var ebx = clamp((eb.x / worldW) * mw, 3, mw - 3);
+      var eby = clamp((eb.y / worldH) * mh, 3, mh - 3);
+      minimapCtx.fillStyle = '#FFD447';
+      minimapCtx.beginPath();
+      minimapCtx.arc(ebx, eby, 3.3, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.strokeStyle = 'rgba(120, 74, 6, 0.8)';
+      minimapCtx.lineWidth = 0.9;
+      minimapCtx.stroke();
+    }
+
+    // 3) 终极大笑奶蛙：闪烁大红点 + 外圈脉冲光环
+    for (var fi = 0; fi < finalList.length; fi++) {
+      var fb = finalList[fi];
+      var fbx = clamp((fb.x / worldW) * mw, 4, mw - 4);
+      var fby = clamp((fb.y / worldH) * mh, 4, mh - 4);
+      var blink = 0.55 + 0.45 * Math.sin(visualTime * 14);
+      var pulseR = 6.2 + Math.sin(visualTime * 10) * 1.5;
+
+      minimapCtx.fillStyle = 'rgba(255, 42, 95, ' + (0.45 * blink) + ')';
+      minimapCtx.beginPath();
+      minimapCtx.arc(fbx, fby, pulseR + 2.5, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      minimapCtx.fillStyle = blink > 0.5 ? '#FF2A5F' : '#FF8FA3';
+      minimapCtx.beginPath();
+      minimapCtx.arc(fbx, fby, 4.8, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.strokeStyle = '#FFF5F7';
+      minimapCtx.lineWidth = 1.2;
+      minimapCtx.stroke();
+    }
+
+    // 4) 主角：亮绿点（置顶绘制确保始终清晰可见）
+    var player = S ? S.getPlayer() : null;
+    if (player && !player.dead) {
+      var px = clamp((player.x / worldW) * mw, 3, mw - 3);
+      var py = clamp((player.y / worldH) * mh, 3, mh - 3);
+      minimapCtx.fillStyle = 'rgba(74, 222, 128, 0.36)';
+      minimapCtx.beginPath();
+      minimapCtx.arc(px, py, 5.4, 0, Math.PI * 2);
+      minimapCtx.fill();
+
+      minimapCtx.fillStyle = '#4ADE80';
+      minimapCtx.beginPath();
+      minimapCtx.arc(px, py, 3.1, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.strokeStyle = '#ECFDF5';
+      minimapCtx.lineWidth = 1.1;
+      minimapCtx.stroke();
+    }
+  }
+
+  /* ========================================================================
+     7. 分层画面渲染（背景 → 草丛与掉落 → 地面危险 → 技能底层 → 实体 → 障碍物 → 特效 → 屏幕边缘指示器）
      ======================================================================== */
   function renderFrame() {
     if (!ctx) return;
+
+    ctx.setTransform(dpr * camScale, 0, 0, dpr * camScale, 0, 0);
 
     var W = global.NaiwaWorld;
     var E = global.NaiwaEnemies;
@@ -687,6 +889,11 @@
     // 11) 屏幕边缘方向指示器（红标指向未击杀生肖/终极 Boss、金标指向和平彩蛋 Boss）
     if (R && E && state !== 'menu') {
       R.drawOffscreenIndicators(ctx, E.getActiveBosses(), renderCamX, renderCamY, viewW, viewH, visualTime);
+    }
+
+    // 12) 右上角实时小地图
+    if (state !== 'menu') {
+      renderMinimap();
     }
   }
 

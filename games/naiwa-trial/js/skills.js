@@ -308,6 +308,9 @@
       critChance: 0.08,
       critMult: 1.8,
 
+      // 技能释放动作联动计时器
+      attackAnim: null,
+
       // 技能与神装记录
       activeSkills: {},
       activeOrder: [],
@@ -942,6 +945,22 @@
     return def.levels[Math.min(lv, def.levels.length) - 1];
   }
 
+  function triggerAttackAnim(type, duration, angle, color, priority) {
+    if (!player) return;
+    var dur = duration || 0.24;
+    var prio = priority || 1;
+    var cur = player.attackAnim;
+    if (cur && cur.timer > 0.04 && (cur.priority || 1) > prio) return;
+    player.attackAnim = {
+      type: type || 'slash',
+      timer: dur,
+      duration: dur,
+      angle: typeof angle === 'number' ? angle : (player.facing < 0 ? Math.PI : 0),
+      color: color || '#38BDF8',
+      priority: prio
+    };
+  }
+
   /* ========================================================================
      7. 每帧更新：主角移动 + 6 大主动技能 + 重力护盾脉冲 + 自动割草
      ======================================================================== */
@@ -986,6 +1005,12 @@
     }
 
     // 状态计时器衰减
+    if (player.attackAnim) {
+      player.attackAnim.timer -= dt;
+      if (player.attackAnim.timer <= 0) {
+        player.attackAnim = null;
+      }
+    }
     if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt);
     if (player.vignetteTimer > 0) {
@@ -1065,6 +1090,8 @@
           var dy = en.y - by;
           if (dx * dx + dy * dy <= rr * rr) {
             skillState.hitCooldowns[key] = 0.28;
+            var hitAng = Math.atan2(en.y - player.y, en.x - player.x);
+            triggerAttackAnim('slash', 0.20, hitAng, '#7DD3FC', 1);
             dealDamage(en, bladeCfg.damage, {
               color: '#7DD3FC',
               knockback: en.isBoss ? 8 : 26,
@@ -1087,6 +1114,7 @@
         if (firstTarget) {
           skillState.timers.dart = dartCfg.cooldown * cdMult;
           var baseAngle = Math.atan2(firstTarget.y - player.y, firstTarget.x - player.x);
+          triggerAttackAnim('throw', 0.22, baseAngle, '#F87171', 2);
           var spread = dartCfg.count > 1 ? 0.16 : 0;
           for (var di = 0; di < dartCfg.count; di++) {
             var offset = (di - (dartCfg.count - 1) * 0.5) * spread;
@@ -1144,6 +1172,8 @@
         skillState.timers.flameTick = flameCfg.tick * Math.max(0.55, cdMult);
         if (W) W.cutGrassInCircle(player.x, player.y, fRadius * 0.94, elapsedSec);
 
+        var anyFlameHit = false;
+        var flameHitAngle = -Math.PI * 0.5;
         for (var fi = 0; fi < enemies.length; fi++) {
           var fe = enemies[fi];
           if (!fe || fe.dead) continue;
@@ -1151,6 +1181,10 @@
           var fdx = fe.x - player.x;
           var fdy = fe.y - player.y;
           if (fdx * fdx + fdy * fdy <= frr * frr) {
+            if (!anyFlameHit) {
+              flameHitAngle = Math.atan2(fdy, fdx);
+            }
+            anyFlameHit = true;
             dealDamage(fe, flameCfg.damage, {
               color: '#FB923C',
               knockback: fe.isBoss ? 4 : flameCfg.knockback,
@@ -1158,6 +1192,9 @@
               originY: player.y
             }, callbacks);
           }
+        }
+        if (anyFlameHit) {
+          triggerAttackAnim('cast', 0.22, flameHitAngle, '#FB923C', 1);
         }
       }
     } else {
@@ -1197,6 +1234,7 @@
       skillState.timers.blizzard -= dt;
       if (skillState.timers.blizzard <= 0) {
         skillState.timers.blizzard = blizCfg.cooldown * cdMult;
+        var blizCastAngle = -Math.PI * 0.5;
         for (var bzi = 0; bzi < blizCfg.count; bzi++) {
           // 优先在视野内敌群附近释放暴风雪
           var targetE = null;
@@ -1210,6 +1248,9 @@
           var distB = 110 + Math.random() * 140;
           var sx = targetE ? targetE.x : (player.x + Math.cos(angB) * distB);
           var sy = targetE ? targetE.y : (player.y + Math.sin(angB) * distB);
+          if (bzi === 0) {
+            blizCastAngle = Math.atan2(sy - player.y, sx - player.x);
+          }
           skillState.blizzards.push({
             x: sx,
             y: sy,
@@ -1220,6 +1261,7 @@
             tickTimer: 0.08
           });
         }
+        triggerAttackAnim('cast', 0.30, blizCastAngle, '#60A5FA', 2);
       }
 
       // 同步周期发射声波反弹球（在当前屏幕视野边界内高频弹射并割草）
@@ -1227,8 +1269,13 @@
       if (skillState.timers.sonicOrb <= 0) {
         skillState.timers.sonicOrb = Math.max(1.1, blizCfg.cooldown * 0.72 * cdMult);
         var orbCount = Math.min(3, Math.ceil(blizCfg.count * 0.8));
+        var orbTarget = findNearestEnemy(enemies, player.x, player.y, 680);
+        var firstOrbAng = orbTarget
+          ? Math.atan2(orbTarget.y - player.y, orbTarget.x - player.x)
+          : Math.random() * TWO_PI;
+        triggerAttackAnim('throw', 0.22, firstOrbAng, '#38BDF8', 2);
         for (var oi = 0; oi < orbCount; oi++) {
-          var oAng = Math.random() * TWO_PI;
+          var oAng = oi === 0 ? firstOrbAng : (firstOrbAng + (oi * TWO_PI) / orbCount + (Math.random() - 0.5) * 0.35);
           var oSpd = 340 + oi * 24;
           skillState.sonicOrbs.push({
             x: player.x,
@@ -1360,6 +1407,11 @@
             var pb = b.bossCategory === 'final' ? 3 : b.bossCategory === 'zodiac' ? 2 : 1;
             return pb - pa;
           });
+          var primaryThTarget = visibleBosses[0] || visibleMinions[0];
+          var thAngle = primaryThTarget
+            ? Math.atan2(primaryThTarget.y - player.y, primaryThTarget.x - player.x)
+            : -Math.PI * 0.5;
+          triggerAttackAnim('cast', 0.30, thAngle, '#FACC15', 3);
 
           if (global.NaiwaAudio && global.NaiwaAudio.playThunder) {
             global.NaiwaAudio.playThunder();
@@ -1422,6 +1474,7 @@
         var dirBase = bTarget
           ? Math.atan2(bTarget.y - player.y, bTarget.x - player.x)
           : (player.facing < 0 ? Math.PI : 0);
+        triggerAttackAnim('throw', 0.26, dirBase, '#A3E635', 2);
         var bSpread = boomCfg.count > 1 ? 0.24 : 0;
 
         for (var bci = 0; bci < boomCfg.count; bci++) {

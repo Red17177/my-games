@@ -19,7 +19,15 @@
     <div id="damageVignette" class="screen-vignette" aria-hidden="true"></div>
     <div id="rageVignette" class="rage-vignette" aria-hidden="true"></div>
 
-    <!-- 触屏动态虚拟摇杆（左手任意区域按住浮现） -->
+    <!-- 触屏底部虚拟摇杆舒适响应区（仅触屏显示微弱导引，由样式定义防误触热区） -->
+    <div id="joystickZone" class="joystick-zone" aria-hidden="true">
+      <div class="joystick-zone-hint">
+        <span class="joystick-ghost-ring"></span>
+        <span class="joystick-ghost-text">按住滑动移动</span>
+      </div>
+    </div>
+
+    <!-- 触屏动态虚拟摇杆（按住浮现） -->
     <div id="touchJoystick" class="touch-joystick hidden" aria-hidden="true">
       <div id="joystickBase" class="joystick-base">
         <div id="joystickKnob" class="joystick-knob"></div>
@@ -34,7 +42,16 @@
       <div id="hudExpText" class="exp-bar-label">LV.1 · 0 / 12</div>
     </div>
 
-    <!-- 主 HUD 浮层（不阻挡画布触控，按钮单独开启 pointer-events） -->
+    <!-- 极简半透明顶部计时胶囊（紧贴经验条下方居中，不遮挡视野） -->
+    <div class="timer-capsule" aria-live="off">
+      <div class="timer-main">
+        <span id="hudTimer" class="timer-digits num-tabular">00:00</span>
+        <span class="timer-target">/ 10:00</span>
+      </div>
+      <span id="hudWaveLabel" class="wave-label">草地热身 · 01:00 生肖降临</span>
+    </div>
+
+    <!-- 主 HUD 浮层（不阻挡画布触控，交互组件单独开启 pointer-events 防误触摇杆） -->
     <div id="hudLayer" class="hud-layer">
       <!-- 顶部三栏 HUD -->
       <header class="hud-top">
@@ -81,16 +98,8 @@
           </div>
         </div>
 
-        <!-- 顶部居中：10分钟生存计时器 + 波次状态 + Boss 双阶段血条 -->
+        <!-- 顶部居中：Boss 双阶段血条 + 活跃生肖/彩蛋芯片（无 Boss 时零占用） -->
         <div class="hud-center">
-          <div class="timer-panel" aria-live="off">
-            <div class="timer-main">
-              <span id="hudTimer" class="timer-digits num-tabular">00:00</span>
-              <span class="timer-target">/ 10:00</span>
-            </div>
-            <div id="hudWaveLabel" class="wave-label">草地热身 · 01:00 生肖降临</div>
-          </div>
-
           <!-- 终极 Boss 双阶段大血条（奶蛙降临或激战时显示） -->
           <div id="finalBossBar" class="boss-bar-panel hidden" role="status" aria-live="polite">
             <div class="boss-bar-top">
@@ -109,10 +118,17 @@
           <div id="activeBossChips" class="boss-chips-row"></div>
         </div>
 
-        <!-- 右上角：操作按钮（静音、暂停） -->
+        <!-- 右上角：操作按钮（静音、暂停）+ 半透明圆角小地图 -->
         <div class="hud-right">
-          <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效" aria-label="切换音效">🔊</button>
-          <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
+          <div class="hud-right-actions">
+            <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效" aria-label="切换音效">🔊</button>
+            <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
+          </div>
+
+          <div id="minimapWrap" class="minimap-wrap" aria-label="战场小地图">
+            <canvas id="minimapCanvas" width="128" height="128"></canvas>
+            <span class="minimap-tag">MAP</span>
+          </div>
         </div>
       </header>
 

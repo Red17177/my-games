@@ -391,24 +391,24 @@
       propState: { active: false, x: 0, y: 0, lx: 0, ly: 0, squeeze: 0, windPower: 0, micProximity: 0, fanSpin: 0 },
       springs: {
         bellyX: { value: slow * 0.08 },
-        bellyY: { value: bounce * 0.14 },
-        bellyScaleX: { value: 1.03 + bounce * 0.045 },
-        bellyScaleY: { value: 0.98 - bounce * 0.04 },
+        bellyY: { value: bounce * 0.15 },
+        bellyScaleX: { value: 1.03 + bounce * 0.048 },
+        bellyScaleY: { value: 0.98 - bounce * 0.042 },
         bellyDent: { value: 0 },
         cheekLX: { value: 0 },
         cheekLY: { value: 0 },
         cheekRX: { value: 0 },
         cheekRY: { value: 0 },
         mouthPull: { value: 0 },
-        headTilt: { value: 0.14 + slow * 0.05 },
-        headPitch: { value: 0.96 + bounce * 0.06 },
+        headTilt: { value: 0.10 + slow * 0.045 },
+        headPitch: { value: 0.98 + bounce * 0.055 },
         bodyBend: { value: 0.06 },
-        bodySquash: { value: bounce * 0.05 },
-        bodyBounceY: { value: -Math.abs(slow) * 0.06 },
-        bodyOffsetX: { value: Math.sin(t * 2.8) * 0.03 },
+        bodySquash: { value: bounce * 0.055 },
+        bodyBounceY: { value: -Math.abs(slow) * 0.065 },
+        bodyOffsetX: { value: Math.sin(t * 2.8) * 0.028 },
         footDodgeL: { value: 0 },
         footDodgeR: { value: 0 },
-        sitProgress: { value: 0.12 },
+        sitProgress: { value: 0.16 + Math.abs(bounce) * 0.03 },
         collapseProgress: { value: 0 },
         sunglassesSlip: { value: 0 },
         faceSquash: { value: 0 },
@@ -423,17 +423,17 @@
     var h = base.height;
     var isPortrait = h > w;
     var unit = isPortrait
-      ? Math.min(w * 0.44, h * 0.285)
-      : Math.min(w * 0.25, h * 0.285);
+      ? Math.min(w * 0.45, h * 0.285)
+      : Math.min(w * 0.26, h * 0.29);
     var cx = w * 0.5;
-    var cy = h * (isPortrait ? 0.54 : 0.53);
+    var cy = h * (isPortrait ? 0.54 : 0.535);
     return {
       width: w,
       height: h,
       cx: cx,
       cy: cy,
       unit: unit,
-      floorY: cy + unit * 1.03
+      floorY: cy + unit * 1.02
     };
   }
 
@@ -444,34 +444,56 @@
 
     unlockAudioAndSensors();
     if (Audio) {
+      Audio.stopCurrentLaugh();
       Audio.playPop(false);
     }
 
-    // 瞬间切回 Lv.0 死鱼眼冷漠待机，带一点仰头回弹物理反差
+    // 瞬间切回 Lv.0 死鱼眼冷漠待机（清空仰头/捂肚弹簧，拉满反差感）
     if (Physics) {
       Physics.setHeatImmediate(0);
       var st = Physics.getState();
-      if (st && st.springs) {
-        st.springs.headPitch.value = 0.68;
-        st.springs.headPitch.velocity = -4.2;
-        st.springs.headTilt.value = 0.14;
-        st.springs.headTilt.velocity = -1.6;
-        st.springs.bodySquash.velocity = -2.0;
-        st.springs.bellyScaleX.velocity = 1.4;
-        st.springs.bellyScaleY.velocity = -1.2;
+      if (st) {
+        st.audioAmp = 0;
+        st.dizzyTimer = 0;
+        st.sourSpicyTimer = 0;
+        st.exhaustedTimer = 0;
+        st.blinkProgress = 0;
+        st.cameraShake = 0;
+        if (st.springs) {
+          var zeroSprings = [
+            'bellyX', 'bellyY', 'bellyDent',
+            'cheekLX', 'cheekLY', 'cheekRX', 'cheekRY',
+            'mouthPull', 'headTilt', 'headPitch', 'bodyBend',
+            'bodyBounceY', 'bodyOffsetX', 'footDodgeL', 'footDodgeR',
+            'sitProgress', 'collapseProgress', 'sunglassesSlip', 'faceSquash', 'fanFlutter'
+          ];
+          for (var i = 0; i < zeroSprings.length; i++) {
+            var sp = st.springs[zeroSprings[i]];
+            if (sp) {
+              sp.value = 0;
+              sp.velocity = 0;
+            }
+          }
+          if (st.springs.bellyScaleX) { st.springs.bellyScaleX.value = 1; st.springs.bellyScaleX.velocity = 0.65; }
+          if (st.springs.bellyScaleY) { st.springs.bellyScaleY.value = 1; st.springs.bellyScaleY.velocity = -0.65; }
+          if (st.springs.bodySquash) { st.springs.bodySquash.value = 0; st.springs.bodySquash.velocity = -0.75; }
+        }
+        updateHud(st, { level: 0, db: 0 });
       }
     }
 
     if (dom.appShell) {
       dom.appShell.classList.remove('is-start-screen');
     }
+    if (dom.startWhiteBg) {
+      dom.startWhiteBg.classList.add('is-leaving');
+    }
     if (dom.startScreen) {
       dom.startScreen.classList.add('is-leaving');
       setTimeout(function () {
-        if (dom.startScreen) {
-          dom.startScreen.classList.add('hidden');
-        }
-      }, 360);
+        if (dom.startScreen) dom.startScreen.classList.add('hidden');
+        if (dom.startWhiteBg) dom.startWhiteBg.classList.add('hidden');
+      }, 380);
     }
   }
 
@@ -641,6 +663,7 @@
 
     dom = {
       appShell: $('app'),
+      startWhiteBg: $('startWhiteBg'),
       startScreen: $('startScreen'),
       btnStartGame: $('btnStartGame'),
       laughLevelBadge: $('laughLevelBadge'),

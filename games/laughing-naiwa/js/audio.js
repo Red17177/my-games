@@ -8,9 +8,57 @@
 
   var Cfg = global.LaughConfig || {};
 
+  var FINALE_VOICE_ID = 'finale';
+  var FINALE_MP3_URL = './assets/finale-laugh.mp3';
+
+  // 将「终极压轴狂笑」真人 MP3 置顶注册到笑声库，并设为默认已解锁方便随时点播
+  (function registerFinaleVoice() {
+    if (!Cfg) return;
+    if (Array.isArray(Cfg.VOICES)) {
+      var exists = false;
+      for (var i = 0; i < Cfg.VOICES.length; i++) {
+        if (Cfg.VOICES[i] && Cfg.VOICES[i].id === FINALE_VOICE_ID) {
+          exists = true;
+          break;
+        }
+      }
+      if (!exists) {
+        Cfg.VOICES.unshift({
+          id: FINALE_VOICE_ID,
+          name: '终极压轴狂笑',
+          icon: '🔥',
+          desc: '真人压轴魔性大笑原声！Lv.4 缺氧狂暴必播，也可随时点播',
+          price: 0,
+          unlockedByDefault: true,
+          isFinaleMp3: true,
+          src: FINALE_MP3_URL,
+          synth: {
+            baseFreq: 210,
+            pitchJitter: 26,
+            syllableRate: 6.2,
+            syllableCount: [5, 8],
+            wave: 'sawtooth',
+            formantFreq: 840,
+            formantQ: 2.8,
+            breathMix: 0.24,
+            pitchContour: 'fall_bounce',
+            reverbMix: 0.14,
+            mouthGain: 1.25
+          }
+        });
+      }
+    }
+    if (Cfg.DEFAULT_SAVE && Array.isArray(Cfg.DEFAULT_SAVE.unlockedVoices)) {
+      if (Cfg.DEFAULT_SAVE.unlockedVoices.indexOf(FINALE_VOICE_ID) === -1) {
+        Cfg.DEFAULT_SAVE.unlockedVoices.unshift(FINALE_VOICE_ID);
+      }
+    }
+  })();
+
   var ctx = null;
   var masterGain = null;
   var voiceBus = null;
+  var voiceWarmFilter = null;
   var sfxBus = null;
   var dryGain = null;
   var wetGain = null;
@@ -24,6 +72,15 @@
   var analyserData = null;
   var recordDest = null;
   var noiseBuffer = null;
+
+  // 真人压轴大笑 MP3 节点（HTMLAudioElement + createMediaElementSource + 独立 AnalyserNode）
+  var finaleAudioEl = null;
+  var finaleMediaSource = null;
+  var finaleGain = null;
+  var finaleAnalyser = null;
+  var finaleAnalyserData = null;
+  var finaleDirectFallback = false;
+  var finaleLastManualPlayAt = 0;
 
   var isMuted = false;
   var sceneReverb = 0.08;
@@ -119,6 +176,13 @@
     voiceBus = ctx.createGain();
     voiceBus.gain.value = 1.0;
 
+    // 合成笑声专用暖声柔化滤波（平滑滚降 3.4kHz 以上电子尖刺，不影响原声 MP3）
+    voiceWarmFilter = ctx.createBiquadFilter();
+    voiceWarmFilter.type = 'lowpass';
+    voiceWarmFilter.frequency.value = 3400;
+    voiceWarmFilter.Q.value = 0.55;
+    voiceWarmFilter.connect(voiceBus);
+
     sfxBus = ctx.createGain();
     sfxBus.gain.value = 0.95;
 
@@ -171,6 +235,8 @@
 
     // 持续电风扇风噪底音（默认静音，风扇靠近时拉起）
     setupFanNoise();
+    // 预搭建真人压轴大笑 MP3 的 MediaElementSource + AnalyserNode 路由
+    setupFinaleAudioGraph();
     updateReverbMix();
 
     if (ctx.state === 'suspended') {
@@ -178,6 +244,64 @@
     }
 
     return true;
+  }
+
+  function ensureFinaleAudioElement() {
+    if (finaleAudioEl) return finaleAudioEl;
+    if (typeof global.Audio !== 'function' && typeof document === 'undefined') return null;
+
+    try {
+      var el = typeof global.Audio === 'function' ? new global.Audio() : document.createElement('audio');
+      el.src = FINALE_MP3_URL;
+      el.preload = 'auto';
+      el.loop = false;
+      el.playsInline = true;
+      el.setAttribute && el.setAttribute('playsinline', 'true');
+      finaleAudioEl = el;
+      return finaleAudioEl;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setupFinaleAudioGraph() {
+    var el = ensureFinaleAudioElement();
+    if (!ctx || !el || finaleMediaSource || finaleDirectFallback) return;
+
+    try {
+      finaleMediaSource = ctx.createMediaElementSource(el);
+      finaleGain = ctx.createGain();
+      finaleGain.gain.value = 1.06;
+
+      finaleAnalyser = ctx.createAnalyser();
+      finaleAnalyser.fftSize = 512;
+      finaleAnalyser.smoothingTimeConstant = 0.52;
+      finaleAnalyserData = new Uint8Array(finaleAnalyser.fftSize);
+
+      // 原汁原味直连 voiceBus（旁路合成器低通，保留 MP3 真实细节，同时接入电风扇/混响/静音/录屏）
+      finaleMediaSource.connect(finaleGain);
+      finaleGain.connect(voiceBus);
+      finaleGain.connect(finaleAnalyser);
+      el.muted = false;
+      el.volume = 1.0;
+    } catch (err) {
+      // 极端环境回退到原生 HTMLAudioElement 直接播放，保证不静音、不报错
+      finaleDirectFallback = true;
+      el.muted = isMuted;
+      el.volume = 0.96;
+    }
+  }
+
+  function isFinalePlaying() {
+    return !!(finaleAudioEl && !finaleAudioEl.paused && !finaleAudioEl.ended);
+  }
+
+  function stopFinaleAudio() {
+    if (!finaleAudioEl) return;
+    try {
+      finaleAudioEl.pause();
+      finaleAudioEl.currentTime = 0;
+    } catch (e) {}
   }
 
   function setupFanNoise() {
@@ -248,6 +372,9 @@
     if (ctx && masterGain) {
       masterGain.gain.setTargetAtTime(isMuted ? 0 : 0.92, ctx.currentTime, 0.03);
     }
+    if (finaleAudioEl && finaleDirectFallback) {
+      finaleAudioEl.muted = isMuted;
+    }
     return isMuted;
   }
 
@@ -255,7 +382,7 @@
     return isMuted;
   }
 
-  // ==================== 2. 10 种魔性笑声程序化合成 ====================
+  // ==================== 2. 真人压轴大笑 MP3 与柔和拟人笑声合成 ====================
 
   function resolveVoiceConfig(voiceId) {
     var list = Cfg.VOICES || [];
@@ -281,9 +408,14 @@
 
   function pickRandomVoiceId() {
     var list = Cfg.VOICES || [];
-    if (!list.length) return 'signature';
-    var idx = Math.floor(Math.random() * list.length);
-    return list[idx].id;
+    var pool = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id !== FINALE_VOICE_ID) {
+        pool.push(list[i].id);
+      }
+    }
+    if (!pool.length) return 'signature';
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function trackNode(node, stopAt) {
@@ -301,7 +433,80 @@
       clearTimeout(activeVoiceTimers[i]);
     }
     activeVoiceTimers = [];
+    stopFinaleAudio();
     laughEndTimestamp = 0;
+  }
+
+  function playFinaleMp3(opts) {
+    opts = opts || {};
+    ensureRunning();
+    setupFinaleAudioGraph();
+
+    var el = ensureFinaleAudioElement();
+    if (!el) return null;
+
+    var nowSec = ctx ? ctx.currentTime : 0;
+    var knownDur = (typeof el.duration === 'number' && isFinite(el.duration) && el.duration > 0.25)
+      ? el.duration
+      : 6.2;
+
+    // Lv.4 缺氧狂暴期间 physics 每 ~0.88s 会轮询触发一次，已在播放时不打断重头来
+    if (opts.keepIfPlaying && isFinalePlaying()) {
+      var remain = Math.max(0.4, knownDur - (el.currentTime || 0));
+      laughEndTimestamp = Math.max(laughEndTimestamp, nowSec + remain);
+      return {
+        voiceId: FINALE_VOICE_ID,
+        duration: remain,
+        isFinaleMp3: true
+      };
+    }
+
+    // 手动点播防极短连点抖动
+    var nowMs = Date.now();
+    if (!opts.keepIfPlaying && isFinalePlaying() && nowMs - finaleLastManualPlayAt < 140) {
+      return {
+        voiceId: FINALE_VOICE_ID,
+        duration: Math.max(0.5, knownDur - (el.currentTime || 0)),
+        isFinaleMp3: true
+      };
+    }
+    finaleLastManualPlayAt = nowMs;
+
+    updateReverbMix(0.06);
+
+    try {
+      el.pause();
+      el.currentTime = 0;
+      el.playbackRate = 1.0;
+      if (finaleDirectFallback) {
+        el.muted = isMuted;
+        el.volume = 0.96;
+      } else {
+        el.muted = false;
+        el.volume = 1.0;
+      }
+      var playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(function () {
+          // 浏览器策略或离线异常时静默回退到柔和合成大笑
+          if (!opts.noFallback) {
+            playLaugh('signature', opts.fallbackLevel || 3, {
+              forceImmediate: true,
+              skipFinaleMp3: true
+            });
+          }
+        });
+      }
+    } catch (e) {
+      return null;
+    }
+
+    laughEndTimestamp = Math.max(laughEndTimestamp, nowSec + knownDur);
+    return {
+      voiceId: FINALE_VOICE_ID,
+      duration: knownDur,
+      isFinaleMp3: true
+    };
   }
 
   function tryPlayExternalVoice(voiceId, intensity) {
@@ -332,65 +537,121 @@
   }
 
   /**
-   * 合成单个笑声音节（双共振峰人声腔体 + 呼吸噪声 + 风格化包络）
+   * 自然换气吸气声（让笑声分句停顿更真实滑稽）
+   */
+  function scheduleBreathInhale(start, dur, gainLevel) {
+    if (!noiseBuffer) return;
+    var d = Math.max(0.055, dur || 0.085);
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(980, start);
+    bp.frequency.exponentialRampToValueAtTime(1650, start + d);
+    bp.Q.value = 1.6;
+
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(gainLevel || 0.065, start + d * 0.45);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + d);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(voiceWarmFilter || voiceBus);
+    src.start(start, Math.random() * 0.9, d + 0.02);
+    trackNode(src, start + d + 0.03);
+  }
+
+  /**
+   * 合成单个柔和拟人笑声音节（声门低通柔化 + 双并联共振峰腔体 + 自然气息）
    */
   function scheduleLaughSyllable(opts) {
     var start = opts.start;
-    var dur = Math.max(0.045, opts.dur);
-    var freq = Math.max(65, opts.freq);
-    var endFreq = Math.max(60, opts.endFreq || freq * 0.88);
+    var dur = Math.max(0.055, opts.dur);
+    var freq = Math.max(68, opts.freq);
+    var endFreq = Math.max(62, opts.endFreq || freq * 0.86);
     var peakGain = opts.gain;
-    var synth = opts.synth;
+    var synth = opts.synth || {};
     var voiceId = opts.voiceId;
+    var dest = voiceWarmFilter || voiceBus;
 
+    // 柔和圆润的音节包络（避免电子方波硬起音）
     var envGain = ctx.createGain();
+    var attack = Math.min(0.032, dur * 0.30);
     envGain.gain.setValueAtTime(0.0001, start);
-    envGain.gain.linearRampToValueAtTime(peakGain, start + Math.min(0.024, dur * 0.28));
-    envGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peakGain * 0.55), start + dur * 0.68);
+    envGain.gain.linearRampToValueAtTime(peakGain, start + attack);
+    envGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peakGain * 0.62), start + dur * 0.66);
     envGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
-    // 主共振峰滤波器（模拟“哈/鹅/桀”口腔形状）
+    // 声门暖声预滤波：提前削掉生硬高频谐波，彻底去掉电子蜂鸣感
+    var glottalLp = ctx.createBiquadFilter();
+    glottalLp.type = 'lowpass';
+    var glottalCut = voiceId === 'leak' ? 2400
+      : (voiceId === 'kettle' ? 2150
+      : (voiceId === 'villain' ? 1180
+      : (voiceId === 'robot' ? 1750 : 1650)));
+    glottalLp.frequency.setValueAtTime(glottalCut, start);
+    glottalLp.frequency.exponentialRampToValueAtTime(Math.max(620, glottalCut * 0.72), start + dur);
+    glottalLp.Q.value = 0.7;
+
+    // 并联双共振峰口腔腔体（F1 胸腔/元音厚重感 + F2 口腔辨识度，温和 Q 值不刺耳）
+    var f1Base = Math.max(320, Math.min(2200, opts.formant1 || synth.formantFreq || 760));
+    var f1End = opts.formant1End ? Math.max(280, Math.min(2400, opts.formant1End)) : (f1Base * 0.90);
+    var f1Q = Math.min(3.4, Math.max(1.5, (opts.formantQ || synth.formantQ || 2.6) * 0.62));
+
     var f1 = ctx.createBiquadFilter();
     f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(opts.formant1 || synth.formantFreq || 860, start);
-    if (opts.formant1End) {
-      f1.frequency.exponentialRampToValueAtTime(opts.formant1End, start + dur);
-    }
-    f1.Q.value = opts.formantQ || synth.formantQ || 3.2;
+    f1.frequency.setValueAtTime(f1Base, start);
+    f1.frequency.exponentialRampToValueAtTime(f1End, start + dur);
+    f1.Q.value = f1Q;
 
-    // 第二共振峰（提升拟人辨识度与清晰度）
+    var f1Gain = ctx.createGain();
+    f1Gain.gain.value = 0.88;
+
+    var f2Base = Math.min(2650, Math.max(920, opts.formant2 || f1Base * 1.78));
     var f2 = ctx.createBiquadFilter();
-    f2.type = 'peaking';
-    f2.frequency.value = Math.min(3600, (opts.formant1 || synth.formantFreq || 860) * 1.95);
-    f2.Q.value = 2.6;
-    f2.gain.value = voiceId === 'kettle' ? 11 : 6.5;
+    f2.type = 'bandpass';
+    f2.frequency.setValueAtTime(f2Base, start);
+    f2.frequency.exponentialRampToValueAtTime(f2Base * 0.88, start + dur);
+    f2.Q.value = voiceId === 'kettle' ? 3.0 : 2.1;
 
-    // 主声带振荡器 + 副谐波振荡器
+    var f2Gain = ctx.createGain();
+    f2Gain.gain.value = voiceId === 'kettle' ? 0.56 : 0.42;
+
+    // 声带主振荡器（温润三角/柔化锯齿组合，避免尖锐脉冲）
     var osc = ctx.createOscillator();
-    osc.type = opts.wave || synth.wave || 'sawtooth';
+    var rawWave = opts.wave || synth.wave || 'sawtooth';
+    osc.type = (rawWave === 'square' && voiceId !== 'robot' && voiceId !== 'autotune') ? 'triangle' : rawWave;
     osc.frequency.setValueAtTime(freq, start);
-
     if (opts.midFreq) {
-      osc.frequency.exponentialRampToValueAtTime(opts.midFreq, start + dur * 0.45);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(62, opts.midFreq), start + dur * 0.42);
       osc.frequency.exponentialRampToValueAtTime(endFreq, start + dur);
     } else {
       osc.frequency.exponentialRampToValueAtTime(endFreq, start + dur);
     }
 
+    var oscGain = ctx.createGain();
+    oscGain.gain.value = osc.type === 'sawtooth' ? 0.52 : (osc.type === 'square' ? 0.42 : 0.72);
+
+    // 温润胸腔基频振荡器（正弦/三角补厚，让人声感圆润饱满）
     var subOsc = ctx.createOscillator();
-    subOsc.type = 'triangle';
-    subOsc.frequency.setValueAtTime(freq * (voiceId === 'villain' ? 0.5 : 1.007), start);
-    subOsc.frequency.exponentialRampToValueAtTime(endFreq * (voiceId === 'villain' ? 0.5 : 1.007), start + dur);
+    subOsc.type = voiceId === 'villain' ? 'triangle' : 'sine';
+    var subRatio = voiceId === 'villain' ? 0.5 : 0.996;
+    subOsc.frequency.setValueAtTime(freq * subRatio, start);
+    subOsc.frequency.exponentialRampToValueAtTime(endFreq * subRatio, start + dur);
 
     var subGain = ctx.createGain();
-    subGain.gain.value = voiceId === 'villain' ? 0.55 : 0.28;
+    subGain.gain.value = voiceId === 'villain' ? 0.52 : 0.44;
 
-    // 晕笑：强颤音 LFO
-    if (synth.vibratoRate && synth.vibratoDepth) {
+    // 轻微自然人声颤音（或晕笑强颤音）
+    var vibRate = synth.vibratoRate || (5.2 + Math.random() * 1.8);
+    var vibDepth = synth.vibratoDepth ? Math.min(34, synth.vibratoDepth * 0.75) : (freq * 0.016);
+    if (voiceId !== 'robot' && voiceId !== 'autotune') {
       var vib = ctx.createOscillator();
       var vibGain = ctx.createGain();
-      vib.frequency.value = synth.vibratoRate;
-      vibGain.gain.value = synth.vibratoDepth;
+      vib.frequency.value = vibRate;
+      vibGain.gain.value = vibDepth;
       vib.connect(vibGain);
       vibGain.connect(osc.frequency);
       vibGain.connect(subOsc.frequency);
@@ -399,16 +660,16 @@
       trackNode(vib, start + dur + 0.03);
     }
 
-    // 机械假笑：环形调制金属声
+    // 机械假笑：温和环形调制
     var voiceOutNode = envGain;
     if (synth.ringModFreq) {
       var ringCarrier = ctx.createOscillator();
       ringCarrier.type = 'sine';
       ringCarrier.frequency.value = synth.ringModFreq;
       var ringGain = ctx.createGain();
-      ringGain.gain.value = 0.45;
+      ringGain.gain.value = 0.28;
       var ringAmp = ctx.createGain();
-      ringAmp.gain.value = 0.65;
+      ringAmp.gain.value = 0.72;
       ringCarrier.connect(ringGain);
       ringGain.connect(ringAmp.gain);
       envGain.connect(ringAmp);
@@ -418,128 +679,196 @@
       trackNode(ringCarrier, start + dur + 0.03);
     }
 
-    osc.connect(f1);
+    osc.connect(oscGain);
+    oscGain.connect(glottalLp);
     subOsc.connect(subGain);
-    subGain.connect(f1);
+    subGain.connect(glottalLp);
 
-    // 气息 / 漏气 / 猪叫抽气噪声层
-    var breathMix = typeof opts.breathMix === 'number' ? opts.breathMix : (synth.breathMix || 0.2);
+    glottalLp.connect(f1);
+    glottalLp.connect(f2);
+    f1.connect(f1Gain);
+    f2.connect(f2Gain);
+    f1Gain.connect(envGain);
+    f2Gain.connect(envGain);
+
+    // 气息 / 噗嗤呼气噪声层（起音前先有一丝“h-”吐气感，更像真人在笑）
+    var breathMix = typeof opts.breathMix === 'number' ? opts.breathMix : (synth.breathMix || 0.24);
     if (breathMix > 0.02 && noiseBuffer) {
       var nSrc = ctx.createBufferSource();
       nSrc.buffer = noiseBuffer;
       var nFilter = ctx.createBiquadFilter();
-      nFilter.type = voiceId === 'leak' ? 'highpass' : 'bandpass';
-      nFilter.frequency.value = voiceId === 'leak' ? 2800 : (opts.isSnort ? 950 : 1750);
-      nFilter.Q.value = voiceId === 'leak' ? 1.8 : 2.2;
+      nFilter.type = 'bandpass';
+      nFilter.frequency.value = voiceId === 'leak' ? 2350 : (opts.isSnort ? 860 : 1450);
+      nFilter.Q.value = voiceId === 'leak' ? 1.9 : 1.5;
 
       var nGain = ctx.createGain();
       nGain.gain.setValueAtTime(0.0001, start);
-      nGain.gain.linearRampToValueAtTime(peakGain * breathMix, start + Math.min(0.018, dur * 0.25));
-      nGain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      nGain.gain.linearRampToValueAtTime(peakGain * breathMix * 0.72, start + Math.min(0.022, dur * 0.26));
+      nGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.92);
 
       nSrc.connect(nFilter);
       nFilter.connect(nGain);
-      nGain.connect(voiceBus);
+      nGain.connect(dest);
       nSrc.start(start, Math.random() * 1.1, dur + 0.02);
       trackNode(nSrc, start + dur + 0.03);
     }
 
-    f1.connect(f2);
-    f2.connect(envGain);
-    voiceOutNode.connect(voiceBus);
+    voiceOutNode.connect(dest);
 
     osc.start(start);
     subOsc.start(start);
-    osc.stop(start + dur + 0.025);
-    subOsc.stop(start + dur + 0.025);
-    trackNode(osc, start + dur + 0.03);
-    trackNode(subOsc, start + dur + 0.03);
+    osc.stop(start + dur + 0.03);
+    subOsc.stop(start + dur + 0.03);
+    trackNode(osc, start + dur + 0.035);
+    trackNode(subOsc, start + dur + 0.035);
   }
 
   /**
-   * 猪叫抽气吸音“哼哧！”
+   * 猪叫抽气吸音“哼哧！”（柔和鼻腔共振，不刺耳）
    */
   function schedulePigSnort(start, intensity) {
-    var dur = 0.14 + Math.random() * 0.06;
+    var dur = 0.15 + Math.random() * 0.06;
+    var dest = voiceWarmFilter || voiceBus;
+
     var osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(92, start);
-    osc.frequency.exponentialRampToValueAtTime(195 + intensity * 65, start + dur * 0.72);
-    osc.frequency.exponentialRampToValueAtTime(130, start + dur);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(95, start);
+    osc.frequency.exponentialRampToValueAtTime(178 + intensity * 48, start + dur * 0.72);
+    osc.frequency.exponentialRampToValueAtTime(122, start + dur);
+
+    var rasp = ctx.createOscillator();
+    rasp.type = 'sawtooth';
+    rasp.frequency.setValueAtTime(95, start);
+    rasp.frequency.exponentialRampToValueAtTime(178 + intensity * 48, start + dur * 0.72);
+    var raspGain = ctx.createGain();
+    raspGain.gain.value = 0.28;
 
     var bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(420, start);
-    bp.frequency.exponentialRampToValueAtTime(1150, start + dur);
-    bp.Q.value = 5.5;
+    bp.frequency.setValueAtTime(380, start);
+    bp.frequency.exponentialRampToValueAtTime(960, start + dur);
+    bp.Q.value = 3.2;
 
     var g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(0.32 + intensity * 0.22, start + 0.025);
+    g.gain.linearRampToValueAtTime(0.28 + intensity * 0.16, start + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
 
     osc.connect(bp);
+    rasp.connect(raspGain);
+    raspGain.connect(bp);
     bp.connect(g);
-    g.connect(voiceBus);
+    g.connect(dest);
     osc.start(start);
+    rasp.start(start);
     osc.stop(start + dur + 0.02);
+    rasp.stop(start + dur + 0.02);
+    trackNode(osc, start + dur + 0.03);
+    trackNode(rasp, start + dur + 0.03);
 
     if (noiseBuffer) {
       var ns = ctx.createBufferSource();
       ns.buffer = noiseBuffer;
       var nf = ctx.createBiquadFilter();
       nf.type = 'bandpass';
-      nf.frequency.value = 780;
-      nf.Q.value = 4.2;
+      nf.frequency.value = 720;
+      nf.Q.value = 2.6;
       var ng = ctx.createGain();
       ng.gain.setValueAtTime(0.0001, start);
-      ng.gain.linearRampToValueAtTime(0.18 + intensity * 0.12, start + 0.03);
+      ng.gain.linearRampToValueAtTime(0.16 + intensity * 0.1, start + 0.035);
       ng.gain.exponentialRampToValueAtTime(0.0001, start + dur);
       ns.connect(nf);
       nf.connect(ng);
-      ng.connect(voiceBus);
+      ng.connect(dest);
       ns.start(start, Math.random(), dur + 0.02);
+      trackNode(ns, start + dur + 0.03);
     }
   }
 
   /**
-   * 烧水壶高音啸叫尾音
+   * 柔和鹅叫/水壶气声尾音（去掉尖锐正弦蜂鸣，改为带气声颤动的滑稽鹅鸣）
    */
   function scheduleKettleWhistle(start, dur, intensity) {
+    var d = Math.max(0.14, dur || 0.22);
+    var dest = voiceWarmFilter || voiceBus;
+
     var osc = ctx.createOscillator();
-    osc.type = 'sine';
-    var fStart = 1150 + intensity * 450;
+    osc.type = 'triangle';
+    var fStart = 520 + intensity * 165;
     osc.frequency.setValueAtTime(fStart, start);
-    osc.frequency.exponentialRampToValueAtTime(fStart * 1.48, start + dur * 0.78);
-    osc.frequency.exponentialRampToValueAtTime(fStart * 1.12, start + dur);
+    osc.frequency.exponentialRampToValueAtTime(fStart * 1.38, start + d * 0.62);
+    osc.frequency.exponentialRampToValueAtTime(fStart * 0.94, start + d);
+
+    var vib = ctx.createOscillator();
+    var vibG = ctx.createGain();
+    vib.frequency.value = 11.5;
+    vibG.gain.value = 18;
+    vib.connect(vibG);
+    vibG.connect(osc.frequency);
+
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1180, start);
+    bp.frequency.exponentialRampToValueAtTime(1620, start + d * 0.65);
+    bp.Q.value = 2.4;
 
     var g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, start);
-    g.gain.linearRampToValueAtTime(0.16 + intensity * 0.14, start + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    g.gain.linearRampToValueAtTime(0.18 + intensity * 0.10, start + 0.045);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + d);
 
-    osc.connect(g);
-    g.connect(voiceBus);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
     osc.start(start);
-    osc.stop(start + dur + 0.02);
+    vib.start(start);
+    osc.stop(start + d + 0.025);
+    vib.stop(start + d + 0.025);
+    trackNode(osc, start + d + 0.03);
+    trackNode(vib, start + d + 0.03);
+
+    // 叠一层柔和漏气蒸汽感
+    scheduleBreathInhale(start + 0.01, d * 0.9, 0.075 + intensity * 0.04);
   }
 
   /**
    * 播放指定类型的魔性笑声
-   * @param {string} voiceId - 10 种笑声 ID 或 'random'
+   * - Lv.4 缺氧狂暴：必播真人压轴大笑 MP3 (./assets/finale-laugh.mp3)
+   * - 点播 'finale'：随时播放真人压轴大笑 MP3
+   * - Lv.1~Lv.3：柔和共振峰滤波 + 自然分句停顿的拟人搞笑合成笑声
+   * @param {string} voiceId - 笑声 ID 或 'random'
    * @param {number} level - 情绪等级 1~4
-   * @param {object} [options] - { forceImmediate, burstScale }
+   * @param {object} [options] - { forceImmediate, burstScale, short, skipFinaleMp3 }
    * @returns {object} { voiceId, duration }
    */
   function playLaugh(voiceId, level, options) {
     if (!ensureRunning()) return { voiceId: voiceId || 'signature', duration: 0 };
 
     options = options || {};
-    var resolvedId = (!voiceId || voiceId === 'random') ? pickRandomVoiceId() : voiceId;
-    var cfg = resolveVoiceConfig(resolvedId);
-    var synth = cfg.synth;
     var lvl = Math.max(1, Math.min(4, level || 2));
-    var intensity = Math.min(1.25, (lvl - 0.35) / 3.1 * (options.burstScale || 1));
+    var resolvedId = (!voiceId || voiceId === 'random') ? pickRandomVoiceId() : voiceId;
+
+    // 1) Lv.4 终极狂暴/缺氧失控专属必播真人压轴 MP3（播放中不被 0.88s 轮询打断）
+    if (lvl >= 4 && !options.skipFinaleMp3) {
+      var lv4Res = playFinaleMp3({
+        keepIfPlaying: true,
+        fallbackLevel: 3
+      });
+      if (lv4Res) return lv4Res;
+    }
+
+    // 2) 在笑声库随时点播「终极压轴狂笑」真人 MP3
+    if (resolvedId === FINALE_VOICE_ID && !options.skipFinaleMp3) {
+      var manualRes = playFinaleMp3({
+        keepIfPlaying: false,
+        fallbackLevel: lvl
+      });
+      if (manualRes) return manualRes;
+    }
+
+    var cfg = resolveVoiceConfig(resolvedId);
+    var synth = cfg.synth || {};
+    var intensity = Math.min(1.18, (lvl - 0.35) / 2.9 * (options.burstScale || 1));
 
     // 优先检查外部音频占位口
     if (tryPlayExternalVoice(resolvedId, intensity)) {
@@ -549,7 +878,7 @@
     // 调整本次笑声混响强度
     updateReverbMix(synth.reverbMix || 0.12);
 
-    var startDelay = (!options.forceImmediate && synth.delayBeforeLaugh) ? synth.delayBeforeLaugh : 0.01;
+    var startDelay = (!options.forceImmediate && synth.delayBeforeLaugh) ? synth.delayBeforeLaugh : 0.012;
     var now = ctx.currentTime;
     var cursor = now + startDelay;
 
@@ -560,128 +889,153 @@
 
     var minC = synth.syllableCount ? synth.syllableCount[0] : 4;
     var maxC = synth.syllableCount ? synth.syllableCount[1] : 7;
-    var count = Math.round(minC + (maxC - minC) * Math.min(1, (lvl - 1) / 3));
-    if (lvl === 4) count += 2;
-    if (options.short) count = Math.max(2, Math.floor(count * 0.55));
+    var count = Math.round(minC + (maxC - minC) * Math.min(1, (lvl - 1) / 2.5));
+    if (lvl === 1) count = Math.min(count, 4); // Lv.1 憋笑更短促克制
+    if (options.short) count = Math.max(2, Math.floor(count * 0.58));
 
-    // 随情绪等级提升语速与音高
-    var speedBoost = 1 + (lvl - 1) * 0.14;
-    var pitchBoost = 1 + (lvl - 1) * 0.085;
-    var baseStep = 1 / ((synth.syllableRate || 6.0) * speedBoost);
+    // 随情绪等级微调语速与音高（更温和自然，不发尖）
+    var speedBoost = lvl === 1 ? 0.88 : (1 + (lvl - 1) * 0.10);
+    var pitchBoost = lvl === 1 ? 0.94 : (1 + (lvl - 1) * 0.065);
+    var baseStep = 1 / ((synth.syllableRate || 5.8) * speedBoost);
+
+    // 自然喜剧节奏断句点（例如“哈哈 — 哈哈哈”或憋笑“噗…嗤—噗”）
+    var phraseBreakIdx = count >= 5 ? (lvl === 1 ? 1 : (Math.random() < 0.55 ? 2 : 3)) : -1;
 
     for (var i = 0; i < count; i++) {
       var progress = count > 1 ? i / (count - 1) : 0;
       var step = baseStep;
-      var dur = step * 0.64;
-      var freq = synth.baseFreq * pitchBoost;
+      var dur = step * (lvl === 1 ? 0.52 : 0.66);
+      var freq = (synth.baseFreq || 210) * pitchBoost;
       var midFreq = null;
-      var endFreq = freq * 0.85;
-      var f1 = synth.formantFreq || 860;
+      var endFreq = freq * 0.84;
+      var f1 = synth.formantFreq || 760;
       var f1End = null;
-      var gain = (0.28 + intensity * 0.24) * (1 - progress * 0.16);
-      var jitter = (Math.random() - 0.5) * 2 * (synth.pitchJitter || 0);
+      var f2 = null;
+      var waveOverride = null;
+      var breathOverride = null;
+      var gain = (lvl === 1 ? 0.22 : (0.27 + intensity * 0.21)) * (1 - progress * 0.14);
+      var jitter = (Math.random() - 0.5) * 2 * Math.min(38, synth.pitchJitter || 16);
+
+      // Lv.1 憋笑破防：整体更气声、口型微闭、音节短促像“噗嗤…哧”
+      if (lvl === 1 && resolvedId !== 'robot' && resolvedId !== 'autotune') {
+        waveOverride = 'triangle';
+        breathOverride = Math.min(0.85, (synth.breathMix || 0.25) + 0.34);
+        f1 = Math.min(1150, f1 * 0.82);
+        dur = step * 0.48;
+      }
 
       switch (resolvedId) {
         case 'signature':
-          // 招牌奶蛙大笑：前高后坠+魔性弹性
-          freq = (synth.baseFreq * pitchBoost) * (1.14 - progress * 0.26) + jitter;
-          midFreq = freq * 1.07;
+          // 招牌憨笑：圆润温暖的“哈·哈—哈哈哈哈”，带憨厚落尾
+          freq = (synth.baseFreq * pitchBoost) * (1.10 - progress * 0.22) + jitter * 0.7;
+          midFreq = freq * 1.06;
           endFreq = freq * 0.78;
-          f1 = 820 + (1 - progress) * 260;
+          f1 = (lvl === 1 ? 620 : 720) + (1 - progress) * 190;
+          f2 = 1320 + (1 - progress) * 240;
+          if (i === 0 || i === phraseBreakIdx + 1) gain *= 1.12;
           break;
 
         case 'kettle':
-          // 烧水壶鹅叫：越笑越高，穿插大鹅嘎嘎与水壶啸叫
-          freq = (synth.baseFreq * pitchBoost) * (0.85 + progress * 0.52) + jitter;
-          midFreq = freq * 1.18;
-          endFreq = freq * 0.94;
-          f1 = 1600 + progress * 750;
-          f1End = f1 * 1.2;
-          if (i === count - 1 || (lvl >= 3 && i === Math.floor(count / 2))) {
-            scheduleKettleWhistle(cursor + 0.02, step * 1.45, intensity);
+          // 烧水壶鹅叫：柔和腔体模拟滑稽大鹅“嘎—嘎—嘎”+ 气声水壶尾音
+          freq = Math.min(520, (310 * pitchBoost) * (0.90 + progress * 0.38) + jitter * 0.65);
+          midFreq = freq * 1.15;
+          endFreq = freq * 0.88;
+          dur = step * 0.70;
+          f1 = 1020 + progress * 380;
+          f1End = f1 * 1.14;
+          f2 = 1860 + progress * 320;
+          waveOverride = 'triangle';
+          breathOverride = 0.42;
+          if (i === count - 1 || (lvl >= 3 && i === phraseBreakIdx)) {
+            scheduleKettleWhistle(cursor + 0.03, step * 1.35, intensity);
           }
           break;
 
         case 'piggy':
-          // 猪叫抽气：偶数拍大笑，随机穿插猛吸猪叫
+          // 猪叫抽气：偶数拍憨笑，穿插真实感哼哧抽气
           if (i > 0 && (i % 2 === 1 || Math.random() < (synth.snortChance || 0.5))) {
             schedulePigSnort(cursor, intensity);
-            cursor += step * 1.12;
+            cursor += step * 1.24;
             continue;
           }
-          freq = (synth.baseFreq * pitchBoost) * (1.05 - progress * 0.15) + jitter;
-          endFreq = freq * 0.72;
-          f1 = 620 + Math.random() * 140;
+          freq = (synth.baseFreq * pitchBoost) * (1.04 - progress * 0.14) + jitter * 0.7;
+          endFreq = freq * 0.74;
+          f1 = 580 + Math.random() * 130;
+          f2 = 1180 + Math.random() * 180;
           break;
 
         case 'leak':
-          // 漏气憋笑：高频呲呲漏气 + 短促憋不住的噗哧
-          dur = step * 0.52;
-          freq = (synth.baseFreq * pitchBoost) * (1.0 + progress * 0.22) + jitter;
-          endFreq = freq * 1.12;
-          f1 = 2200 + Math.random() * 600;
-          gain *= 0.85;
+          // 漏气憋笑：柔和呲呲漏气 + 短促憋不住的噗哧
+          dur = step * 0.48;
+          freq = (240 * pitchBoost) * (1.0 + progress * 0.16) + jitter * 0.6;
+          endFreq = freq * 1.08;
+          f1 = 1550 + Math.random() * 360;
+          waveOverride = 'sine';
+          breathOverride = 0.76;
+          gain *= 0.84;
           break;
 
         case 'delayed':
-          // 延迟反射弧：前面憋住，爆笑第一声最响
-          freq = (synth.baseFreq * pitchBoost) * (1.28 - progress * 0.34) + jitter;
-          midFreq = freq * 1.12;
-          endFreq = freq * 0.74;
-          gain *= (i === 0 ? 1.35 : 1.0);
+          // 延迟反射弧：憋住后第一声憨厚爆笑最响，后半段松弛停顿
+          freq = (synth.baseFreq * pitchBoost) * (1.22 - progress * 0.28) + jitter * 0.7;
+          midFreq = freq * 1.10;
+          endFreq = freq * 0.76;
+          f1 = 760 + (1 - progress) * 220;
+          gain *= (i === 0 ? 1.28 : 0.96);
           break;
 
         case 'autotune': {
-          // 电音混响笑：严格量化在五声音阶上，带清晰电子阶梯滑音
+          // 电音混响笑：柔化方波+三角混合，清晰五声音阶不刺耳
           var scale = synth.scaleSteps || [0, 2, 4, 7, 9, 12];
           var semi = scale[(i + lvl) % scale.length];
-          freq = synth.baseFreq * Math.pow(2, semi / 12);
-          endFreq = freq * 1.002;
-          dur = step * 0.78;
-          f1 = 1100 + (semi / 12) * 700;
+          freq = (synth.baseFreq || 246.9) * Math.pow(2, semi / 12);
+          endFreq = freq * 1.003;
+          dur = step * 0.74;
+          f1 = 920 + (semi / 12) * 480;
           break;
         }
 
         case 'glitch': {
-          // 鬼畜变速笑：倍速递增 + 突然切片降速
-          var warp = (i % 3 === 2) ? 0.55 : (1.25 + progress * 0.85);
+          // 鬼畜变速笑：幽默变速切片，控制频率上限避免尖锐
+          var warp = (i % 3 === 2) ? 0.62 : (1.18 + progress * 0.68);
           step = baseStep / warp;
-          dur = step * 0.68;
-          freq = (synth.baseFreq * pitchBoost) * (i % 2 === 0 ? 1.35 : 0.78) + jitter;
-          endFreq = freq * (i % 2 === 0 ? 0.72 : 1.25);
-          f1 = 900 + (i % 4) * 320;
+          dur = step * 0.64;
+          freq = Math.min(460, (240 * pitchBoost) * (i % 2 === 0 ? 1.24 : 0.82) + jitter * 0.65);
+          endFreq = freq * (i % 2 === 0 ? 0.78 : 1.16);
+          f1 = 760 + (i % 4) * 210;
           break;
         }
 
         case 'villain':
-          // 反派桀桀笑：低沉诡异上挑
-          freq = (synth.baseFreq * (0.94 + lvl * 0.04)) * (0.9 + progress * 0.26) + jitter * 0.5;
-          midFreq = freq * 1.14;
+          // 反派桀桀笑：浑厚胸腔低笑带诡异上挑
+          freq = (synth.baseFreq * (0.94 + lvl * 0.04)) * (0.92 + progress * 0.22) + jitter * 0.45;
+          midFreq = freq * 1.12;
           endFreq = freq * 0.84;
           dur = step * 0.74;
-          f1 = 480 + progress * 180;
-          gain *= 1.15;
+          f1 = 460 + progress * 150;
+          f2 = 1040 + progress * 180;
+          gain *= 1.1;
           break;
 
         case 'robot':
-          // 机械假笑：极度平直呆板的“哈·哈·哈”
-          freq = synth.baseFreq * (i === count - 1 ? 0.88 : 1.0);
+          // 机械假笑：礼貌呆板但温和不刺耳的“哈·哈·哈”
+          freq = (synth.baseFreq || 190) * (i === count - 1 ? 0.88 : 1.0);
           endFreq = freq;
-          dur = step * 0.48;
-          f1 = 1150;
+          dur = step * 0.46;
+          f1 = 980;
           break;
 
         case 'dizzy':
-          // 晕笑：摇晃迷糊拉长音
-          step = baseStep * (0.95 + Math.sin(i * 1.6) * 0.22);
-          dur = step * 0.82;
-          freq = (synth.baseFreq * pitchBoost) * (1.0 + Math.sin(i * 1.3) * 0.24);
+          // 晕笑：摇晃迷糊软糯拉长音
+          step = baseStep * (0.98 + Math.sin(i * 1.6) * 0.2);
+          dur = step * 0.80;
+          freq = (synth.baseFreq * pitchBoost) * (1.0 + Math.sin(i * 1.3) * 0.20);
           endFreq = freq * 0.86;
-          f1 = 760 + Math.sin(i * 2.0) * 180;
+          f1 = 700 + Math.sin(i * 2.0) * 140;
           break;
 
         default:
-          freq = synth.baseFreq * pitchBoost + jitter;
+          freq = (synth.baseFreq || 210) * pitchBoost + jitter * 0.7;
           endFreq = freq * 0.82;
           break;
       }
@@ -689,6 +1043,8 @@
       scheduleLaughSyllable({
         voiceId: resolvedId,
         synth: synth,
+        wave: waveOverride,
+        breathMix: breathOverride,
         start: cursor,
         dur: dur,
         freq: freq,
@@ -696,13 +1052,26 @@
         endFreq: endFreq,
         formant1: f1,
         formant1End: f1End,
-        gain: Math.min(0.62, gain)
+        formant2: f2,
+        gain: Math.min(0.54, gain)
       });
 
-      cursor += step * (0.92 + Math.random() * 0.16);
+      // 自然节奏停顿 + 喜剧换气空拍（去掉机械等距感）
+      var gapFactor = 0.90 + Math.random() * 0.20;
+      if (lvl === 1) {
+        gapFactor += 0.22; // 憋笑时每声之间留出更明显的停顿
+      }
+      if (i === phraseBreakIdx && resolvedId !== 'robot' && resolvedId !== 'autotune') {
+        var breathAt = cursor + dur + 0.025;
+        var pauseAdd = step * (lvl === 1 ? 0.72 : 0.62);
+        scheduleBreathInhale(breathAt, Math.min(0.11, pauseAdd * 0.75), lvl === 1 ? 0.055 : 0.075);
+        cursor += step * gapFactor + pauseAdd;
+      } else {
+        cursor += step * gapFactor;
+      }
     }
 
-    var totalDur = Math.max(0.2, cursor - now);
+    var totalDur = Math.max(0.24, cursor - now);
     laughEndTimestamp = Math.max(laughEndTimestamp, cursor);
 
     return {
@@ -1033,28 +1402,55 @@
 
   // ==================== 4. 实时音频音量包络（驱动音画同步） ====================
 
+  function computeAnalyserRms(analyser, buf) {
+    if (!analyser || !buf) return 0;
+    analyser.getByteTimeDomainData(buf);
+    var sumSq = 0;
+    for (var i = 0; i < buf.length; i++) {
+      var centered = (buf[i] - 128) / 128;
+      sumSq += centered * centered;
+    }
+    return Math.sqrt(sumSq / buf.length);
+  }
+
   function getAmplitude() {
-    if (!ctx || !outputAnalyser || !analyserData || isMuted) {
+    if (isMuted) {
       smoothedAmp *= 0.82;
       return smoothedAmp < 0.005 ? 0 : smoothedAmp;
     }
 
-    outputAnalyser.getByteTimeDomainData(analyserData);
-    var sumSq = 0;
-    for (var i = 0; i < analyserData.length; i++) {
-      var centered = (analyserData[i] - 128) / 128;
-      sumSq += centered * centered;
+    var normalized = 0;
+
+    if (ctx && outputAnalyser && analyserData) {
+      var outRms = computeAnalyserRms(outputAnalyser, analyserData);
+      normalized = Math.min(1, outRms * 4.4);
     }
-    var rms = Math.sqrt(sumSq / analyserData.length);
-    // 放大到适合下巴开合与肚皮高频震颤的 0~1 区间
-    var normalized = Math.min(1, rms * 4.4);
-    var alpha = normalized > smoothedAmp ? 0.45 : 0.2;
+
+    // 真人压轴大笑 MP3 独立 AnalyserNode 实时提取包络，精准驱动张大嘴与肚皮高频颤动
+    if (isFinalePlaying()) {
+      if (finaleAnalyser && finaleAnalyserData && !finaleDirectFallback) {
+        var mp3Rms = computeAnalyserRms(finaleAnalyser, finaleAnalyserData);
+        var mp3Norm = Math.min(1, mp3Rms * 5.2);
+        if (mp3Norm > normalized) normalized = mp3Norm;
+      } else if (finaleDirectFallback) {
+        var t = (finaleAudioEl && finaleAudioEl.currentTime) || (Date.now() * 0.001);
+        var fallbackEnv = 0.42 + 0.48 * Math.abs(Math.sin(t * 9.6) * Math.cos(t * 3.4));
+        if (fallbackEnv > normalized) normalized = fallbackEnv;
+      }
+    }
+
+    if (normalized <= 0.002 && (!ctx || !outputAnalyser)) {
+      smoothedAmp *= 0.82;
+      return smoothedAmp < 0.005 ? 0 : smoothedAmp;
+    }
+
+    var alpha = normalized > smoothedAmp ? 0.48 : 0.22;
     smoothedAmp = smoothedAmp + (normalized - smoothedAmp) * alpha;
-    return smoothedAmp;
+    return smoothedAmp < 0.004 ? 0 : smoothedAmp;
   }
 
   function isLaughing() {
-    return !!(ctx && ctx.currentTime < laughEndTimestamp);
+    return isFinalePlaying() || !!(ctx && ctx.currentTime < laughEndTimestamp);
   }
 
   function getRecordingStream() {

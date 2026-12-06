@@ -3,17 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#F7F4EC">
-  <title>会大笑的奶蛙 - 解压互动小游戏</title>
+  <meta name="theme-color" content="#FFFFFF">
+  <title>会大笑的奶蛙 - 一起大笑！</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app" class="app-shell is-start-screen">
+    <!-- 纯白开局底幕（开局纯白 #FFFFFF，进入游戏时与标题一起淡出） -->
+    <div class="start-white-bg" id="startWhiteBg" aria-hidden="true"></div>
+
     <!-- 全屏交互画布 -->
     <canvas id="gameCanvas" aria-label="会大笑的奶蛙互动舞台"></canvas>
 
-    <!-- 开局界面（极简纯白摄影棚 Q 版翻版） -->
-    <section class="start-screen" id="startScreen" aria-label="会大笑的奶蛙开局界面">
+    <!-- 开局遮罩层（参考图《一起大笑！》极简纯白 Q 版翻版） -->
+    <section class="start-screen" id="startScreen" aria-label="一起大笑！开局界面">
       <a class="start-back-link" href="../../index.html" aria-label="返回游戏大厅">
         <span aria-hidden="true">←</span>
         <span>返回大厅</span>
