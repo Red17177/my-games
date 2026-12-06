@@ -231,6 +231,167 @@
   }
 
   /* ========================================================================
+     1.5 终极 Boss 专属领地：「大笑奶蛙领地」（暗金警示地面 + 符文法阵 + 禁地文字）
+     ======================================================================== */
+  function drawBossTerritory(ctx, territory, camX, camY, viewW, viewH, time, isSleeping) {
+    if (!territory) return;
+    var tx = territory.x;
+    var ty = territory.y;
+    var r = territory.radius || 560;
+    var outerPad = 140;
+
+    // 视口裁剪：完全不可见时直接跳过
+    if (tx + r + outerPad < camX || tx - r - outerPad > camX + viewW ||
+        ty + r + outerPad < camY || ty - r - outerPad > camY + viewH) {
+      return;
+    }
+
+    var sx = tx - camX;
+    var sy = ty - camY;
+    var pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // 1) 外围枯黄过渡阴影光环（与四周翠绿草地形成鲜明地貌反差）
+    var outerG = ctx.createRadialGradient(0, 0, r * 0.72, 0, 0, r + 96);
+    outerG.addColorStop(0, 'rgba(52, 34, 18, 0.92)');
+    outerG.addColorStop(0.76, 'rgba(66, 46, 22, 0.72)');
+    outerG.addColorStop(0.92, 'rgba(84, 62, 24, 0.30)');
+    outerG.addColorStop(1, 'rgba(84, 62, 24, 0)');
+    ctx.fillStyle = outerG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 96, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 领地主体：暗金黑曜石祭坛地面
+    var floorG = ctx.createRadialGradient(0, -30, r * 0.08, 0, 0, r);
+    floorG.addColorStop(0, '#4A3519');
+    floorG.addColorStop(0.45, '#382714');
+    floorG.addColorStop(0.82, '#281C11');
+    floorG.addColorStop(1, '#1E140D');
+    ctx.fillStyle = floorG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TWO_PI);
+    ctx.fill();
+
+    // 3) 放射状裂纹与暗金符文同心圆
+    ctx.save();
+    ctx.strokeStyle = 'rgba(217, 165, 42, 0.16)';
+    ctx.lineWidth = 2;
+    for (var ray = 0; ray < 12; ray++) {
+      var ra = (TWO_PI / 12) * ray;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ra) * (r * 0.28), Math.sin(ra) * (r * 0.28));
+      ctx.lineTo(Math.cos(ra) * (r * 0.88), Math.sin(ra) * (r * 0.88));
+      ctx.stroke();
+    }
+
+    // 中圈慢速旋转暗金符文环
+    ctx.save();
+    ctx.rotate(time * 0.08);
+    ctx.strokeStyle = isSleeping
+      ? 'rgba(234, 179, 8, ' + (0.24 + pulse * 0.12) + ')'
+      : 'rgba(239, 68, 68, ' + (0.34 + pulse * 0.22) + ')';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([22, 14, 6, 14]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.68, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // 中心石台（奶蛙王座底座）
+    var throneG = ctx.createRadialGradient(0, -56, 14, 0, -56, 155);
+    throneG.addColorStop(0, 'rgba(250, 204, 21, 0.26)');
+    throneG.addColorStop(0.55, 'rgba(180, 120, 20, 0.18)');
+    throneG.addColorStop(1, 'rgba(40, 24, 10, 0)');
+    ctx.fillStyle = throneG;
+    ctx.beginPath();
+    ctx.arc(0, -56, 155, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(0, -56, 134, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4) 领地外沿：醒目的暗金/黑红警示斜纹环带
+    var bandR = r - 12;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(24, 16, 10, 0.82)';
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.arc(0, 0, bandR, 0, TWO_PI);
+    ctx.stroke();
+
+    ctx.strokeStyle = isSleeping
+      ? 'rgba(234, 179, 8, 0.72)'
+      : 'rgba(239, 68, 68, 0.82)';
+    ctx.lineWidth = 12;
+    ctx.setLineDash([24, 22]);
+    ctx.lineDashOffset = -time * 18;
+    ctx.beginPath();
+    ctx.arc(0, 0, bandR, 0, TWO_PI);
+    ctx.stroke();
+
+    // 外警戒暗红脉冲边框
+    ctx.setLineDash([]);
+    ctx.strokeStyle = isSleeping
+      ? 'rgba(220, 38, 38, ' + (0.48 + pulse * 0.34) + ')'
+      : 'rgba(255, 42, 95, ' + (0.68 + pulse * 0.3) + ')';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 3, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // 5) 领地边缘地面警示文字（西南面向出生点主门 + 正南缘双处清晰可见）
+    var labelText = isSleeping ? '⚠️ 奶蛙禁地 · 勿扰' : '☠️ 奶蛙领地 · 终极决战';
+    var subText = isSleeping ? '踏入禁区将提前唤醒终极 Boss' : '退无可退 · 唯有死战';
+    var signs = [
+      { ang: Math.PI * 0.75, dist: r - 56, rot: -Math.PI * 0.25 }, // 西南正门（朝向出生点）
+      { ang: Math.PI * 0.50, dist: r - 52, rot: 0 }                // 正南边缘
+    ];
+
+    for (var si = 0; si < signs.length; si++) {
+      var sg = signs[si];
+      ctx.save();
+      ctx.translate(Math.cos(sg.ang) * sg.dist, Math.sin(sg.ang) * sg.dist);
+      ctx.rotate(sg.rot);
+
+      // 地面警示标牌底板
+      ctx.fillStyle = 'rgba(22, 12, 10, 0.74)';
+      ctx.strokeStyle = isSleeping
+        ? 'rgba(250, 204, 21, ' + (0.65 + pulse * 0.3) + ')'
+        : 'rgba(248, 113, 113, ' + (0.75 + pulse * 0.25) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-142, -26, 284, 52, 12);
+      else ctx.rect(-142, -26, 284, 52);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.fillText(labelText, 1.5, -5.5);
+      ctx.fillStyle = isSleeping ? '#FDE047' : '#FF6B81';
+      ctx.fillText(labelText, 0, -7);
+
+      ctx.font = '700 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(254, 226, 226, 0.88)';
+      ctx.fillText(subText, 0, 14);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
      2. 场景物体：高草丛 / 树木 / 岩石
      ======================================================================== */
   function drawTallGrass(ctx, g, time) {
@@ -366,6 +527,87 @@
       ctx.fillStyle = 'rgba(104, 168, 72, 0.65)';
       ctx.beginPath();
       ctx.ellipse(-r * 0.25, -r * 0.35, r * 0.26, r * 0.13, -0.3, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  // 奶蛙禁地外围古老巨石阵（深玄武岩高耸石柱 + 呼吸暗金/红符文）
+  function drawMonolith(ctx, rock, time) {
+    var x = rock.x;
+    var y = rock.y;
+    var r = rock.radius || 36;
+    var hs = rock.heightScale || 1.15;
+    var h = r * 1.85 * hs;
+    var glow = 0.45 + 0.45 * Math.sin((time || 0) * 2.4 + (rock.runePhase || 0));
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 底部厚重投射阴影
+    drawGroundShadow(ctx, 8, r * 0.34, r * 1.12, r * 0.52, 0.42);
+
+    // 底座碎石环
+    ctx.fillStyle = '#332C28';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.26, r * 0.92, r * 0.44, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 巨石主柱体（微倾斜古朴玄武岩方碑）
+    var g = ctx.createLinearGradient(-r * 0.7, -h, r * 0.7, r * 0.3);
+    g.addColorStop(0, '#6B6660');
+    g.addColorStop(0.35, '#47423E');
+    g.addColorStop(0.8, '#2C2826');
+    g.addColorStop(1, '#1E1A18');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.66, r * 0.28);
+    ctx.lineTo(-r * 0.54, -h * 0.78);
+    ctx.lineTo(-r * 0.14, -h);
+    ctx.lineTo(r * 0.36, -h * 0.88);
+    ctx.lineTo(r * 0.66, r * 0.24);
+    ctx.lineTo(r * 0.22, r * 0.44);
+    ctx.lineTo(-r * 0.38, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    // 左侧受光棱面
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.62, r * 0.22);
+    ctx.lineTo(-r * 0.50, -h * 0.74);
+    ctx.lineTo(-r * 0.12, -h * 0.96);
+    ctx.lineTo(-r * 0.04, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+
+    // 雕刻发光符文（正门两侧石柱泛警示红金双光）
+    var runeCol = rock.isGatePillar
+      ? 'rgba(248, 113, 113, ' + (0.52 + glow * 0.42) + ')'
+      : 'rgba(250, 204, 21, ' + (0.38 + glow * 0.36) + ')';
+    ctx.strokeStyle = runeCol;
+    ctx.lineWidth = rock.isGatePillar ? 2.6 : 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.68);
+    ctx.lineTo(0, -h * 0.12);
+    ctx.moveTo(-r * 0.22, -h * 0.52);
+    ctx.lineTo(0, -h * 0.68);
+    ctx.lineTo(r * 0.22, -h * 0.52);
+    ctx.moveTo(-r * 0.18, -h * 0.30);
+    ctx.lineTo(r * 0.18, -h * 0.30);
+    ctx.stroke();
+
+    // 门柱顶端火焰/暗金警示晶核
+    if (rock.isGatePillar) {
+      var orbG = ctx.createRadialGradient(0, -h * 0.94, 1, 0, -h * 0.94, r * 0.38);
+      orbG.addColorStop(0, 'rgba(254, 240, 138, ' + (0.75 + glow * 0.25) + ')');
+      orbG.addColorStop(0.5, 'rgba(239, 68, 68, ' + (0.45 + glow * 0.3) + ')');
+      orbG.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = orbG;
+      ctx.beginPath();
+      ctx.arc(0, -h * 0.94, r * 0.38, 0, TWO_PI);
       ctx.fill();
     }
 
@@ -1933,6 +2175,185 @@
   }
 
   /* ========================================================================
+     7.5 10:00 之前领地中央坐镇的「沉睡 / 死鱼眼大笑奶蛙」
+     ======================================================================== */
+  function drawSleepingFinalBoss(ctx, territory, time) {
+    if (!territory) return;
+    var x = territory.bossX != null ? territory.bossX : territory.x;
+    var y = territory.bossY != null ? territory.bossY : (territory.y - 60);
+    var r = territory.bossRadius || 96;
+
+    // 缓慢深呼吸节奏（沉稳压迫感）
+    var breath = Math.sin(time * 1.65);
+    var squash = 1 + breath * 0.032;
+    var stretch = 1 - breath * 0.028;
+
+    // 每隔 ~6.5 秒短暂半睁一次冷漠死鱼眼，极具挑衅与压迫感
+    var peekCycle = time % 6.5;
+    var isPeeking = peekCycle > 5.0 && peekCycle < 6.1;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 沉睡王座暗金压迫气场
+    var auraR = r * (1.36 + breath * 0.06);
+    var auraG = ctx.createRadialGradient(0, r * 0.1, r * 0.35, 0, r * 0.1, auraR);
+    auraG.addColorStop(0, 'rgba(250, 204, 21, 0.22)');
+    auraG.addColorStop(0.65, 'rgba(180, 83, 9, 0.12)');
+    auraG.addColorStop(1, 'rgba(180, 83, 9, 0)');
+    ctx.fillStyle = auraG;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.1, auraR, 0, TWO_PI);
+    ctx.fill();
+
+    // 地面厚重阴影
+    drawGroundShadow(ctx, 0, r * 0.88, r * 1.02, r * 0.44, 0.44);
+
+    ctx.save();
+    ctx.scale(squash, stretch);
+
+    var bodyFill = clayGrad(ctx, 0, -r * 0.08, r * 1.2, {
+      hi: '#FFF29C', mid: '#F4C942', warm: '#DC951C', deep: '#AC6510'
+    });
+
+    // 1) 盘坐/放松展开的双腿与深橄榄灰鸭蹼脚
+    drawRoundedCapsule(ctx, -r * 0.46, r * 0.54, -r * 0.72, r * 0.84, r * 0.2, bodyFill);
+    drawRoundedCapsule(ctx, r * 0.46, r * 0.54, r * 0.72, r * 0.84, r * 0.2, bodyFill);
+    ctx.fillStyle = '#564E3D';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.82, r * 0.86, r * 0.24, r * 0.12, 0.25, 0, TWO_PI);
+    ctx.ellipse(r * 0.82, r * 0.86, r * 0.24, r * 0.12, -0.25, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 庞大圆梨形奶蛙躯干
+    ctx.fillStyle = bodyFill;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.94);
+    ctx.bezierCurveTo(r * 0.39, -r * 0.94, r * 0.50, -r * 0.54, r * 0.60, -r * 0.30);
+    ctx.bezierCurveTo(r * 1.02, -r * 0.04, r * 1.05, r * 0.60, r * 0.70, r * 0.82);
+    ctx.bezierCurveTo(r * 0.36, r * 0.96, -r * 0.36, r * 0.96, -r * 0.70, r * 0.82);
+    ctx.bezierCurveTo(-r * 1.05, r * 0.60, -r * 1.02, -r * 0.04, -r * 0.60, -r * 0.30);
+    ctx.bezierCurveTo(-r * 0.50, -r * 0.54, -r * 0.39, -r * 0.94, 0, -r * 0.94);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3) 随呼吸起伏的奶油大肚皮
+    var bellyRise = breath * r * 0.025;
+    ctx.fillStyle = bellyGrad(ctx, 0, r * 0.18 + bellyRise, r * 0.64);
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.20 + bellyRise, r * 0.58, r * 0.50, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 4) 慵懒交叠在肚皮上的肥嘟嘟双臂与深灰手掌
+    drawRoundedCapsule(ctx, -r * 0.68, -r * 0.12, -r * 0.82, r * 0.22 + bellyRise, r * 0.20, bodyFill);
+    drawRoundedCapsule(ctx, -r * 0.82, r * 0.22 + bellyRise, -r * 0.28, r * 0.30 + bellyRise, r * 0.18, bodyFill);
+    drawRoundedCapsule(ctx, r * 0.68, -r * 0.12, r * 0.82, r * 0.22 + bellyRise, r * 0.20, bodyFill);
+    drawRoundedCapsule(ctx, r * 0.82, r * 0.22 + bellyRise, r * 0.28, r * 0.30 + bellyRise, r * 0.18, bodyFill);
+
+    ctx.fillStyle = '#5F5642';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.24, r * 0.30 + bellyRise, r * 0.16, r * 0.11, 0.14, 0, TWO_PI);
+    ctx.ellipse(r * 0.24, r * 0.30 + bellyRise, r * 0.16, r * 0.11, -0.14, 0, TWO_PI);
+    ctx.fill();
+
+    // 5) 表情：闭目养神 / 偶尔半睁死鱼眼坐镇
+    if (isPeeking) {
+      // 半睁冷漠死鱼眼（上眼睑压住大半瞳孔）
+      var eyeY = -r * 0.68;
+      var eyeR = r * 0.135;
+      var eyeXs = [-r * 0.24, r * 0.24];
+      for (var ei = 0; ei < 2; ei++) {
+        var ex = eyeXs[ei];
+        ctx.fillStyle = '#E5E7EB';
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, eyeR, eyeR * 0.62, 0, 0, TWO_PI);
+        ctx.fill();
+
+        ctx.fillStyle = '#18181B';
+        ctx.beginPath();
+        ctx.arc(ex, eyeY + eyeR * 0.12, eyeR * 0.42, 0, TWO_PI);
+        ctx.fill();
+
+        // 厚重死鱼眼上眼皮
+        ctx.fillStyle = '#E6B232';
+        ctx.fillRect(ex - eyeR * 1.15, eyeY - eyeR * 0.9, eyeR * 2.3, eyeR * 0.82);
+        ctx.strokeStyle = '#4A2B0A';
+        ctx.lineWidth = Math.max(2.4, r * 0.032);
+        ctx.beginPath();
+        ctx.moveTo(ex - eyeR * 1.05, eyeY - eyeR * 0.08);
+        ctx.lineTo(ex + eyeR * 1.05, eyeY - eyeR * 0.08);
+        ctx.stroke();
+      }
+    } else {
+      // 安详闭目养神弧线眼
+      ctx.strokeStyle = '#4A2B0A';
+      ctx.lineWidth = Math.max(2.8, r * 0.044);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.36, -r * 0.68);
+      ctx.quadraticCurveTo(-r * 0.22, -r * 0.58, -r * 0.09, -r * 0.68);
+      ctx.moveTo(r * 0.09, -r * 0.68);
+      ctx.quadraticCurveTo(r * 0.22, -r * 0.58, r * 0.36, -r * 0.68);
+      ctx.stroke();
+    }
+
+    // 淡定微咧的闭口/呼噜嘴
+    ctx.strokeStyle = '#5C3310';
+    ctx.lineWidth = Math.max(2.6, r * 0.036);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.22, -r * 0.46);
+    ctx.quadraticCurveTo(0, -r * 0.40 + breath * 2.5, r * 0.22, -r * 0.46);
+    ctx.stroke();
+
+    // 呼噜鼻涕泡（仅在闭目沉睡时缓缓胀缩）
+    if (!isPeeking) {
+      var bubR = r * (0.09 + (breath * 0.5 + 0.5) * 0.055);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.58)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(r * 0.14, -r * 0.52, bubR, 0, TWO_PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 顶部柔和粘土高光
+    drawClayGloss(ctx, -r * 0.18, -r * 0.84, r * 0.20, r * 0.085, -0.3, 0.34);
+
+    ctx.restore();
+
+    // 缓缓向上飘散的 Zzz 沉睡字样
+    if (!isPeeking) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (var zi = 0; zi < 3; zi++) {
+        var zt = (time * 0.42 + zi * 0.33) % 1;
+        var zx = r * 0.48 + zt * 36 + Math.sin(zt * 5 + zi) * 6;
+        var zy = -r * 0.86 - zt * 58;
+        var za = Math.sin(zt * Math.PI) * 0.85;
+        ctx.globalAlpha = za;
+        ctx.font = '900 ' + Math.round(13 + zt * 9) + 'px "PingFang SC", sans-serif';
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText('Z', zx, zy);
+      }
+      ctx.restore();
+    }
+
+    // 头顶低调警示标签
+    var tagY = -r * 1.18;
+    ctx.font = '800 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.82)';
+    ctx.fillText('沉睡的大笑奶蛙 · 勿扰', 1, tagY + 1);
+    ctx.fillStyle = isPeeking ? '#FCA5A5' : '#FDE047';
+    ctx.fillText(isPeeking ? '大笑奶蛙正在冷冷盯着你...' : '沉睡的大笑奶蛙 · 勿扰', 0, tagY);
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
      统一 Boss 绘制入口（生肖 Boss / 彩蛋 Boss / 终极奶蛙 + 头顶名字与血条）
      ======================================================================== */
   function drawBoss(ctx, boss, time) {
@@ -2034,15 +2455,55 @@
 
     // 道具底部光晕
     var glowCol = kind === 'heart' ? 'rgba(248, 113, 113, 0.4)'
+      : kind === 'medkit' ? 'rgba(74, 222, 128, 0.46)'
       : kind === 'magnet' ? 'rgba(56, 189, 248, 0.42)'
       : kind === 'bomb' ? 'rgba(251, 146, 60, 0.45)'
       : 'rgba(255, 224, 102, 0.55)';
     ctx.fillStyle = glowCol;
     ctx.beginPath();
-    ctx.arc(0, 0, 17 + Math.sin(time * 6) * 2, 0, TWO_PI);
+    ctx.arc(0, 0, (kind === 'medkit' ? 22 : 17) + Math.sin(time * 6) * 2, 0, TWO_PI);
     ctx.fill();
 
-    if (kind === 'heart') {
+    if (kind === 'medkit') {
+      // 醒目红十字急救血包：外圈浅绿呼吸环 + 立体白色急救箱 + 鲜红饱满十字
+      var medPulse = 0.55 + 0.45 * Math.sin(time * 5.2 + (item.phase || 0));
+      ctx.strokeStyle = 'rgba(134, 239, 172, ' + (0.55 + medPulse * 0.4) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 1, 20 + medPulse * 3.5, 0, TWO_PI);
+      ctx.stroke();
+
+      // 顶部金属提手
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-5.5, -13.5, 11, 6, 2.5);
+      else ctx.rect(-5.5, -13.5, 11, 6);
+      ctx.stroke();
+
+      // 白色圆角急救箱主体
+      var boxG = ctx.createLinearGradient(-13, -10, 13, 12);
+      boxG.addColorStop(0, '#FFFFFF');
+      boxG.addColorStop(0.65, '#F1F5F9');
+      boxG.addColorStop(1, '#CBD5E1');
+      ctx.fillStyle = boxG;
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-13.5, -9.5, 27, 21, 5);
+      else ctx.rect(-13.5, -9.5, 27, 21);
+      ctx.fill();
+      ctx.stroke();
+
+      // 鲜红饱满急救红十字
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(-3.2, -5.8, 6.4, 13.6);
+      ctx.fillRect(-6.8, -2.2, 13.6, 6.4);
+
+      // 盒面高光
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(-10.5, -7.2, 7.5, 2.2);
+    } else if (kind === 'heart') {
       ctx.fillStyle = '#EF4444';
       ctx.beginPath();
       ctx.moveTo(0, 9);
@@ -2453,9 +2914,140 @@
   }
 
   /* ========================================================================
-     11. 屏幕边缘方向指示器（红标生肖/终极 Boss、金标彩蛋 Boss）
+     11. 屏幕边缘方向指示器 & 右上角小地图专属标记叠加（奶蛙领地 + 急救血包）
      ======================================================================== */
+  var minimapOverlayQueued = false;
+  var minimapOverlayTime = 0;
+
+  function drawMinimapSkull(mCtx, x, y) {
+    mCtx.save();
+    mCtx.translate(x, y);
+    // 迷你骷髅颅骨与下颌
+    mCtx.fillStyle = '#F5D0FE';
+    mCtx.beginPath();
+    mCtx.arc(0, -1.1, 3.3, 0, TWO_PI);
+    mCtx.fill();
+    mCtx.fillRect(-1.9, 1.3, 3.8, 2.2);
+
+    // 暗红/紫黑描边
+    mCtx.strokeStyle = '#581C87';
+    mCtx.lineWidth = 0.8;
+    mCtx.beginPath();
+    mCtx.arc(0, -1.1, 3.3, 0, TWO_PI);
+    mCtx.stroke();
+
+    // 双黑眼窝与鼻孔
+    mCtx.fillStyle = '#3B0764';
+    mCtx.beginPath();
+    mCtx.arc(-1.25, -1.1, 0.95, 0, TWO_PI);
+    mCtx.arc(1.25, -1.1, 0.95, 0, TWO_PI);
+    mCtx.fill();
+    mCtx.fillRect(-0.4, 0.3, 0.8, 0.9);
+    mCtx.restore();
+  }
+
+  function drawMinimapExtras(mCtx, mw, mh, worldW, worldH, time) {
+    if (!mCtx || mw <= 0 || mh <= 0) return;
+    var W = global.NaiwaWorld;
+    if (!W) return;
+
+    var pulse = 0.5 + 0.5 * Math.sin((time || 0) * 4.2);
+
+    // 1) 标出「大笑奶蛙领地」：醒目紫红/暗红大圆环 + 中心迷你骷髅头
+    var terr = W.getBossTerritory ? W.getBossTerritory() : null;
+    if (terr) {
+      var tx = Math.max(8, Math.min(mw - 8, (terr.x / worldW) * mw));
+      var ty = Math.max(8, Math.min(mh - 8, (terr.y / worldH) * mh));
+      var tr = Math.max(9.5, (terr.radius / worldW) * mw);
+
+      mCtx.save();
+      // 领地紫红暗域底色
+      mCtx.fillStyle = 'rgba(147, 51, 234, ' + (0.24 + pulse * 0.14) + ')';
+      mCtx.beginPath();
+      mCtx.arc(tx, ty, tr, 0, TWO_PI);
+      mCtx.fill();
+
+      // 外圈暗红/紫红双层警戒大圆环
+      mCtx.strokeStyle = 'rgba(192, 38, 211, ' + (0.78 + pulse * 0.22) + ')';
+      mCtx.lineWidth = 2.0;
+      mCtx.beginPath();
+      mCtx.arc(tx, ty, tr, 0, TWO_PI);
+      mCtx.stroke();
+
+      mCtx.strokeStyle = 'rgba(220, 38, 38, ' + (0.55 + pulse * 0.35) + ')';
+      mCtx.lineWidth = 1.2;
+      mCtx.beginPath();
+      mCtx.arc(tx, ty, tr + 2.2 + pulse * 1.4, 0, TWO_PI);
+      mCtx.stroke();
+
+      // 领地中心迷你骷髅图标
+      drawMinimapSkull(mCtx, tx, ty);
+      mCtx.restore();
+    }
+
+    // 2) 标出地图上随机刷新的急救血包：醒目浅绿十字
+    var medkits = W.getActiveMedkits ? W.getActiveMedkits() : [];
+    for (var mi = 0; mi < medkits.length; mi++) {
+      var mk = medkits[mi];
+      if (!mk || !mk.active) continue;
+      var mx = Math.max(4, Math.min(mw - 4, (mk.x / worldW) * mw));
+      var my = Math.max(4, Math.min(mh - 4, (mk.y / worldH) * mh));
+
+      mCtx.save();
+      // 柔和浅绿底晕
+      mCtx.fillStyle = 'rgba(74, 222, 128, ' + (0.28 + pulse * 0.22) + ')';
+      mCtx.beginPath();
+      mCtx.arc(mx, my, 4.8, 0, TWO_PI);
+      mCtx.fill();
+
+      // 深绿底衬提升辨识度
+      mCtx.fillStyle = '#064E3B';
+      mCtx.fillRect(mx - 1.6, my - 3.9, 3.2, 7.8);
+      mCtx.fillRect(mx - 3.9, my - 1.6, 7.8, 3.2);
+
+      // 浅绿急救十字
+      mCtx.fillStyle = '#86EFAC';
+      mCtx.fillRect(mx - 1.0, my - 3.2, 2.0, 6.4);
+      mCtx.fillRect(mx - 3.2, my - 1.0, 6.4, 2.0);
+      mCtx.restore();
+    }
+  }
+
+  function scheduleMinimapOverlay(time) {
+    minimapOverlayTime = time || 0;
+    if (minimapOverlayQueued) return;
+    minimapOverlayQueued = true;
+    var flush = function () {
+      minimapOverlayQueued = false;
+      if (!global.document) return;
+      var mc = global.document.getElementById('minimapCanvas');
+      if (!mc || !mc.getContext) return;
+      var mCtx = mc.getContext('2d');
+      if (!mCtx) return;
+
+      var dpr = Math.min(2, global.devicePixelRatio || 1);
+      var mw = mc.width / dpr;
+      var mh = mc.height / dpr;
+      if (mw <= 0 || mh <= 0) return;
+
+      var W = global.NaiwaWorld;
+      var dims = W && W.getDimensions ? W.getDimensions() : { width: 6000, height: 6000 };
+      mCtx.save();
+      mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawMinimapExtras(mCtx, mw, mh, dims.width || 6000, dims.height || 6000, minimapOverlayTime);
+      mCtx.restore();
+    };
+    if (typeof global.queueMicrotask === 'function') {
+      global.queueMicrotask(flush);
+    } else if (typeof Promise === 'function') {
+      Promise.resolve().then(flush);
+    }
+  }
+
   function drawOffscreenIndicators(ctx, bosses, camX, camY, viewW, viewH, time) {
+    // 同帧同步叠画小地图上的「奶蛙领地」与「急救血包」标记（在 game.js renderMinimap 后立即执行）
+    scheduleMinimapOverlay(time);
+
     if (!bosses || !bosses.length) return;
     var padX = 42;
     var padY = 86;

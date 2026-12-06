@@ -558,7 +558,7 @@ kbd {
 /* Tabs */
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   padding: 5px;
   background: rgba(7, 12, 22, 0.85);
@@ -590,6 +590,86 @@ kbd {
   color: #07101f;
   background: linear-gradient(135deg, var(--neon-cyan), #4cf8ff);
   box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+}
+
+.tab-btn-boss {
+  color: #ffd166;
+}
+
+.tab-btn-boss.active {
+  color: #1a060b;
+  background: linear-gradient(135deg, #ff9f1c, #ff3b5c);
+  box-shadow: 0 0 20px rgba(255, 59, 92, 0.42);
+}
+
+.segmented.seg-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.boss-arena-preview {
+  background: linear-gradient(135deg, rgba(44, 14, 24, 0.56), rgba(13, 22, 42, 0.82));
+  border: 1px solid rgba(255, 110, 96, 0.35);
+  border-radius: 10px;
+  padding: 13px 15px;
+  margin-bottom: 18px;
+}
+
+.boss-preview-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  color: #fff4e6;
+}
+
+.boss-preview-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  color: #1b060a;
+  background: linear-gradient(135deg, #ffb800, #ff4d6d);
+}
+
+.boss-preview-desc {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+
+.boss-preview-desc b {
+  color: #ffe299;
+}
+
+.boss-preview-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.boss-preview-pills span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffd8b0;
+  background: rgba(255, 159, 28, 0.12);
+  border: 1px solid rgba(255, 159, 28, 0.3);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.btn-primary.btn-boss {
+  background: linear-gradient(135deg, #ff9f1c, #ff2e63);
+  color: #180408;
+  box-shadow: 0 0 22px rgba(255, 46, 99, 0.38);
+}
+
+.btn-primary.btn-boss:hover {
+  box-shadow: 0 0 30px rgba(255, 159, 28, 0.55);
 }
 
 .tab-panel {
@@ -1220,6 +1300,10 @@ body.touch-enabled .minimap-panel {
     gap: 10px;
   }
 
+  .tab-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   .tab-btn {
     font-size: 12px;
     padding: 8px 6px;
@@ -1239,3 +1323,122 @@ body.touch-enabled .minimap-panel {
   }
 }
 
+
+
+/* ==================== 合作打 Boss 模式专属顶部 HUD 血条 ==================== */
+.boss-hud-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 28px));
+  padding: 9px 14px 10px;
+  border-radius: 12px;
+  background: rgba(9, 14, 28, 0.86);
+  border: 1px solid rgba(255, 59, 92, 0.55);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55), 0 0 18px rgba(255, 59, 92, 0.22);
+  backdrop-filter: blur(6px);
+  z-index: 12;
+  pointer-events: none;
+}
+
+.boss-hud-bar.phase-2 {
+  border-color: rgba(255, 184, 0, 0.85);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 24px rgba(255, 46, 99, 0.45);
+}
+
+.boss-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.boss-hud-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.boss-phase-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: rgba(255, 59, 92, 0.22);
+  border: 1px solid rgba(255, 59, 92, 0.65);
+  color: #ff6b86;
+  font-family: Consolas, monospace;
+}
+
+.boss-hud-bar.phase-2 .boss-phase-badge {
+  background: rgba(255, 184, 0, 0.22);
+  border-color: #ffb800;
+  color: #ffd166;
+}
+
+.boss-hud-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-hud-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.boss-skill-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(255, 46, 99, 0.85);
+  box-shadow: 0 0 10px rgba(255, 46, 99, 0.65);
+  white-space: nowrap;
+}
+
+.boss-hp-text {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffd1dc;
+}
+
+.boss-hp-track {
+  position: relative;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.boss-hp-delayed {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(255, 224, 130, 0.72);
+  transition: width 0.12s linear;
+}
+
+.boss-hp-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ff2e63, #ff6b4a 55%, #ffb800);
+  box-shadow: 0 0 12px rgba(255, 46, 99, 0.75);
+}
+
+.boss-hud-bar.phase-2 .boss-hp-fill {
+  background: linear-gradient(90deg, #e11d48, #ff2e63 45%, #f59e0b);
+}

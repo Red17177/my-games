@@ -20,6 +20,9 @@
       this.tick = 0;
       this.elapsed = 0;
       this.roundNumber = 1;
+      this.mode = 'solo';
+      this.coopDifficulty = 'normal';
+      this.camera = { active: false, x: 0, y: 0, width: 0, height: 0 };
       this.pickupTimer = TT.Config.ROUND.pickupInitialDelay;
 
       // 回合结束缓冲状态（实现经典残局同归于尽判定）
@@ -30,14 +33,33 @@
       // 回调钩子
       this.onTankDestroyed = options.onTankDestroyed || null;
       this.onRoundResolved = options.onRoundResolved || null;
+      this.onCoopEnded = options.onCoopEnded || null;
+      this.boss = null;
+      this.coopStats = null;
+      this.coopResult = null;
+      this.coopEndTimer = 0;
     }
 
-    initRound(roster, mazeSizeKey, roundNumber, seed) {
-      const presetBase = TT.Config.MAZE_SIZES[mazeSizeKey] || TT.Config.MAZE_SIZES.standard;
-      const preset = Object.assign({}, presetBase);
-      if (seed != null) preset.seed = seed;
+    initRound(roster, mazeSizeKey, roundNumber, seed, roundOpts) {
+      const opts = roundOpts || {};
+      this.mode = opts.mode || 'solo';
+      this.coopDifficulty = opts.difficulty || 'normal';
 
-      this.maze = new TT.Maze(preset);
+      if (this.mode === 'coopBoss' && TT.BossArenaMap) {
+        const mapPreset = Object.assign(
+          {},
+          (TT.Config.COOP_BOSS && TT.Config.COOP_BOSS.MAP) || {},
+          { difficulty: this.coopDifficulty }
+        );
+        if (seed != null) mapPreset.seed = seed;
+        this.maze = new TT.BossArenaMap(mapPreset);
+      } else {
+        const presetBase = TT.Config.MAZE_SIZES[mazeSizeKey] || TT.Config.MAZE_SIZES.standard;
+        const preset = Object.assign({}, presetBase);
+        if (seed != null) preset.seed = seed;
+        this.maze = new TT.Maze(preset);
+      }
+
       this.projectiles = [];
       this.pickups = [];
       this.effects.reset();
@@ -49,17 +71,28 @@
       this.roundEnding = false;
       this.roundEndTimer = 0;
       this.roundResolved = false;
+      this.boss = null;
+      this.coopStats = null;
+      this.coopResult = null;
+      this.coopEndTimer = 0;
 
+      const isCoop = this.mode === 'coopBoss';
+      const coopCfg = (TT.Config && TT.Config.COOP_BOSS) || {};
       const spawns = this.maze.getSpawnPoints(roster.length);
       this.tanks = roster.map((entry, idx) => {
         const sp = spawns[idx];
+        const maxHp = isCoop ? (entry.isAI ? (coopCfg.ALLY_HP || 3) : (coopCfg.PLAYER_HP || 4)) : 1;
         const tank = {
           id: entry.id,
           name: entry.name,
           isAI: !!entry.isAI,
           isRemote: !!entry.isRemote,
+          team: entry.team || null,
           palette: entry.palette,
           score: entry.score || 0,
+          hp: maxHp,
+          maxHp: maxHp,
+          invulnTimer: 0,
           x: sp.x,
           y: sp.y,
           vx: 0,
@@ -75,6 +108,76 @@
         this.inputSources[tank.id] = entry.createInputSource();
         return tank;
       });
+
+      if (isCoop && TT.BossCoop) {
+        this.coopStats = Object.create(null);
+        for (let i = 0; i < roster.length; i++) {
+          const r = roster[i];
+          this.coopStats[r.id] = {
+            id: r.id,
+            name: r.name,
+            isAI: !!r.isAI,
+            palette: r.palette,
+            damage: 0,
+            kills: 0
+          };
+        }
+        this.boss = TT.BossCoop.createBoss(this, this.coopDifficulty);
+      }
+
+      // 合作打 Boss 大地图启用摄像机跟随；经典模式保持关闭
+      if (this.maze.isBossArena && this.maze.viewportWidth && this.maze.viewportHeight) {
+        this.camera.active = true;
+        this.camera.width = this.maze.viewportWidth;
+        this.camera.height = this.maze.viewportHeight;
+        this._updateCamera(1, true);
+      } else {
+        this.camera.active = false;
+        this.camera.x = 0;
+        this.camera.y = 0;
+        this.camera.width = this.maze.width;
+        this.camera.height = this.maze.height;
+      }
+    }
+
+    _updateCamera(dt, snap) {
+      if (!this.camera || !this.camera.active || !this.maze) return;
+      const P = TT.Physics;
+      const camCfg = (TT.Config.COOP_BOSS && TT.Config.COOP_BOSS.CAMERA) || { lerpSpeed: 7.5, lookAhead: 56 };
+
+      // 优先跟随存活的人类玩家（双人合作时平滑取中点）
+      let targets = this.tanks.filter(function (t) {
+        return t.alive && !t.isAI;
+      });
+      if (targets.length === 0) {
+        targets = this.getAliveTanks();
+      }
+      if (targets.length === 0) return;
+
+      let focusX = 0;
+      let focusY = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const tk = targets[i];
+        const ahead = targets.length === 1 ? camCfg.lookAhead : camCfg.lookAhead * 0.45;
+        focusX += tk.x + Math.cos(tk.angle) * ahead;
+        focusY += tk.y + Math.sin(tk.angle) * ahead;
+      }
+      focusX /= targets.length;
+      focusY /= targets.length;
+
+      const maxCamX = Math.max(0, this.maze.width - this.camera.width);
+      const maxCamY = Math.max(0, this.maze.height - this.camera.height);
+      const targetX = P.clamp(focusX - this.camera.width * 0.5, 0, maxCamX);
+      const targetY = P.clamp(focusY - this.camera.height * 0.5, 0, maxCamY);
+
+      if (snap) {
+        this.camera.x = targetX;
+        this.camera.y = targetY;
+      } else {
+        const factor = 1 - Math.exp(-camCfg.lerpSpeed * dt);
+        this.camera.x = P.lerp(this.camera.x, targetX, factor);
+        this.camera.y = P.lerp(this.camera.y, targetY, factor);
+      }
     }
 
     getAliveTanks() {
@@ -85,6 +188,25 @@
 
     destroyTank(tank, killerId, weaponId) {
       if (!tank || !tank.alive) return;
+
+      // 合作打 Boss 模式：联军拥有多格装甲与短暂受击无敌帧；经典模式保持 1 击必杀原汁原味
+      if (this.mode === 'coopBoss') {
+        if (tank.invulnTimer > 0) return;
+        if (tank.hp != null && tank.hp > 1) {
+          const coopCfg = (TT.Config && TT.Config.COOP_BOSS) || {};
+          tank.hp -= 1;
+          tank.invulnTimer = coopCfg.INVULN_DURATION || 0.9;
+          if (this.effects) {
+            this.effects.spawnWallSpark(tank.x, tank.y, 0, -1, '#ff4d6d');
+            this.effects.spawnPickupEffect(tank.x, tank.y - 16, '#ff4d6d', '-1 HP');
+            this.effects.addShake(4.5);
+          }
+          if (TT.Audio) TT.Audio.playBounce();
+          return;
+        }
+        tank.hp = 0;
+      }
+
       tank.alive = false;
       tank.vx = 0;
       tank.vy = 0;
@@ -92,8 +214,17 @@
       this.effects.spawnTankExplosion(tank.x, tank.y, tank.palette);
       TT.Audio.playExplosion();
 
+      if (this.mode === 'coopBoss' && tank.isMinion && killerId && this.coopStats && this.coopStats[killerId]) {
+        this.coopStats[killerId].kills += 1;
+      }
+
       if (this.onTankDestroyed) {
         this.onTankDestroyed(tank, killerId, weaponId);
+      }
+
+      if (this.mode === 'coopBoss') {
+        // 合作模式胜负统一由 TT.BossCoop.updateWorld 判定（击败 Boss 胜利 / 人类玩家全灭失败）
+        return;
       }
 
       const aliveCount = this.getAliveTanks().length;
@@ -119,6 +250,7 @@
 
         tank.fireCooldown = Math.max(0, tank.fireCooldown - dt);
         tank.recoil = Math.max(0, tank.recoil - dt * 24);
+        if (tank.invulnTimer > 0) tank.invulnTimer = Math.max(0, tank.invulnTimer - dt);
 
         let cmd = overrides && overrides[tank.id] ? overrides[tank.id] : null;
         if (!cmd) {
@@ -178,8 +310,18 @@
       // 4. 更新道具箱刷新与拾取
       TT.Weapons.updatePickups(this, dt);
 
+      // 4.5 合作打 Boss 模式：更新终极 Boss 技能循环、护卫小兵召唤与胜负判定
+      if (this.mode === 'coopBoss' && TT.BossCoop) {
+        TT.BossCoop.updateWorld(this, dt);
+      }
+
       // 5. 更新特效与震屏
       this.effects.update(dt);
+
+      // 5.5 大地图模式平滑更新摄像机跟随（经典模式未激活，零开销）
+      if (this.camera && this.camera.active) {
+        this._updateCamera(dt, false);
+      }
 
       // 6. 回合结算倒计时
       if (this.roundEnding && !this.roundResolved) {
@@ -261,18 +403,21 @@
       this.renderer = new TT.Renderer(this.dom.gameCanvas, this.dom.minimapCanvas);
       this.world = new GameWorld({
         onTankDestroyed: this._handleTankDestroyed.bind(this),
-        onRoundResolved: this._handleRoundResolved.bind(this)
+        onRoundResolved: this._handleRoundResolved.bind(this),
+        onCoopEnded: this._handleCoopEnded.bind(this)
       });
 
       // 大厅默认配置
       this.settings = {
-        mode: 'solo',         // solo | versus | online
+        mode: 'solo',         // solo | versus | coopBoss | online
         soloAiCount: 2,
         soloDifficulty: 'tactical',
         soloTargetScore: 5,
         soloMazeSize: 'standard',
         versusAiCount: 0,
-        versusTargetScore: 5
+        versusTargetScore: 5,
+        coopPlayers: 1,
+        coopDifficulty: 'normal'
       };
 
       // 对局运行态
@@ -322,6 +467,14 @@
         aliveCountLabel: $('aliveCountLabel'),
         p2ControlHint: $('p2ControlHint'),
 
+        bossHudBar: $('bossHudBar'),
+        bossPhaseBadge: $('bossPhaseBadge'),
+        bossHudName: $('bossHudName'),
+        bossSkillTag: $('bossSkillTag'),
+        bossHpDelayed: $('bossHpDelayed'),
+        bossHpFill: $('bossHpFill'),
+        bossHpText: $('bossHpText'),
+
         roundBanner: $('roundBanner'),
         roundBannerTitle: $('roundBannerTitle'),
         roundBannerSub: $('roundBannerSub'),
@@ -341,6 +494,7 @@
         lobbyOverlay: $('lobbyOverlay'),
         btnStartSolo: $('btnStartSolo'),
         btnStartVersus: $('btnStartVersus'),
+        btnStartCoopBoss: $('btnStartCoopBoss'),
 
         netTransportSelect: $('netTransportSelect'),
         netEndpointInput: $('netEndpointInput'),
@@ -403,6 +557,14 @@
         this.settings.versusTargetScore = parseInt(v, 10) || 5;
       });
 
+      // 合作打 Boss 配置分段按钮
+      this._bindSegmented('coopPlayersGroup', (v) => {
+        this.settings.coopPlayers = parseInt(v, 10) || 1;
+      });
+      this._bindSegmented('coopDifficultyGroup', (v) => {
+        this.settings.coopDifficulty = v || 'normal';
+      });
+
       // 启动按钮
       this.dom.btnStartSolo.addEventListener('click', () => {
         TT.Audio.ensureContext();
@@ -413,6 +575,13 @@
         TT.Audio.ensureContext();
         this.startMatch('versus');
       });
+
+      if (this.dom.btnStartCoopBoss) {
+        this.dom.btnStartCoopBoss.addEventListener('click', () => {
+          TT.Audio.ensureContext();
+          this.startMatch('coopBoss');
+        });
+      }
 
       // 联机大厅按钮
       this.dom.btnGenRoomCode.addEventListener('click', () => {
@@ -479,11 +648,18 @@
       );
     }
 
+    _isDualLocalMode() {
+      return (
+        this.settings.mode === 'versus' ||
+        (this.settings.mode === 'coopBoss' && this.settings.coopPlayers === 2)
+      );
+    }
+
     _syncTouchUI() {
       const touch = TT.Input && TT.Input.touch;
       if (!touch) return;
 
-      const layout = this.settings.mode === 'versus' ? 'dual' : 'single';
+      const layout = this._isDualLocalMode() ? 'dual' : 'single';
       touch.setLayout(layout);
       touch.setVisible(this.state === 'playing');
 
@@ -543,7 +719,7 @@
         } else if (e.code === 'KeyR' && this.state !== 'lobby') {
           e.preventDefault();
           this._quickRestart();
-        } else if (e.code === 'KeyM' && this.settings.mode !== 'versus') {
+        } else if (e.code === 'KeyM' && !this._isDualLocalMode()) {
           // 本地双人模式中 M 键被 P2 用作开火键，避免冲突
           e.preventDefault();
           this._toggleAudio();
@@ -648,6 +824,8 @@
         const tag = this.netAdapter.transport.toUpperCase();
         const ping = this.netAdapter.rttMs != null ? ' ' + this.netAdapter.rttMs + 'ms' : '';
         badge.textContent = tag + ping;
+      } else if (this.settings.mode === 'coopBoss') {
+        badge.textContent = 'CO-OP BOSS ' + (this.settings.coopPlayers === 2 ? '2P' : '1P');
       } else if (this.settings.mode === 'versus') {
         badge.textContent = 'LOCAL 2P';
       } else {
@@ -660,6 +838,7 @@
       const previewMaze = new TT.Maze(TT.Config.MAZE_SIZES.standard);
       this.renderer.resizeForMaze(previewMaze);
       this.world.maze = previewMaze;
+      this.world.camera.active = false;
       this.world.tanks = [];
       this.world.projectiles = [];
       this.world.pickups = [];
@@ -734,6 +913,61 @@
             createInputSource: () => TT.AI.createSource('tactical')
           });
         }
+      } else if (mode === 'coopBoss') {
+        this.targetScore = 1;
+        this.mazeSizeKey = 'bossArena';
+        const isTwoPlayers = this.settings.coopPlayers === 2;
+        this.dom.p2ControlHint.classList.toggle('hidden', !isTwoPlayers);
+
+        if (isTwoPlayers) {
+          roster.push({
+            id: 'p1',
+            name: 'PLAYER 1',
+            isAI: false,
+            team: 'allies',
+            palette: palettes[0],
+            score: 0,
+            createInputSource: () => TT.Input.createKeyboardSource('p1')
+          });
+          roster.push({
+            id: 'p2',
+            name: 'PLAYER 2',
+            isAI: false,
+            team: 'allies',
+            palette: palettes[1],
+            score: 0,
+            createInputSource: () => TT.Input.createKeyboardSource('p2')
+          });
+        } else {
+          roster.push({
+            id: 'p1',
+            name: 'PLAYER 1',
+            isAI: false,
+            team: 'allies',
+            palette: palettes[0],
+            score: 0,
+            createInputSource: () => TT.Input.createKeyboardSource('solo')
+          });
+        }
+
+        // 自动编入 2~3 辆友方 AI 坦克（1P 配 3 友军，2P 配 2 友军，统一 team: 'allies' 不误伤玩家）
+        const allyPalettes =
+          (TT.Config.COOP_BOSS && TT.Config.COOP_BOSS.ALLY_PALETTES) || palettes;
+        const allyCount = isTwoPlayers ? 2 : 3;
+        for (let aiIdx = 0; aiIdx < allyCount; aiIdx++) {
+          const pal = allyPalettes[aiIdx % allyPalettes.length];
+          const roleIndex = aiIdx;
+          roster.push({
+            id: 'ally' + (aiIdx + 1),
+            name: 'ALLY-' + (aiIdx + 1),
+            isAI: true,
+            team: 'allies',
+            palette: pal,
+            score: 0,
+            createInputSource: () =>
+              TT.BossCoop ? TT.BossCoop.createAllyAI(roleIndex) : TT.AI.createSource('tactical')
+          });
+        }
       } else {
         // online 联机沙盒模式：玩家输入经由 NetworkAdapter 序列化发送，再由 RemoteInputSource 消费
         this.targetScore = 5;
@@ -790,12 +1024,24 @@
       this.dom.pauseOverlay.classList.add('hidden');
       this.dom.matchOverOverlay.classList.add('hidden');
 
-      this.world.initRound(this.roster, this.mazeSizeKey, this.roundNumber);
+      this.world.initRound(this.roster, this.mazeSizeKey, this.roundNumber, null, {
+        mode: this.settings.mode,
+        difficulty: this.settings.coopDifficulty
+      });
       this.renderer.resizeForMaze(this.world.maze);
 
       this.state = 'playing';
-      this.dom.roundBadge.textContent = 'ROUND ' + this.roundNumber;
+      if (this.settings.mode === 'coopBoss') {
+        const diffCfg =
+          TT.Config.COOP_BOSS &&
+          TT.Config.COOP_BOSS.DIFFICULTIES &&
+          TT.Config.COOP_BOSS.DIFFICULTIES[this.settings.coopDifficulty];
+        this.dom.roundBadge.textContent = 'BOSS ARENA · ' + (diffCfg ? diffCfg.label : '常规要塞');
+      } else {
+        this.dom.roundBadge.textContent = 'ROUND ' + this.roundNumber;
+      }
       this._renderScoreboard();
+      this._updateBossHud();
       this._syncTouchUI();
 
       if (this.settings.mode === 'online' && this.netAdapter) {
@@ -822,7 +1068,104 @@
       this.dom.matchOverOverlay.classList.add('hidden');
       this.dom.lobbyOverlay.classList.remove('hidden');
       this.dom.btnPause.textContent = '⏸ 暂停';
+      if (this.dom.bossHudBar) this.dom.bossHudBar.classList.add('hidden');
       this._syncTouchUI();
+    }
+
+    _updateBossHud() {
+      const bar = this.dom.bossHudBar;
+      if (!bar) return;
+      const show =
+        this.settings.mode === 'coopBoss' &&
+        (this.state === 'playing' || this.state === 'paused') &&
+        this.world &&
+        this.world.boss;
+
+      if (!show) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      const boss = this.world.boss;
+      bar.classList.remove('hidden');
+      bar.classList.toggle('phase-2', boss.phase === 2);
+
+      if (this.dom.bossHudName) {
+        this.dom.bossHudName.textContent = boss.name || 'OMEGA DREADNOUGHT // 终极重装要塞';
+      }
+      if (this.dom.bossPhaseBadge) {
+        this.dom.bossPhaseBadge.textContent = boss.phase === 2 ? 'PHASE 2 · 狂暴' : 'PHASE 1';
+      }
+
+      const maxHp = Math.max(1, boss.maxHp || 1);
+      const hpPct = Math.max(0, Math.min(100, (boss.hp / maxHp) * 100));
+      const delayPct = Math.max(hpPct, Math.min(100, ((boss.displayHp != null ? boss.displayHp : boss.hp) / maxHp) * 100));
+
+      if (this.dom.bossHpFill) this.dom.bossHpFill.style.width = hpPct.toFixed(1) + '%';
+      if (this.dom.bossHpDelayed) this.dom.bossHpDelayed.style.width = delayPct.toFixed(1) + '%';
+      if (this.dom.bossHpText) {
+        this.dom.bossHpText.textContent = Math.max(0, Math.ceil(boss.hp)) + ' / ' + maxHp;
+      }
+
+      if (this.dom.bossSkillTag) {
+        if (boss.skillBanner && boss.skillBanner.text) {
+          this.dom.bossSkillTag.textContent = boss.skillBanner.text;
+          this.dom.bossSkillTag.classList.remove('hidden');
+        } else {
+          this.dom.bossSkillTag.classList.add('hidden');
+        }
+      }
+    }
+
+    _handleCoopEnded(result, summary) {
+      if (this.state !== 'playing') return;
+      this.state = 'matchOver';
+      this._hideBanner();
+      this._updateBossHud();
+      this._syncTouchUI();
+
+      const isWin = result === 'victory';
+      const crownEl = this.dom.matchOverOverlay
+        ? this.dom.matchOverOverlay.querySelector('.victory-crown')
+        : null;
+      if (crownEl) {
+        crownEl.textContent = isWin ? '★ BOSS DEFEATED · 联军大捷 ★' : '✖ SQUAD WIPED · 突击受挫 ✖';
+      }
+
+      this.dom.winnerTitle.textContent = isWin ? '终极重装 Boss 已歼灭！' : '联军全员阵亡';
+      this.dom.winnerTitle.style.color = isWin ? '#39ff7a' : '#ff3b5c';
+
+      const diffMap = (TT.Config.COOP_BOSS && TT.Config.COOP_BOSS.DIFFICULTIES) || {};
+      const diffLabel = (diffMap[summary && summary.difficulty] && diffMap[summary.difficulty].label) || '常规要塞';
+      const sec = Math.max(1, Math.round((summary && summary.elapsed) || 0));
+      const mm = Math.floor(sec / 60);
+      const ss = String(sec % 60).padStart(2, '0');
+
+      this.dom.winnerSub.textContent = isWin
+        ? '难度【' + diffLabel + '】 · 耗时 ' + mm + ':' + ss + ' · 联军协同击溃 OMEGA 重装要塞！'
+        : '难度【' + diffLabel + '】 · 耗时 ' + mm + ':' + ss + ' · Boss 剩余血量 ' +
+          Math.max(0, Math.ceil((summary && summary.bossHp) || 0)) + ' / ' + ((summary && summary.bossMaxHp) || 0);
+
+      const statsMap = (summary && summary.stats) || {};
+      const entries = Object.keys(statsMap)
+        .map(function (k) { return statsMap[k]; })
+        .sort(function (a, b) { return (b.damage || 0) - (a.damage || 0); });
+
+      this.dom.finalScoreList.innerHTML = entries
+        .map(function (item, idx) {
+          const roleTag = item.isAI ? ' [友军AI]' : ' [玩家]';
+          return (
+            '<div class="final-score-row' + (idx === 0 ? ' winner' : '') + '">' +
+            '<span class="final-rank">#' + (idx + 1) + '</span>' +
+            '<span class="final-dot" style="background:' + item.palette.primary + ';box-shadow:0 0 8px ' + item.palette.primary + '"></span>' +
+            '<span class="final-name">' + item.name + roleTag + '</span>' +
+            '<span class="final-pts">' + (item.damage || 0) + ' DMG · ' + (item.kills || 0) + ' 击杀</span>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      this.dom.matchOverOverlay.classList.remove('hidden');
     }
 
     _handleTankDestroyed(victim, killerId, weaponId) {
@@ -838,6 +1181,15 @@
 
     _handleRoundResolved(winner) {
       if (this.state !== 'playing') return;
+
+      if (this.settings.mode === 'coopBoss') {
+        this._showBanner('联军阵亡', '正在重新部署至要塞联军阵地...');
+        this.state = 'betweenRounds';
+        this.betweenRoundsTimer = TT.Config.ROUND.bannerDuration;
+        this.roundNumber += 1;
+        this._syncTouchUI();
+        return;
+      }
 
       if (winner) {
         winner.score += 1;
@@ -880,7 +1232,13 @@
     _showMatchOver(winner) {
       this.state = 'matchOver';
       this._hideBanner();
+      this._updateBossHud();
       this._syncTouchUI();
+
+      const crownEl = this.dom.matchOverOverlay
+        ? this.dom.matchOverOverlay.querySelector('.victory-crown')
+        : null;
+      if (crownEl) crownEl.textContent = '★ VICTORY ★';
 
       this.dom.winnerTitle.textContent = winner.name + ' 夺得冠军';
       this.dom.winnerTitle.style.color = winner.palette.primary;
@@ -920,12 +1278,17 @@
     }
 
     _renderScoreboard() {
-      const tanks = this.world.tanks;
-      if (!tanks || tanks.length === 0) {
+      const allTanks = this.world.tanks;
+      if (!allTanks || allTanks.length === 0) {
         this.dom.scoreboard.innerHTML = '';
         this.dom.aliveCountLabel.textContent = 'ALIVE 0/0';
         return;
       }
+
+      const isCoop = this.settings.mode === 'coopBoss';
+      const tanks = isCoop
+        ? allTanks.filter(function (t) { return !t.isMinion; })
+        : allTanks;
 
       let aliveCount = 0;
       const html = tanks
@@ -933,6 +1296,9 @@
           if (t.alive) aliveCount++;
           const wp = TT.Config.WEAPONS[t.weapon] || TT.Config.WEAPONS.normal;
           const wpText = t.weapon === 'normal' ? 'STD · ∞' : wp.shortName + ' · ' + t.ammo;
+          const rightVal = isCoop
+            ? '♥' + Math.max(0, t.hp != null ? t.hp : 0)
+            : t.score;
           return (
             '<div class="score-pill' +
             (t.alive ? '' : ' dead') +
@@ -957,7 +1323,7 @@
             '<span class="score-val" style="color:' +
             t.palette.primary +
             '">' +
-            t.score +
+            rightVal +
             '</span>' +
             '</div>'
           );
@@ -1011,11 +1377,12 @@
           }
         }
 
-        // 定期刷新顶部武器弹药状态
+        // 定期刷新顶部武器弹药状态与合作 Boss 血条
         this.hudRefreshAccum += frameDt;
-        if (this.hudRefreshAccum >= 0.14) {
+        if (this.hudRefreshAccum >= 0.1) {
           this.hudRefreshAccum = 0;
           this._renderScoreboard();
+          this._updateBossHud();
         }
       } else if (this.state === 'betweenRounds') {
         // 残局公告展示期间仍继续更新粒子爆炸余韵

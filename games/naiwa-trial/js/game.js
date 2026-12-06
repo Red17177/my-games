@@ -41,6 +41,7 @@
 
   // 公告横幅与控制提示计时
   var alertTimer = 0;
+  var redAlarmTimer = 0;
   var controlHintTimer = 0;
   var hudSyncTimer = 0;
 
@@ -367,6 +368,7 @@
     elapsedSec = 0;
     accumulator = 0;
     alertTimer = 0;
+    redAlarmTimer = 0;
     controlHintTimer = 7.5;
     hudSyncTimer = 0;
 
@@ -422,6 +424,25 @@
             dom.finalBossPhaseBadge.textContent = '二阶段 · 狂暴大笑';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
+        },
+        onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
+          redAlarmTimer = 3.6;
+          addScreenShake(26);
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+          }
+          if (dom.finalBossPhaseBadge) {
+            dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
+            dom.finalBossPhaseBadge.textContent = '提前踢馆 · 暴走迎战';
+          }
+          showAlert(
+            '⚠️ 禁地暴走',
+            '提前惊醒大笑奶蛙！全图 Boss 总攻！',
+            '剩余 ' + summonedZodiacCount + ' 位生肖 Boss 瞬间围攻，' +
+            (enragedEasterCount > 0 ? enragedEasterCount + ' 位彩蛋 Boss 强制敌对追杀！' : '全图进入生死速通决战！'),
+            'rage'
+          );
         },
         onFinalBossDefeated: function () {
           finishRun(true);
@@ -528,7 +549,9 @@
     }
     if (dom.resultSub) {
       dom.resultSub.textContent = isVictory
-        ? '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！'
+        ? (eStats.earlyProvoked
+            ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
+            : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
         : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！';
     }
 
@@ -600,6 +623,10 @@
           }
         }
       });
+    }
+
+    if (redAlarmTimer > 0) {
+      redAlarmTimer = Math.max(0, redAlarmTimer - dt);
     }
 
     // 4) 摄像机平滑跟随 + 震屏衰减
@@ -889,6 +916,19 @@
     // 11) 屏幕边缘方向指示器（红标指向未击杀生肖/终极 Boss、金标指向和平彩蛋 Boss）
     if (R && E && state !== 'menu') {
       R.drawOffscreenIndicators(ctx, E.getActiveBosses(), renderCamX, renderCamY, viewW, viewH, visualTime);
+    }
+
+    // 11.5) 提前踢馆全屏红光警报脉冲
+    if (redAlarmTimer > 0 && state !== 'menu') {
+      var alarmFade = Math.min(1, redAlarmTimer / 1.0);
+      var alarmPulse = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(visualTime * 18));
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 24, 64, ' + (alarmFade * alarmPulse).toFixed(3) + ')';
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.strokeStyle = 'rgba(255, 42, 95, ' + (alarmFade * 0.85).toFixed(3) + ')';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, viewW - 10, viewH - 10);
+      ctx.restore();
     }
 
     // 12) 右上角实时小地图

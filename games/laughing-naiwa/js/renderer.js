@@ -266,13 +266,8 @@
       drawBathSteam(ctx, w, h, t, 0.65 + amp * 0.3, false);
 
     } else if (sceneId === 'start_white') {
-      // 开局极简纯白摄影棚
-      var swGrad = ctx.createLinearGradient(0, 0, 0, h);
-      swGrad.addColorStop(0, '#FFFFFF');
-      swGrad.addColorStop(0.76, '#FFFFFF');
-      swGrad.addColorStop(0.92, '#FAF9F6');
-      swGrad.addColorStop(1, '#F2F0EB');
-      ctx.fillStyle = swGrad;
+      // 开局极简纯白摄影棚（纯白 #FFFFFF，严格对齐《一起大笑！》参考图）
+      ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, w, h);
 
     } else {

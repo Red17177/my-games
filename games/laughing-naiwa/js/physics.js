@@ -86,6 +86,7 @@
     lastLaughAt: -10,
     lastTickleSfxAt: -10,
     lastPropTriggerAt: -10,
+    lastRubAt: -10,
 
     // 连击系统
     comboCount: 0,
@@ -406,9 +407,14 @@
       amount *= 0.18;
     }
 
+    // 声控陪笑增幅同步下调，避免喊一声直接满笑
+    if (meta.gesture === 'voice') {
+      amount *= 0.45;
+    }
+
     // 连击加成
-    var comboMult = 1 + Math.min(state.comboCount, 12) * 0.08;
-    comboMult = Math.min(sm.maxComboMultiplier || 2.2, comboMult);
+    var comboMult = 1 + Math.min(state.comboCount, 15) * 0.05;
+    comboMult = Math.min(sm.maxComboMultiplier || 1.75, comboMult);
     var delta = amount * (meta.ignoreCombo ? 1 : comboMult);
 
     state.lastInteractAt = now;
@@ -462,12 +468,12 @@
 
     if (state.hypoxiaActive) {
       state.level = 4;
-    } else if (state.heat >= (sm.hypoxiaTriggerThreshold || 95)) {
+    } else if (state.heat >= (sm.hypoxiaTriggerThreshold || 99)) {
       enterHypoxia();
     } else if (Cfg.getEmotionLevelByHeat) {
       state.level = Cfg.getEmotionLevelByHeat(state.heat).level;
     } else {
-      state.level = state.heat >= 70 ? 3 : (state.heat >= 45 ? 2 : (state.heat >= 20 ? 1 : 0));
+      state.level = state.heat >= 80 ? 3 : (state.heat >= 55 ? 2 : (state.heat >= 28 ? 1 : 0));
     }
 
     if (state.level !== oldLevel) {
@@ -515,11 +521,11 @@
 
   function handleZoneTap(zone, lx, ly) {
     var zonesCfg = Cfg.BODY_ZONES || {};
-    var zCfg = zonesCfg[zone] || { tapHeat: 8, slapPitch: 1.0 };
+    var zCfg = zonesCfg[zone] || { tapHeat: 3.5, slapPitch: 1.0 };
 
     // 连击检测
     var sm = Cfg.STATE_MACHINE || {};
-    if (state.time - state.lastTapAt <= (sm.comboWindowSec || 1.25)) {
+    if (state.time - state.lastTapAt <= (sm.comboWindowSec || 1.1)) {
       state.comboCount = Math.min(20, state.comboCount + 1);
     } else {
       state.comboCount = 1;
@@ -578,7 +584,7 @@
       spawnParticle('ha', lx, ly - 0.1, { text: '鹅!!', color: '#FF6B4A', maxLife: 0.9 });
       emitEvent('slap', { zone: 'armpit', pitch: 1.35, power: 0.7 });
       addHeat(zCfg.tapHeat, { zone: 'armpit', gesture: gesture, voiceOverride: 'kettle' });
-      requestLaugh(Math.max(2, state.level), {
+      requestLaugh(Math.max(1, state.level), {
         zone: 'armpit',
         gesture: gesture,
         voiceOverride: 'kettle',
@@ -596,7 +602,7 @@
       spawnParticle('ha', lx, ly - 0.15, { text: '痒!!', color: '#FF8C37', maxLife: 0.85 });
       emitEvent('slap', { zone: 'foot', pitch: 1.45, power: 0.72 });
       addHeat(zCfg.tapHeat, { zone: 'foot', gesture: gesture });
-      requestLaugh(Math.max(2, state.level), { zone: 'foot', gesture: gesture, minGap: 0.35 });
+      requestLaugh(Math.max(1, state.level), { zone: 'foot', gesture: gesture, minGap: 0.35 });
     } else if (zone === 'mouth') {
       // 点击嘴巴：轻弹一下嘴唇
       impulseSpring(state.springs.mouthPull, 3.6);
@@ -609,11 +615,11 @@
 
   function handleZoneRub(zone, lx, ly, dt, speedNorm) {
     var zonesCfg = Cfg.BODY_ZONES || {};
-    var zCfg = zonesCfg[zone] || { rubHeatPerSec: 26 };
+    var zCfg = zonesCfg[zone] || { rubHeatPerSec: 11 };
     state.lastZone = zone;
     state.lastGesture = 'rub';
 
-    var heatGain = zCfg.rubHeatPerSec * dt * (0.8 + speedNorm * 0.7);
+    var heatGain = zCfg.rubHeatPerSec * dt * (0.7 + speedNorm * 0.45);
 
     // 搓动挠痒物理反馈
     if (zone === 'belly') {
@@ -623,15 +629,15 @@
       if (Math.random() < 0.28) {
         addBellyRipple(lx, ly, 0.85);
       }
-      addHeat(heatGain * 1.25, { zone: 'belly', gesture: 'rub' });
-      requestLaugh(Math.max(2, state.level), { zone: 'belly', gesture: 'rub', minGap: 0.48 });
+      addHeat(heatGain, { zone: 'belly', gesture: 'rub' });
+      requestLaugh(Math.max(1, state.level), { zone: 'belly', gesture: 'rub', minGap: 0.48 });
     } else if (zone === 'armpit') {
       // 腋下搓动：疯狂缩脖子 + 鹅叫
       var side = lx < 0 ? -1 : 1;
       impulseSpring(state.springs.headTilt, -side * 2.5);
       impulseSpring(state.springs.bodyOffsetX, -side * 0.85);
-      addHeat(heatGain * 1.15, { zone: 'armpit', gesture: 'rub', voiceOverride: 'kettle' });
-      requestLaugh(Math.max(2, state.level), {
+      addHeat(heatGain, { zone: 'armpit', gesture: 'rub', voiceOverride: 'kettle' });
+      requestLaugh(Math.max(1, state.level), {
         zone: 'armpit',
         gesture: 'rub',
         voiceOverride: 'kettle',
@@ -648,8 +654,8 @@
       }
       state.footSitTimer = Math.min(3.5, state.footSitTimer + dt * 2.8);
       impulseSpring(state.springs.bodyBounceY, randRange(-0.9, 0.4));
-      addHeat(heatGain * 1.2, { zone: 'foot', gesture: 'rub' });
-      requestLaugh(Math.max(2, state.level), { zone: 'foot', gesture: 'rub', minGap: 0.42 });
+      addHeat(heatGain, { zone: 'foot', gesture: 'rub' });
+      requestLaugh(Math.max(1, state.level), { zone: 'foot', gesture: 'rub', minGap: 0.42 });
     } else {
       impulseSpring(state.springs.headTilt, randRange(-1.5, 1.5));
       addHeat(heatGain, { zone: zone, gesture: 'rub' });
@@ -687,20 +693,22 @@
     state.propState.y = layout.cy + ly * layout.unit;
 
     if (activePropId === 'feather_duster') {
-      // 鸡毛掸子：触碰任何身体热区即可狂挠，腋下/脚心/肚皮双倍效果
+      // 鸡毛掸子：触碰任何身体热区即可狂挠，腋下/脚心/肚皮额外加成
       if (zone) {
-        var mult = (zone === 'armpit' || zone === 'foot' || zone === 'belly') ? 1.45 : 1.0;
+        var mult = (zone === 'armpit' || zone === 'foot' || zone === 'belly') ? 1.25 : 0.9;
         if (isClick) {
           addHeat(propCfg.tapHeat * mult, { zone: zone, gesture: 'prop_use', prop: activePropId });
           impulseSpring(state.springs.bellyX, randRange(-2, 2));
           emitEvent('prop_sfx', { effect: 'tickle' });
-          requestLaugh(Math.max(2, state.level), {
+          requestLaugh(Math.max(1, state.level), {
             zone: zone,
             gesture: 'prop_use',
             voiceOverride: zone === 'armpit' ? 'kettle' : null
           });
-        } else if (state.pointer.speed > 25) {
-          handleZoneRub(zone, lx, ly, dt * mult, clamp(state.pointer.speed / 600, 0.4, 1.5));
+        } else if (state.pointer.speed > 25 && state.time - state.lastRubAt >= 0.032) {
+          var featherDt = clamp(state.time - state.lastRubAt, 0.032, 0.08);
+          state.lastRubAt = state.time;
+          handleZoneRub(zone, lx, ly, featherDt * mult, clamp(state.pointer.speed / 650, 0.35, 1.35));
           if (Math.random() < 0.45) {
             spawnParticle('feather', lx, ly, {
               vx: randRange(-0.5, 0.5),
@@ -721,7 +729,7 @@
         impulseSpring(state.springs.headPitch, 2.5);
         addHeat(propCfg.tapHeat, { zone: 'mouth', gesture: 'prop_use', prop: activePropId });
         requestLaugh(Math.max(1, state.level), { zone: 'mouth', gesture: 'prop_use' });
-      } else if (prox > 0.38) {
+      } else if (prox > 0.38 && dt > 0) {
         addHeat(propCfg.heatPerSec * prox * dt, {
           zone: 'mouth',
           gesture: 'prop_use',
@@ -740,37 +748,39 @@
       state.springs.fanFlutter.target = wind;
       var windDir = lx < 0 ? 1 : -1;
 
-      // 风吹脸颊肚皮高频震颤
-      impulseSpring(state.springs.bellyX, windDir * wind * 28 * dt);
-      impulseSpring(state.springs.cheekLX, windDir * wind * 18 * dt);
-      impulseSpring(state.springs.cheekRX, windDir * wind * 18 * dt);
-      impulseSpring(state.springs.headTilt, windDir * wind * 8 * dt);
+      if (dt > 0) {
+        // 风吹脸颊肚皮高频震颤
+        impulseSpring(state.springs.bellyX, windDir * wind * 28 * dt);
+        impulseSpring(state.springs.cheekLX, windDir * wind * 18 * dt);
+        impulseSpring(state.springs.cheekRX, windDir * wind * 18 * dt);
+        impulseSpring(state.springs.headTilt, windDir * wind * 8 * dt);
 
-      if (Math.random() < 0.55) {
-        spawnParticle('spark', lx + windDir * 0.15, ly + randRange(-0.25, 0.25), {
-          vx: windDir * randRange(2.4, 3.8),
-          vy: randRange(-0.25, 0.25),
-          gravity: 0,
-          color: '#CBEFFF',
-          maxLife: 0.38
-        });
-      }
+        if (Math.random() < 0.55) {
+          spawnParticle('spark', lx + windDir * 0.15, ly + randRange(-0.25, 0.25), {
+            vx: windDir * randRange(2.4, 3.8),
+            vy: randRange(-0.25, 0.25),
+            gravity: 0,
+            color: '#CBEFFF',
+            maxLife: 0.38
+          });
+        }
 
-      // 对着头部吹时直接吹飞防脱发假发！
-      if (wardrobeRef.head === 'wig' && !state.wig.detached && (distToHead < 0.85 || wind > 0.65)) {
-        launchWig(windDir, 1.25);
-        addHeat(24, { zone: 'head', gesture: 'prop_use', prop: activePropId });
-        requestLaugh(Math.max(3, state.level), { zone: 'head', gesture: 'prop_use', force: true });
-      } else {
-        addHeat(propCfg.heatPerSec * wind * dt, {
-          zone: zone || 'belly',
-          gesture: 'prop_use',
-          prop: activePropId,
-          ignoreCombo: true
-        });
-        if (state.time - state.lastPropTriggerAt > 0.72) {
-          state.lastPropTriggerAt = state.time;
-          requestLaugh(Math.max(2, state.level), { zone: zone || 'belly', gesture: 'prop_use' });
+        // 对着头部吹时直接吹飞防脱发假发！
+        if (wardrobeRef.head === 'wig' && !state.wig.detached && (distToHead < 0.85 || wind > 0.65)) {
+          launchWig(windDir, 1.25);
+          addHeat(11, { zone: 'head', gesture: 'prop_use', prop: activePropId });
+          requestLaugh(Math.max(2, state.level), { zone: 'head', gesture: 'prop_use', force: true });
+        } else {
+          addHeat(propCfg.heatPerSec * wind * dt, {
+            zone: zone || 'belly',
+            gesture: 'prop_use',
+            prop: activePropId,
+            ignoreCombo: true
+          });
+          if (state.time - state.lastPropTriggerAt > 0.72) {
+            state.lastPropTriggerAt = state.time;
+            requestLaugh(Math.max(1, state.level), { zone: zone || 'belly', gesture: 'prop_use' });
+          }
         }
       }
     } else if (activePropId === 'sour_spicy') {
@@ -804,7 +814,7 @@
         state.cameraShake = Math.max(state.cameraShake, 0.25);
         spawnParticle('ha', lx, ly - 0.15, { text: '呃啊啊!!', color: '#FFE047', maxLife: 0.9 });
         addHeat(propCfg.tapHeat, { zone: zone || 'belly', gesture: 'prop_use', prop: activePropId });
-        requestLaugh(Math.max(2, state.level), { zone: zone || 'belly', gesture: 'prop_use', minGap: 0.32 });
+        requestLaugh(Math.max(1, state.level), { zone: zone || 'belly', gesture: 'prop_use', minGap: 0.32 });
       }
     }
   }
@@ -892,10 +902,11 @@
     if (dirX !== 0) p.lastDirX = dirX;
     if (dirY !== 0) p.lastDirY = dirY;
 
-    // 道具持续交互
+    // 道具持续交互（风扇/麦克风由 update() 按真实帧 dt 持续计热，此处传 0 避免拖动时重复叠加）
     if (activePropId) {
       p.gesture = 'prop_use';
-      handlePropInteraction(pt.lx, pt.ly, 0.016, false);
+      var propDt = (activePropId === 'industrial_fan' || activePropId === 'studio_mic') ? 0 : 0.016;
+      handlePropInteraction(pt.lx, pt.ly, propDt, false);
       return;
     }
 
@@ -919,7 +930,8 @@
 
       if (!p.hasTriggeredDrag && dragDist > 0.14) {
         p.hasTriggeredDrag = true;
-        addHeat(12, { zone: 'cheek', gesture: 'drag' });
+        var cheekDragHeat = (Cfg.BODY_ZONES && Cfg.BODY_ZONES.cheek && Cfg.BODY_ZONES.cheek.dragHeat) || 6;
+        addHeat(cheekDragHeat, { zone: 'cheek', gesture: 'drag' });
         requestLaugh(Math.max(1, state.level), { zone: 'cheek', gesture: 'drag', short: true });
       }
       return;
@@ -934,9 +946,10 @@
 
       if (!p.hasTriggeredDrag && pull > 0.32) {
         p.hasTriggeredDrag = true;
-        addHeat(16, { zone: 'mouth', gesture: 'drag', voiceOverride: 'robot' });
+        var mouthDragHeat = (Cfg.BODY_ZONES && Cfg.BODY_ZONES.mouth && Cfg.BODY_ZONES.mouth.dragHeat) || 7.5;
+        addHeat(mouthDragHeat, { zone: 'mouth', gesture: 'drag', voiceOverride: 'robot' });
         spawnParticle('ha', 0, -0.66, { text: '哈·哈·哈', color: '#8ED19D', maxLife: 1.0 });
-        requestLaugh(Math.max(2, state.level), {
+        requestLaugh(Math.max(1, state.level), {
           zone: 'mouth',
           gesture: 'drag',
           voiceOverride: 'robot',
@@ -951,9 +964,11 @@
     if (curZone && (p.totalDist > 26 || p.dirFlips >= 1)) {
       p.gesture = 'rub';
       p.rubAccum += stepDist;
-      if (p.rubAccum > 14) {
+      if (p.rubAccum > 18 && state.time - state.lastRubAt >= 0.04) {
+        var rubDt = clamp(state.time - state.lastRubAt, 0.04, 0.09);
+        state.lastRubAt = state.time;
         p.rubAccum = 0;
-        handleZoneRub(curZone, pt.lx, pt.ly, 0.055, clamp(p.speed / 500, 0.35, 1.6));
+        handleZoneRub(curZone, pt.lx, pt.ly, rubDt, clamp(p.speed / 650, 0.35, 1.35));
       }
     }
   }
@@ -1051,12 +1066,12 @@
     state.lastZone = 'head';
     state.lastGesture = 'shake';
     emitEvent('shake', { power: power });
-    addHeat((sm.shakeImpulseHeat || 24) * power, {
+    addHeat((sm.shakeImpulseHeat || 10.5) * power, {
       zone: 'head',
       gesture: 'shake',
       voiceOverride: 'dizzy'
     });
-    requestLaugh(Math.max(2, state.level), {
+    requestLaugh(Math.max(1, state.level), {
       zone: 'head',
       gesture: 'shake',
       voiceOverride: 'dizzy',
@@ -1117,10 +1132,16 @@
 
     var sm = Cfg.STATE_MACHINE || {};
     var levelCfg = (Cfg.EMOTION_LEVELS && Cfg.EMOTION_LEVELS[state.level]) || {
-      decayPerSec: 4,
+      decayPerSec: 6,
       jiggleAmp: 0.2,
       breathSpeed: 2
     };
+
+    // 连击超时自动归零，避免残留高倍率影响后续搓动/道具
+    if (state.comboCount > 0 && state.time - state.lastTapAt > (sm.comboWindowSec || 1.1)) {
+      state.comboCount = 0;
+      state.rapidTapActive = false;
+    }
 
     // 倒计时递减
     if (state.shakeCooldown > 0) state.shakeCooldown = Math.max(0, state.shakeCooldown - dt);
@@ -1150,8 +1171,8 @@
           impulseSpring(state.springs.bodySquash, 3.6);
           impulseSpring(state.springs.headPitch, 4.2);
           state.cameraShake = Math.max(state.cameraShake, 0.35);
-          addHeat(22, { zone: 'mouth', gesture: 'prop_use', prop: 'sour_spicy' });
-          requestLaugh(Math.max(3, state.level), {
+          addHeat(9, { zone: 'mouth', gesture: 'prop_use', prop: 'sour_spicy' });
+          requestLaugh(Math.max(2, state.level), {
             zone: 'mouth',
             gesture: 'prop_use',
             force: true,
@@ -1193,8 +1214,8 @@
     } else if (!challengeLockDecay) {
       // 笑点温度计自然衰减
       var idleTime = state.time - state.lastInteractAt;
-      if (idleTime > (sm.heatCooldownDelaySec || 0.85) && state.heat > 0) {
-        state.heat = Math.max(0, state.heat - (levelCfg.decayPerSec || 4) * dt);
+      if (idleTime > (sm.heatCooldownDelaySec || 0.55) && state.heat > 0) {
+        state.heat = Math.max(0, state.heat - (levelCfg.decayPerSec || 6) * dt);
         updateEmotionLevel({});
       }
     }

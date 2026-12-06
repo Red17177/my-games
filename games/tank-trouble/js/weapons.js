@@ -41,11 +41,31 @@
     };
   }
 
+  // 合作模式激光射线候选目标过滤（仅在 coopBoss 生效，经典模式原样传 world.tanks）
+  function getCoopLaserTargets(tank, world) {
+    const targets = world.tanks.filter(function (t) {
+      return t.alive && t.team !== tank.team;
+    });
+    if (tank.team === 'allies' && world.boss && world.boss.alive) {
+      targets.push({
+        id: 'boss',
+        alive: true,
+        isBoss: true,
+        x: world.boss.x,
+        y: world.boss.y,
+        radius: world.boss.radius
+      });
+    }
+    return targets;
+  }
+
   // 计算反弹激光实时瞄准线（坦克装备 laser 时由 renderer 绘制）
   function getLaserPreview(tank, world) {
     if (!tank.alive || tank.weapon !== 'laser') return null;
     const spec = TT.Config.WEAPONS.laser;
     const muzzle = getMuzzlePoint(tank, world.maze, 1.5);
+    const isCoop = world.mode === 'coopBoss';
+    const targets = isCoop ? getCoopLaserTargets(tank, world) : world.tanks;
     return TT.Physics.castBounceRay(
       muzzle.x,
       muzzle.y,
@@ -53,10 +73,10 @@
       spec.maxBounces,
       spec.maxLength,
       world.maze,
-      world.tanks,
+      targets,
       {
         ignoreTankId: tank.id,
-        allowSelfAfterBounce: true,
+        allowSelfAfterBounce: !isCoop,
         tankRadius: TT.Config.TANK.radius * 0.96,
         stopOnTank: true,
         rayPad: 0.6
@@ -109,6 +129,8 @@
     // 1. 反弹激光炮（瞬发多段镜面射线）
     if (weaponId === 'laser') {
       const muzzle = getMuzzlePoint(tank, world.maze, 1.5);
+      const isCoop = world.mode === 'coopBoss';
+      const laserTargets = isCoop ? getCoopLaserTargets(tank, world) : world.tanks;
       const ray = TT.Physics.castBounceRay(
         muzzle.x,
         muzzle.y,
@@ -116,15 +138,36 @@
         spec.maxBounces,
         spec.maxLength,
         world.maze,
-        world.tanks,
+        laserTargets,
         {
           ignoreTankId: tank.id,
-          allowSelfAfterBounce: true,
+          allowSelfAfterBounce: !isCoop,
           tankRadius: TT.Config.TANK.radius * 1.02,
           stopOnTank: true,
           rayPad: 0.6
         }
       );
+
+      // 合作模式下额外按 Boss 实际大半径精确判定激光截断与伤害
+      let hitBossPoint = null;
+      if (isCoop && tank.team === 'allies' && world.boss && world.boss.alive) {
+        const b = world.boss;
+        for (let s = 0; s < ray.points.length - 1; s++) {
+          const p1 = ray.points[s];
+          const p2 = ray.points[s + 1];
+          const ht = TT.Physics.segmentCircleIntersect(p1.x, p1.y, p2.x, p2.y, b.x, b.y, b.radius + 2);
+          if (ht !== null) {
+            hitBossPoint = {
+              x: p1.x + (p2.x - p1.x) * ht,
+              y: p1.y + (p2.y - p1.y) * ht
+            };
+            ray.points = ray.points.slice(0, s + 1);
+            ray.points.push(hitBossPoint);
+            ray.hitTank = null;
+            break;
+          }
+        }
+      }
 
       world.effects.spawnLaserBeam(ray.points, spec.color);
       world.effects.spawnMuzzleFlash(muzzle.x, muzzle.y, tank.angle, spec.color);
@@ -138,8 +181,21 @@
       tank.fireCooldown = spec.cooldown;
       consumeAmmo(tank);
 
-      if (ray.hitTank) {
-        world.destroyTank(ray.hitTank, tank.id, 'laser');
+      if (hitBossPoint && world.boss && world.boss.alive && TT.BossCoop) {
+        world.boss.takeDamage(
+          TT.BossCoop.getWeaponBossDamage('laser'),
+          tank.id,
+          'laser',
+          world,
+          hitBossPoint.x,
+          hitBossPoint.y
+        );
+      } else if (ray.hitTank && !ray.hitTank.isBoss) {
+        if (isCoop && world.damageTank) {
+          world.damageTank(ray.hitTank, 2, tank.id, 'laser');
+        } else {
+          world.destroyTank(ray.hitTank, tank.id, 'laser');
+        }
       }
       return true;
     }
@@ -164,6 +220,7 @@
       kind: weaponId,
       weaponId: weaponId,
       ownerId: tank.id,
+      team: tank.team || null,
       x: muzzle.x,
       y: muzzle.y,
       vx: Math.cos(shotAngle) * spec.speed,
@@ -211,6 +268,7 @@
         kind: 'shard',
         weaponId: 'frag',
         ownerId: proj.ownerId,
+        team: proj.team || null,
         x: proj.x + Math.cos(a) * 3,
         y: proj.y + Math.sin(a) * 3,
         vx: Math.cos(a) * spd,
@@ -253,9 +311,12 @@
       let bestPath = null;
       let bestScore = Infinity;
 
+      const isCoop = world.mode === 'coopBoss';
+
       for (let i = 0; i < world.tanks.length; i++) {
         const t = world.tanks[i];
         if (!t.alive) continue;
+        if (isCoop && proj.team && t.team === proj.team) continue;
         const isSelf = t.id === proj.ownerId;
         if (isSelf && proj.age < spec.selfArmDelay + 0.8) continue;
 
@@ -270,6 +331,17 @@
         }
       }
 
+      // 合作模式下联军追踪导弹可直接锁定大 Boss
+      if (isCoop && proj.team === 'allies' && world.boss && world.boss.alive) {
+        const b = world.boss;
+        const path = world.maze.findPathWorld(proj.x, proj.y, b.x, b.y);
+        if (path && path.length - 1 < bestScore) {
+          bestScore = path.length - 1;
+          bestTarget = b;
+          bestPath = path;
+        }
+      }
+
       if (bestTarget && bestPath) {
         proj.targetId = bestTarget.id;
         proj.path = bestPath;
@@ -279,9 +351,14 @@
       }
     }
 
-    const target = world.tanks.find(function (t) {
-      return t.id === proj.targetId && t.alive;
-    });
+    let target = null;
+    if (proj.targetId === 'boss' && world.boss && world.boss.alive) {
+      target = world.boss;
+    } else {
+      target = world.tanks.find(function (t) {
+        return t.id === proj.targetId && t.alive;
+      });
+    }
     if (!target) return;
 
     // 如果与目标直接通视则直扑目标，否则追踪 A* 路径中下一个最远可见路点
@@ -351,7 +428,41 @@
         TT.Audio.playBounce(intensity);
       }
 
-      // 沿移动折线检测与所有存活坦克的碰撞（支持自伤）
+      // 沿移动折线检测与所有存活坦克及大 Boss 的碰撞（合作模式关闭友军误伤，经典模式保持自伤）
+      const isCoop = world.mode === 'coopBoss';
+      let hitBoss = null;
+      if (isCoop && proj.team === 'allies' && world.boss && world.boss.alive) {
+        const b = world.boss;
+        for (let s = 0; s < moveRes.segments.length && !hitBoss; s++) {
+          const seg = moveRes.segments[s];
+          const ht = P.segmentCircleIntersect(
+            seg.x1,
+            seg.y1,
+            seg.x2,
+            seg.y2,
+            b.x,
+            b.y,
+            b.radius + proj.radius * 0.8
+          );
+          if (ht !== null) {
+            hitBoss = {
+              x: seg.x1 + (seg.x2 - seg.x1) * ht,
+              y: seg.y1 + (seg.y2 - seg.y1) * ht
+            };
+          }
+        }
+      }
+
+      if (hitBoss && TT.BossCoop) {
+        if (proj.kind === 'frag') {
+          detonateFrag(proj, world);
+        }
+        const dmg = TT.BossCoop.getWeaponBossDamage(proj.kind);
+        world.boss.takeDamage(dmg, proj.ownerId, proj.weaponId, world, hitBoss.x, hitBoss.y);
+        world.projectiles.splice(i, 1);
+        continue;
+      }
+
       let hitTank = null;
       for (let s = 0; s < moveRes.segments.length && !hitTank; s++) {
         const seg = moveRes.segments[s];
@@ -360,7 +471,10 @@
           const t = world.tanks[k];
           if (!t.alive) continue;
 
-          // 自伤规则：非自己必判定；自己发射的弹药在反弹过一次或度过短暂出膛保护后即可自伤
+          // 合作模式：同阵营免伤（含友军与自身），敌我分明
+          if (isCoop && proj.team && t.team === proj.team) continue;
+
+          // 经典模式自伤规则：非自己必判定；自己发射的弹药在反弹过一次或度过短暂出膛保护后即可自伤
           const canHitOwner = proj.bounces > 0 || proj.age >= proj.selfArmDelay;
           if (t.id === proj.ownerId && !canHitOwner) continue;
 
@@ -383,9 +497,15 @@
       if (hitTank) {
         if (proj.kind === 'frag') {
           detonateFrag(proj, world);
+        } else if (proj.kind === 'boss_siege' && TT.BossCoop) {
+          TT.BossCoop.detonateBossSiege(proj, world);
         }
         world.projectiles.splice(i, 1);
-        world.destroyTank(hitTank, proj.ownerId, proj.weaponId);
+        if (isCoop && world.damageTank) {
+          world.damageTank(hitTank, proj.damage || 1, proj.ownerId, proj.weaponId);
+        } else {
+          world.destroyTank(hitTank, proj.ownerId, proj.weaponId);
+        }
         continue;
       }
 
@@ -394,6 +514,8 @@
       if (expired) {
         if (proj.kind === 'frag') {
           detonateFrag(proj, world);
+        } else if (proj.kind === 'boss_siege' && TT.BossCoop) {
+          TT.BossCoop.detonateBossSiege(proj, world);
         }
         world.projectiles.splice(i, 1);
       }
@@ -450,7 +572,7 @@
 
       for (let k = 0; k < world.tanks.length; k++) {
         const t = world.tanks[k];
-        if (!t.alive) continue;
+        if (!t.alive || t.isMinion) continue;
         const reach = tankRadius + pk.radius + 2;
         if (TT.Physics.distSq(t.x, t.y, pk.x, pk.y) <= reach * reach) {
           const spec = TT.Config.WEAPONS[pk.weaponId];

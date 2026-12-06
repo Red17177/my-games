@@ -73,7 +73,13 @@
       icon.className = 'cover-emoji';
       icon.textContent = game.coverEmoji || '🎮';
 
-      if (game.coverImage) {
+      if (game.coverSvg) {
+        artwork.classList.add('has-cover-image', 'has-cover-svg');
+        var svgWrap = document.createElement('div');
+        svgWrap.className = 'cover-art-svg';
+        svgWrap.innerHTML = game.coverSvg;
+        artwork.appendChild(svgWrap);
+      } else if (game.coverImage) {
         artwork.classList.add('has-cover-image');
         var coverImg = document.createElement('img');
         coverImg.className = 'cover-art-img';

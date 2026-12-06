@@ -35,6 +35,24 @@
     <!-- 主战区 -->
     <main class="arena-wrap">
       <div class="canvas-stage" id="canvasStage">
+        <!-- 合作打 Boss 模式专属顶部 Boss 血条 HUD（经典模式隐藏） -->
+        <div id="bossHudBar" class="boss-hud-bar hidden" aria-label="Boss 状态栏">
+          <div class="boss-hud-top">
+            <div class="boss-hud-title-wrap">
+              <span id="bossPhaseBadge" class="boss-phase-badge">PHASE 1</span>
+              <strong id="bossHudName" class="boss-hud-name">OMEGA DREADNOUGHT // 终极重装要塞</strong>
+            </div>
+            <div class="boss-hud-right">
+              <span id="bossSkillTag" class="boss-skill-tag hidden">⚠ 蓄力中</span>
+              <span id="bossHpText" class="boss-hp-text">620 / 620</span>
+            </div>
+          </div>
+          <div class="boss-hp-track">
+            <div id="bossHpDelayed" class="boss-hp-delayed" style="width:100%"></div>
+            <div id="bossHpFill" class="boss-hp-fill" style="width:100%"></div>
+          </div>
+        </div>
+
         <canvas id="gameCanvas" width="960" height="640"></canvas>
 
         <!-- 右下角战术小地图 -->
@@ -128,6 +146,7 @@
         <div class="tab-bar" role="tablist">
           <button class="tab-btn active" data-tab="solo">单人 vs AI 混战</button>
           <button class="tab-btn" data-tab="versus">本地双人同屏</button>
+          <button class="tab-btn tab-btn-boss" data-tab="coopBoss">合作打 Boss 模式</button>
           <button class="tab-btn" data-tab="online">联机房间大厅</button>
         </div>
 
@@ -223,7 +242,50 @@
           </div>
         </section>
 
-        <!-- Tab 3: Online Room Lobby (NetworkAdapter Architecture) -->
+        <!-- Tab 3: Co-op Boss Raid (增量专属大地图模式) -->
+        <section class="tab-panel" id="tab-coopBoss">
+          <div class="config-grid">
+            <div class="config-item">
+              <label>出战玩家编队</label>
+              <div class="segmented seg-two" id="coopPlayersGroup">
+                <button type="button" class="seg-btn active" data-value="1">单人突击 (1P)</button>
+                <button type="button" class="seg-btn" data-value="2">本地双人合作 (2P)</button>
+              </div>
+            </div>
+
+            <div class="config-item">
+              <label>要塞 Boss 难度</label>
+              <div class="segmented" id="coopDifficultyGroup">
+                <button type="button" class="seg-btn active" data-value="normal">常规</button>
+                <button type="button" class="seg-btn" data-value="furious">狂暴</button>
+                <button type="button" class="seg-btn" data-value="nightmare">噩梦</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="boss-arena-preview">
+            <div class="boss-preview-head">
+              <span class="boss-preview-tag">EXCLUSIVE MEGA MAP · 22×14</span>
+              <strong>NEO-CITADEL // 巨型战术要塞（1858×1186）</strong>
+            </div>
+            <p class="boss-preview-desc">
+              约标准迷宫 <b>4 倍</b> 面积，启用平滑动态摄像机跟随。战场划分为<b>左侧联军阵地</b>、<b>中场三路实心掩体与防弹掩护墙</b>，以及<b>右侧大型 Boss 核心祭坛</b>，支持掩体反弹输出与绕柱规避弹幕。
+            </p>
+            <div class="boss-preview-pills">
+              <span>📷 动态摄像机跟随</span>
+              <span>🧱 11 组装甲掩体块</span>
+              <span>🛡️ 15 段战术掩护墙</span>
+              <span>📦 12 处掩体后补给点</span>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="hint-text">1P 用 <b>WASD/方向键 + Space</b>；选 2P 合作时 P1 用 <b>WASD+Space</b>，P2 用 <b>方向键+Enter/M</b>。</div>
+            <button id="btnStartCoopBoss" class="btn-primary btn-boss btn-lg">进入合作打 Boss 模式</button>
+          </div>
+        </section>
+
+        <!-- Tab 4: Online Room Lobby (NetworkAdapter Architecture) -->
         <section class="tab-panel" id="tab-online">
           <div class="online-info-banner">
             <strong>联机同步架构已就绪（NetworkAdapter）：</strong>
@@ -282,11 +344,13 @@
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/maze.js"></script>
+  <script src="js/boss-map.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/weapons.js"></script>
   <script src="js/input.js"></script>
   <script src="js/ai.js"></script>
+  <script src="js/boss-coop.js"></script>
   <script src="js/network.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>

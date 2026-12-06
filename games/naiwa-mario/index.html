@@ -71,20 +71,20 @@
           <span>空中 <kbd>S</kbd> / <kbd>↓</kbd> 肚皮千斤坠</span>
         </div>
 
-        <!-- 开始 / 选关与形态选择弹窗 -->
+        <!-- 开始 / 选关弹窗 -->
         <div id="startModal" class="modal-backdrop">
           <div class="modal-card start-card">
             <div class="start-header">
               <div class="hero-badge">NAIWA BROS. ADVENTURE</div>
               <h1 class="game-title">超级奶蛙大冒险</h1>
-              <p class="game-subtitle">选好专属奶蛙形态与关卡，撞碎砖块、弹飞水管壮汉，冲向终点旗杆！</p>
+              <p class="game-subtitle">选好关卡，撞碎砖块、弹飞水管壮汉，冲向终点旗杆！</p>
             </div>
 
             <div class="start-scroll-body">
               <div class="picker-section">
                 <div class="picker-header">
                   <span class="picker-title">选择关卡</span>
-                  <span class="picker-sub">3 大主题场景</span>
+                  <span class="picker-sub">7 大主题场景</span>
                 </div>
                 <div class="level-picker" id="levelPicker">
                   <button type="button" class="level-btn active" data-level="0">
@@ -93,154 +93,27 @@
                   </button>
                   <button type="button" class="level-btn" data-level="1">
                     <span class="lv-code">1-2</span>
-                    <span class="lv-name">遗迹砖阵</span>
+                    <span class="lv-name">水管丛林</span>
                   </button>
                   <button type="button" class="level-btn" data-level="2">
                     <span class="lv-code">1-3</span>
-                    <span class="lv-name">浮空云端</span>
+                    <span class="lv-name">遗迹砖阵</span>
                   </button>
-                </div>
-              </div>
-
-              <div class="picker-section form-picker-section">
-                <div class="picker-header">
-                  <span class="picker-title">选择你的奶蛙形态</span>
-                  <span class="picker-sub">4 选 1 · 点击高亮选中</span>
-                </div>
-                <div class="form-picker" id="formPicker" role="radiogroup" aria-label="选择你的奶蛙形态" data-selected-form="heart">
-                  <button type="button" class="form-card" data-form="egg" role="radio" aria-checked="false">
-                    <span class="form-selected-badge" aria-hidden="true">已选</span>
-                    <span class="form-avatar" aria-hidden="true">
-                      <svg viewBox="0 0 64 64" class="form-svg">
-                        <defs>
-                          <radialGradient id="eggBodyGrad" cx="35%" cy="28%" r="70%">
-                            <stop offset="0%" stop-color="#FFF296" />
-                            <stop offset="45%" stop-color="#FFE55C" />
-                            <stop offset="88%" stop-color="#E69F24" />
-                            <stop offset="100%" stop-color="#D28816" />
-                          </radialGradient>
-                        </defs>
-                        <ellipse cx="32" cy="56" rx="16" ry="4" fill="rgba(107,91,53,0.22)" />
-                        <ellipse cx="32" cy="34" rx="18" ry="22" fill="url(#eggBodyGrad)" />
-                        <ellipse cx="34" cy="40" rx="12" ry="9.5" fill="#F7E6C4" opacity="0.92" />
-                        <ellipse cx="26" cy="25" rx="5.2" ry="5.5" fill="#89CCA0" />
-                        <ellipse cx="39" cy="25" rx="4.8" ry="5.1" fill="#89CCA0" />
-                        <circle cx="27" cy="25" r="2.8" fill="#141414" />
-                        <circle cx="40" cy="25" r="2.6" fill="#141414" />
-                        <circle cx="26" cy="23.8" r="0.9" fill="#FFFFFF" />
-                        <circle cx="39" cy="23.8" r="0.9" fill="#FFFFFF" />
-                        <path d="M29 32 Q33.5 33.8 38 31.8" stroke="#5A4620" stroke-width="1.8" stroke-linecap="round" fill="none" />
-                      </svg>
-                    </span>
-                    <span class="form-meta">
-                      <span class="form-name">蛋蛋奶蛙</span>
-                      <span class="form-tag tag-egg">高跳二段</span>
-                      <span class="form-ability">跳跃更高 + 自带空中二段跳</span>
-                    </span>
+                  <button type="button" class="level-btn" data-level="3">
+                    <span class="lv-code">1-4</span>
+                    <span class="lv-name">高空浮台</span>
                   </button>
-
-                  <button type="button" class="form-card" data-form="swirl" role="radio" aria-checked="false">
-                    <span class="form-selected-badge" aria-hidden="true">已选</span>
-                    <span class="form-avatar" aria-hidden="true">
-                      <svg viewBox="0 0 64 64" class="form-svg">
-                        <defs>
-                          <radialGradient id="swirlBodyGrad" cx="35%" cy="30%" r="72%">
-                            <stop offset="0%" stop-color="#FFF296" />
-                            <stop offset="50%" stop-color="#FFE55C" />
-                            <stop offset="92%" stop-color="#E69F24" />
-                            <stop offset="100%" stop-color="#C97E12" />
-                          </radialGradient>
-                        </defs>
-                        <ellipse cx="32" cy="57" rx="18" ry="4" fill="rgba(107,91,53,0.22)" />
-                        <ellipse cx="25" cy="52" rx="6" ry="3.2" fill="#6E5F3D" />
-                        <ellipse cx="39" cy="52" rx="6" ry="3.2" fill="#6E5F3D" />
-                        <ellipse cx="32" cy="43" rx="20" ry="10.5" fill="url(#swirlBodyGrad)" />
-                        <ellipse cx="31.5" cy="31" rx="15.5" ry="8.8" fill="url(#swirlBodyGrad)" />
-                        <ellipse cx="30.5" cy="19.5" rx="10.5" ry="7" fill="url(#swirlBodyGrad)" />
-                        <ellipse cx="34" cy="41" rx="11.5" ry="6.5" fill="#F7E6C4" opacity="0.92" />
-                        <ellipse cx="26" cy="29" rx="4.7" ry="5" fill="#89CCA0" />
-                        <ellipse cx="37.5" cy="29" rx="4.4" ry="4.7" fill="#89CCA0" />
-                        <circle cx="27" cy="29" r="2.5" fill="#141414" />
-                        <circle cx="38.5" cy="29" r="2.4" fill="#141414" />
-                        <circle cx="26" cy="28" r="0.85" fill="#FFFFFF" />
-                        <circle cx="37.6" cy="28" r="0.85" fill="#FFFFFF" />
-                        <path d="M29 35 Q33 36.6 37 34.8" stroke="#5A4620" stroke-width="1.7" stroke-linecap="round" fill="none" />
-                      </svg>
-                    </span>
-                    <span class="form-meta">
-                      <span class="form-name">螺旋奶蛙</span>
-                      <span class="form-tag tag-swirl">超大震地</span>
-                      <span class="form-ability">千斤坠震地范围翻倍，连碎周边砖块</span>
-                    </span>
+                  <button type="button" class="level-btn" data-level="4">
+                    <span class="lv-code">1-5</span>
+                    <span class="lv-name">夜间霓虹</span>
                   </button>
-
-                  <button type="button" class="form-card" data-form="crawl" role="radio" aria-checked="false">
-                    <span class="form-selected-badge" aria-hidden="true">已选</span>
-                    <span class="form-avatar" aria-hidden="true">
-                      <svg viewBox="0 0 64 64" class="form-svg">
-                        <defs>
-                          <radialGradient id="crawlBodyGrad" cx="35%" cy="28%" r="72%">
-                            <stop offset="0%" stop-color="#FFF296" />
-                            <stop offset="48%" stop-color="#FFE55C" />
-                            <stop offset="90%" stop-color="#E69F24" />
-                            <stop offset="100%" stop-color="#C97E12" />
-                          </radialGradient>
-                        </defs>
-                        <ellipse cx="32" cy="54" rx="22" ry="4.2" fill="rgba(107,91,53,0.22)" />
-                        <ellipse cx="21" cy="49" rx="6.5" ry="4" fill="#5A5036" />
-                        <ellipse cx="43" cy="49" rx="6.5" ry="4" fill="#5A5036" />
-                        <ellipse cx="31" cy="39" rx="23" ry="13.5" fill="url(#crawlBodyGrad)" />
-                        <ellipse cx="34" cy="42.5" rx="14.5" ry="7.2" fill="#F7E6C4" opacity="0.92" />
-                        <ellipse cx="39" cy="31" rx="4.7" ry="5" fill="#89CCA0" />
-                        <ellipse cx="48.5" cy="31.5" rx="4.2" ry="4.6" fill="#89CCA0" />
-                        <circle cx="40.2" cy="31" r="2.5" fill="#141414" />
-                        <circle cx="49.5" cy="31.5" r="2.3" fill="#141414" />
-                        <circle cx="39.3" cy="30" r="0.85" fill="#FFFFFF" />
-                        <circle cx="48.7" cy="30.5" r="0.8" fill="#FFFFFF" />
-                        <path d="M41.5 38 Q45.5 39.2 49.5 37.6" stroke="#5A4620" stroke-width="1.7" stroke-linecap="round" fill="none" />
-                      </svg>
-                    </span>
-                    <span class="form-meta">
-                      <span class="form-name">趴地奶蛙</span>
-                      <span class="form-tag tag-crawl">疾速冲撞</span>
-                      <span class="form-ability">移速最快 + 大肚冲撞更远更猛</span>
-                    </span>
+                  <button type="button" class="level-btn" data-level="5">
+                    <span class="lv-code">1-6</span>
+                    <span class="lv-name">熔岩冲刺</span>
                   </button>
-
-                  <button type="button" class="form-card active" data-form="heart" role="radio" aria-checked="true">
-                    <span class="form-selected-badge" aria-hidden="true">已选</span>
-                    <span class="form-avatar" aria-hidden="true">
-                      <svg viewBox="0 0 64 64" class="form-svg">
-                        <defs>
-                          <radialGradient id="heartBodyGrad" cx="35%" cy="28%" r="72%">
-                            <stop offset="0%" stop-color="#FFF296" />
-                            <stop offset="48%" stop-color="#FFE55C" />
-                            <stop offset="90%" stop-color="#E69F24" />
-                            <stop offset="100%" stop-color="#C97E12" />
-                          </radialGradient>
-                        </defs>
-                        <ellipse cx="32" cy="57" rx="17" ry="4" fill="rgba(107,91,53,0.22)" />
-                        <ellipse cx="25" cy="53" rx="6.2" ry="3.2" fill="#5A5036" />
-                        <ellipse cx="39" cy="53" rx="6.2" ry="3.2" fill="#5A5036" />
-                        <path d="M32 10 C39 10 41 18 43 24 C48 29 51 36 49 44 C47 51 40 53 32 53 C24 53 17 51 15 44 C13 36 16 29 21 24 C23 18 25 10 32 10 Z" fill="url(#heartBodyGrad)" />
-                        <ellipse cx="34" cy="40" rx="12.5" ry="10" fill="#F7E6C4" opacity="0.92" />
-                        <ellipse cx="26.5" cy="21" rx="4.7" ry="5" fill="#89CCA0" />
-                        <ellipse cx="37.5" cy="21" rx="4.4" ry="4.7" fill="#89CCA0" />
-                        <circle cx="27.5" cy="21" r="2.5" fill="#141414" />
-                        <circle cx="38.4" cy="21" r="2.4" fill="#141414" />
-                        <circle cx="26.6" cy="20" r="0.85" fill="#FFFFFF" />
-                        <circle cx="37.6" cy="20" r="0.85" fill="#FFFFFF" />
-                        <path d="M29.5 27.5 Q33 28.8 36.8 27.2" stroke="#5A4620" stroke-width="1.6" stroke-linecap="round" fill="none" />
-                        <path d="M24 33 Q28 38 33 37" stroke="#5A5036" stroke-width="3.6" stroke-linecap="round" fill="none" />
-                        <path d="M43 33 Q39 38 34 37" stroke="#5A5036" stroke-width="3.6" stroke-linecap="round" fill="none" />
-                        <path d="M33.5 34.5 C31.2 31.4 27.6 33.4 33.5 39.2 C39.4 33.4 35.8 31.4 33.5 34.5 Z" fill="#FF4D8D" />
-                      </svg>
-                    </span>
-                    <span class="form-meta">
-                      <span class="form-name">比心奶蛙</span>
-                      <span class="form-tag tag-heart">护盾光波</span>
-                      <span class="form-ability">开局自带护盾 + 冲撞发射爱心光波</span>
-                    </span>
+                  <button type="button" class="level-btn" data-level="6">
+                    <span class="lv-code">1-7</span>
+                    <span class="lv-name">终极城堡</span>
                   </button>
                 </div>
               </div>
@@ -356,22 +229,5 @@
   <script src="js/player.js"></script>
   <script src="js/entities.js"></script>
   <script src="js/game.js"></script>
-  <script>
-    (function () {
-      var picker = document.getElementById('formPicker');
-      if (!picker) return;
-      picker.addEventListener('click', function (e) {
-        var card = e.target && e.target.closest ? e.target.closest('.form-card[data-form]') : null;
-        if (!card || !picker.contains(card)) return;
-        var cards = picker.querySelectorAll('.form-card[data-form]');
-        for (var i = 0; i < cards.length; i++) {
-          var isTarget = cards[i] === card;
-          cards[i].classList.toggle('active', isTarget);
-          cards[i].setAttribute('aria-checked', isTarget ? 'true' : 'false');
-        }
-        picker.setAttribute('data-selected-form', card.getAttribute('data-form') || 'heart');
-      });
-    })();
-  </script>
 </body>
 </html>

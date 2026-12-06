@@ -187,6 +187,103 @@
         bounceShotChance: 0.94,
         pickupDesire: 0.92
       }
+    },
+
+    // ==================== 合作打 Boss 模式增量配置 ====================
+    COOP_BOSS: {
+      MAP: {
+        name: 'NEO-CITADEL // 巨型要塞',
+        cols: 22,
+        rows: 14,
+        cellSize: 84,
+        wallThickness: 10,
+        viewportWidth: 1040,
+        viewportHeight: 660
+      },
+      CAMERA: {
+        lerpSpeed: 7.5,
+        lookAhead: 56
+      },
+      PLAYER_HP: 4,
+      ALLY_HP: 3,
+      INVULN_DURATION: 0.9,
+      MAX_MINIONS: 4,
+      DAMAGE: {
+        normal: 18,
+        gatling: 10,
+        frag: 28,
+        shard: 10,
+        missile: 58,
+        laser: 68
+      },
+      // 友方 AI 专属蓝/绿涂装，清晰区分玩家与敌军
+      ALLY_PALETTES: [
+        {
+          id: 'ally1',
+          name: 'ALLY-AZURE',
+          primary: '#38bdf8',
+          secondary: '#0c4a6e',
+          glow: 'rgba(56, 189, 248, 0.52)',
+          barrel: '#bae6fd'
+        },
+        {
+          id: 'ally2',
+          name: 'ALLY-EMERALD',
+          primary: '#34d399',
+          secondary: '#065f46',
+          glow: 'rgba(52, 211, 153, 0.52)',
+          barrel: '#a7f3d0'
+        },
+        {
+          id: 'ally3',
+          name: 'ALLY-COBALT',
+          primary: '#60a5fa',
+          secondary: '#1e3a8a',
+          glow: 'rgba(96, 165, 250, 0.52)',
+          barrel: '#dbeafe'
+        }
+      ],
+      MINION_PALETTE: {
+        id: 'minion',
+        name: 'DRONE',
+        primary: '#fb7185',
+        secondary: '#6b1227',
+        glow: 'rgba(251, 113, 133, 0.55)',
+        barrel: '#fecdd3'
+      },
+      BOSS: {
+        name: 'OMEGA DREADNOUGHT // 终极重装要塞',
+        radius: 46,
+        bodyLength: 98,
+        bodyWidth: 76,
+        barrelLength: 56,
+        moveSpeed: 54,
+        turnSpeed: 1.55,
+        turretTurnSpeed: 2.35
+      },
+      DIFFICULTIES: {
+        normal: {
+          label: '常规要塞',
+          bossHp: 620,
+          skillCooldownScale: 1.0,
+          spreadCount: 5,
+          summonCount: 2
+        },
+        furious: {
+          label: '狂暴装甲',
+          bossHp: 900,
+          skillCooldownScale: 0.84,
+          spreadCount: 6,
+          summonCount: 2
+        },
+        nightmare: {
+          label: '噩梦核心',
+          bossHp: 1250,
+          skillCooldownScale: 0.72,
+          spreadCount: 7,
+          summonCount: 3
+        }
+      }
     }
   };
 })(window);

@@ -648,6 +648,10 @@ p {
   min-height: 157px;
 }
 
+.card-art.has-cover-svg {
+  background: #ffffff;
+}
+
 .card-art.has-cover-image::before {
   display: none;
 }
@@ -660,7 +664,22 @@ p {
   transition: transform .28s ease;
 }
 
-.game-card:hover .cover-art-img {
+.cover-art-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.cover-art-svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform .28s ease;
+}
+
+.game-card:hover .cover-art-img,
+.game-card:hover .cover-art-svg svg {
   transform: scale(1.045);
 }
 

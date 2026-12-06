@@ -568,13 +568,11 @@
     this.pipeSpawner = NM.Entities.PipeSpawner ? new NM.Entities.PipeSpawner() : null;
 
     this.selectedLevel = 0;
-    this.selectedForm = this._readSelectedFormFromDom();
     this.levelIndex = 0;
     this.level = null;
     this.player = null;
     this.enemies = [];
     this.powerups = [];
-    this.heartWaves = [];
 
     // 进度与状态
     this.state = 'menu'; // menu | playing | paused | respawning | clearing | stageClear | gameOver
@@ -630,7 +628,6 @@
 
       startModal: $('startModal'),
       levelPicker: $('levelPicker'),
-      formPicker: $('formPicker'),
       btnStartGame: $('btnStartGame'),
 
       pauseModal: $('pauseModal'),
@@ -756,46 +753,6 @@
     }
   };
 
-  NaiwaGame.prototype._readSelectedFormFromDom = function () {
-    var valid = NM.PlayerForms || ['egg', 'swirl', 'crawl', 'heart'];
-    var picker = this.dom && this.dom.formPicker;
-    var form = null;
-    if (picker) {
-      var activeCard = picker.querySelector('.form-card.active[data-form]');
-      form =
-        (activeCard && activeCard.getAttribute('data-form')) ||
-        picker.getAttribute('data-selected-form');
-    }
-    if (form && valid.indexOf(form) !== -1) return form;
-    return 'heart';
-  };
-
-  NaiwaGame.prototype._selectForm = function (form) {
-    var valid = NM.PlayerForms || ['egg', 'swirl', 'crawl', 'heart'];
-    var next = form && valid.indexOf(form) !== -1 ? form : 'heart';
-    this.selectedForm = next;
-
-    var picker = this.dom && this.dom.formPicker;
-    if (picker) {
-      picker.setAttribute('data-selected-form', next);
-      var cards = picker.querySelectorAll('.form-card[data-form]');
-      for (var i = 0; i < cards.length; i++) {
-        var matched = cards[i].getAttribute('data-form') === next;
-        cards[i].classList.toggle('active', matched);
-        cards[i].setAttribute('aria-checked', matched ? 'true' : 'false');
-      }
-    }
-
-    if (this.player) {
-      this.player.setForm(next);
-      // 菜单预览切换非比心形态时，恢复默认护盾预览状态
-      if (this.state === 'menu') {
-        this.player.hasShield = next === 'heart';
-      }
-      this._updateHud();
-    }
-  };
-
   NaiwaGame.prototype._bindUI = function () {
     var self = this;
 
@@ -814,18 +771,8 @@
       });
     }
 
-    // 4 选 1 奶蛙形态选择栏
-    if (this.dom.formPicker) {
-      this.dom.formPicker.addEventListener('click', function (e) {
-        var card = e.target && e.target.closest ? e.target.closest('.form-card[data-form]') : null;
-        if (!card || !self.dom.formPicker.contains(card)) return;
-        self._selectForm(card.getAttribute('data-form'));
-      });
-    }
-
     this.dom.btnStartGame.addEventListener('click', function () {
       if (NM.Audio) NM.Audio.ensure();
-      self.selectedForm = self._readSelectedFormFromDom();
       self.startNewRun(self.selectedLevel);
     });
 
@@ -874,7 +821,7 @@
     });
 
     this.dom.btnRetry.addEventListener('click', function () {
-      self.startNewRun(self.levelIndex);
+      self.startNewRun(self.allCleared ? 0 : self.levelIndex);
     });
 
     this.dom.btnOverMenu.addEventListener('click', function () {
@@ -902,7 +849,6 @@
       } else if (e.code === 'Enter' && self.state === 'menu') {
         e.preventDefault();
         if (NM.Audio) NM.Audio.ensure();
-        self.selectedForm = self._readSelectedFormFromDom();
         self.startNewRun(self.selectedLevel);
       }
     });
@@ -935,7 +881,7 @@
 
     this._loadLevel(idx, false);
     if (keepBuffs && this.player) {
-      this.player.hasShield = prevShield || this.player.form === 'heart';
+      this.player.hasShield = prevShield;
       this.player.hasBubble = prevBubble;
     }
 
@@ -970,15 +916,12 @@
     if (this.pipeSpawner) this.pipeSpawner.reset();
     this.powerups = [];
     this.enemies = [];
-    this.heartWaves = [];
 
     for (var i = 0; i < this.level.enemySpawns.length; i++) {
       this.enemies.push(NM.Entities.createEnemy(this.level.enemySpawns[i]));
     }
 
-    var activeForm = this.selectedForm || this._readSelectedFormFromDom();
-    this.selectedForm = activeForm;
-    this.player = new NM.Player(this.level.spawn.x, this.level.spawn.y, activeForm);
+    this.player = new NM.Player(this.level.spawn.x, this.level.spawn.y);
     this.player.resetAt(this.level.spawn.x, this.level.spawn.y, false);
     if (previewOnly) {
       this.player.invulnTimer = 0;
@@ -993,7 +936,6 @@
 
   NaiwaGame.prototype._respawnAfterDeath = function () {
     this.lives -= 1;
-    this.heartWaves = [];
     this._updateHud();
 
     if (this.lives <= 0) {
@@ -1010,7 +952,6 @@
           this.enemies.splice(i, 1);
         }
       }
-      this.player.setForm(this.selectedForm);
       this.player.resetAt(cp.x - this.player.w * 0.5, cp.y, false);
       this.camX = Math.max(0, Math.min(this.level.width - VIEW_W, this.player.x - VIEW_W * 0.34));
       this.state = 'playing';
@@ -1019,7 +960,7 @@
       this._updateHud();
       this._showBanner('CHECKPOINT', '从存档点继续冲刺！剩余生命 ' + this.lives, 1.5);
     } else {
-      // 未激活存档点则从头重开本关（保留当前分数、金币与已选奶蛙形态）
+      // 未激活存档点则从头重开本关（保留当前分数与金币）
       this._loadLevel(this.levelIndex, false);
       this.state = 'playing';
       this.input.reset();
@@ -1030,12 +971,13 @@
 
   NaiwaGame.prototype._triggerGameOver = function (allCleared) {
     this.state = 'gameOver';
+    this.allCleared = !!allCleared;
     this.input.reset();
 
     if (allCleared) {
       this.dom.gameOverBadge.textContent = '★ ALL STAGES CLEAR ★';
       this.dom.gameOverTitle.textContent = '超级奶蛙大获全胜！';
-      this.dom.gameOverSub.textContent = '你成功征服了阳光草地、遗迹砖阵与浮空云端全部 3 大关卡！';
+      this.dom.gameOverSub.textContent = '你成功征服了从阳光草地到终极城堡的全部 ' + NM.Levels.COUNT + ' 大主题关卡！';
       this.dom.btnRetry.textContent = '从 1-1 再玩一次';
       if (NM.Audio) NM.Audio.playStageClear();
     } else {
@@ -1098,8 +1040,7 @@
       var hasDoubleJump = this.player.canDoubleJump ? this.player.canDoubleJump() : this.player.hasBubble;
       this.dom.buffBubble.classList.toggle('hidden', !hasDoubleJump);
       if (hasDoubleJump) {
-        this.dom.buffBubble.textContent =
-          this.player.form === 'egg' && !this.player.hasBubble ? '🥚 蛋蛋二段跳' : '🫧 气泡二段跳';
+        this.dom.buffBubble.textContent = '🫧 气泡二段跳';
       }
     }
   };
@@ -1193,27 +1134,13 @@
     }
   };
 
-  // 比心奶蛙发射爱心光波投射物
-  NaiwaGame.prototype._spawnHeartWave = function (x, y, dir) {
-    if (!NM.Entities || !NM.Entities.createHeartWave) return;
-    var wave = NM.Entities.createHeartWave(x, y, dir);
-    this.heartWaves.push(wave);
-    if (this.effects && this.effects.spawnHeartBurst) {
-      this.effects.spawnHeartBurst(x, y, 5);
-    }
-    if (NM.Audio && NM.Audio.playBubbleJump) {
-      NM.Audio.playBubbleJump();
-    }
-  };
-
-  // 肚皮千斤坠落地：产生大范围震地波，震飞周围敌人（螺旋奶蛙范围翻倍！）
-  NaiwaGame.prototype._handleSlamLand = function (x, y, radius, vertRange, form) {
+  // 肚皮千斤坠落地：产生大范围震地波，震飞周围敌人
+  NaiwaGame.prototype._handleSlamLand = function (x, y, radius, vertRange) {
     var r = radius || (this.player && this.player.getSlamRadius ? this.player.getSlamRadius() : 162);
     var vr = vertRange || (this.player && this.player.getSlamVertRange ? this.player.getSlamVertRange() : 94);
-    var isSwirl = form === 'swirl' || (this.player && this.player.form === 'swirl');
 
     this.effects.spawnSlamShockwave(x, y, r);
-    this.effects.spawnText(x, y - 48, isSwirl ? '螺旋千斤坠 DUANG!' : '千斤坠 DUANG!', '#ff8c2b');
+    this.effects.spawnText(x, y - 48, '千斤坠 DUANG!', '#ff8c2b');
 
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
@@ -1225,7 +1152,7 @@
       var dy = ey - y;
       if (Math.abs(dx) <= r && Math.abs(dy) <= vr) {
         var pts = e.type === 'pipeGuy' ? 250 : 200;
-        e.launch(dx >= 0 ? 1 : -1, isSwirl ? 540 : 490);
+        e.launch(dx >= 0 ? 1 : -1, 490);
         this._addScore(pts, ex, ey - 10, '震飞 +' + pts, '#ffd53d');
       }
     }
@@ -1414,11 +1341,8 @@
           onHitBlock: function (c, r, from) {
             return self._handleHitBlock(c, r, from);
           },
-          onDashStart: function (x, y, dir, form) {
-            self.effects.spawnDashBurst(x, y, dir, form);
-          },
-          onFireHeartWave: function (x, y, dir) {
-            self._spawnHeartWave(x, y, dir);
+          onDashStart: function (x, y, dir) {
+            self.effects.spawnDashBurst(x, y, dir);
           },
           onDust: function (x, y, count) {
             self.effects.spawnDust(x, y, count);
@@ -1426,8 +1350,8 @@
           onBubbleJump: function (x, y) {
             self.effects.spawnBubbles(x, y, 10);
           },
-          onSlamLand: function (x, y, radius, vertRange, form) {
-            self._handleSlamLand(x, y, radius, vertRange, form);
+          onSlamLand: function (x, y, radius, vertRange) {
+            self._handleSlamLand(x, y, radius, vertRange);
           },
           onSpringBounce: function (x, y) {
             self.effects.spawnBounceRing(x, y, '#ff4d6d');
@@ -1478,22 +1402,6 @@
         if (e.shouldRemove()) this.enemies.splice(i, 1);
       }
 
-      for (var h = this.heartWaves.length - 1; h >= 0; h--) {
-        var hw = this.heartWaves[h];
-        hw.update(dt, this.level, this.enemies, this.camX, VIEW_W, {
-          effects: this.effects,
-          onHitBlock: function (c, r, from) {
-            return self._handleHitBlock(c, r, from);
-          },
-          onHitEnemy: function (wave, enemy, hx, hy) {
-            var pts = enemy.type === 'pipeGuy' ? 250 : 200;
-            self._addScore(pts, hx, hy - 12, '♥ 击飞 +' + pts, '#ff6ba6');
-            if (NM.Audio) NM.Audio.playStomp();
-          }
-        });
-        if (hw.shouldRemove()) this.heartWaves.splice(h, 1);
-      }
-
       for (var k = 0; k < this.powerups.length; k++) {
         this.powerups[k].update(dt, this.level);
       }
@@ -1541,7 +1449,7 @@
     // 1. 视差主题背景
     this.level.drawBackground(ctx, drawCamX, VIEW_W, VIEW_H, this.timeSec);
 
-    // 2. 应用震屏偏移并绘制关卡地形（含绿色大水管）、道具、怪物、主角、爱心光波、粒子
+    // 2. 应用震屏偏移并绘制关卡地形（含绿色大水管）、道具、怪物、主角、粒子
     ctx.translate(shake.x, shake.y);
     this.level.drawWorld(ctx, drawCamX, VIEW_W, VIEW_H, this.timeSec);
 
@@ -1559,10 +1467,6 @@
       this.player.draw(ctx, drawCamX, this.timeSec);
     }
 
-    for (var w = 0; w < this.heartWaves.length; w++) {
-      this.heartWaves[w].draw(ctx, drawCamX, this.timeSec);
-    }
-
     this.effects.draw(ctx, drawCamX);
     ctx.restore();
   };
@@ -1574,7 +1478,7 @@
 
     if (this.state !== 'paused' && this.state !== 'stageClear' && this.state !== 'gameOver') {
       if (this.state === 'menu') {
-        // 菜单背景轻度动画演示（切换形态时角色弹跳预览也保持流畅）
+        // 菜单背景轻度动画演示
         this.timeSec += frameDt;
         if (this.level) this.level.update(frameDt, this.timeSec);
         if (this.player && this.player._updateVisualSpring) {

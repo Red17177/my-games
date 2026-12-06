@@ -30,6 +30,7 @@
   var grassList = [];
   var obstacleGrid = [];
   var grassGrid = [];
+  var bossTerritory = null;
 
   // 对象池数组与活跃游标
   var pickupPool = [];
@@ -43,9 +44,12 @@
   // 运行时状态与统计
   var grassRespawnTimer = 0;
   var globalMagnetTimer = 0;
+  var medkitSpawnTimer = 36;
+  var MAX_ACTIVE_MEDKITS = 4;
   var stats = {
     grassCut: 0,
-    coinsCollected: 0
+    coinsCollected: 0,
+    medkitsSpawned: 0
   };
 
   function getCfg() {
@@ -164,8 +168,133 @@
   }
 
   /* ========================================================================
-     2. 6000×6000 草地世界生成（树木 / 岩石 / 普通与大号可破坏高草丛）
+     2. 6000×6000 草地世界生成（大笑奶蛙领地与巨石阵 / 树木 / 岩石 / 可破坏高草丛）
      ======================================================================== */
+  function isInsideBossTerritory(x, y, extraPad) {
+    if (!bossTerritory) return false;
+    var r = (bossTerritory.radius || 560) + (extraPad || 0);
+    var dx = x - bossTerritory.x;
+    var dy = y - bossTerritory.y;
+    return (dx * dx + dy * dy) < (r * r);
+  }
+
+  function isPointInBossTerritory(x, y, useTriggerRadius) {
+    if (!bossTerritory) return false;
+    var r = useTriggerRadius ? (bossTerritory.triggerRadius || 520) : (bossTerritory.radius || 560);
+    var dx = x - bossTerritory.x;
+    var dy = y - bossTerritory.y;
+    return (dx * dx + dy * dy) <= (r * r);
+  }
+
+  function isFinalBossSleeping() {
+    if (!bossTerritory) return false;
+    if (bossTerritory.awakened) return false;
+    var E = global.NaiwaEnemies;
+    if (E && E.getStats) {
+      var st = E.getStats();
+      if (st && (st.finalBossSpawned || st.finalBossDefeated)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function setTerritoryAwakened(val) {
+    if (bossTerritory) {
+      bossTerritory.awakened = !!val;
+    }
+  }
+
+  function getBossTerritory() {
+    return bossTerritory;
+  }
+
+  function initBossTerritory(cfg) {
+    var tCfg = cfg.FINAL_BOSS_TERRITORY ||
+      (cfg.WORLD && cfg.WORLD.bossTerritory) ||
+      (cfg.FINAL_BOSS && cfg.FINAL_BOSS.territory);
+    if (!tCfg) {
+      bossTerritory = null;
+      return;
+    }
+
+    var tx = tCfg.x != null ? tCfg.x : 4950;
+    var ty = tCfg.y != null ? tCfg.y : 1050;
+    var radius = tCfg.radius || 560;
+    var clearR = tCfg.clearObstacleRadius || (radius + 60);
+
+    bossTerritory = {
+      id: tCfg.id || 'naiwa_sanctum',
+      name: tCfg.name || '大笑奶蛙领地',
+      subtitle: tCfg.subtitle || '终极禁区 · 擅闯者将提前唤醒大笑奶蛙',
+      quadrant: tCfg.quadrant || 'NE',
+      x: tx,
+      y: ty,
+      radius: radius,
+      triggerRadius: tCfg.triggerRadius || Math.round(radius * 0.93),
+      warningRadius: tCfg.warningRadius || (radius + 200),
+      clearObstacleRadius: clearR,
+      bossSpawnOffsetX: tCfg.bossSpawnOffsetX || 0,
+      bossSpawnOffsetY: tCfg.bossSpawnOffsetY != null ? tCfg.bossSpawnOffsetY : -60,
+      bossX: tx + (tCfg.bossSpawnOffsetX || 0),
+      bossY: ty + (tCfg.bossSpawnOffsetY != null ? tCfg.bossSpawnOffsetY : -60),
+      bossRadius: (cfg.FINAL_BOSS && cfg.FINAL_BOSS.radius) || 96,
+      themeColor: tCfg.themeColor || '#facc15',
+      dangerColor: tCfg.dangerColor || '#ef4444',
+      awakened: false,
+      monoliths: []
+    };
+
+    // 围绕领地外沿生成一圈古老巨石阵，并在四角留出宽阔通道（西南正门直面玩家出生点）
+    var ringR = radius + 34;
+    var totalSlots = 24;
+    var gateAngles = [
+      Math.PI * 0.25,  // 东南
+      Math.PI * 0.75,  // 西南主门（直面 3000,3000 出生点）
+      Math.PI * 1.25,  // 西北
+      Math.PI * 1.75   // 东北
+    ];
+
+    for (var s = 0; s < totalSlots; s++) {
+      var ang = (TWO_PI / totalSlots) * s;
+      var skipGate = false;
+      var isGateFlank = false;
+      for (var g = 0; g < gateAngles.length; g++) {
+        var diff = Math.abs(Math.atan2(Math.sin(ang - gateAngles[g]), Math.cos(ang - gateAngles[g])));
+        if (diff < 0.20) {
+          skipGate = true;
+          break;
+        }
+        if (diff < 0.34) {
+          isGateFlank = true;
+        }
+      }
+      if (skipGate) continue;
+
+      var jitterR = isGateFlank ? 0 : randRange(-8, 10);
+      var mx = clamp(tx + Math.cos(ang) * (ringR + jitterR), 90, worldWidth - 90);
+      var my = clamp(ty + Math.sin(ang) * (ringR + jitterR), 90, worldHeight - 90);
+      var mr = isGateFlank ? randRange(40, 45) : randRange(31, 38);
+
+      var monolith = {
+        id: obstacles.length,
+        kind: 'monolith',
+        x: mx,
+        y: my,
+        radius: mr,
+        colliderRadius: mr * 0.66,
+        isGatePillar: isGateFlank,
+        heightScale: isGateFlank ? 1.32 : randRange(1.02, 1.22),
+        runePhase: Math.random() * TWO_PI,
+        angle: ang
+      };
+      bossTerritory.monoliths.push(monolith);
+      rocks.push(monolith);
+      obstacles.push(monolith);
+      insertIntoGrid(obstacleGrid, monolith, 16);
+    }
+  }
+
   function overlapsExistingObstacle(x, y, radius, extraGap) {
     var gap = extraGap || 28;
     var c0 = clamp(Math.floor((x - radius - gap) / CELL_SIZE), 0, gridCols - 1);
@@ -203,13 +332,22 @@
     rocks = [];
     obstacles = [];
     grassList = [];
+    bossTerritory = null;
     initGrid(obstacleGrid);
     initGrid(grassGrid);
 
     grassRespawnTimer = 0;
     globalMagnetTimer = 0;
+    medkitSpawnTimer = randRange(30, 45);
     stats.grassCut = 0;
     stats.coinsCollected = 0;
+    stats.medkitsSpawned = 0;
+
+    // 0) 优先生成「大笑奶蛙领地」与外围巨石阵
+    initBossTerritory(cfg);
+    var terrClearPad = bossTerritory
+      ? Math.max(120, (bossTerritory.clearObstacleRadius || 620) - (bossTerritory.radius || 560) + 65)
+      : 0;
 
     var cx = worldWidth * 0.5;
     var cy = worldHeight * 0.5;
@@ -217,7 +355,7 @@
     var safeR2 = safeR * safeR;
     var margin = 120;
 
-    // 1) 生成苍翠针叶树（树干碰撞半径适中，手感流畅不卡脚）
+    // 1) 生成苍翠针叶树（避开出生点与奶蛙领地内部/巨石阵外沿）
     var treeCount = wCfg.treeCount || 150;
     var attempts = 0;
     while (trees.length < treeCount && attempts < treeCount * 10) {
@@ -227,6 +365,7 @@
       var tdx = tx - cx;
       var tdy = ty - cy;
       if (tdx * tdx + tdy * tdy < safeR2) continue;
+      if (isInsideBossTerritory(tx, ty, terrClearPad)) continue;
 
       var tr = randRange(28, 40);
       if (overlapsExistingObstacle(tx, ty, tr, 54)) continue;
@@ -245,16 +384,18 @@
       insertIntoGrid(obstacleGrid, tree, 16);
     }
 
-    // 2) 生成青苔岩石
+    // 2) 生成青苔岩石（避开出生点与奶蛙领地内部）
     var rockCount = wCfg.rockCount || 95;
+    var initialRocks = rocks.length;
     attempts = 0;
-    while (rocks.length < rockCount && attempts < rockCount * 10) {
+    while (rocks.length - initialRocks < rockCount && attempts < rockCount * 10) {
       attempts++;
       var rx = randRange(margin, worldWidth - margin);
       var ry = randRange(margin, worldHeight - margin);
       var rdx = rx - cx;
       var rdy = ry - cy;
       if (rdx * rdx + rdy * rdy < safeR2) continue;
+      if (isInsideBossTerritory(rx, ry, terrClearPad - 10)) continue;
 
       var rr = randRange(20, 33);
       if (overlapsExistingObstacle(rx, ry, rr, 36)) continue;
@@ -273,21 +414,24 @@
       insertIntoGrid(obstacleGrid, rock, 10);
     }
 
-    // 3) 生成大量可破坏高草丛（约 22% 为高价值大草丛，成片聚簇更像真实草地）
+    // 3) 生成大量可破坏高草丛（奶蛙领地内严禁刷高草丛）
     var grassCount = wCfg.grassCount || 620;
+    var grassTerrPad = bossTerritory
+      ? Math.max(95, (bossTerritory.clearObstacleRadius || 620) - (bossTerritory.radius || 560) + 30)
+      : 0;
     var clusterCenters = [];
     for (var c = 0; c < 48; c++) {
-      clusterCenters.push({
-        x: randRange(160, worldWidth - 160),
-        y: randRange(160, worldHeight - 160)
-      });
+      var ccx = randRange(160, worldWidth - 160);
+      var ccy = randRange(160, worldHeight - 160);
+      if (isInsideBossTerritory(ccx, ccy, grassTerrPad)) continue;
+      clusterCenters.push({ x: ccx, y: ccy });
     }
 
     attempts = 0;
     while (grassList.length < grassCount && attempts < grassCount * 6) {
       attempts++;
       var gx, gy;
-      if (Math.random() < 0.62) {
+      if (clusterCenters.length > 0 && Math.random() < 0.62) {
         var cl = clusterCenters[Math.floor(Math.random() * clusterCenters.length)];
         var ang = Math.random() * TWO_PI;
         var dist = Math.random() * 240;
@@ -298,10 +442,11 @@
         gy = randRange(70, worldHeight - 70);
       }
 
-      // 玩家出生正中心留一小块空地，周围 100px 起就能爽快割草
+      // 玩家出生正中心留一小块空地，奶蛙领地内绝不刷高草丛
       var gdx = gx - cx;
       var gdy = gy - cy;
       if (gdx * gdx + gdy * gdy < 95 * 95) continue;
+      if (isInsideBossTerritory(gx, gy, grassTerrPad)) continue;
       if (overlapsExistingObstacle(gx, gy, 16, 4)) continue;
 
       var isLarge = Math.random() < 0.22;
@@ -577,9 +722,66 @@
       return firstLow;
     }
 
-    // 若非关键道具且全屏满载，直接放弃防止覆盖神装
+    // 若非关键道具且全屏满载，直接放弃防止覆盖神装或急救血包
     if (preferMergeForExp) return null;
+    for (var k = 0; k < pickupPool.length; k++) {
+      if (pickupPool[k].kind !== 'relic' && pickupPool[k].kind !== 'medkit') {
+        return pickupPool[k];
+      }
+    }
     return pickupPool[0];
+  }
+
+  function countActiveMedkits() {
+    var count = 0;
+    for (var i = 0; i < pickupPool.length; i++) {
+      if (pickupPool[i].active && pickupPool[i].kind === 'medkit') {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  function getActiveMedkits() {
+    var list = [];
+    for (var i = 0; i < pickupPool.length; i++) {
+      var p = pickupPool[i];
+      if (p.active && p.kind === 'medkit') {
+        list.push(p);
+      }
+    }
+    return list;
+  }
+
+  function spawnMedkitNearPlayer(player) {
+    if (!player) return null;
+    if (countActiveMedkits() >= MAX_ACTIVE_MEDKITS) return null;
+
+    var pos = null;
+    for (var tries = 0; tries < 24; tries++) {
+      var ang = Math.random() * TWO_PI;
+      var dist = randRange(340, 720);
+      var x = clamp(player.x + Math.cos(ang) * dist, 110, worldWidth - 110);
+      var y = clamp(player.y + Math.sin(ang) * dist, 110, worldHeight - 110);
+      if (!isBlockedByObstacle(x, y, 26)) {
+        pos = { x: x, y: y };
+        break;
+      }
+    }
+    if (!pos) {
+      pos = findSafeSpawnPos(player.x, player.y, 300, 620, 22);
+    }
+
+    var item = spawnPickup('medkit', pos.x, pos.y, { value: 0 });
+    if (item) {
+      item.vx = 0;
+      item.vy = 0;
+      item.radius = 15;
+      stats.medkitsSpawned++;
+      spawnRing(pos.x, pos.y, 72, '#4ADE80', 3.5, 0.55);
+      spawnBurst(pos.x, pos.y, 8, '#86EFAC', 90, 'dot');
+    }
+    return item;
   }
 
   function spawnExpOrb(x, y, tier, customValue) {
@@ -816,7 +1018,7 @@
       globalMagnetTimer = Math.max(0, globalMagnetTimer - dt);
     }
 
-    // 1) 被割除的高草丛分批缓慢再生（避开玩家脚下）
+    // 1) 被割除的高草丛分批缓慢再生（避开玩家脚下与奶蛙领地）
     grassRespawnTimer += dt;
     var respawnInterval = wCfg.grassRespawnInterval || 2.6;
     if (grassRespawnTimer >= respawnInterval) {
@@ -825,6 +1027,7 @@
       for (var gi = 0; gi < grassList.length && regrown < 6; gi++) {
         var g = grassList[gi];
         if (!g.cut || (elapsedSec || 0) < g.respawnAt) continue;
+        if (isInsideBossTerritory(g.x, g.y, 60)) continue;
         if (player) {
           var gdx = g.x - player.x;
           var gdy = g.y - player.y;
@@ -832,6 +1035,15 @@
         }
         g.cut = false;
         regrown++;
+      }
+    }
+
+    // 1.5) 每隔 30~45 秒在玩家周围空地随机刷出 1 个红十字急救血包（提升硬核难度容错）
+    if (player && !player.dead) {
+      medkitSpawnTimer -= dt;
+      if (medkitSpawnTimer <= 0) {
+        medkitSpawnTimer = randRange(30, 45);
+        spawnMedkitNearPlayer(player);
       }
     }
 
@@ -957,6 +1169,15 @@
       spawnBurst(item.x, item.y, 8, '#4ADE80', 110, 'dot');
       spawnFloatingText(item.x, item.y - 10, '+' + heal + ' HP', '#4ADE80', true);
       if (cb.onCollectHeart) cb.onCollectHeart(heal);
+    } else if (item.kind === 'medkit') {
+      var maxHp = (player && player.maxHp) || 100;
+      var healPct = randRange(0.25, 0.30);
+      var medHeal = Math.max(25, Math.round(maxHp * healPct));
+      if (audio && audio.playPickup) audio.playPickup('heart');
+      spawnRing(item.x, item.y, 120, '#4ADE80', 5, 0.45);
+      spawnBurst(item.x, item.y, 14, '#86EFAC', 145, 'dot');
+      spawnFloatingText(item.x, item.y - 14, '急救 +' + medHeal + ' HP', '#4ADE80', true);
+      if (cb.onCollectHeart) cb.onCollectHeart(medHeal);
     } else if (item.kind === 'magnet') {
       triggerGlobalMagnet();
       if (audio && audio.playPickup) audio.playPickup('magnet');
@@ -1018,6 +1239,9 @@
     var R = global.NaiwaRenderer;
     if (R && R.drawBackground) {
       R.drawBackground(ctx, camX, camY, viewW, viewH, worldWidth, worldHeight, time);
+    }
+    if (R && R.drawBossTerritory && bossTerritory) {
+      R.drawBossTerritory(ctx, bossTerritory, camX, camY, viewW, viewH, time, isFinalBossSleeping());
     }
   }
 
@@ -1105,13 +1329,36 @@
       }
     }
 
+    // 10:00 之前若大笑奶蛙仍沉睡坐镇于领地中央，加入 Y 轴排序一并绘制
+    if (bossTerritory && isFinalBossSleeping()) {
+      var bx = bossTerritory.bossX;
+      var by = bossTerritory.bossY;
+      var br = (bossTerritory.bossRadius || 96) + 40;
+      if (bx >= minX - br && bx <= maxX + br && by >= minY - br && by <= maxY + br) {
+        visible.push({
+          kind: 'sleeping_naiwa',
+          x: bx,
+          y: by,
+          territory: bossTerritory
+        });
+      }
+    }
+
     // 按 y 轴从上到下排序，俯视角遮挡更自然
     visible.sort(function (a, b) { return a.y - b.y; });
 
     for (var vi = 0; vi < visible.length; vi++) {
       var obj = visible[vi];
-      if (obj.kind === 'tree') R.drawTree(ctx, obj, time);
-      else R.drawRock(ctx, obj);
+      if (obj.kind === 'sleeping_naiwa') {
+        if (R.drawSleepingFinalBoss) R.drawSleepingFinalBoss(ctx, obj.territory, time);
+      } else if (obj.kind === 'tree') {
+        R.drawTree(ctx, obj, time);
+      } else if (obj.kind === 'monolith') {
+        if (R.drawMonolith) R.drawMonolith(ctx, obj, time);
+        else R.drawRock(ctx, obj);
+      } else {
+        R.drawRock(ctx, obj);
+      }
     }
   }
 
@@ -1154,6 +1401,8 @@
     return {
       grassCut: stats.grassCut,
       coinsCollected: stats.coinsCollected,
+      medkitsSpawned: stats.medkitsSpawned,
+      activeMedkits: countActiveMedkits(),
       activePickups: activePickupCount,
       activeParticles: activeParticleCount,
       activeTexts: activeTextCount
@@ -1163,6 +1412,13 @@
   global.NaiwaWorld = {
     reset: reset,
     getDimensions: getDimensions,
+    getBossTerritory: getBossTerritory,
+    isInsideBossTerritory: isInsideBossTerritory,
+    isPointInBossTerritory: isPointInBossTerritory,
+    isFinalBossSleeping: isFinalBossSleeping,
+    setTerritoryAwakened: setTerritoryAwakened,
+    getActiveMedkits: getActiveMedkits,
+    spawnMedkitNearPlayer: spawnMedkitNearPlayer,
     clampToBounds: clampToBounds,
     resolveObstacleCollision: resolveObstacleCollision,
     isBlockedByObstacle: isBlockedByObstacle,
