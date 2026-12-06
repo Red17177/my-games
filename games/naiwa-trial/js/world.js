@@ -1,0 +1,1187 @@
+/* ==========================================================================
+   《奶蛙的试炼》世界地图、可割草丛与高性能对象池系统 (js/world.js)
+   - 6000×6000 超大草地地图 + 空间网格索引（树木/岩石障碍物 + 可破坏高草丛）
+   - 玩家走入高草丛轻微减速；技能经过割除高草爆出草屑并概率掉落经验球/金币/红心
+   - 大草丛小概率额外掉落全屏磁铁或清屏炸弹
+   - 全对象池管理：经验球（绿/蓝/紫/金）、道具、伤害飘字（暴击放大）、割草与战斗粒子
+   严禁使用 ES Module，统一挂载于 window.NaiwaWorld
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  var TWO_PI = Math.PI * 2;
+  var CELL_SIZE = 240;
+
+  // 对象池容量上限（预分配，杜绝后期 GC 卡顿）
+  var PICKUP_POOL_SIZE = 900;
+  var PARTICLE_POOL_SIZE = 520;
+  var TEXT_POOL_SIZE = 180;
+
+  var worldWidth = 6000;
+  var worldHeight = 6000;
+  var gridCols = Math.ceil(worldWidth / CELL_SIZE);
+  var gridRows = Math.ceil(worldHeight / CELL_SIZE);
+
+  // 场景静态与可破坏对象
+  var trees = [];
+  var rocks = [];
+  var obstacles = [];
+  var grassList = [];
+  var obstacleGrid = [];
+  var grassGrid = [];
+
+  // 对象池数组与活跃游标
+  var pickupPool = [];
+  var particlePool = [];
+  var textPool = [];
+
+  var activePickupCount = 0;
+  var activeParticleCount = 0;
+  var activeTextCount = 0;
+
+  // 运行时状态与统计
+  var grassRespawnTimer = 0;
+  var globalMagnetTimer = 0;
+  var stats = {
+    grassCut: 0,
+    coinsCollected: 0
+  };
+
+  function getCfg() {
+    return global.NaiwaConfig || {};
+  }
+
+  function randRange(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function cellIndex(col, row) {
+    return row * gridCols + col;
+  }
+
+  function initGrid(arr) {
+    arr.length = gridCols * gridRows;
+    for (var i = 0; i < arr.length; i++) {
+      arr[i] = [];
+    }
+  }
+
+  function insertIntoGrid(grid, obj, pad) {
+    var r = (obj.colliderRadius || obj.radius || 24) + (pad || 0);
+    var c0 = clamp(Math.floor((obj.x - r) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((obj.x + r) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((obj.y - r) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((obj.y + r) / CELL_SIZE), 0, gridRows - 1);
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        grid[cellIndex(col, row)].push(obj);
+      }
+    }
+  }
+
+  /* ========================================================================
+     1. 对象池预分配初始化
+     ======================================================================== */
+  function createPools() {
+    var i;
+    if (pickupPool.length === 0) {
+      for (i = 0; i < PICKUP_POOL_SIZE; i++) {
+        pickupPool.push({
+          active: false,
+          kind: 'exp',      // 'exp' | 'coin' | 'heart' | 'magnet' | 'bomb' | 'relic'
+          tier: 'green',    // 'green' | 'blue' | 'purple' | 'gold'
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          value: 4,
+          radius: 7,
+          phase: 0,
+          age: 0,
+          magnetized: false,
+          pullSpeed: 0,
+          icon: '',
+          relic: null
+        });
+      }
+    }
+
+    if (particlePool.length === 0) {
+      for (i = 0; i < PARTICLE_POOL_SIZE; i++) {
+        particlePool.push({
+          active: false,
+          kind: 'dot',      // 'leaf' | 'dot' | 'ring'
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          drag: 0.92,
+          size: 4,
+          radius: 10,
+          maxRadius: 40,
+          lineWidth: 3,
+          rot: 0,
+          vrot: 0,
+          color: '#65C449',
+          life: 0,
+          maxLife: 0.5
+        });
+      }
+    }
+
+    if (textPool.length === 0) {
+      for (i = 0; i < TEXT_POOL_SIZE; i++) {
+        textPool.push({
+          active: false,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: -42,
+          text: '',
+          color: '#FFFFFF',
+          crit: false,
+          scale: 1,
+          life: 0,
+          maxLife: 0.72
+        });
+      }
+    }
+  }
+
+  function clearPools() {
+    var i;
+    for (i = 0; i < pickupPool.length; i++) pickupPool[i].active = false;
+    for (i = 0; i < particlePool.length; i++) particlePool[i].active = false;
+    for (i = 0; i < textPool.length; i++) textPool[i].active = false;
+    activePickupCount = 0;
+    activeParticleCount = 0;
+    activeTextCount = 0;
+  }
+
+  /* ========================================================================
+     2. 6000×6000 草地世界生成（树木 / 岩石 / 普通与大号可破坏高草丛）
+     ======================================================================== */
+  function overlapsExistingObstacle(x, y, radius, extraGap) {
+    var gap = extraGap || 28;
+    var c0 = clamp(Math.floor((x - radius - gap) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((x + radius + gap) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((y - radius - gap) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((y + radius + gap) / CELL_SIZE), 0, gridRows - 1);
+
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = obstacleGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var o = bucket[i];
+          var minDist = radius + o.radius + gap;
+          var dx = x - o.x;
+          var dy = y - o.y;
+          if (dx * dx + dy * dy < minDist * minDist) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function reset() {
+    createPools();
+    clearPools();
+
+    var cfg = getCfg();
+    var wCfg = cfg.WORLD || {};
+    worldWidth = wCfg.width || 6000;
+    worldHeight = wCfg.height || 6000;
+    gridCols = Math.ceil(worldWidth / CELL_SIZE);
+    gridRows = Math.ceil(worldHeight / CELL_SIZE);
+
+    trees = [];
+    rocks = [];
+    obstacles = [];
+    grassList = [];
+    initGrid(obstacleGrid);
+    initGrid(grassGrid);
+
+    grassRespawnTimer = 0;
+    globalMagnetTimer = 0;
+    stats.grassCut = 0;
+    stats.coinsCollected = 0;
+
+    var cx = worldWidth * 0.5;
+    var cy = worldHeight * 0.5;
+    var safeR = wCfg.safeSpawnRadius || 280;
+    var safeR2 = safeR * safeR;
+    var margin = 120;
+
+    // 1) 生成苍翠针叶树（树干碰撞半径适中，手感流畅不卡脚）
+    var treeCount = wCfg.treeCount || 150;
+    var attempts = 0;
+    while (trees.length < treeCount && attempts < treeCount * 10) {
+      attempts++;
+      var tx = randRange(margin, worldWidth - margin);
+      var ty = randRange(margin, worldHeight - margin);
+      var tdx = tx - cx;
+      var tdy = ty - cy;
+      if (tdx * tdx + tdy * tdy < safeR2) continue;
+
+      var tr = randRange(28, 40);
+      if (overlapsExistingObstacle(tx, ty, tr, 54)) continue;
+
+      var tree = {
+        id: obstacles.length,
+        kind: 'tree',
+        x: tx,
+        y: ty,
+        radius: tr,
+        colliderRadius: tr * 0.44,
+        phase: Math.random() * TWO_PI
+      };
+      trees.push(tree);
+      obstacles.push(tree);
+      insertIntoGrid(obstacleGrid, tree, 16);
+    }
+
+    // 2) 生成青苔岩石
+    var rockCount = wCfg.rockCount || 95;
+    attempts = 0;
+    while (rocks.length < rockCount && attempts < rockCount * 10) {
+      attempts++;
+      var rx = randRange(margin, worldWidth - margin);
+      var ry = randRange(margin, worldHeight - margin);
+      var rdx = rx - cx;
+      var rdy = ry - cy;
+      if (rdx * rdx + rdy * rdy < safeR2) continue;
+
+      var rr = randRange(20, 33);
+      if (overlapsExistingObstacle(rx, ry, rr, 36)) continue;
+
+      var rock = {
+        id: obstacles.length,
+        kind: 'rock',
+        x: rx,
+        y: ry,
+        radius: rr,
+        colliderRadius: rr * 0.74,
+        moss: Math.random() < 0.62
+      };
+      rocks.push(rock);
+      obstacles.push(rock);
+      insertIntoGrid(obstacleGrid, rock, 10);
+    }
+
+    // 3) 生成大量可破坏高草丛（约 22% 为高价值大草丛，成片聚簇更像真实草地）
+    var grassCount = wCfg.grassCount || 620;
+    var clusterCenters = [];
+    for (var c = 0; c < 48; c++) {
+      clusterCenters.push({
+        x: randRange(160, worldWidth - 160),
+        y: randRange(160, worldHeight - 160)
+      });
+    }
+
+    attempts = 0;
+    while (grassList.length < grassCount && attempts < grassCount * 6) {
+      attempts++;
+      var gx, gy;
+      if (Math.random() < 0.62) {
+        var cl = clusterCenters[Math.floor(Math.random() * clusterCenters.length)];
+        var ang = Math.random() * TWO_PI;
+        var dist = Math.random() * 240;
+        gx = clamp(cl.x + Math.cos(ang) * dist, 70, worldWidth - 70);
+        gy = clamp(cl.y + Math.sin(ang) * dist, 70, worldHeight - 70);
+      } else {
+        gx = randRange(70, worldWidth - 70);
+        gy = randRange(70, worldHeight - 70);
+      }
+
+      // 玩家出生正中心留一小块空地，周围 100px 起就能爽快割草
+      var gdx = gx - cx;
+      var gdy = gy - cy;
+      if (gdx * gdx + gdy * gdy < 95 * 95) continue;
+      if (overlapsExistingObstacle(gx, gy, 16, 4)) continue;
+
+      var isLarge = Math.random() < 0.22;
+      var grass = {
+        id: grassList.length,
+        x: gx,
+        y: gy,
+        radius: isLarge ? randRange(29, 35) : randRange(19, 24),
+        isLarge: isLarge,
+        cut: false,
+        respawnAt: 0,
+        phase: Math.random() * TWO_PI
+      };
+      grassList.push(grass);
+      insertIntoGrid(grassGrid, grass, 6);
+    }
+  }
+
+  /* ========================================================================
+     3. 碰撞检测、边界限制与安全刷新点查询
+     ======================================================================== */
+  function clampToBounds(entity) {
+    var pad = (entity.radius || 16) + 12;
+    if (entity.x < pad) entity.x = pad;
+    else if (entity.x > worldWidth - pad) entity.x = worldWidth - pad;
+    if (entity.y < pad) entity.y = pad;
+    else if (entity.y > worldHeight - pad) entity.y = worldHeight - pad;
+  }
+
+  function resolveObstacleCollision(entity, customRadius) {
+    var er = customRadius || entity.radius || 15;
+    var c0 = clamp(Math.floor((entity.x - er - 46) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((entity.x + er + 46) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((entity.y - er - 46) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((entity.y + er + 46) / CELL_SIZE), 0, gridRows - 1);
+
+    var hit = false;
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = obstacleGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var o = bucket[i];
+          var minDist = er + o.colliderRadius;
+          var dx = entity.x - o.x;
+          var dy = entity.y - o.y;
+          var d2 = dx * dx + dy * dy;
+          if (d2 < minDist * minDist) {
+            var d = Math.sqrt(d2);
+            if (d < 0.001) {
+              entity.x += minDist;
+            } else {
+              var push = minDist - d;
+              entity.x += (dx / d) * push;
+              entity.y += (dy / d) * push;
+            }
+            hit = true;
+          }
+        }
+      }
+    }
+    clampToBounds(entity);
+    return hit;
+  }
+
+  function isBlockedByObstacle(x, y, radius) {
+    var r = radius || 18;
+    if (x < r + 20 || x > worldWidth - r - 20 || y < r + 20 || y > worldHeight - r - 20) {
+      return true;
+    }
+    var c0 = clamp(Math.floor((x - r - 45) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((x + r + 45) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((y - r - 45) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((y + r + 45) / CELL_SIZE), 0, gridRows - 1);
+
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = obstacleGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var o = bucket[i];
+          var minDist = r + o.colliderRadius;
+          var dx = x - o.x;
+          var dy = y - o.y;
+          if (dx * dx + dy * dy < minDist * minDist) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function findSafeSpawnPos(originX, originY, minDist, maxDist, entityRadius) {
+    var r = entityRadius || 18;
+    for (var tries = 0; tries < 24; tries++) {
+      var ang = Math.random() * TWO_PI;
+      var dist = randRange(minDist, maxDist);
+      var x = clamp(originX + Math.cos(ang) * dist, 80, worldWidth - 80);
+      var y = clamp(originY + Math.sin(ang) * dist, 80, worldHeight - 80);
+      if (!isBlockedByObstacle(x, y, r + 6)) {
+        return { x: x, y: y };
+      }
+    }
+    return {
+      x: clamp(originX + minDist, 80, worldWidth - 80),
+      y: clamp(originY, 80, worldHeight - 80)
+    };
+  }
+
+  /* ========================================================================
+     4. 高草丛减速检测与割草掉落逻辑
+     ======================================================================== */
+  function getPlayerSlowFactor(x, y, playerRadius) {
+    var pr = (playerRadius || 15) * 0.72;
+    var c0 = clamp(Math.floor((x - pr - 36) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((x + pr + 36) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((y - pr - 36) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((y + pr + 36) / CELL_SIZE), 0, gridRows - 1);
+
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = grassGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var g = bucket[i];
+          if (g.cut) continue;
+          var hitR = pr + g.radius * 0.78;
+          var dx = x - g.x;
+          var dy = y - g.y;
+          if (dx * dx + dy * dy < hitR * hitR) {
+            // 走进大草丛减速 18%，普通草丛减速 12%
+            return g.isLarge ? 0.82 : 0.88;
+          }
+        }
+      }
+    }
+    return 1.0;
+  }
+
+  function rollGrassLoot(g, elapsedSec) {
+    var cfg = getCfg();
+    var rates = (cfg.WORLD && cfg.WORLD.grassDropRates) || {};
+    var expChance = rates.expOrbChance != null ? rates.expOrbChance : 0.36;
+    var heartChance = rates.heartChance != null ? rates.heartChance : 0.032;
+    var magnetChance = rates.magnetChance != null ? rates.magnetChance : 0.012;
+    var bombChance = rates.bombChance != null ? rates.bombChance : 0.008;
+
+    // 大草丛有小概率掉落全屏磁铁或清屏炸弹，且基础掉落更丰厚
+    if (g.isLarge) {
+      var specialRoll = Math.random();
+      if (specialRoll < Math.max(0.045, magnetChance * 3.5)) {
+        spawnPickup('magnet', g.x, g.y);
+        return;
+      }
+      if (specialRoll < Math.max(0.045, magnetChance * 3.5) + Math.max(0.032, bombChance * 3.5)) {
+        spawnPickup('bomb', g.x, g.y);
+        return;
+      }
+    } else {
+      // 普通草丛极小概率也可爆出稀缺道具
+      var tinyRoll = Math.random();
+      if (tinyRoll < magnetChance * 0.35) {
+        spawnPickup('magnet', g.x, g.y);
+        return;
+      }
+      if (tinyRoll < magnetChance * 0.35 + bombChance * 0.35) {
+        spawnPickup('bomb', g.x, g.y);
+        return;
+      }
+    }
+
+    var roll = Math.random();
+    var heartRate = g.isLarge ? heartChance * 1.9 : heartChance;
+    var expRate = g.isLarge ? Math.min(0.55, expChance * 1.4) : expChance;
+    var coinRate = g.isLarge ? 0.24 : 0.16;
+
+    if (roll < heartRate) {
+      spawnPickup('heart', g.x, g.y);
+    } else if (roll < heartRate + expRate) {
+      var blueProb = (elapsedSec || 0) > 240 ? (g.isLarge ? 0.36 : 0.18) : (g.isLarge ? 0.16 : 0.05);
+      spawnExpOrb(g.x, g.y, Math.random() < blueProb ? 'blue' : 'green');
+    } else if (roll < heartRate + expRate + coinRate) {
+      spawnPickup('coin', g.x, g.y, { value: g.isLarge ? 8 : 4 });
+    }
+  }
+
+  function cutGrassInCircle(x, y, radius, elapsedSec) {
+    var cutCount = 0;
+    var c0 = clamp(Math.floor((x - radius - 38) / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor((x + radius + 38) / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor((y - radius - 38) / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor((y + radius + 38) / CELL_SIZE), 0, gridRows - 1);
+
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = grassGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var g = bucket[i];
+          if (g.cut) continue;
+          var hitR = radius + g.radius * 0.72;
+          var dx = x - g.x;
+          var dy = y - g.y;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            g.cut = true;
+            g.respawnAt = (elapsedSec || 0) + randRange(22, 38);
+            stats.grassCut++;
+            cutCount++;
+
+            // 爆出飞舞草屑粒子
+            var leafCount = g.isLarge ? 9 : 5;
+            for (var k = 0; k < leafCount; k++) {
+              var a = Math.random() * TWO_PI;
+              var spd = randRange(55, g.isLarge ? 165 : 130);
+              spawnParticle({
+                kind: 'leaf',
+                x: g.x + randRange(-8, 8),
+                y: g.y + randRange(-8, 8),
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd - randRange(15, 45),
+                drag: 0.90,
+                size: randRange(4.5, g.isLarge ? 8.5 : 6.8),
+                rot: Math.random() * TWO_PI,
+                vrot: randRange(-10, 10),
+                color: k % 3 === 0 ? '#86EFAC' : (k % 2 === 0 ? '#4DA13B' : '#2E6B27'),
+                life: randRange(0.32, 0.56)
+              });
+            }
+
+            rollGrassLoot(g, elapsedSec);
+          }
+        }
+      }
+    }
+
+    if (cutCount > 0 && global.NaiwaAudio && global.NaiwaAudio.playGrassCut) {
+      global.NaiwaAudio.playGrassCut();
+    }
+    return cutCount;
+  }
+
+  /* ========================================================================
+     5. 掉落物对象池（带智能经验球合并，确保后期满地经验球也不掉帧、不丢经验）
+     ======================================================================== */
+  function allocatePickupSlot(preferMergeForExp) {
+    for (var i = 0; i < pickupPool.length; i++) {
+      if (!pickupPool[i].active) return pickupPool[i];
+    }
+
+    // 池满时：优先把最老的 2 颗普通绿/蓝经验球合并，释放空位同时保留全部经验值
+    var firstLow = null;
+    var secondLow = null;
+    for (var j = 0; j < pickupPool.length; j++) {
+      var p = pickupPool[j];
+      if (p.kind === 'exp' && (p.tier === 'green' || p.tier === 'blue') && !p.magnetized) {
+        if (!firstLow || p.age > firstLow.age) {
+          secondLow = firstLow;
+          firstLow = p;
+        } else if (!secondLow || p.age > secondLow.age) {
+          secondLow = p;
+        }
+      }
+    }
+
+    if (firstLow && secondLow) {
+      secondLow.value += firstLow.value;
+      if (secondLow.value >= 45) secondLow.tier = 'purple';
+      else if (secondLow.value >= 15) secondLow.tier = 'blue';
+      firstLow.active = false;
+      activePickupCount = Math.max(0, activePickupCount - 1);
+      return firstLow;
+    }
+
+    // 极端情况回收最老的普通经验球
+    if (firstLow) {
+      firstLow.active = false;
+      activePickupCount = Math.max(0, activePickupCount - 1);
+      return firstLow;
+    }
+
+    // 若非关键道具且全屏满载，直接放弃防止覆盖神装
+    if (preferMergeForExp) return null;
+    return pickupPool[0];
+  }
+
+  function spawnExpOrb(x, y, tier, customValue) {
+    var cfg = getCfg();
+    var orbTable = (cfg.EXP && cfg.EXP.orbs) || {};
+    var t = orbTable[tier] ? tier : 'green';
+    var info = orbTable[t] || { value: 4, radius: 6.5 };
+
+    var slot = allocatePickupSlot(t === 'green');
+    if (!slot) return null;
+
+    var ang = Math.random() * TWO_PI;
+    var popSpd = randRange(35, 95);
+    slot.active = true;
+    slot.kind = 'exp';
+    slot.tier = t;
+    slot.x = clamp(x, 30, worldWidth - 30);
+    slot.y = clamp(y, 30, worldHeight - 30);
+    slot.vx = Math.cos(ang) * popSpd;
+    slot.vy = Math.sin(ang) * popSpd;
+    slot.value = customValue != null ? customValue : info.value;
+    slot.radius = info.radius || 7;
+    slot.phase = Math.random() * TWO_PI;
+    slot.age = 0;
+    slot.magnetized = globalMagnetTimer > 0;
+    slot.pullSpeed = 160;
+    slot.icon = '';
+    slot.relic = null;
+
+    activePickupCount++;
+    return slot;
+  }
+
+  function spawnPickup(kind, x, y, extra) {
+    if (kind === 'exp') {
+      return spawnExpOrb(x, y, (extra && extra.tier) || 'green', extra && extra.value);
+    }
+
+    var slot = allocatePickupSlot(false);
+    if (!slot) return null;
+
+    var cfg = getCfg();
+    var pCfg = (cfg.PICKUPS && cfg.PICKUPS[kind]) || {};
+    var ang = Math.random() * TWO_PI;
+    var popSpd = kind === 'relic' ? 75 : randRange(40, 100);
+
+    slot.active = true;
+    slot.kind = kind;
+    slot.tier = 'gold';
+    slot.x = clamp(x, 36, worldWidth - 36);
+    slot.y = clamp(y, 36, worldHeight - 36);
+    slot.vx = Math.cos(ang) * popSpd;
+    slot.vy = Math.sin(ang) * popSpd;
+    slot.value = (extra && extra.value != null) ? extra.value : 5;
+    slot.radius = pCfg.radius || (kind === 'coin' ? 8.5 : 12);
+    slot.phase = Math.random() * TWO_PI;
+    slot.age = 0;
+    slot.magnetized = (kind === 'coin' && globalMagnetTimer > 0);
+    slot.pullSpeed = 180;
+    slot.icon = (extra && extra.icon) || (extra && extra.relic && extra.relic.icon) || '';
+    slot.relic = (extra && extra.relic) || null;
+
+    activePickupCount++;
+    return slot;
+  }
+
+  function spawnEnemyDrops(x, y, waveCfg, bossCfg, isEaster) {
+    if (bossCfg) {
+      var goldN = bossCfg.rewardGoldOrbs || 2;
+      var purpleN = bossCfg.rewardPurpleOrbs || 5;
+      var i;
+      for (i = 0; i < goldN; i++) {
+        spawnExpOrb(x + randRange(-26, 26), y + randRange(-26, 26), 'gold');
+      }
+      for (i = 0; i < purpleN; i++) {
+        spawnExpOrb(x + randRange(-34, 34), y + randRange(-34, 34), 'purple');
+      }
+      // 生肖 Boss 额外必掉一颗红心或金币簇
+      if (!isEaster) {
+        spawnPickup('heart', x + randRange(-20, 20), y + randRange(-20, 20));
+        for (i = 0; i < 3; i++) {
+          spawnPickup('coin', x + randRange(-30, 30), y + randRange(-30, 30), { value: 12 });
+        }
+      } else if (bossCfg.relic) {
+        // 和平彩蛋 Boss 掉落专属神装球
+        spawnPickup('relic', x, y, { relic: bossCfg.relic, icon: bossCfg.relic.icon });
+      }
+      return;
+    }
+
+    // 普通小兵按当前波次权重掉落绿/蓝/紫经验球
+    var weights = (waveCfg && waveCfg.orbWeights) || { green: 0.9, blue: 0.1, purple: 0 };
+    var r = Math.random();
+    var tier = 'green';
+    if (r < (weights.green || 0)) tier = 'green';
+    else if (r < (weights.green || 0) + (weights.blue || 0)) tier = 'blue';
+    else tier = 'purple';
+
+    spawnExpOrb(x, y, tier);
+
+    // 极小概率小兵顺带掉金币或红心
+    var bonus = Math.random();
+    if (bonus < 0.032) {
+      spawnPickup('coin', x + randRange(-10, 10), y + randRange(-10, 10), { value: 5 });
+    } else if (bonus < 0.036) {
+      spawnPickup('heart', x, y);
+    }
+  }
+
+  function triggerGlobalMagnet() {
+    globalMagnetTimer = 1.6;
+    for (var i = 0; i < pickupPool.length; i++) {
+      var p = pickupPool[i];
+      if (!p.active) continue;
+      if (p.kind === 'exp' || p.kind === 'coin') {
+        p.magnetized = true;
+        p.pullSpeed = Math.max(p.pullSpeed, 320);
+      }
+    }
+  }
+
+  /* ========================================================================
+     6. 粒子与伤害飘字对象池
+     ======================================================================== */
+  var particleCursor = 0;
+  function spawnParticle(opts) {
+    var slot = null;
+    for (var n = 0; n < PARTICLE_POOL_SIZE; n++) {
+      var idx = (particleCursor + n) % PARTICLE_POOL_SIZE;
+      if (!particlePool[idx].active) {
+        slot = particlePool[idx];
+        particleCursor = (idx + 1) % PARTICLE_POOL_SIZE;
+        activeParticleCount++;
+        break;
+      }
+    }
+    // 池满直接环形覆盖最旧槽位
+    if (!slot) {
+      slot = particlePool[particleCursor];
+      particleCursor = (particleCursor + 1) % PARTICLE_POOL_SIZE;
+    }
+
+    slot.active = true;
+    slot.kind = opts.kind || 'dot';
+    slot.x = opts.x || 0;
+    slot.y = opts.y || 0;
+    slot.vx = opts.vx || 0;
+    slot.vy = opts.vy || 0;
+    slot.drag = opts.drag != null ? opts.drag : 0.92;
+    slot.size = opts.size != null ? opts.size : 4;
+    slot.radius = opts.radius != null ? opts.radius : 12;
+    slot.maxRadius = opts.maxRadius != null ? opts.maxRadius : 90;
+    slot.lineWidth = opts.lineWidth != null ? opts.lineWidth : 4;
+    slot.rot = opts.rot || 0;
+    slot.vrot = opts.vrot || 0;
+    slot.color = opts.color || '#FFF3B0';
+    slot.maxLife = opts.life != null ? opts.life : 0.45;
+    slot.life = slot.maxLife;
+    return slot;
+  }
+
+  function spawnBurst(x, y, count, color, speed, kind) {
+    var n = count || 6;
+    var spd = speed || 120;
+    for (var i = 0; i < n; i++) {
+      var ang = Math.random() * TWO_PI;
+      var v = randRange(spd * 0.4, spd);
+      spawnParticle({
+        kind: kind || 'dot',
+        x: x,
+        y: y,
+        vx: Math.cos(ang) * v,
+        vy: Math.sin(ang) * v,
+        size: randRange(2.5, 5.2),
+        color: color || '#FFF3B0',
+        life: randRange(0.22, 0.46)
+      });
+    }
+  }
+
+  function spawnRing(x, y, maxRadius, color, lineWidth, life) {
+    return spawnParticle({
+      kind: 'ring',
+      x: x,
+      y: y,
+      radius: 10,
+      maxRadius: maxRadius || 160,
+      color: color || '#FFD447',
+      lineWidth: lineWidth || 5,
+      life: life || 0.42
+    });
+  }
+
+  var textCursor = 0;
+  function spawnFloatingText(x, y, text, color, crit) {
+    var slot = null;
+    for (var n = 0; n < TEXT_POOL_SIZE; n++) {
+      var idx = (textCursor + n) % TEXT_POOL_SIZE;
+      if (!textPool[idx].active) {
+        slot = textPool[idx];
+        textCursor = (idx + 1) % TEXT_POOL_SIZE;
+        activeTextCount++;
+        break;
+      }
+    }
+    if (!slot) {
+      slot = textPool[textCursor];
+      textCursor = (textCursor + 1) % TEXT_POOL_SIZE;
+    }
+
+    slot.active = true;
+    slot.x = x + randRange(-10, 10);
+    slot.y = y + randRange(-8, 4);
+    slot.vx = randRange(-18, 18);
+    slot.vy = crit ? -68 : -46;
+    slot.text = String(text);
+    slot.color = color || (crit ? '#FACC15' : '#FFFFFF');
+    slot.crit = !!crit;
+    slot.scale = crit ? 1.38 : 1.0;
+    slot.maxLife = crit ? 0.88 : 0.66;
+    slot.life = slot.maxLife;
+    return slot;
+  }
+
+  /* ========================================================================
+     7. 每帧更新（草丛再生、道具磁吸拾取、粒子与飘字动画）
+     ======================================================================== */
+  function update(dt, player, elapsedSec, callbacks) {
+    var cb = callbacks || {};
+    var cfg = getCfg();
+    var wCfg = cfg.WORLD || {};
+
+    if (globalMagnetTimer > 0) {
+      globalMagnetTimer = Math.max(0, globalMagnetTimer - dt);
+    }
+
+    // 1) 被割除的高草丛分批缓慢再生（避开玩家脚下）
+    grassRespawnTimer += dt;
+    var respawnInterval = wCfg.grassRespawnInterval || 2.6;
+    if (grassRespawnTimer >= respawnInterval) {
+      grassRespawnTimer = 0;
+      var regrown = 0;
+      for (var gi = 0; gi < grassList.length && regrown < 6; gi++) {
+        var g = grassList[gi];
+        if (!g.cut || (elapsedSec || 0) < g.respawnAt) continue;
+        if (player) {
+          var gdx = g.x - player.x;
+          var gdy = g.y - player.y;
+          if (gdx * gdx + gdy * gdy < 260 * 260) continue;
+        }
+        g.cut = false;
+        regrown++;
+      }
+    }
+
+    // 2) 更新掉落物磁吸与拾取判定
+    var px = player ? player.x : worldWidth * 0.5;
+    var py = player ? player.y : worldHeight * 0.5;
+    var pickupR = (player && player.pickupRadius) ? player.pickupRadius : 82;
+    var pickupR2 = pickupR * pickupR;
+    var collectR = (player && player.radius ? player.radius : 15) + 14;
+    var collectR2 = collectR * collectR;
+
+    var i;
+    for (i = 0; i < pickupPool.length; i++) {
+      var item = pickupPool[i];
+      if (!item.active) continue;
+      item.age += dt;
+
+      // 刚爆出时的弹跳减速
+      if (Math.abs(item.vx) > 1 || Math.abs(item.vy) > 1) {
+        item.x += item.vx * dt;
+        item.y += item.vy * dt;
+        var damp = Math.pow(0.06, dt);
+        item.vx *= damp;
+        item.vy *= damp;
+        item.x = clamp(item.x, 26, worldWidth - 26);
+        item.y = clamp(item.y, 26, worldHeight - 26);
+      }
+
+      var dx = px - item.x;
+      var dy = py - item.y;
+      var d2 = dx * dx + dy * dy;
+
+      // 经验球、金币与神装支持强磁吸附；红心/磁铁/炸弹在较近距离吸附防止误触发
+      var effectiveR2 = (item.kind === 'exp' || item.kind === 'coin' || item.kind === 'relic')
+        ? pickupR2
+        : Math.min(pickupR2, 76 * 76);
+
+      if (!item.magnetized && d2 <= effectiveR2) {
+        item.magnetized = true;
+        item.pullSpeed = 240;
+      }
+
+      if (item.magnetized) {
+        var dist = Math.sqrt(d2) || 1;
+        item.pullSpeed = Math.min(820, item.pullSpeed + 980 * dt);
+        var step = item.pullSpeed * dt;
+        if (step >= dist || d2 <= collectR2) {
+          collectPickup(item, player, cb);
+          continue;
+        }
+        item.x += (dx / dist) * step;
+        item.y += (dy / dist) * step;
+      } else if (d2 <= collectR2) {
+        collectPickup(item, player, cb);
+      }
+    }
+
+    // 3) 更新粒子
+    for (i = 0; i < particlePool.length; i++) {
+      var pt = particlePool[i];
+      if (!pt.active) continue;
+      pt.life -= dt;
+      if (pt.life <= 0) {
+        pt.active = false;
+        activeParticleCount = Math.max(0, activeParticleCount - 1);
+        continue;
+      }
+      if (pt.kind === 'ring') {
+        var progress = 1 - pt.life / Math.max(0.01, pt.maxLife);
+        pt.radius = 10 + (pt.maxRadius - 10) * (1 - Math.pow(1 - progress, 2));
+      } else {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        var pDamp = Math.pow(pt.drag, dt * 60);
+        pt.vx *= pDamp;
+        pt.vy *= pDamp;
+        if (pt.kind === 'leaf') {
+          pt.vy += 45 * dt;
+          pt.rot += pt.vrot * dt;
+        }
+      }
+    }
+
+    // 4) 更新伤害飘字（暴击首段放大弹跳）
+    for (i = 0; i < textPool.length; i++) {
+      var ft = textPool[i];
+      if (!ft.active) continue;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        ft.active = false;
+        activeTextCount = Math.max(0, activeTextCount - 1);
+        continue;
+      }
+      ft.x += ft.vx * dt;
+      ft.y += ft.vy * dt;
+      ft.vy *= Math.pow(0.18, dt);
+      if (ft.crit) {
+        var ratio = ft.life / Math.max(0.01, ft.maxLife);
+        ft.scale = ratio > 0.78 ? 1.55 : 1.18;
+      }
+    }
+  }
+
+  function collectPickup(item, player, cb) {
+    item.active = false;
+    activePickupCount = Math.max(0, activePickupCount - 1);
+
+    var audio = global.NaiwaAudio;
+    var cfg = getCfg();
+
+    if (item.kind === 'exp') {
+      if (audio && audio.playExpPickup) audio.playExpPickup(item.tier);
+      if (cb.onCollectExp) cb.onCollectExp(item.value, item.tier);
+    } else if (item.kind === 'coin') {
+      stats.coinsCollected += item.value;
+      if (audio && audio.playExpPickup) audio.playExpPickup('blue');
+      spawnFloatingText(item.x, item.y - 8, '+' + item.value + ' 金币', '#FDE047', false);
+      if (cb.onCollectCoin) cb.onCollectCoin(item.value);
+    } else if (item.kind === 'heart') {
+      var hCfg = (cfg.PICKUPS && cfg.PICKUPS.heart) || { healFlat: 24, healPct: 0.14 };
+      var heal = Math.round(hCfg.healFlat + ((player && player.maxHp) || 100) * hCfg.healPct);
+      if (audio && audio.playPickup) audio.playPickup('heart');
+      spawnBurst(item.x, item.y, 8, '#4ADE80', 110, 'dot');
+      spawnFloatingText(item.x, item.y - 10, '+' + heal + ' HP', '#4ADE80', true);
+      if (cb.onCollectHeart) cb.onCollectHeart(heal);
+    } else if (item.kind === 'magnet') {
+      triggerGlobalMagnet();
+      if (audio && audio.playPickup) audio.playPickup('magnet');
+      spawnRing(item.x, item.y, 260, '#38BDF8', 5, 0.5);
+      spawnFloatingText(item.x, item.y - 12, '全屏磁铁！', '#38BDF8', true);
+      if (cb.onCollectMagnet) cb.onCollectMagnet();
+    } else if (item.kind === 'bomb') {
+      var bCfg = (cfg.PICKUPS && cfg.PICKUPS.bomb) || { bossDamage: 480 };
+      if (audio && audio.playBomb) audio.playBomb();
+      spawnRing(item.x, item.y, 520, '#FB923C', 10, 0.55);
+      spawnBurst(item.x, item.y, 20, '#FEF08A', 260, 'dot');
+      spawnFloatingText(item.x, item.y - 14, '清屏爆轰！', '#FB923C', true);
+      if (cb.onCollectBomb) cb.onCollectBomb(bCfg.bossDamage);
+    } else if (item.kind === 'relic') {
+      if (audio && audio.playPickup) audio.playPickup('relic');
+      spawnRing(item.x, item.y, 200, '#FFD447', 6, 0.55);
+      spawnBurst(item.x, item.y, 16, '#FFF3B0', 180, 'dot');
+      if (item.relic) {
+        spawnFloatingText(item.x, item.y - 14, '获得神装：' + item.relic.name, '#FFE066', true);
+      }
+      if (cb.onCollectRelic) cb.onCollectRelic(item.relic);
+    }
+  }
+
+  /* ========================================================================
+     8. 分层渲染接口（视口裁剪，保证 6000×6000 大地图始终 60 FPS）
+     ======================================================================== */
+  function drawCoin(ctx, item, time) {
+    var x = item.x;
+    var y = item.y + Math.sin(time * 6 + item.phase) * 2.5;
+    var spinW = 0.65 + Math.abs(Math.sin(time * 4.5 + item.phase)) * 0.35;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.scale(spinW, 1);
+    var g = ctx.createRadialGradient(-2, -3, 1, 0, 0, 8.5);
+    g.addColorStop(0, '#FFFDF0');
+    g.addColorStop(0.45, '#FDE047');
+    g.addColorStop(1, '#D97706');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.2, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderBackground(ctx, camX, camY, viewW, viewH, time) {
+    var R = global.NaiwaRenderer;
+    if (R && R.drawBackground) {
+      R.drawBackground(ctx, camX, camY, viewW, viewH, worldWidth, worldHeight, time);
+    }
+  }
+
+  function renderGrassAndPickups(ctx, camX, camY, viewW, viewH, time) {
+    var R = global.NaiwaRenderer;
+    var pad = 64;
+    var minX = camX - pad;
+    var maxX = camX + viewW + pad;
+    var minY = camY - pad;
+    var maxY = camY + viewH + pad;
+
+    // 1) 仅遍历视口覆盖的网格绘制未割高草丛
+    var c0 = clamp(Math.floor(minX / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor(maxX / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor(minY / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor(maxY / CELL_SIZE), 0, gridRows - 1);
+
+    var drawnGrassIds = {};
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = grassGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var g = bucket[i];
+          if (g.cut || drawnGrassIds[g.id]) continue;
+          drawnGrassIds[g.id] = true;
+          if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
+
+          if (R && R.drawTallGrass) {
+            R.drawTallGrass(ctx, g, time);
+          }
+          // 大草丛顶部点缀一朵淡淡发光奶黄草花，提示玩家有概率爆磁铁/炸弹
+          if (g.isLarge) {
+            var pulse = 0.65 + Math.sin(time * 4 + g.phase) * 0.3;
+            ctx.save();
+            ctx.fillStyle = 'rgba(255, 240, 140, ' + pulse + ')';
+            ctx.beginPath();
+            ctx.arc(g.x, g.y - g.radius * 0.92, 3.8, 0, TWO_PI);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    // 2) 绘制视野内掉落物（经验球、金币、红心、磁铁、炸弹、神装）
+    for (var pi = 0; pi < pickupPool.length; pi++) {
+      var item = pickupPool[pi];
+      if (!item.active) continue;
+      if (item.x < minX || item.x > maxX || item.y < minY || item.y > maxY) continue;
+      if (item.kind === 'coin') {
+        drawCoin(ctx, item, time);
+      } else if (R && R.drawPickup) {
+        R.drawPickup(ctx, item, time);
+      }
+    }
+  }
+
+  function renderObstacles(ctx, camX, camY, viewW, viewH, time) {
+    var R = global.NaiwaRenderer;
+    if (!R) return;
+
+    var pad = 96;
+    var minX = camX - pad;
+    var maxX = camX + viewW + pad;
+    var minY = camY - pad;
+    var maxY = camY + viewH + pad;
+
+    var c0 = clamp(Math.floor(minX / CELL_SIZE), 0, gridCols - 1);
+    var c1 = clamp(Math.floor(maxX / CELL_SIZE), 0, gridCols - 1);
+    var r0 = clamp(Math.floor(minY / CELL_SIZE), 0, gridRows - 1);
+    var r1 = clamp(Math.floor(maxY / CELL_SIZE), 0, gridRows - 1);
+
+    var visible = [];
+    var seen = {};
+    for (var row = r0; row <= r1; row++) {
+      for (var col = c0; col <= c1; col++) {
+        var bucket = obstacleGrid[cellIndex(col, row)];
+        for (var i = 0; i < bucket.length; i++) {
+          var o = bucket[i];
+          if (seen[o.id]) continue;
+          seen[o.id] = true;
+          if (o.x < minX || o.x > maxX || o.y < minY || o.y > maxY) continue;
+          visible.push(o);
+        }
+      }
+    }
+
+    // 按 y 轴从上到下排序，俯视角遮挡更自然
+    visible.sort(function (a, b) { return a.y - b.y; });
+
+    for (var vi = 0; vi < visible.length; vi++) {
+      var obj = visible[vi];
+      if (obj.kind === 'tree') R.drawTree(ctx, obj, time);
+      else R.drawRock(ctx, obj);
+    }
+  }
+
+  function renderEffects(ctx, camX, camY, viewW, viewH) {
+    var R = global.NaiwaRenderer;
+    var pad = 80;
+    var minX = camX - pad;
+    var maxX = camX + viewW + pad;
+    var minY = camY - pad;
+    var maxY = camY + viewH + pad;
+    var i;
+
+    for (i = 0; i < particlePool.length; i++) {
+      var p = particlePool[i];
+      if (!p.active) continue;
+      if (p.kind !== 'ring' && (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY)) continue;
+      if (R && R.drawParticle) R.drawParticle(ctx, p);
+    }
+
+    for (i = 0; i < textPool.length; i++) {
+      var ft = textPool[i];
+      if (!ft.active) continue;
+      if (ft.x < minX || ft.x > maxX || ft.y < minY || ft.y > maxY) continue;
+      ctx.save();
+      if (ft.crit && ft.scale && ft.scale !== 1) {
+        ctx.translate(ft.x, ft.y);
+        ctx.scale(ft.scale, ft.scale);
+        ctx.translate(-ft.x, -ft.y);
+      }
+      if (R && R.drawFloatingText) R.drawFloatingText(ctx, ft);
+      ctx.restore();
+    }
+  }
+
+  function getDimensions() {
+    return { width: worldWidth, height: worldHeight };
+  }
+
+  function getStats() {
+    return {
+      grassCut: stats.grassCut,
+      coinsCollected: stats.coinsCollected,
+      activePickups: activePickupCount,
+      activeParticles: activeParticleCount,
+      activeTexts: activeTextCount
+    };
+  }
+
+  global.NaiwaWorld = {
+    reset: reset,
+    getDimensions: getDimensions,
+    clampToBounds: clampToBounds,
+    resolveObstacleCollision: resolveObstacleCollision,
+    isBlockedByObstacle: isBlockedByObstacle,
+    findSafeSpawnPos: findSafeSpawnPos,
+    getPlayerSlowFactor: getPlayerSlowFactor,
+    cutGrassInCircle: cutGrassInCircle,
+    spawnExpOrb: spawnExpOrb,
+    spawnPickup: spawnPickup,
+    spawnEnemyDrops: spawnEnemyDrops,
+    triggerGlobalMagnet: triggerGlobalMagnet,
+    spawnParticle: spawnParticle,
+    spawnBurst: spawnBurst,
+    spawnRing: spawnRing,
+    spawnFloatingText: spawnFloatingText,
+    update: update,
+    renderBackground: renderBackground,
+    renderGrassAndPickups: renderGrassAndPickups,
+    renderObstacles: renderObstacles,
+    renderEffects: renderEffects,
+    getStats: getStats
+  };
+})(window);

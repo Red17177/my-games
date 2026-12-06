@@ -28,6 +28,23 @@
       path: './games/naigua-run/index.html',
       coverImage: './games/naigua-run/cover.svg',
       coverEmoji: '🧋'
+    },
+    {
+      id: 'naiwa-trial',
+      title: '奶蛙的试炼',
+      description: '操控极简火柴人在 6000×6000 草地疯狂割草升级！扛住 12 生肖奶黄 Boss 永不消失的围猎，追捕和平彩蛋赢神装，决战 10:00 双阶段狂暴大笑奶蛙。',
+      tags: ['割草生存', 'Roguelike', '触屏适配'],
+      path: './games/naiwa-trial/index.html',
+      coverImage: './games/naiwa-trial/cover.svg',
+      coverEmoji: '🐸'
+    },
+    {
+      id: 'laughing-naiwa',
+      title: '会大笑的奶蛙',
+      description: '超解压哑光粘土奶蛙互动！拍肚皮、搓腋下挠脚心、捏脸扒嘴，解锁 10 种魔性笑声、换装彩蛋图鉴、15 秒憋笑挑战与表情包导出。',
+      tags: ['解压互动', '魔性声控', '全端适配'],
+      path: './games/laughing-naiwa/index.html',
+      coverEmoji: '😂'
     }
   ];
 })();

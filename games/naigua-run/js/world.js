@@ -499,6 +499,7 @@
       minRelX: segLeft,
       maxRelX: segRight,
       wheelPhase: 0,
+      exhaustTimer: 0,
       destroyed: false,
       removed: false
     });
@@ -904,6 +905,28 @@
           tr.extraSpeed = Math.abs(tr.extraSpeed);
         }
         tr.wheelPhase += dt * 16;
+
+        // 暴走扫地机尾气烟团与警示火星粒子
+        tr.exhaustTimer = (tr.exhaustTimer || 0) - dt;
+        if (tr.exhaustTimer <= 0 && tr.x > -40 && tr.x < P.VIEW_W + 40 && this.particles.length < 180) {
+          tr.exhaustTimer = 0.055 + Math.random() * 0.04;
+          var goingLeft = tr.extraSpeed >= 0;
+          var tailX = goingLeft ? tr.x + tr.w - 2 : tr.x + 2;
+          var tailDir = goingLeft ? 1 : -1;
+          var isSpark = Math.random() < 0.25;
+          this.particles.push({
+            x: tailX,
+            y: tr.y + tr.h - 8 + (Math.random() - 0.5) * 6,
+            vx: tailDir * (45 + Math.random() * 55) - spd * 0.22,
+            vy: isSpark ? -65 - Math.random() * 45 : -28 - Math.random() * 24,
+            r: isSpark ? 2.4 + Math.random() * 1.4 : 5.5 + Math.random() * 4.5,
+            color: isSpark ? '#FB7185' : 'rgba(226, 232, 240, 0.82)',
+            life: isSpark ? 0.24 : 0.42 + Math.random() * 0.2,
+            maxLife: isSpark ? 0.24 : 0.62,
+            gravity: isSpark ? 190 : -26,
+            softSmoke: !isSpark
+          });
+        }
       } else if (tr.kind === 'goose') {
         if (tr.state === 'warning') {
           tr.warningTimer -= dt;

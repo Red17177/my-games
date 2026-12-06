@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#3c6b31" />
+  <title>奶蛙的试炼 // Naiwa's Trial</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="game-shell">
+    <!-- 全屏游戏画布 -->
+    <canvas id="gameCanvas" aria-label="奶蛙的试炼游戏画布"></canvas>
+
+    <!-- 屏幕受击红晕 / 狂暴压迫暗角 -->
+    <div id="damageVignette" class="screen-vignette" aria-hidden="true"></div>
+    <div id="rageVignette" class="rage-vignette" aria-hidden="true"></div>
+
+    <!-- 触屏动态虚拟摇杆（左手任意区域按住浮现） -->
+    <div id="touchJoystick" class="touch-joystick hidden" aria-hidden="true">
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickKnob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- 顶部全宽经验条 -->
+    <div class="exp-bar-wrap" aria-label="经验值进度">
+      <div class="exp-bar-track">
+        <div id="hudExpFill" class="exp-bar-fill" style="width: 0%;"></div>
+      </div>
+      <div id="hudExpText" class="exp-bar-label">LV.1 · 0 / 12</div>
+    </div>
+
+    <!-- 主 HUD 浮层（不阻挡画布触控，按钮单独开启 pointer-events） -->
+    <div id="hudLayer" class="hud-layer">
+      <!-- 顶部三栏 HUD -->
+      <header class="hud-top">
+        <!-- 左上角：返回大厅 + 玩家状态 + 技能栏 -->
+        <div class="hud-left">
+          <div class="hud-left-row">
+            <a class="back-hall-btn" href="../../index.html" title="返回游戏合集大厅">← 返回游戏大厅</a>
+            <div class="mini-stat-pill" title="已击杀数量">
+              <span class="mini-icon" aria-hidden="true">⚔️</span>
+              <strong id="hudKills" class="num-tabular">0</strong>
+            </div>
+            <div class="mini-stat-pill zodiac-pill" title="已击败十二生肖 Boss">
+              <span class="mini-icon" aria-hidden="true">🐲</span>
+              <strong id="hudZodiacDefeated" class="num-tabular">0/12</strong>
+            </div>
+          </div>
+
+          <!-- 玩家生命与等级胶囊 -->
+          <div class="player-status-card" aria-label="主角生命值与等级">
+            <div class="level-badge" id="hudLevelBadge">LV.1</div>
+            <div class="hp-group">
+              <div class="hp-header">
+                <span class="hp-title">火柴人 HP</span>
+                <strong id="hudHpText" class="hp-value num-tabular">100 / 100</strong>
+              </div>
+              <div class="hp-track">
+                <div id="hudHpDelayed" class="hp-delayed" style="width: 100%;"></div>
+                <div id="hudHpFill" class="hp-fill" style="width: 100%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 技能与神装槽位 -->
+          <div class="skills-hud" aria-label="已装备技能">
+            <div id="hudActiveSkills" class="skill-slot-row" title="主动技能（最多6个）">
+              <div class="skill-slot empty"></div>
+              <div class="skill-slot empty"></div>
+              <div class="skill-slot empty"></div>
+              <div class="skill-slot empty"></div>
+              <div class="skill-slot empty"></div>
+              <div class="skill-slot empty"></div>
+            </div>
+            <div id="hudPassiveSkills" class="skill-slot-row passive-row" title="被动属性与彩蛋神装"></div>
+          </div>
+        </div>
+
+        <!-- 顶部居中：10分钟生存计时器 + 波次状态 + Boss 双阶段血条 -->
+        <div class="hud-center">
+          <div class="timer-panel" aria-live="off">
+            <div class="timer-main">
+              <span id="hudTimer" class="timer-digits num-tabular">00:00</span>
+              <span class="timer-target">/ 10:00</span>
+            </div>
+            <div id="hudWaveLabel" class="wave-label">草地热身 · 01:00 生肖降临</div>
+          </div>
+
+          <!-- 终极 Boss 双阶段大血条（奶蛙降临或激战时显示） -->
+          <div id="finalBossBar" class="boss-bar-panel hidden" role="status" aria-live="polite">
+            <div class="boss-bar-top">
+              <span id="finalBossPhaseBadge" class="boss-phase-badge phase-1">一阶段 · 普通大笑</span>
+              <strong id="finalBossName" class="boss-name">终极 Boss：大笑奶蛙</strong>
+              <span id="finalBossHpText" class="boss-hp-num num-tabular">100%</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="finalBossHpDelayed" class="boss-hp-delayed" style="width: 100%;"></div>
+              <div id="finalBossHpFill" class="boss-hp-fill" style="width: 100%;"></div>
+              <div class="boss-phase-divider" title="50% 血量进入狂暴二阶段"></div>
+            </div>
+          </div>
+
+          <!-- 活跃生肖/彩蛋 Boss 紧凑状态栏（由脚本动态填充） -->
+          <div id="activeBossChips" class="boss-chips-row"></div>
+        </div>
+
+        <!-- 右上角：操作按钮（静音、暂停） -->
+        <div class="hud-right">
+          <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效" aria-label="切换音效">🔊</button>
+          <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
+        </div>
+      </header>
+
+      <!-- Boss 降临 / 彩蛋神装 / 阶段切换 顶部公告横幅 -->
+      <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="assertive">
+        <span id="alertBadge" class="alert-badge">WARNING</span>
+        <div class="alert-text-wrap">
+          <strong id="alertTitle" class="alert-title">阶段 Boss 降临！</strong>
+          <span id="alertSub" class="alert-sub">十二生肖奶黄正在逼近，绝不会自行消失！</span>
+        </div>
+      </div>
+
+      <!-- 底部操作微提示（游戏开始数秒后自动淡出） -->
+      <div id="controlHint" class="control-hint hidden">
+        <span class="hint-pc">WASD / 方向键移动 · 技能全自动释放 · P / Esc 暂停</span>
+        <span class="hint-touch">左手按住屏幕任意位置拖出虚拟摇杆 · 技能全自动释放</span>
+      </div>
+    </div>
+
+    <!-- 开始界面弹窗 -->
+    <div id="startModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+      <div class="modal-card start-card">
+        <div class="start-hero">
+          <div class="hero-emblem" aria-hidden="true">
+            <!-- 无生硬黑边、拟 3D 奶黄粘土质感大笑奶蛙徽标 -->
+            <svg viewBox="0 0 120 120" class="naiwa-svg">
+              <defs>
+                <radialGradient id="nwBody" cx="38%" cy="28%" r="68%">
+                  <stop offset="0%" stop-color="#FFF08A" />
+                  <stop offset="48%" stop-color="#FFD447" />
+                  <stop offset="85%" stop-color="#F2AA1F" />
+                  <stop offset="100%" stop-color="#D98316" />
+                </radialGradient>
+                <radialGradient id="nwBelly" cx="45%" cy="38%" r="60%">
+                  <stop offset="0%" stop-color="#FFFDF2" />
+                  <stop offset="65%" stop-color="#FFF0C4" />
+                  <stop offset="100%" stop-color="#F5D38A" />
+                </radialGradient>
+                <radialGradient id="nwMouth" cx="50%" cy="60%" r="55%">
+                  <stop offset="0%" stop-color="#9E2A2B" />
+                  <stop offset="60%" stop-color="#4A1214" />
+                  <stop offset="100%" stop-color="#240708" />
+                </radialGradient>
+                <filter id="nwShadow" x="-15%" y="-10%" width="130%" height="135%">
+                  <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#5c3906" flood-opacity="0.32" />
+                </filter>
+              </defs>
+              <g filter="url(#nwShadow)">
+                <!-- 双脚 -->
+                <ellipse cx="44" cy="106" rx="10" ry="5" fill="#6E5D46" />
+                <ellipse cx="76" cy="106" rx="10" ry="5" fill="#6E5D46" />
+                <!-- 胖胖的奶黄身体 -->
+                <path d="M60 14 C75 14 82 26 86 42 C96 54 98 76 91 90 C84 102 72 106 60 106 C48 106 36 102 29 90 C22 76 24 54 34 42 C38 26 45 14 60 14 Z" fill="url(#nwBody)" />
+                <!-- 奶油大肚皮 -->
+                <ellipse cx="60" cy="69" rx="22" ry="20" fill="url(#nwBelly)" />
+                <!-- 捂着肚子的肉乎乎手臂 -->
+                <path d="M31 54 C24 62 28 73 42 74 C47 74 50 69 47 64 C42 62 39 58 37 52 Z" fill="url(#nwBody)" />
+                <path d="M89 54 C96 62 92 73 78 74 C73 74 70 69 73 64 C78 62 81 58 83 52 Z" fill="url(#nwBody)" />
+                <!-- 小灰手掌 -->
+                <ellipse cx="47" cy="70" rx="6.5" ry="4.5" fill="#70624D" />
+                <ellipse cx="73" cy="70" rx="6.5" ry="4.5" fill="#70624D" />
+                <!-- 仰天大笑的眉眼 -->
+                <path d="M44 26 Q49 21 54 25" fill="none" stroke="#4D2E0A" stroke-width="2.4" stroke-linecap="round" />
+                <path d="M66 25 Q71 21 76 26" fill="none" stroke="#4D2E0A" stroke-width="2.4" stroke-linecap="round" />
+                <!-- 魔性张开大嘴 -->
+                <path d="M47 31 Q60 24 73 31 C74 43 68 49 60 49 C52 49 46 43 47 31 Z" fill="url(#nwMouth)" />
+                <!-- 上排白牙 -->
+                <path d="M51 31 Q60 28 69 31 L67 35 Q60 33 53 35 Z" fill="#FFFDF7" />
+                <!-- 舌头 -->
+                <ellipse cx="60" cy="45" rx="7.5" ry="3.5" fill="#D95353" />
+              </g>
+            </svg>
+            <!-- 极简黑色火柴人剪影徽章 -->
+            <div class="stickman-pill" title="主角：极简火柴人">
+              <svg viewBox="0 0 36 36" width="24" height="24">
+                <circle cx="18" cy="8" r="4.5" fill="#18181b" />
+                <path d="M18 12.5 L18 24 M11 17 L18 15 L25 18 M18 24 L12 32 M18 24 L24 32" stroke="#18181b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+                <path d="M25 18 L31 12" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" />
+              </svg>
+              <span>火柴人出战</span>
+            </div>
+          </div>
+
+          <div class="hero-copy">
+            <div class="brand-badge">ROGUELIKE 割草生存 · 10分钟试炼</div>
+            <h1 id="startTitle" class="game-title">奶蛙的试炼</h1>
+            <p class="game-subtitle">操控极简火柴人在无尽草地疯狂割草升级，熬过十二生肖奶黄 Boss 永不消失的围猎，迎接 10:00 终极「大笑奶蛙」的双阶段魔性考验！</p>
+          </div>
+        </div>
+
+        <div class="feature-grid">
+          <div class="feature-item">
+            <span class="feat-ico">🌿</span>
+            <div>
+              <strong>割草升级三选一</strong>
+              <p>收割高草丛与小兵掉落经验球，构筑 6 大自动技能与被动神装。</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="feat-ico">🐮</span>
+            <div>
+              <strong>十二生肖持续施压</strong>
+              <p>0~9 分钟生肖奶黄 Boss 接连降临，绝不消失，屏幕红标实时追踪。</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="feat-ico">🥚</span>
+            <div>
+              <strong>奶家族谱和平彩蛋</strong>
+              <p>寻找金色指示标上的奶蛋、奶豆、奶茶等彩蛋成员，追捕赢取专属神装。</p>
+            </div>
+          </div>
+          <div class="feature-item">
+            <span class="feat-ico">🐸</span>
+            <div>
+              <strong>10:00 终极大笑奶蛙</strong>
+              <p>半血进入【狂暴大笑】二阶段：捂肚震荡波、毒液雨与魔性全屏声波！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls-strip">
+          <span class="ctrl-chip">💻 电脑：<strong>WASD / 方向键</strong> 走位</span>
+          <span class="ctrl-chip">📱 手机/平板：<strong>左手任意区域按住</strong> 拖出虚拟摇杆</span>
+          <span class="ctrl-chip">⚡ 全技能 <strong>自动瞄准释放</strong></span>
+        </div>
+
+        <div class="best-record-bar">
+          <span>🏆 历史最佳生存：<strong id="startBestTime">00:00</strong></span>
+          <span>🔥 试炼通关：<strong id="startClears">0 次</strong></span>
+          <span>💀 最高击杀：<strong id="startBestKills">0</strong></span>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始试炼！</button>
+          <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 升级三选一弹窗 -->
+    <div id="levelUpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levelUpTitle">
+      <div class="modal-card levelup-card">
+        <div class="levelup-header">
+          <div class="levelup-pill" id="levelUpBadge">LEVEL UP · LV.2</div>
+          <h2 id="levelUpTitle" class="modal-title">选择一项试炼强化</h2>
+          <p class="modal-desc">点击卡片或按数字键 <strong>1 / 2 / 3</strong> 立即生效</p>
+        </div>
+
+        <div id="upgradeCardsContainer" class="upgrade-cards-grid" role="listbox" aria-label="三选一技能列表">
+          <!-- 由 skills.js 动态渲染 3 张卡片 -->
+        </div>
+
+        <div class="levelup-footer">
+          <button type="button" id="btnRerollUpgrade" class="btn-secondary btn-sm">
+            🎲 刷新选项 (<span id="rerollCountText">2</span>)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-card compact-card">
+        <div class="brand-badge">PAUSED · 试炼暂停</div>
+        <h2 id="pauseTitle" class="modal-title">喘口气再继续割草</h2>
+        <p class="modal-desc">当前生存时间 <strong id="pauseTimeVal">00:00</strong> · 击杀 <strong id="pauseKillsVal">0</strong></p>
+
+        <div id="pauseBuildSummary" class="build-summary-box">
+          <!-- 动态展示当前技能与属性概览 -->
+        </div>
+
+        <div class="modal-actions vertical-actions">
+          <button type="button" id="btnResume" class="btn-primary">继续试炼</button>
+          <button type="button" id="btnPauseRestart" class="btn-secondary">重新开始</button>
+          <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通关 / 失败结算弹窗 -->
+    <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <div class="modal-card result-card">
+        <div id="resultBadge" class="brand-badge over-badge">TRIAL ENDED</div>
+        <h2 id="resultTitle" class="modal-title">火柴人倒下了！</h2>
+        <p id="resultSub" class="modal-desc">大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑再来复仇！</p>
+
+        <div class="result-metrics">
+          <div class="metric-row">
+            <span>本次生存时长</span>
+            <strong id="finalTimeVal" class="num-tabular">00:00</strong>
+          </div>
+          <div class="metric-row">
+            <span>最终达到等级</span>
+            <strong id="finalLevelVal" class="num-tabular">LV.1</strong>
+          </div>
+          <div class="metric-row">
+            <span>累计割草击杀</span>
+            <strong id="finalKillsVal" class="num-tabular">0</strong>
+          </div>
+          <div class="metric-row">
+            <span>击败生肖 Boss</span>
+            <strong id="finalZodiacVal" class="num-tabular">0 / 12</strong>
+          </div>
+          <div class="metric-row">
+            <span>捕获奶家族谱彩蛋</span>
+            <strong id="finalEasterVal" class="num-tabular">0 / 5</strong>
+          </div>
+          <div class="metric-row metric-best">
+            <span>历史最佳生存</span>
+            <strong id="finalBestTimeVal" class="num-tabular">00:00</strong>
+          </div>
+          <div class="metric-row metric-rank">
+            <span>排行榜名次 (UID <span id="finalUidVal">------------</span>)</span>
+            <strong id="finalRankVal">未上榜</strong>
+          </div>
+        </div>
+
+        <div id="resultBuildTags" class="result-build-tags"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnRetry" class="btn-primary btn-lg">再来一局！</button>
+          <button type="button" id="btnResultMenu" class="btn-secondary">返回封面</button>
+          <a class="btn-ghost" href="../../index.html#leaderboard">🏆 排行榜</a>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生普通脚本按严格依赖顺序加载（全部相对路径，严禁 ES Module） -->
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/skills.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

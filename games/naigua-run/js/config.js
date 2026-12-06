@@ -10,12 +10,13 @@
   //      若贴图加载失败则无缝回退至占位图形，零报错。
   // =========================================================================
   var ASSETS_CONFIG = {
-    // --- 主力领头角色 ---
+    // --- 主力领头角色（默认对应 laughFrog：大笑奶蛙） ---
     leader_naigua: {
       src: '',
       label: '大笑奶蛙',
       shortLabel: '奶蛙',
-      shape: 'roundRect',
+      roleId: 'laughFrog',
+      shape: 'laughFrog',
       color: '#FFD84D',
       accent: '#FFF4D2',
       stroke: '#6E4725',
@@ -23,12 +24,111 @@
       radius: 14
     },
 
-    // --- 奶黄家族队员池（6 位经典家族成员） ---
+    // --- 奶黄家族队员池（8 位奶黄家族成员） ---
+    member_laughFrog: {
+      src: '',
+      label: '大笑奶蛙',
+      shortLabel: '大笑蛙',
+      roleId: 'laughFrog',
+      shape: 'laughFrog',
+      color: '#FFD84D',
+      accent: '#FFF4D2',
+      stroke: '#6E4725',
+      textColor: '#432711',
+      radius: 14
+    },
+    member_eggFrog: {
+      src: '',
+      label: '蛋蛋奶蛙',
+      shortLabel: '蛋蛋蛙',
+      roleId: 'eggFrog',
+      shape: 'eggFrog',
+      color: '#FFE680',
+      accent: '#FFF8DF',
+      stroke: '#7A542B',
+      textColor: '#432711',
+      radius: 16
+    },
+    member_swirlFrog: {
+      src: '',
+      label: '螺旋奶蛙',
+      shortLabel: '螺旋蛙',
+      roleId: 'swirlFrog',
+      shape: 'swirlFrog',
+      color: '#FFE05C',
+      accent: '#FFF3C4',
+      stroke: '#6E4725',
+      textColor: '#432711',
+      radius: 14
+    },
+    member_crawlFrog: {
+      src: '',
+      label: '趴地奶蛙',
+      shortLabel: '趴地蛙',
+      roleId: 'crawlFrog',
+      shape: 'crawlFrog',
+      color: '#FFD954',
+      accent: '#FFF5D6',
+      stroke: '#6E4725',
+      textColor: '#432711',
+      radius: 12
+    },
+    member_heartFrog: {
+      src: '',
+      label: '比心奶蛙',
+      shortLabel: '比心蛙',
+      roleId: 'heartFrog',
+      shape: 'heartFrog',
+      color: '#FFDD59',
+      accent: '#FF8FA3',
+      stroke: '#6E4725',
+      textColor: '#432711',
+      radius: 14
+    },
+    member_miniFrog: {
+      src: '',
+      label: '小奶蛙',
+      shortLabel: '小蛙',
+      roleId: 'miniFrog',
+      shape: 'miniFrog',
+      color: '#FFDC5C',
+      accent: '#FFF3C4',
+      stroke: '#6E4725',
+      textColor: '#432711',
+      radius: 12
+    },
+    member_milkBunny: {
+      src: '',
+      label: '奶兔',
+      shortLabel: '奶兔',
+      roleId: 'milkBunny',
+      shape: 'milkBunny',
+      color: '#FFF0A8',
+      accent: '#FFD1DC',
+      stroke: '#825F36',
+      textColor: '#432711',
+      radius: 13
+    },
+    member_milkChick: {
+      src: '',
+      label: '奶鸡',
+      shortLabel: '奶鸡',
+      roleId: 'milkChick',
+      shape: 'milkChick',
+      color: '#FFE066',
+      accent: '#FF9248',
+      stroke: '#754C24',
+      textColor: '#432711',
+      radius: 13
+    },
+
+    // --- 旧版队员 key 兼容映射（保留贴图覆盖与历史回退兼容） ---
     member_naidan: {
       src: '',
-      label: '奶蛋',
-      shortLabel: '奶蛋',
-      shape: 'egg',
+      label: '蛋蛋奶蛙',
+      shortLabel: '蛋蛋蛙',
+      roleId: 'eggFrog',
+      shape: 'eggFrog',
       color: '#FFE680',
       accent: '#FFF8DF',
       stroke: '#7A542B',
@@ -39,7 +139,8 @@
       src: '',
       label: '小奶蛙',
       shortLabel: '小蛙',
-      shape: 'roundRect',
+      roleId: 'miniFrog',
+      shape: 'miniFrog',
       color: '#FFDC5C',
       accent: '#FFF3C4',
       stroke: '#6E4725',
@@ -72,7 +173,8 @@
       src: '',
       label: '奶兔',
       shortLabel: '奶兔',
-      shape: 'roundRect',
+      roleId: 'milkBunny',
+      shape: 'milkBunny',
       color: '#FFF0A8',
       accent: '#FFD1DC',
       stroke: '#825F36',
@@ -83,12 +185,13 @@
       src: '',
       label: '奶鸡',
       shortLabel: '奶鸡',
-      shape: 'roundRect',
+      roleId: 'milkChick',
+      shape: 'milkChick',
       color: '#FFE066',
-      accent: '#E84A4A',
+      accent: '#FF9248',
       stroke: '#754C24',
       textColor: '#432711',
-      radius: 12
+      radius: 13
     },
     // --- 稀有彩蛋角色：疾速摆臂奔跑奶蛙 ---
     member_runner_naigua: {
@@ -253,20 +356,37 @@
     doublePearlChancePerUnit: 0.35 // 每只提供 35% 吃珍珠双倍概率（3 只及以上必双倍）
   };
 
+  var DEFAULT_MEMBER_ID = 'laughFrog';
+
+  var MEMBER_ROLE_ALIASES = {
+    leader_naigua: 'laughFrog',
+    naidan: 'eggFrog',
+    member_naidan: 'eggFrog',
+    xiaonaigua: 'miniFrog',
+    member_xiaonaigua: 'miniFrog',
+    naitu: 'milkBunny',
+    member_naitu: 'milkBunny',
+    naiji: 'milkChick',
+    member_naiji: 'milkChick'
+  };
+
   var MEMBER_POOL = [
-    { id: 'naidan', assetKey: 'member_naidan', name: '奶蛋', w: 34, h: 38, weight: 1.0 },
-    { id: 'xiaonaigua', assetKey: 'member_xiaonaigua', name: '小奶蛙', w: 34, h: 36, weight: 1.0 },
-    { id: 'naishu', assetKey: 'member_naishu', name: '奶鼠', w: 34, h: 36, weight: 1.0 },
-    { id: 'naigou', assetKey: 'member_naigou', name: '奶狗', w: 36, h: 36, weight: 1.0 },
-    { id: 'naitu', assetKey: 'member_naitu', name: '奶兔', w: 34, h: 42, weight: 1.0 },
-    { id: 'naiji', assetKey: 'member_naiji', name: '奶鸡', w: 36, h: 38, weight: 1.0 },
+    { id: 'laughFrog', assetKey: 'member_laughFrog', name: '大笑奶蛙', w: 40, h: 44, weight: 1.4, isDefault: true },
+    { id: 'eggFrog', assetKey: 'member_eggFrog', name: '蛋蛋奶蛙', w: 36, h: 40, weight: 1.0 },
+    { id: 'swirlFrog', assetKey: 'member_swirlFrog', name: '螺旋奶蛙', w: 38, h: 42, weight: 1.0 },
+    { id: 'crawlFrog', assetKey: 'member_crawlFrog', name: '趴地奶蛙', w: 44, h: 30, weight: 1.0 },
+    { id: 'heartFrog', assetKey: 'member_heartFrog', name: '比心奶蛙', w: 38, h: 42, weight: 1.0 },
+    { id: 'miniFrog', assetKey: 'member_miniFrog', name: '小奶蛙', w: 30, h: 32, weight: 1.0 },
+    { id: 'milkBunny', assetKey: 'member_milkBunny', name: '奶兔', w: 34, h: 44, weight: 1.0 },
+    { id: 'milkChick', assetKey: 'member_milkChick', name: '奶鸡', w: 36, h: 38, weight: 1.0 },
     RUNNER_EASTER_EGG
   ];
 
   function pickWeightedMember(preferredId) {
     if (preferredId) {
+      var targetId = MEMBER_ROLE_ALIASES[preferredId] || preferredId;
       for (var i = 0; i < MEMBER_POOL.length; i++) {
-        if (MEMBER_POOL[i].id === preferredId || MEMBER_POOL[i].assetKey === preferredId) {
+        if (MEMBER_POOL[i].id === targetId || MEMBER_POOL[i].assetKey === targetId) {
           return MEMBER_POOL[i];
         }
       }
@@ -986,7 +1106,7 @@
       ctx.arc(scx, scy, sr, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    } else if (cfg.shape === 'egg') {
+    } else if (cfg.shape === 'egg' || cfg.shape === 'eggFrog') {
       var ecx = x + w * 0.5;
       var ecy = y + h * 0.52;
       ctx.fillStyle = fill;
@@ -1117,6 +1237,8 @@
 
   NR.Config = {
     PHYSICS: PHYSICS,
+    DEFAULT_MEMBER_ID: DEFAULT_MEMBER_ID,
+    MEMBER_ROLE_ALIASES: MEMBER_ROLE_ALIASES,
     MEMBER_POOL: MEMBER_POOL,
     RUNNER_EASTER_EGG: RUNNER_EASTER_EGG,
     EASTER_EGG_RUNNER: RUNNER_EASTER_EGG,
