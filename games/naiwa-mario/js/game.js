@@ -23,6 +23,240 @@
     return s;
   }
 
+  // ==================== 瓦片碰撞接缝防卡加固（防地面砖块接缝卡脚与侧墙误吸） ====================
+  function installTileCollisionGuard() {
+    if (!NM.Player || NM.Player._tileCollisionGuarded) return;
+    NM.Player._tileCollisionGuarded = true;
+
+    var proto = NM.Player.prototype;
+
+    proto._moveAndCollideX = function (dt, level, cb) {
+      var ts = level.tileSize;
+      this.x += this.vx * dt;
+
+      // 脚底离地 4px 采样，既杜绝地面砖块接缝卡脚，又不留过大盲区导致斜擦嵌入侧墙
+      var minRow = Math.floor((this.y + 4) / ts);
+      var maxRow = Math.floor((this.y + this.h - 4) / ts);
+      if (maxRow < minRow) maxRow = minRow;
+
+      if (this.vx > 0) {
+        var rightCol = Math.floor((this.x + this.w) / ts);
+        var hitSolid = false;
+        for (var r = minRow; r <= maxRow; r++) {
+          if (!level.isSolid(rightCol, r)) continue;
+          var tile = level.getTile(rightCol, r);
+          if (this.isDashing() && tile && tile.type === 'cracked' && cb.onHitBlock) {
+            var broken = cb.onHitBlock(rightCol, r, 'side');
+            if (broken) {
+              this.triggerSquash(0.84, 1.18, -22);
+              continue;
+            }
+          }
+          hitSolid = true;
+          if (this.isDashing() && tile && tile.type === 'qblock' && cb.onHitBlock) {
+            cb.onHitBlock(rightCol, r, 'side');
+          }
+        }
+        if (hitSolid) {
+          this.x = rightCol * ts - this.w - 0.05;
+          if (this.isDashing()) {
+            this.dashTimer = 0;
+            this.vx = -120;
+            this.triggerSquash(0.76, 1.24, -26);
+            if (NM.Audio) NM.Audio.playDuang(0.95);
+          } else {
+            this.vx = 0;
+          }
+        }
+      } else if (this.vx < 0) {
+        var leftCol = Math.floor(this.x / ts);
+        var hitSolidL = false;
+        for (var r2 = minRow; r2 <= maxRow; r2++) {
+          if (!level.isSolid(leftCol, r2)) continue;
+          var tileL = level.getTile(leftCol, r2);
+          if (this.isDashing() && tileL && tileL.type === 'cracked' && cb.onHitBlock) {
+            var brokenL = cb.onHitBlock(leftCol, r2, 'side');
+            if (brokenL) {
+              this.triggerSquash(0.84, 1.18, 22);
+              continue;
+            }
+          }
+          hitSolidL = true;
+          if (this.isDashing() && tileL && tileL.type === 'qblock' && cb.onHitBlock) {
+            cb.onHitBlock(leftCol, r2, 'side');
+          }
+        }
+        if (hitSolidL) {
+          this.x = (leftCol + 1) * ts + 0.05;
+          if (this.isDashing()) {
+            this.dashTimer = 0;
+            this.vx = 120;
+            this.triggerSquash(0.76, 1.24, 26);
+            if (NM.Audio) NM.Audio.playDuang(0.95);
+          } else {
+            this.vx = 0;
+          }
+        }
+      } else {
+        // 静止或随移动平台平移时若轻微嵌入两侧实心墙体，主动水平脱困
+        var stillLeftCol = Math.floor((this.x + 1) / ts);
+        var stillRightCol = Math.floor((this.x + this.w - 1) / ts);
+        for (var r3 = minRow; r3 <= maxRow; r3++) {
+          if (level.isSolid(stillRightCol, r3) && !level.isSolid(stillRightCol - 1, r3)) {
+            var overlapR = this.x + this.w - stillRightCol * ts;
+            if (overlapR > 0 && overlapR <= 10) {
+              this.x = stillRightCol * ts - this.w - 0.05;
+              break;
+            }
+          }
+          if (level.isSolid(stillLeftCol, r3) && !level.isSolid(stillLeftCol + 1, r3)) {
+            var overlapL = (stillLeftCol + 1) * ts - this.x;
+            if (overlapL > 0 && overlapL <= 10) {
+              this.x = (stillLeftCol + 1) * ts + 0.05;
+              break;
+            }
+          }
+        }
+      }
+
+      if (this.x < 0) {
+        this.x = 0;
+        this.vx = 0;
+      } else if (this.x + this.w > level.width) {
+        this.x = level.width - this.w;
+        this.vx = 0;
+      }
+    };
+
+    proto._moveAndCollideY = function (dt, level, cb) {
+      var ts = level.tileSize;
+      var prevBottom = this.y + this.h;
+      this.y += this.vy * dt;
+      this.onGround = false;
+      this.standingPlatform = null;
+
+      // 统一 3px 水平脚宽容差，消除原 5px 与 2px 采样差引起的侧墙卡脚/边缘失灵
+      var minCol = Math.floor((this.x + 3) / ts);
+      var maxCol = Math.floor((this.x + this.w - 3) / ts);
+      if (maxCol < minCol) {
+        var midCol = Math.floor((this.x + this.w * 0.5) / ts);
+        minCol = midCol;
+        maxCol = midCol;
+      }
+
+      if (this.vy >= 0) {
+        var curBottom = this.y + this.h;
+        var startRow = Math.max(0, Math.floor(prevBottom / ts));
+        var endRow = Math.floor(curBottom / ts);
+        var hitRow = -1;
+
+        for (var r = startRow; r <= endRow; r++) {
+          var rowTop = r * ts;
+          // 仅把“上一帧脚底在其上沿附近”且上方非实心墙的砖面视为可落脚地面，防高速穿地与侧墙误吸
+          if (prevBottom > rowTop + 10) continue;
+          for (var c = minCol; c <= maxCol; c++) {
+            if (level.isSolid(c, r) && !level.isSolid(c, r - 1)) {
+              hitRow = r;
+              break;
+            }
+          }
+          if (hitRow !== -1) break;
+        }
+
+        if (hitRow !== -1) {
+          this.y = hitRow * ts - this.h - 0.05;
+          this.vy = 0;
+          this.onGround = true;
+        }
+
+        if (!this.onGround && level.movingPlatforms) {
+          for (var i = 0; i < level.movingPlatforms.length; i++) {
+            var p = level.movingPlatforms[i];
+            var overlapX = this.x + this.w - 3 > p.x && this.x + 3 < p.x + p.w;
+            if (overlapX && prevBottom <= p.prevY + 14 && curBottom >= p.y - 2) {
+              this.y = p.y - this.h - 0.05;
+              this.vy = 0;
+              this.onGround = true;
+              this.standingPlatform = p;
+              break;
+            }
+          }
+        }
+      } else if (this.vy < 0) {
+        var topRow = Math.floor(this.y / ts);
+        var hitCols = [];
+        for (var c2 = minCol; c2 <= maxCol; c2++) {
+          if (level.isSolid(c2, topRow)) {
+            hitCols.push(c2);
+          }
+        }
+        if (hitCols.length > 0) {
+          // 顶砖时若玩家头顶仅轻微擦过砖块边角（<= 9px），自动侧向轻推顺滑绕过
+          if (hitCols.length === 1 && !this.isDashing() && this.slamState === 'none') {
+            var onlyCol = hitCols[0];
+            var tileLeft = onlyCol * ts;
+            var tileRight = tileLeft + ts;
+            var penRight = this.x + this.w - tileLeft;
+            var penLeft = tileRight - this.x;
+            if (penRight > 0 && penRight <= 9 && !level.isSolid(onlyCol - 1, topRow)) {
+              this.x = tileLeft - this.w - 0.05;
+              return;
+            }
+            if (penLeft > 0 && penLeft <= 9 && !level.isSolid(onlyCol + 1, topRow)) {
+              this.x = tileRight + 0.05;
+              return;
+            }
+          }
+
+          this.y = (topRow + 1) * ts + 0.05;
+          this.vy = 35;
+          this.triggerSquash(1.18, 0.84, 15);
+
+          var centerX = this.x + this.w * 0.5;
+          var bestCol = hitCols[0];
+          var bestDist = Infinity;
+          for (var k = 0; k < hitCols.length; k++) {
+            var dist = Math.abs((hitCols[k] + 0.5) * ts - centerX);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestCol = hitCols[k];
+            }
+          }
+          if (cb.onHitBlock) {
+            cb.onHitBlock(bestCol, topRow, 'bottom');
+          }
+        }
+      }
+    };
+
+    // 接缝防卡安全网：严格限定仅识别暴露顶面且严禁拉回起跳中的角色（vy < 0）
+    proto._nudgeOutOfSolidSeams = function (level) {
+      if (this.vy < 0 || this.standingPlatform) return;
+      var ts = level.tileSize;
+      var footBottom = this.y + this.h;
+      var footRow = Math.floor((footBottom + 1.5) / ts);
+      var rowTop = footRow * ts;
+      if (footBottom < rowTop - 1.5 || footBottom > rowTop + 6) return;
+
+      var minC = Math.floor((this.x + 3) / ts);
+      var maxC = Math.floor((this.x + this.w - 3) / ts);
+      if (maxC < minC) {
+        var midC = Math.floor((this.x + this.w * 0.5) / ts);
+        minC = midC;
+        maxC = midC;
+      }
+
+      for (var c = minC; c <= maxC; c++) {
+        if (level.isSolid(c, footRow) && !level.isSolid(c, footRow - 1)) {
+          this.y = rowTop - this.h - 0.05;
+          this.vy = 0;
+          this.onGround = true;
+          break;
+        }
+      }
+    };
+  }
+
   // ==================== 键盘 + 多指触屏统一输入管理 ====================
   function InputController() {
     this.keyDown = Object.create(null);
@@ -326,17 +560,21 @@
 
   // ==================== 主游戏控制器 ====================
   function NaiwaGame() {
+    installTileCollisionGuard();
     this._cacheDom();
     this.ctx = this.dom.canvas.getContext('2d');
     this.input = new InputController();
     this.effects = new NM.Entities.EffectsSystem();
+    this.pipeSpawner = NM.Entities.PipeSpawner ? new NM.Entities.PipeSpawner() : null;
 
     this.selectedLevel = 0;
+    this.selectedForm = this._readSelectedFormFromDom();
     this.levelIndex = 0;
     this.level = null;
     this.player = null;
     this.enemies = [];
     this.powerups = [];
+    this.heartWaves = [];
 
     // 进度与状态
     this.state = 'menu'; // menu | playing | paused | respawning | clearing | stageClear | gameOver
@@ -392,6 +630,7 @@
 
       startModal: $('startModal'),
       levelPicker: $('levelPicker'),
+      formPicker: $('formPicker'),
       btnStartGame: $('btnStartGame'),
 
       pauseModal: $('pauseModal'),
@@ -517,6 +756,46 @@
     }
   };
 
+  NaiwaGame.prototype._readSelectedFormFromDom = function () {
+    var valid = NM.PlayerForms || ['egg', 'swirl', 'crawl', 'heart'];
+    var picker = this.dom && this.dom.formPicker;
+    var form = null;
+    if (picker) {
+      var activeCard = picker.querySelector('.form-card.active[data-form]');
+      form =
+        (activeCard && activeCard.getAttribute('data-form')) ||
+        picker.getAttribute('data-selected-form');
+    }
+    if (form && valid.indexOf(form) !== -1) return form;
+    return 'heart';
+  };
+
+  NaiwaGame.prototype._selectForm = function (form) {
+    var valid = NM.PlayerForms || ['egg', 'swirl', 'crawl', 'heart'];
+    var next = form && valid.indexOf(form) !== -1 ? form : 'heart';
+    this.selectedForm = next;
+
+    var picker = this.dom && this.dom.formPicker;
+    if (picker) {
+      picker.setAttribute('data-selected-form', next);
+      var cards = picker.querySelectorAll('.form-card[data-form]');
+      for (var i = 0; i < cards.length; i++) {
+        var matched = cards[i].getAttribute('data-form') === next;
+        cards[i].classList.toggle('active', matched);
+        cards[i].setAttribute('aria-checked', matched ? 'true' : 'false');
+      }
+    }
+
+    if (this.player) {
+      this.player.setForm(next);
+      // 菜单预览切换非比心形态时，恢复默认护盾预览状态
+      if (this.state === 'menu') {
+        this.player.hasShield = next === 'heart';
+      }
+      this._updateHud();
+    }
+  };
+
   NaiwaGame.prototype._bindUI = function () {
     var self = this;
 
@@ -535,8 +814,18 @@
       });
     }
 
+    // 4 选 1 奶蛙形态选择栏
+    if (this.dom.formPicker) {
+      this.dom.formPicker.addEventListener('click', function (e) {
+        var card = e.target && e.target.closest ? e.target.closest('.form-card[data-form]') : null;
+        if (!card || !self.dom.formPicker.contains(card)) return;
+        self._selectForm(card.getAttribute('data-form'));
+      });
+    }
+
     this.dom.btnStartGame.addEventListener('click', function () {
       if (NM.Audio) NM.Audio.ensure();
+      self.selectedForm = self._readSelectedFormFromDom();
       self.startNewRun(self.selectedLevel);
     });
 
@@ -613,6 +902,7 @@
       } else if (e.code === 'Enter' && self.state === 'menu') {
         e.preventDefault();
         if (NM.Audio) NM.Audio.ensure();
+        self.selectedForm = self._readSelectedFormFromDom();
         self.startNewRun(self.selectedLevel);
       }
     });
@@ -628,6 +918,7 @@
   NaiwaGame.prototype.openMenu = function () {
     this.state = 'menu';
     this.input.reset();
+    this._loadLevel(this.selectedLevel, true);
     this._syncModals();
   };
 
@@ -644,7 +935,7 @@
 
     this._loadLevel(idx, false);
     if (keepBuffs && this.player) {
-      this.player.hasShield = prevShield;
+      this.player.hasShield = prevShield || this.player.form === 'heart';
       this.player.hasBubble = prevBubble;
     }
 
@@ -676,14 +967,18 @@
     this.levelIndex = Math.max(0, Math.min(NM.Levels.COUNT - 1, idx || 0));
     this.level = NM.Levels.create(this.levelIndex);
     this.effects.reset();
+    if (this.pipeSpawner) this.pipeSpawner.reset();
     this.powerups = [];
     this.enemies = [];
+    this.heartWaves = [];
 
     for (var i = 0; i < this.level.enemySpawns.length; i++) {
       this.enemies.push(NM.Entities.createEnemy(this.level.enemySpawns[i]));
     }
 
-    this.player = new NM.Player(this.level.spawn.x, this.level.spawn.y);
+    var activeForm = this.selectedForm || this._readSelectedFormFromDom();
+    this.selectedForm = activeForm;
+    this.player = new NM.Player(this.level.spawn.x, this.level.spawn.y, activeForm);
     this.player.resetAt(this.level.spawn.x, this.level.spawn.y, false);
     if (previewOnly) {
       this.player.invulnTimer = 0;
@@ -698,6 +993,7 @@
 
   NaiwaGame.prototype._respawnAfterDeath = function () {
     this.lives -= 1;
+    this.heartWaves = [];
     this._updateHud();
 
     if (this.lives <= 0) {
@@ -707,15 +1003,23 @@
 
     var cp = this.level.checkpoint;
     if (cp && cp.activated) {
-      // 从存档点复活，并重新刷新未清理完的局部敌人状态
+      // 从存档点复活，并清理存档点贴脸范围内的敌人防止复活即受伤
+      for (var i = this.enemies.length - 1; i >= 0; i--) {
+        var e = this.enemies[i];
+        if (Math.abs(e.x + e.w * 0.5 - cp.x) < 96) {
+          this.enemies.splice(i, 1);
+        }
+      }
+      this.player.setForm(this.selectedForm);
       this.player.resetAt(cp.x - this.player.w * 0.5, cp.y, false);
       this.camX = Math.max(0, Math.min(this.level.width - VIEW_W, this.player.x - VIEW_W * 0.34));
       this.state = 'playing';
       this.input.reset();
       this._syncModals();
+      this._updateHud();
       this._showBanner('CHECKPOINT', '从存档点继续冲刺！剩余生命 ' + this.lives, 1.5);
     } else {
-      // 未激活存档点则从头重开本关（保留当前分数与金币）
+      // 未激活存档点则从头重开本关（保留当前分数、金币与已选奶蛙形态）
       this._loadLevel(this.levelIndex, false);
       this.state = 'playing';
       this.input.reset();
@@ -791,7 +1095,12 @@
 
     if (this.player) {
       this.dom.buffShield.classList.toggle('hidden', !this.player.hasShield);
-      this.dom.buffBubble.classList.toggle('hidden', !this.player.hasBubble);
+      var hasDoubleJump = this.player.canDoubleJump ? this.player.canDoubleJump() : this.player.hasBubble;
+      this.dom.buffBubble.classList.toggle('hidden', !hasDoubleJump);
+      if (hasDoubleJump) {
+        this.dom.buffBubble.textContent =
+          this.player.form === 'egg' && !this.player.hasBubble ? '🥚 蛋蛋二段跳' : '🫧 气泡二段跳';
+      }
     }
   };
 
@@ -833,12 +1142,14 @@
       return false;
     }
 
-    // 2. 裂纹砖：大肚冲撞（side）、千斤坠（top）或头顶（bottom）皆可直接撞碎！
+    // 2. 裂纹砖：大肚冲撞（side）、千斤坠（top）、头顶（bottom）或爱心光波（projectile）皆可撞碎！
     if (tile.type === 'cracked') {
       this.level.setTile(col, row, null);
       this._knockEnemiesAboveTile(col, row);
       this.effects.spawnBrickShards(cx, cy, '#b97b45');
-      this._addScore(60, cx, cy - 10, hitFrom === 'side' ? 'CRASH! +60' : '+60', '#ffd53d');
+      var crackedLabel =
+        hitFrom === 'projectile' ? '♥ 击碎 +60' : hitFrom === 'side' ? 'CRASH! +60' : '+60';
+      this._addScore(60, cx, cy - 10, crackedLabel, hitFrom === 'projectile' ? '#ff6ba6' : '#ffd53d');
       if (NM.Audio) NM.Audio.playBreakBrick();
       return true;
     }
@@ -882,22 +1193,40 @@
     }
   };
 
-  // 肚皮千斤坠落地：产生大范围震地波，震飞周围敌人
-  NaiwaGame.prototype._handleSlamLand = function (x, y) {
-    this.effects.spawnSlamShockwave(x, y);
-    this.effects.spawnText(x, y - 48, '千斤坠 DUANG!', '#ff8c2b');
+  // 比心奶蛙发射爱心光波投射物
+  NaiwaGame.prototype._spawnHeartWave = function (x, y, dir) {
+    if (!NM.Entities || !NM.Entities.createHeartWave) return;
+    var wave = NM.Entities.createHeartWave(x, y, dir);
+    this.heartWaves.push(wave);
+    if (this.effects && this.effects.spawnHeartBurst) {
+      this.effects.spawnHeartBurst(x, y, 5);
+    }
+    if (NM.Audio && NM.Audio.playBubbleJump) {
+      NM.Audio.playBubbleJump();
+    }
+  };
 
-    var radius = 158;
+  // 肚皮千斤坠落地：产生大范围震地波，震飞周围敌人（螺旋奶蛙范围翻倍！）
+  NaiwaGame.prototype._handleSlamLand = function (x, y, radius, vertRange, form) {
+    var r = radius || (this.player && this.player.getSlamRadius ? this.player.getSlamRadius() : 162);
+    var vr = vertRange || (this.player && this.player.getSlamVertRange ? this.player.getSlamVertRange() : 94);
+    var isSwirl = form === 'swirl' || (this.player && this.player.form === 'swirl');
+
+    this.effects.spawnSlamShockwave(x, y, r);
+    this.effects.spawnText(x, y - 48, isSwirl ? '螺旋千斤坠 DUANG!' : '千斤坠 DUANG!', '#ff8c2b');
+
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
       if (!e.alive) continue;
+      if (e.canBeHitByProjectile && !e.canBeHitByProjectile()) continue;
       var ex = e.x + e.w * 0.5;
       var ey = e.y + e.h * 0.5;
       var dx = ex - x;
       var dy = ey - y;
-      if (Math.abs(dx) <= radius && Math.abs(dy) <= 92) {
-        e.launch(dx >= 0 ? 1 : -1, 490);
-        this._addScore(200, ex, ey - 10, '震飞 +200', '#ffd53d');
+      if (Math.abs(dx) <= r && Math.abs(dy) <= vr) {
+        var pts = e.type === 'pipeGuy' ? 250 : 200;
+        e.launch(dx >= 0 ? 1 : -1, isSwirl ? 540 : 490);
+        this._addScore(pts, ex, ey - 10, '震飞 +' + pts, '#ffd53d');
       }
     }
   };
@@ -957,36 +1286,45 @@
       var ecx = e.x + e.w * 0.5;
       var ecy = e.y + e.h * 0.5;
       var dirFromPlayer = ecx >= p.x + p.w * 0.5 ? 1 : -1;
+      var isPipeGuy = e.type === 'pipeGuy';
 
-      // 情况 A：大肚冲撞无敌撞飞一切（含尖刺怪！）
+      // 情况 A：大肚冲撞无敌撞飞一切（含尖刺怪与水管壮汉！）
       if (p.isDashing()) {
-        e.launch(dirFromPlayer, 460);
+        if (e.canBeHitByProjectile && !e.canBeHitByProjectile()) continue;
+        var dashPts = isPipeGuy ? 250 : 200;
+        e.launch(dirFromPlayer, 470);
         this.effects.spawnBounceRing(ecx, ecy, '#ffd53d');
         this.effects.addShake(5);
-        this._addScore(200, ecx, e.y - 10, 'DUANG! +200', '#ffd53d');
+        this._addScore(dashPts, ecx, e.y - 10, 'DUANG! +' + dashPts, '#ffd53d');
         if (NM.Audio) NM.Audio.playStomp();
         continue;
       }
 
       // 情况 B：空中千斤坠直接压飞任何怪
       if (p.isSlamming()) {
+        if (e.canBeHitByProjectile && !e.canBeHitByProjectile()) continue;
+        var slamPts = isPipeGuy ? 250 : 200;
         e.launch(dirFromPlayer, 510);
         this.effects.spawnBounceRing(ecx, ecy, '#ff8c2b');
         this.effects.addShake(6);
-        this._addScore(200, ecx, e.y - 10, '压飞 +200', '#ff8c2b');
+        this._addScore(slamPts, ecx, e.y - 10, '压飞 +' + slamPts, '#ff8c2b');
         if (NM.Audio) NM.Audio.playStomp();
         continue;
       }
 
+      // 刚从水管露头不足一半时暂不发生伤害与踩踏碰撞
+      if (e.canHurtPlayer && !e.canHurtPlayer()) continue;
+
       // 情况 C：正常从上方踩踏
       var playerPrevBottom = p.y + p.h - p.vy * FIXED_DT;
-      var isStomp = p.vy > 40 && playerPrevBottom <= e.y + e.h * 0.55;
+      var isStomp = p.vy > 20 && playerPrevBottom <= e.y + Math.max(18, e.h * 0.56);
 
       if (isStomp && !e.isSpikyTop()) {
+        var stompPts = isPipeGuy ? 200 : 150;
         e.squash();
         p.bounce(470, 1.12);
         this.effects.spawnBounceRing(ecx, e.y + 4, '#88c999');
-        this._addScore(150, ecx, e.y - 12, 'DUANG! +150', '#88c999');
+        this._addScore(stompPts, ecx, e.y - 12, 'DUANG! +' + stompPts, '#88c999');
         continue;
       }
 
@@ -1076,8 +1414,11 @@
           onHitBlock: function (c, r, from) {
             return self._handleHitBlock(c, r, from);
           },
-          onDashStart: function (x, y, dir) {
-            self.effects.spawnDashBurst(x, y, dir);
+          onDashStart: function (x, y, dir, form) {
+            self.effects.spawnDashBurst(x, y, dir, form);
+          },
+          onFireHeartWave: function (x, y, dir) {
+            self._spawnHeartWave(x, y, dir);
           },
           onDust: function (x, y, count) {
             self.effects.spawnDust(x, y, count);
@@ -1085,8 +1426,8 @@
           onBubbleJump: function (x, y) {
             self.effects.spawnBubbles(x, y, 10);
           },
-          onSlamLand: function (x, y) {
-            self._handleSlamLand(x, y);
+          onSlamLand: function (x, y, radius, vertRange, form) {
+            self._handleSlamLand(x, y, radius, vertRange, form);
           },
           onSpringBounce: function (x, y) {
             self.effects.spawnBounceRing(x, y, '#ff4d6d');
@@ -1101,10 +1442,56 @@
         this.timeSec
       );
 
+      // 绿色大水管定时刷出 pipeGuy（受同屏上限、单管上限与管口防贴脸逻辑约束）
+      var pipeCallbacks = {
+        onPipeSpawn: function () {
+          if (NM.Audio && NM.Audio.playSprout) NM.Audio.playSprout();
+        }
+      };
+      if (this.pipeSpawner) {
+        this.pipeSpawner.update(
+          dt,
+          this.level,
+          this.enemies,
+          this.player,
+          this.camX,
+          VIEW_W,
+          this.effects,
+          pipeCallbacks
+        );
+      } else if (NM.Entities && NM.Entities.updatePipeSpawners) {
+        NM.Entities.updatePipeSpawners(
+          dt,
+          this.level,
+          this.enemies,
+          this.player,
+          this.camX,
+          VIEW_W,
+          this.effects,
+          pipeCallbacks
+        );
+      }
+
       for (var i = this.enemies.length - 1; i >= 0; i--) {
         var e = this.enemies[i];
-        e.update(dt, this.level, this.camX, VIEW_W, this.timeSec);
+        e.update(dt, this.level, this.camX, VIEW_W, this.timeSec, this.player);
         if (e.shouldRemove()) this.enemies.splice(i, 1);
+      }
+
+      for (var h = this.heartWaves.length - 1; h >= 0; h--) {
+        var hw = this.heartWaves[h];
+        hw.update(dt, this.level, this.enemies, this.camX, VIEW_W, {
+          effects: this.effects,
+          onHitBlock: function (c, r, from) {
+            return self._handleHitBlock(c, r, from);
+          },
+          onHitEnemy: function (wave, enemy, hx, hy) {
+            var pts = enemy.type === 'pipeGuy' ? 250 : 200;
+            self._addScore(pts, hx, hy - 12, '♥ 击飞 +' + pts, '#ff6ba6');
+            if (NM.Audio) NM.Audio.playStomp();
+          }
+        });
+        if (hw.shouldRemove()) this.heartWaves.splice(h, 1);
       }
 
       for (var k = 0; k < this.powerups.length; k++) {
@@ -1154,7 +1541,7 @@
     // 1. 视差主题背景
     this.level.drawBackground(ctx, drawCamX, VIEW_W, VIEW_H, this.timeSec);
 
-    // 2. 应用震屏偏移并绘制关卡、道具、怪物、主角、粒子
+    // 2. 应用震屏偏移并绘制关卡地形（含绿色大水管）、道具、怪物、主角、爱心光波、粒子
     ctx.translate(shake.x, shake.y);
     this.level.drawWorld(ctx, drawCamX, VIEW_W, VIEW_H, this.timeSec);
 
@@ -1172,6 +1559,10 @@
       this.player.draw(ctx, drawCamX, this.timeSec);
     }
 
+    for (var w = 0; w < this.heartWaves.length; w++) {
+      this.heartWaves[w].draw(ctx, drawCamX, this.timeSec);
+    }
+
     this.effects.draw(ctx, drawCamX);
     ctx.restore();
   };
@@ -1183,9 +1574,12 @@
 
     if (this.state !== 'paused' && this.state !== 'stageClear' && this.state !== 'gameOver') {
       if (this.state === 'menu') {
-        // 菜单背景轻度动画演示
+        // 菜单背景轻度动画演示（切换形态时角色弹跳预览也保持流畅）
         this.timeSec += frameDt;
         if (this.level) this.level.update(frameDt, this.timeSec);
+        if (this.player && this.player._updateVisualSpring) {
+          this.player._updateVisualSpring(frameDt);
+        }
       } else {
         this.accumulator += frameDt;
         while (this.accumulator >= FIXED_DT) {

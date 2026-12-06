@@ -7,6 +7,7 @@
   <meta name="description" content="打开个人游戏收藏，随时开始下一场冒险。">
   <title>游戏大厅 · 我的游戏收藏</title>
   <link rel="stylesheet" href="./style.css">
+  <script src="./player-store.js" defer></script>
   <script src="./games-data.js" defer></script>
   <script src="./index.js" defer></script>
 </head>
@@ -17,7 +18,13 @@
         <span class="wordmark-icon" aria-hidden="true">✳</span>
         <span>PLAYROOM</span>
       </a>
-      <span class="collection-label"><span class="status-dot" aria-hidden="true"></span> PERSONAL COLLECTION</span>
+      <div class="header-right">
+        <button type="button" id="player-uid-pill" class="uid-pill" title="点击复制你的专属玩家 UID（永久保留，重进不会重置）">
+          <span class="uid-tag">UID</span>
+          <strong id="player-uid-value">------------</strong>
+        </button>
+        <span class="collection-label"><span class="status-dot" aria-hidden="true"></span> PERSONAL COLLECTION</span>
+      </div>
     </header>
 
     <section class="hero" aria-labelledby="page-title">
@@ -29,13 +36,56 @@
 
     <section class="library" aria-labelledby="library-heading">
       <div class="section-heading">
-        <div>
-          <span class="section-kicker">THE COLLECTION</span>
-          <h2 id="library-heading">游戏收藏</h2>
+        <div class="section-tabs" role="tablist" aria-label="大厅视图切换">
+          <button type="button" id="tab-catalog" class="section-tab is-primary active" role="tab" aria-selected="true" aria-controls="catalog-view">
+            <span class="section-kicker">THE COLLECTION</span>
+            <h2 id="library-heading">游戏目录</h2>
+          </button>
+          <button type="button" id="tab-leaderboard" class="section-tab is-secondary" role="tab" aria-selected="false" aria-controls="leaderboard-view">
+            <span class="section-kicker">TOP 10</span>
+            <span class="tab-title-sm"><span aria-hidden="true">🏆</span> 排行榜</span>
+          </button>
         </div>
-        <span class="section-note">挑一款，马上开局 <span aria-hidden="true">↘</span></span>
+        <span id="section-note" class="section-note">挑一款，马上开局 <span aria-hidden="true">↘</span></span>
       </div>
-      <div id="game-grid" class="game-grid" aria-live="polite" aria-label="游戏列表"></div>
+
+      <!-- 一级视图 A：游戏目录 -->
+      <div id="catalog-view" class="hall-view" role="tabpanel" aria-labelledby="tab-catalog">
+        <div id="game-grid" class="game-grid" aria-live="polite" aria-label="游戏列表"></div>
+      </div>
+
+      <!-- 一级视图 B：排行榜（先选游戏，再看前十名详情） -->
+      <div id="leaderboard-view" class="hall-view hidden" role="tabpanel" aria-labelledby="tab-leaderboard">
+        <!-- 排行榜第一层：可选游戏榜单入口 -->
+        <div id="lb-hub" class="lb-hub">
+          <div class="lb-hub-header">
+            <div>
+              <h3 class="lb-title">选择游戏排行榜</h3>
+              <p class="lb-sub">每个游戏独立统计前 10 名玩家战绩，你的专属 UID 为 <strong id="lb-my-uid">------------</strong></p>
+            </div>
+            <button type="button" id="btn-back-catalog-from-hub" class="lb-back-btn">← 返回游戏目录</button>
+          </div>
+          <div id="lb-game-list" class="lb-game-list" aria-label="支持排行榜的游戏列表"></div>
+        </div>
+
+        <!-- 排行榜第二层：具体游戏前十名榜单 -->
+        <div id="lb-detail" class="lb-detail hidden">
+          <div class="lb-detail-header">
+            <div class="lb-detail-title-wrap">
+              <button type="button" id="btn-back-lb-hub" class="lb-back-btn">← 返回排行榜列表</button>
+              <div>
+                <h3 id="lb-detail-game-title" class="lb-title">奶蛙快跑 · 排行榜</h3>
+                <p id="lb-detail-subtitle" class="lb-sub">最远奔跑距离榜 · TOP 10</p>
+              </div>
+            </div>
+            <a id="lb-detail-play-link" class="lb-play-link" href="./games/naigua-run/index.html">去冲榜 ↗</a>
+          </div>
+
+          <div id="lb-my-summary" class="lb-my-summary"></div>
+          <div id="lb-table-wrap" class="lb-table-wrap"></div>
+        </div>
+      </div>
+
       <noscript><p class="empty-state">启用浏览器 JavaScript 后即可查看游戏。</p></noscript>
     </section>
 

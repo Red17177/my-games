@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38b6ff"/>
+      <stop offset="68%" stop-color="#8ee3ff"/>
+      <stop offset="100%" stop-color="#dff8ff"/>
+    </linearGradient>
+    <radialGradient id="clayBody" cx="34%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#FFF49E"/>
+      <stop offset="32%" stop-color="#FFE55C"/>
+      <stop offset="75%" stop-color="#F5C030"/>
+      <stop offset="100%" stop-color="#D98B17"/>
+    </radialGradient>
+    <radialGradient id="belly" cx="42%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#FFFDF4"/>
+      <stop offset="62%" stop-color="#F7E6C4"/>
+      <stop offset="100%" stop-color="#EAD0A0"/>
+    </radialGradient>
+    <linearGradient id="pipeGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1f8a3c"/>
+      <stop offset="24%" stop-color="#7ef28d"/>
+      <stop offset="48%" stop-color="#34c759"/>
+      <stop offset="84%" stop-color="#1c7e35"/>
+      <stop offset="100%" stop-color="#115221"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 阳光草地天空与远山 -->
+  <rect width="480" height="270" fill="url(#sky)"/>
+  <circle cx="410" cy="54" r="34" fill="#fff29a" opacity="0.4"/>
+  <circle cx="410" cy="54" r="22" fill="#ffe259"/>
+
+  <!-- 蓬松白云 -->
+  <g fill="#ffffff" opacity="0.9">
+    <circle cx="72" cy="58" r="18"/><circle cx="92" cy="50" r="22"/><circle cx="114" cy="57" r="16"/>
+    <circle cx="294" cy="48" r="15"/><circle cx="312" cy="42" r="19"/><circle cx="330" cy="49" r="14"/>
+  </g>
+
+  <!-- 柔和草坡 -->
+  <path d="M0 225 Q85 152 178 214 T365 204 T480 218 V270 H0 Z" fill="#63c782"/>
+  <path d="M0 236 Q120 185 245 224 T480 220 V270 H0 Z" fill="#43a966"/>
+
+  <!-- 草地地面 -->
+  <rect x="0" y="220" width="480" height="50" fill="#a46434"/>
+  <rect x="0" y="218" width="480" height="14" fill="#38b04a"/>
+  <rect x="0" y="218" width="480" height="5" fill="#78e87f"/>
+
+  <!-- 悬浮砖块与问号箱 -->
+  <g transform="translate(64, 96)">
+    <rect x="0" y="0" width="38" height="38" rx="4" fill="#c96a32" stroke="#5c2d14" stroke-width="2.4"/>
+    <path d="M0 19H38M19 0V19M10 19V38M28 19V38" stroke="#5c2d14" stroke-width="2"/>
+    <rect x="40" y="0" width="40" height="40" rx="5" fill="#f59e0b" stroke="#78350f" stroke-width="2.6"/>
+    <rect x="44" y="4" width="32" height="32" rx="3" fill="#fde047" opacity="0.68"/>
+    <text x="60" y="28" text-anchor="middle" font-family="Consolas, sans-serif" font-weight="900" font-size="24" fill="#92400e">?</text>
+    <rect x="82" y="0" width="38" height="38" rx="4" fill="#c96a32" stroke="#5c2d14" stroke-width="2.4"/>
+    <path d="M82 19H120M101 0V19M92 19V38M110 19V38" stroke="#5c2d14" stroke-width="2"/>
+  </g>
+
+  <!-- 悬浮金币 -->
+  <g fill="#ffd53d" stroke="#9a6700" stroke-width="2.2">
+    <ellipse cx="268" cy="80" rx="9" ry="12"/><ellipse cx="300" cy="68" rx="9" ry="12"/><ellipse cx="332" cy="80" rx="9" ry="12"/>
+  </g>
+
+  <!-- 经典绿色大水管 -->
+  <g transform="translate(342, 134)">
+    <rect x="7" y="24" width="66" height="62" fill="url(#pipeGrad)" stroke="#10441d" stroke-width="2.5"/>
+    <rect x="0" y="0" width="80" height="26" rx="5" fill="url(#pipeGrad)" stroke="#10441d" stroke-width="2.6"/>
+    <rect x="6" y="4" width="68" height="4" rx="2" fill="#ffffff" opacity="0.38"/>
+  </g>
+
+  <!-- 主角：拟 3D 哑光粘土大肚黄奶蛙（比心跃起姿态，非绿青蛙！） -->
+  <g transform="translate(226, 174)">
+    <!-- 跳跃阴影 -->
+    <ellipse cx="0" cy="46" rx="32" ry="7" fill="#2f1c0b" opacity="0.22"/>
+    <!-- 双脚（深灰棕脚掌） -->
+    <ellipse cx="-16" cy="24" rx="13" ry="6.5" transform="rotate(-14 -16 24)" fill="#6a5c3c"/>
+    <ellipse cx="18" cy="22" rx="13" ry="6.5" transform="rotate(14 18 22)" fill="#5A5036"/>
+    <!-- 梨形哑光黄粘土身躯 -->
+    <path d="M0,-62 C16,-62 21,-44 26,-30 C39,-18 46,-2 41,16 C36,31 19,35 0,35 C-19,35 -36,31 -41,16 C-46,-2 -39,-18 -26,-30 C-21,-44 -16,-62 0,-62 Z" fill="url(#clayBody)"/>
+    <!-- 柔和浅米色大肚皮 -->
+    <ellipse cx="4" cy="4" rx="28" ry="23" fill="url(#belly)" opacity="0.95"/>
+    <!-- 薄荷绿眼圈 + 大黑眼珠 -->
+    <ellipse cx="-11" cy="-38" rx="9.5" ry="10.2" fill="#89CCA0"/>
+    <ellipse cx="13" cy="-38" rx="9" ry="9.8" fill="#89CCA0"/>
+    <circle cx="-9.5" cy="-38" r="5.3" fill="#141414"/>
+    <circle cx="14.2" cy="-38" r="5.0" fill="#141414"/>
+    <circle cx="-11.5" cy="-40" r="1.9" fill="#ffffff"/>
+    <circle cx="12.2" cy="-40" r="1.8" fill="#ffffff"/>
+    <!-- 呆萌小嘴 -->
+    <path d="M-5,-23 Q3,-20 12,-23.5" fill="none" stroke="#5A4620" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- 双手胸前比心 -->
+    <path d="M-24,-10 Q-14,3 -2,1" fill="none" stroke="#6E5F3E" stroke-width="8" stroke-linecap="round"/>
+    <path d="M27,-10 Q17,3 4,1" fill="none" stroke="#5A5036" stroke-width="8" stroke-linecap="round"/>
+    <!-- 粉红爱心能量波 -->
+    <path d="M2,-5 C-5,-14 -16,-7 2,8 C20,-7 9,-14 2,-5 Z" fill="#ff4d8d"/>
+    <path d="M36,-10 A20 20 0 0 1 36,12" fill="none" stroke="#ff6ba6" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>
+  </g>
+</svg>

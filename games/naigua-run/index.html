@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#4fb9f5" />
+  <title>奶蛙快跑 // Naigua Run!</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部 HUD 状态栏 -->
+    <header class="top-hud" aria-label="游戏状态栏">
+      <div class="hud-left">
+        <a class="back-hall-btn" href="../../index.html" title="返回游戏合集大厅">← 返回游戏大厅</a>
+
+        <div class="stat-pill swarm-pill" title="当前奶黄大军人数">
+          <span class="pill-avatar" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="20" height="20" style="display:block">
+              <path d="M16 3 C20 3 21.5 8 23 12 C26.5 15 28 19.5 26.5 24 C25 28 20.5 29 16 29 C11.5 29 7 28 5.5 24 C4 19.5 5.5 15 9 12 C10.5 8 12 3 16 3 Z" fill="#FFE156" stroke="#6E4725" stroke-width="1.8"/>
+              <ellipse cx="16.8" cy="21" rx="7.2" ry="5.5" fill="#FFF4D6"/>
+              <circle cx="12.5" cy="10.5" r="2.6" fill="#89CCA0"/>
+              <circle cx="19.5" cy="10.5" r="2.6" fill="#89CCA0"/>
+              <circle cx="12.8" cy="10.5" r="1.4" fill="#18181B"/>
+              <circle cx="19.8" cy="10.5" r="1.4" fill="#18181B"/>
+              <path d="M13 14.2 Q16.5 16.5 20 14.2" fill="none" stroke="#432711" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="pill-label">队伍</span>
+          <strong id="hudSwarmCount" class="pill-val">× 1</strong>
+        </div>
+      </div>
+
+      <!-- 当前变身倒计时胶囊（普通形态下隐藏） -->
+      <div id="hudTransformBox" class="transform-pill hidden" aria-live="polite">
+        <div class="transform-top">
+          <span id="hudTransformIcon" class="transform-icon" aria-hidden="true">✨</span>
+          <strong id="hudTransformName" class="transform-name">魔法变身</strong>
+          <span id="hudTransformTime" class="transform-time">8.0s</span>
+        </div>
+        <div class="transform-bar-track">
+          <div id="hudTransformBar" class="transform-bar-fill" style="width: 100%;"></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="stat-pill pearl-pill" title="已收集珍珠/奶糖">
+          <span class="pill-icon" aria-hidden="true">🧋</span>
+          <span class="pill-label">珍珠</span>
+          <strong id="hudPearls" class="pill-val">0</strong>
+        </div>
+
+        <div class="stat-pill dist-pill" title="当前奔跑距离">
+          <span class="pill-icon" aria-hidden="true">🏃</span>
+          <strong id="hudDistance" class="pill-val">0m</strong>
+        </div>
+
+        <div class="hud-actions">
+          <button type="button" id="btnMute" class="hud-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+          <button type="button" id="btnPause" class="hud-btn" title="暂停游戏 (P)" aria-label="暂停游戏">⏸</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主游戏舞台（支持点击/触控任意位置操作） -->
+    <main id="stageWrap" class="stage-wrap">
+      <div id="canvasFrame" class="canvas-frame">
+        <canvas id="gameCanvas" width="960" height="540" aria-label="奶蛙快跑游戏画布"></canvas>
+
+        <!-- 主题切换 / 变身横幅提示 -->
+        <div id="toastBanner" class="toast-banner hidden" aria-live="polite">
+          <span id="toastTitle" class="toast-title">牛奶瀑布来袭！</span>
+          <span id="toastSub" class="toast-sub">进入新甜点主题区域</span>
+        </div>
+
+        <!-- 桌面/触屏底部轻提示 -->
+        <div id="playHint" class="play-hint">
+          <span>点按任意位置 / <kbd>Space</kbd> / <kbd>↑</kbd> 小跳</span>
+          <span class="hint-sep">·</span>
+          <span>长按大跳 / 滑翔 / 气球升空</span>
+        </div>
+      </div>
+
+      <!-- 开始游戏弹窗 -->
+      <div id="startModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
+        <div class="modal-card start-card">
+          <div class="modal-header">
+            <div class="brand-badge">NAIGUA FAMILY · TSUNAMI RUNNER</div>
+            <h1 id="startGameTitle" class="game-title">奶蛙快跑</h1>
+            <div class="game-title-en">Naigua Run!</div>
+            <p class="game-subtitle">带领圆滚滚的奶黄家族开启甜点大暴走！同化路人、推翻载具、喝下魔法奶茶变身冲刺！</p>
+          </div>
+
+          <div class="modal-scroll-body">
+            <!-- 玩家专属 12 位持久化 UID 条 -->
+            <div class="player-uid-bar">
+              <span>你的专属玩家 UID：<strong id="startPlayerUid">------------</strong></span>
+              <a class="uid-board-link" href="../../index.html#leaderboard">🏆 查看排行榜 ↗</a>
+            </div>
+
+            <div class="record-strip">
+              <div class="record-item">
+                <span class="record-label">最远纪录</span>
+                <strong id="bestDistanceVal">0m</strong>
+              </div>
+              <div class="record-item">
+                <span class="record-label">累计珍珠</span>
+                <strong id="totalPearlsVal">0</strong>
+              </div>
+              <div class="record-item">
+                <span class="record-label">最大阵容</span>
+                <strong id="bestSwarmVal">1 只</strong>
+              </div>
+            </div>
+
+            <!-- 稀有彩蛋角色展示：疾速摆臂奔跑奶蛙（Canvas 实时播放摆臂奔跑动画） -->
+            <div class="easter-egg-banner" aria-label="稀有彩蛋角色介绍">
+              <div class="egg-canvas-box">
+                <canvas id="runnerShowcaseCanvas" width="96" height="96" aria-label="奔跑奶蛙摆臂动画预览"></canvas>
+              </div>
+              <div class="egg-info">
+                <div class="egg-title-row">
+                  <span class="egg-pill">★ 稀有彩蛋</span>
+                  <strong>奔跑奶蛙</strong>
+                  <span class="egg-rate">出现率 ~8.4%</span>
+                </div>
+                <p class="egg-desc">
+                  路边低概率偶遇全力摆臂冲刺的奔跑奶蛙！入队加成：每只 <b>+6% 移速</b>（最高 +24%）、撞载具 <b>顶 2 只</b>、吃珍珠 <b>35% 概率双倍</b>！
+                </p>
+              </div>
+            </div>
+
+            <div class="guide-grid">
+              <div class="guide-card">
+                <span class="guide-emoji" aria-hidden="true">👆</span>
+                <div class="guide-text">
+                  <b>单键波浪跳跃</b>
+                  <span>短按小跳，长按大跳/滑翔；领头奶蛙起跳后，身后奶黄家族依次波浪跟跳！</span>
+                </div>
+              </div>
+              <div class="guide-card">
+                <span class="guide-emoji" aria-hidden="true">🚌</span>
+                <div class="guide-text">
+                  <b>人数门槛推翻载具</b>
+                  <span>集齐 <strong>2 / 4 / 8 / 12 / 16</strong> 只奶蛙，直接撞翻甜点车救出更多伙伴！</span>
+                </div>
+              </div>
+              <div class="guide-card">
+                <span class="guide-emoji" aria-hidden="true">🧋</span>
+                <div class="guide-text">
+                  <b>5 种魔法奶茶变身</b>
+                  <span>撞开问号奶茶盒，触发忍者二段跳斩、巨无霸激光、气球飞天、铁头无敌、飞碟克隆！</span>
+                </div>
+              </div>
+              <div class="guide-card">
+                <span class="guide-emoji" aria-hidden="true">🦢</span>
+                <div class="guide-text">
+                  <b>躲避甜点陷阱</b>
+                  <span>小心刺豚、扫地机、深坑以及右侧带 <strong>!</strong> 预警俯冲而来的大白鹅！</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始狂奔！</button>
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 暂停弹窗 -->
+      <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card compact-card">
+          <div class="brand-badge">PAUSED</div>
+          <h2 id="pauseTitle" class="modal-title">奶黄大军歇口气</h2>
+          <p class="modal-desc">拍拍圆滚滚的大肚皮，随时继续甜点大狂奔！</p>
+          <div class="modal-actions vertical-actions">
+            <button type="button" id="btnResume" class="btn-primary">继续狂奔</button>
+            <button type="button" id="btnPauseRestart" class="btn-secondary">重新开跑</button>
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结算弹窗 -->
+      <div id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="modal-card compact-card">
+          <div id="overBadge" class="brand-badge over-badge">RUN COMPLETE</div>
+          <h2 id="overTitle" class="modal-title">奶蛙全员累趴啦！</h2>
+          <p id="overSub" class="modal-desc">喝杯珍珠奶茶回回血，再来刷新纪录吧！</p>
+
+          <div class="result-metrics">
+            <div class="metric-row">
+              <span>本次奔跑距离</span>
+              <strong id="finalDistanceVal">0m</strong>
+            </div>
+            <div class="metric-row">
+              <span>收集珍珠 / 奶糖</span>
+              <strong id="finalPearlsVal">0</strong>
+            </div>
+            <div class="metric-row">
+              <span>最高队伍人数</span>
+              <strong id="finalMaxSwarmVal">1 只</strong>
+            </div>
+            <div class="metric-row">
+              <span>推翻甜点载具</span>
+              <strong id="finalVehiclesVal">0 辆</strong>
+            </div>
+            <div class="metric-row metric-best">
+              <span>历史最远纪录</span>
+              <strong id="finalBestDistVal">0m</strong>
+            </div>
+            <div class="metric-row metric-rank">
+              <span>排行榜名次 (UID <span id="finalUidVal">------------</span>)</span>
+              <strong id="finalRankVal">未上榜</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnRetry" class="btn-primary btn-lg">再来一局！</button>
+            <button type="button" id="btnOverMenu" class="btn-secondary">返回首页</button>
+            <a class="btn-ghost" href="../../index.html#leaderboard">🏆 排行榜</a>
+            <a class="btn-ghost" href="../../index.html">返回大厅</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 普通脚本按依赖顺序加载（相对路径，严禁 ES Module） -->
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/swarm.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

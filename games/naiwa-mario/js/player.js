@@ -3,24 +3,30 @@
 
   var NM = (global.NaiwaMario = global.NaiwaMario || {});
 
-  var GRAVITY = 1520;
-  var MAX_FALL_SPEED = 780;
-  var MOVE_ACCEL = 1850;
-  var AIR_ACCEL = 1280;
-  var GROUND_FRICTION = 1650;
-  var AIR_FRICTION = 360;
-  var MAX_RUN_SPEED = 275;
-  var JUMP_SPEED = 590;
-  var BUBBLE_JUMP_SPEED = 545;
-  var SPRING_SPEED = 810;
+  var VALID_FORMS = ['egg', 'swirl', 'crawl', 'heart'];
 
-  var COYOTE_TIME = 0.12;
-  var JUMP_BUFFER_TIME = 0.12;
-  var DASH_SPEED = 540;
-  var DASH_DURATION = 0.24;
-  var DASH_COOLDOWN = 0.62;
-  var SLAM_WINDUP = 0.11;
-  var SLAM_SPEED = 940;
+  var GRAVITY = 1480;
+  var MAX_FALL_SPEED = 780;
+  var MOVE_ACCEL = 2200;
+  var AIR_ACCEL = 1780;
+  var GROUND_FRICTION = 1850;
+  var AIR_FRICTION = 260;
+  var MAX_RUN_SPEED = 290;
+  var JUMP_SPEED = 665;
+  var EGG_JUMP_SPEED = 735;
+  var DOUBLE_JUMP_SPEED = 595;
+  var SPRING_SPEED = 840;
+
+  var COYOTE_TIME = 0.14;
+  var JUMP_BUFFER_TIME = 0.14;
+  var DASH_SPEED = 560;
+  var CRAWL_DASH_SPEED = 660;
+  var DASH_DURATION = 0.25;
+  var CRAWL_DASH_DURATION = 0.36;
+  var DASH_COOLDOWN = 0.56;
+  var SLAM_WINDUP = 0.09;
+  var SLAM_SPEED = 960;
+  var HEART_WAVE_COOLDOWN = 0.42;
 
   function clamp(v, min, max) {
     return v < min ? min : v > max ? max : v;
@@ -30,14 +36,22 @@
     return a + (b - a) * t;
   }
 
-  function Player(x, y) {
-    this.w = 30;
-    this.h = 44;
+  function normalizeForm(form) {
+    if (form && VALID_FORMS.indexOf(form) !== -1) return form;
+    return 'heart';
+  }
+
+  function Player(x, y, form) {
+    this.w = 28;
+    this.h = 42;
     this.x = x || 72;
     this.y = y || 360;
     this.vx = 0;
     this.vy = 0;
     this.facing = 1; // 1 = 右, -1 = 左
+
+    this.form = normalizeForm(form);
+    this.heartFireCooldown = 0;
 
     this.onGround = false;
     this.standingPlatform = null;
@@ -76,12 +90,39 @@
     this.idleTimer = 0;
   }
 
+  Player.prototype.setForm = function (form) {
+    var next = normalizeForm(form);
+    var changed = this.form !== next;
+    this.form = next;
+    if (next === 'heart') {
+      this.hasShield = true;
+    }
+    if (changed) {
+      this.triggerSquash(1.22, 0.82, 16);
+      this.expression = 'laugh';
+      this.exprTimer = 0.75;
+    }
+  };
+
+  Player.prototype.canDoubleJump = function () {
+    return this.form === 'egg' || this.hasBubble;
+  };
+
+  Player.prototype.getSlamRadius = function () {
+    return this.form === 'swirl' ? 310 : 162;
+  };
+
+  Player.prototype.getSlamVertRange = function () {
+    return this.form === 'swirl' ? 150 : 94;
+  };
+
   Player.prototype.resetAt = function (x, y, keepBuffs) {
     this.x = x;
-    this.y = y - this.h;
+    this.y = y - this.h - 1;
     this.vx = 0;
     this.vy = 0;
     this.facing = 1;
+    this.heartFireCooldown = 0;
     this.onGround = false;
     this.standingPlatform = null;
     this.coyoteTimer = 0;
@@ -108,6 +149,10 @@
     if (!keepBuffs) {
       this.hasShield = false;
       this.hasBubble = false;
+    }
+    // 比心奶蛙（heart）开局或复活时自带护盾
+    if (this.form === 'heart') {
+      this.hasShield = true;
     }
   };
 
@@ -142,7 +187,7 @@
 
   // 踩怪或踩弹簧触发果冻 Q 弹弹起
   Player.prototype.bounce = function (upSpeed, pitchScale) {
-    this.vy = -(upSpeed || 460);
+    this.vy = -(upSpeed || 490);
     this.onGround = false;
     this.standingPlatform = null;
     this.coyoteTimer = 0;
@@ -152,7 +197,7 @@
     if (NM.Audio) NM.Audio.playDuang(pitchScale || 1.0);
   };
 
-  // 受击判定：优先消耗能量奶瓶护盾
+  // 受击判定：优先消耗护盾
   Player.prototype.takeHit = function (knockDir) {
     if (this.dead || this.invulnTimer > 0 || this.winLock) return 'ignored';
 
@@ -161,8 +206,8 @@
       this.invulnTimer = 1.65;
       this.dashTimer = 0;
       this.slamState = 'none';
-      this.vx = (knockDir || -this.facing) * 230;
-      this.vy = -340;
+      this.vx = (knockDir || -this.facing) * 240;
+      this.vy = -360;
       this.onGround = false;
       this.triggerSquash(1.3, 0.74, -26);
       this.expression = 'hurt';
@@ -175,7 +220,7 @@
     this.dashTimer = 0;
     this.slamState = 'none';
     this.vx = (knockDir || -this.facing) * 140;
-    this.vy = -510;
+    this.vy = -520;
     this.expression = 'hurt';
     if (NM.Audio) NM.Audio.playHurt(false);
     return 'hurt';
@@ -198,7 +243,7 @@
     if (this.winLock) {
       this.vy = Math.min(MAX_FALL_SPEED, this.vy + GRAVITY * dt);
       this._moveAndCollideY(dt, level, cb);
-      this.vx = 110;
+      this.vx = 115;
       this._moveAndCollideX(dt, level, cb);
       this.runCycle += dt * 9.5;
       this.bellyWobbleVel += Math.sin(timeSec * 18) * 18 * dt;
@@ -208,6 +253,7 @@
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.heartFireCooldown > 0) this.heartFireCooldown = Math.max(0, this.heartFireCooldown - dt);
 
     // 站立在移动平台上时跟随平台位移
     if (this.onGround && this.standingPlatform) {
@@ -235,30 +281,39 @@
       this.slamTimer = SLAM_WINDUP;
       this.dashTimer = 0;
       this.vx *= 0.25;
-      this.vy = -120;
+      this.vy = -90;
       this.triggerSquash(1.28, 0.76, 26);
       this.expression = 'slam';
       this.exprTimer = 0.55;
-      if (NM.Audio) NM.Audio.playDuang(1.35);
+      if (NM.Audio) NM.Audio.playDuang(this.form === 'swirl' ? 1.15 : 1.35);
     }
 
-    // 3. J / Shift 触发大肚冲撞（同时大笑挺肚出击！）
+    // 3. J / Shift 触发大肚冲撞（趴地奶蛙冲刺更远更快；比心奶蛙同时向前发射爱心光波！）
     if (input.dashPressed && this.dashCooldown <= 0 && this.slamState === 'none') {
       var dir = input.left ? -1 : input.right ? 1 : this.facing;
       this.facing = dir;
       this.dashDir = dir;
-      this.dashTimer = DASH_DURATION;
+      var isCrawl = this.form === 'crawl';
+      this.dashTimer = isCrawl ? CRAWL_DASH_DURATION : DASH_DURATION;
       this.dashCooldown = DASH_COOLDOWN;
-      this.vx = dir * DASH_SPEED;
-      this.vy = Math.min(this.vy, 0) * 0.25;
-      this.triggerSquash(1.32, 0.78, dir * 32);
+      this.vx = dir * (isCrawl ? CRAWL_DASH_SPEED : DASH_SPEED);
+      this.vy = Math.min(this.vy, 0) * 0.2;
+      this.triggerSquash(isCrawl ? 1.38 : 1.32, isCrawl ? 0.72 : 0.78, dir * 34);
       this.expression = 'laugh';
-      this.exprTimer = 0.55;
+      this.exprTimer = 0.65;
       if (NM.Audio) NM.Audio.playDash();
-      if (cb.onDashStart) cb.onDashStart(this.x + this.w * 0.5, this.y + this.h * 0.55, dir);
+      if (cb.onDashStart) cb.onDashStart(this.x + this.w * 0.5, this.y + this.h * 0.55, dir, this.form);
+
+      if (this.form === 'heart' && this.heartFireCooldown <= 0 && cb.onFireHeartWave) {
+        this.heartFireCooldown = HEART_WAVE_COOLDOWN;
+        cb.onFireHeartWave(this.x + this.w * 0.5 + dir * 18, this.y + this.h * 0.45, dir);
+      }
     }
 
-    // 4. 移动与技能状态机
+    // 4. 移动与技能状态机（趴地奶蛙移速最快）
+    var speedMult = this.form === 'crawl' ? 1.26 : this.form === 'swirl' ? 0.96 : 1.0;
+    var maxRun = MAX_RUN_SPEED * speedMult;
+
     if (this.slamState === 'windup') {
       this.slamTimer -= dt;
       this.vx *= Math.pow(0.05, dt);
@@ -274,22 +329,23 @@
       this._recordAfterimage();
     } else if (this.dashTimer > 0) {
       this.dashTimer -= dt;
-      this.vx = this.dashDir * DASH_SPEED;
-      this.vy = Math.min(this.vy + GRAVITY * 0.18 * dt, 160);
+      var activeDashSpeed = this.form === 'crawl' ? CRAWL_DASH_SPEED : DASH_SPEED;
+      this.vx = this.dashDir * activeDashSpeed;
+      this.vy = Math.min(this.vy + GRAVITY * 0.14 * dt, 150);
       this._recordAfterimage();
       if (this.dashTimer <= 0) {
-        this.vx *= 0.52;
+        this.vx *= this.form === 'crawl' ? 0.72 : 0.55;
       }
     } else {
       var moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       if (moveDir !== 0) {
         this.facing = moveDir;
-        var accel = this.onGround ? MOVE_ACCEL : AIR_ACCEL;
+        var accel = (this.onGround ? MOVE_ACCEL : AIR_ACCEL) * speedMult;
         if (this.vx !== 0 && Math.sign(this.vx) !== moveDir) {
-          accel *= 1.65;
+          accel *= 1.85;
         }
         this.vx += moveDir * accel * dt;
-        this.vx = clamp(this.vx, -MAX_RUN_SPEED, MAX_RUN_SPEED);
+        this.vx = clamp(this.vx, -maxRun, maxRun);
       } else {
         var fric = this.onGround ? GROUND_FRICTION : AIR_FRICTION;
         if (Math.abs(this.vx) <= fric * dt) {
@@ -299,10 +355,11 @@
         }
       }
 
-      // 5. 跳跃与气泡水二段跳
+      // 5. 跳跃与二段跳（蛋蛋奶蛙跳跃更高 + 自带二段跳；气泡水也可二段跳）
       if (this.jumpBufferTimer > 0) {
         if (this.coyoteTimer > 0) {
-          this.vy = -JUMP_SPEED;
+          var baseJump = this.form === 'egg' ? EGG_JUMP_SPEED : JUMP_SPEED;
+          this.vy = -baseJump;
           this.onGround = false;
           this.standingPlatform = null;
           this.coyoteTimer = 0;
@@ -310,8 +367,8 @@
           this.triggerSquash(0.76, 1.3, 20);
           if (NM.Audio) NM.Audio.playJump();
           if (cb.onDust) cb.onDust(this.x + this.w * 0.5, this.y + this.h, 6);
-        } else if (this.hasBubble && !this.airJumpUsed) {
-          this.vy = -BUBBLE_JUMP_SPEED;
+        } else if (this.canDoubleJump() && !this.airJumpUsed) {
+          this.vy = -(this.form === 'egg' ? DOUBLE_JUMP_SPEED + 35 : DOUBLE_JUMP_SPEED);
           this.airJumpUsed = true;
           this.jumpBufferTimer = 0;
           this.triggerSquash(0.75, 1.32, 24);
@@ -321,29 +378,39 @@
       }
 
       // 6. 长短跳控制
-      if (!input.jumpHeld && this.vy < -180) {
-        this.vy *= Math.pow(0.18, dt * 8.5);
+      if (!input.jumpHeld && this.vy < -190) {
+        this.vy *= Math.pow(0.24, dt * 7.5);
       }
 
-      var gravScale = this.vy > 0 ? 1.18 : 1.0;
+      var gravScale = this.vy > 0 ? 1.12 : 0.96;
       this.vy = Math.min(MAX_FALL_SPEED, this.vy + GRAVITY * gravScale * dt);
     }
 
-    // 7. 分离轴碰撞
+    // 7. 分离轴碰撞（含砖块接缝与边缘防卡脱困）
     var wasOnGround = this.onGround;
     var preLandVy = this.vy;
 
     this._moveAndCollideX(dt, level, cb);
     this._moveAndCollideY(dt, level, cb);
+    this._nudgeOutOfSolidSeams(level);
 
     // 落地果冻压扁与千斤坠震地
     if (!wasOnGround && this.onGround) {
       if (this.slamState === 'diving') {
         this.slamState = 'none';
-        this.triggerSquash(1.5, 0.56, 38);
+        var isSwirl = this.form === 'swirl';
+        this.triggerSquash(isSwirl ? 1.65 : 1.5, isSwirl ? 0.5 : 0.56, isSwirl ? 48 : 38);
         this._smashBlocksUnderSlam(level, cb);
         if (NM.Audio) NM.Audio.playSlam();
-        if (cb.onSlamLand) cb.onSlamLand(this.x + this.w * 0.5, this.y + this.h);
+        if (cb.onSlamLand) {
+          cb.onSlamLand(
+            this.x + this.w * 0.5,
+            this.y + this.h,
+            this.getSlamRadius(),
+            this.getSlamVertRange(),
+            this.form
+          );
+        }
       } else if (preLandVy > 220) {
         var impact = clamp(preLandVy / 660, 0.35, 1.0);
         this.triggerSquash(1 + 0.28 * impact, 1 - 0.26 * impact, 20 * impact);
@@ -393,6 +460,7 @@
         x: this.x,
         y: this.y,
         facing: this.facing,
+        form: this.form,
         alpha: 0.48,
         isSlam: this.slamState === 'diving'
       });
@@ -412,7 +480,6 @@
     this.bellyWobble += this.bellyWobbleVel * dt;
     this.bellyWobble = clamp(this.bellyWobble, -1.35, 1.35);
 
-    // 眨眼节奏
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0) {
       if (this.isBlinking) {
@@ -436,8 +503,10 @@
     var ts = level.tileSize;
     this.x += this.vx * dt;
 
-    var minRow = Math.floor((this.y + 3) / ts);
-    var maxRow = Math.floor((this.y + this.h - 3) / ts);
+    // 脚底离地 6px 算起，避免贴着地面砖块接缝走动时被侧面墙体误阻挡或卡住跳跃
+    var minRow = Math.floor((this.y + 4) / ts);
+    var maxRow = Math.floor((this.y + this.h - 6) / ts);
+    if (maxRow < minRow) maxRow = minRow;
 
     if (this.vx > 0) {
       var rightCol = Math.floor((this.x + this.w) / ts);
@@ -458,7 +527,7 @@
         }
       }
       if (hitSolid) {
-        this.x = rightCol * ts - this.w - 0.01;
+        this.x = rightCol * ts - this.w - 0.05;
         if (this.isDashing()) {
           this.dashTimer = 0;
           this.vx = -120;
@@ -487,7 +556,7 @@
         }
       }
       if (hitSolidL) {
-        this.x = (leftCol + 1) * ts + 0.01;
+        this.x = (leftCol + 1) * ts + 0.05;
         if (this.isDashing()) {
           this.dashTimer = 0;
           this.vx = 120;
@@ -515,8 +584,14 @@
     this.onGround = false;
     this.standingPlatform = null;
 
-    var minCol = Math.floor((this.x + 4) / ts);
-    var maxCol = Math.floor((this.x + this.w - 4) / ts);
+    // 水平采样留出 5px 边角容差，防止砖块接缝处勾住跳不起
+    var minCol = Math.floor((this.x + 5) / ts);
+    var maxCol = Math.floor((this.x + this.w - 5) / ts);
+    if (maxCol < minCol) {
+      var midCol = Math.floor((this.x + this.w * 0.5) / ts);
+      minCol = midCol;
+      maxCol = midCol;
+    }
 
     if (this.vy >= 0) {
       var bottomRow = Math.floor((this.y + this.h) / ts);
@@ -528,7 +603,7 @@
         }
       }
       if (hitFloor) {
-        this.y = bottomRow * ts - this.h - 0.01;
+        this.y = bottomRow * ts - this.h - 0.05;
         this.vy = 0;
         this.onGround = true;
       }
@@ -538,8 +613,8 @@
         for (var i = 0; i < level.movingPlatforms.length; i++) {
           var p = level.movingPlatforms[i];
           var overlapX = this.x + this.w - 4 > p.x && this.x + 4 < p.x + p.w;
-          if (overlapX && prevBottom <= p.prevY + 10 && curBottom >= p.y) {
-            this.y = p.y - this.h - 0.01;
+          if (overlapX && prevBottom <= p.prevY + 12 && curBottom >= p.y) {
+            this.y = p.y - this.h - 0.05;
             this.vy = 0;
             this.onGround = true;
             this.standingPlatform = p;
@@ -556,7 +631,24 @@
         }
       }
       if (hitCols.length > 0) {
-        this.y = (topRow + 1) * ts + 0.01;
+        // 顶砖时若玩家头顶仅轻微擦过砖块边角（<= 9px），自动侧向轻推顺滑绕过，避免卡死跳不起
+        if (hitCols.length === 1 && !this.isDashing() && this.slamState === 'none') {
+          var onlyCol = hitCols[0];
+          var tileLeft = onlyCol * ts;
+          var tileRight = tileLeft + ts;
+          var penRight = (this.x + this.w) - tileLeft;
+          var penLeft = tileRight - this.x;
+          if (penRight > 0 && penRight <= 9 && !level.isSolid(onlyCol - 1, topRow)) {
+            this.x = tileLeft - this.w - 0.05;
+            return;
+          }
+          if (penLeft > 0 && penLeft <= 9 && !level.isSolid(onlyCol + 1, topRow)) {
+            this.x = tileRight + 0.05;
+            return;
+          }
+        }
+
+        this.y = (topRow + 1) * ts + 0.05;
         this.vy = 35;
         this.triggerSquash(1.18, 0.84, 15);
 
@@ -577,12 +669,29 @@
     }
   };
 
+  // 接缝防卡安全网：确保砖块接缝与脚底边缘不卡住，并正确识别脚下地面
+  Player.prototype._nudgeOutOfSolidSeams = function (level) {
+    var ts = level.tileSize;
+    var footRow = Math.floor((this.y + this.h + 1) / ts);
+    var minC = Math.floor((this.x + 2) / ts);
+    var maxC = Math.floor((this.x + this.w - 2) / ts);
+    for (var c = minC; c <= maxC; c++) {
+      if (level.isSolid(c, footRow) && this.y + this.h >= footRow * ts - 1 && this.vy >= 0) {
+        this.y = footRow * ts - this.h - 0.05;
+        this.vy = 0;
+        this.onGround = true;
+        break;
+      }
+    }
+  };
+
   Player.prototype._smashBlocksUnderSlam = function (level, cb) {
     if (!cb.onHitBlock) return;
     var ts = level.tileSize;
     var belowRow = Math.floor((this.y + this.h + 6) / ts);
-    var minCol = Math.floor((this.x - 4) / ts);
-    var maxCol = Math.floor((this.x + this.w + 4) / ts);
+    var extraCol = this.form === 'swirl' ? 1 : 0;
+    var minCol = Math.floor((this.x - 4) / ts) - extraCol;
+    var maxCol = Math.floor((this.x + this.w + 4) / ts) + extraCol;
     for (var c = minCol; c <= maxCol; c++) {
       var t = level.getTile(c, belowRow);
       if (t && (t.type === 'cracked' || t.type === 'brick' || t.type === 'qblock')) {
@@ -614,7 +723,7 @@
   };
 
   // =========================================================================
-  // 拟 3D 哑光粘土质感 · 黄色梨形大肚奶蛙精细绘制（零生硬黑线描边）
+  // 拟 3D 哑光粘土质感 · 4 种形态奶蛙精细绘制（零生硬黑线描边）
   // =========================================================================
   Player.prototype.draw = function (ctx, camX, timeSec) {
     // 1. 冲撞/千斤坠柔和光晕残影
@@ -622,11 +731,12 @@
       var img = this.dashAfterimages[i];
       ctx.save();
       ctx.globalAlpha = img.alpha * 0.42;
-      this._drawClayNaiwa(
+      this._drawFormBody(
         ctx,
         img.x + this.w * 0.5 - camX,
         img.y + this.h,
         img.facing,
+        img.form || this.form,
         img.isSlam ? 0.82 : 1.22,
         img.isSlam ? 1.24 : 0.84,
         0,
@@ -636,7 +746,6 @@
       ctx.restore();
     }
 
-    // 受伤后无敌闪烁
     if (this.invulnTimer > 0 && !this.dead && Math.floor(timeSec * 16) % 2 === 0) {
       return;
     }
@@ -647,28 +756,30 @@
     // 柔和落地接触阴影（无硬边）
     if (this.onGround && !this.dead) {
       ctx.save();
-      var shadowGrad = ctx.createRadialGradient(cx, footY, 2, cx, footY, 20 * this.scaleX);
+      var shadowR = this.form === 'crawl' ? 24 : 20;
+      var shadowGrad = ctx.createRadialGradient(cx, footY, 2, cx, footY, shadowR * this.scaleX);
       shadowGrad.addColorStop(0, 'rgba(55, 40, 18, 0.34)');
       shadowGrad.addColorStop(0.65, 'rgba(55, 40, 18, 0.14)');
       shadowGrad.addColorStop(1, 'rgba(55, 40, 18, 0)');
       ctx.fillStyle = shadowGrad;
       ctx.beginPath();
-      ctx.ellipse(cx, footY + 0.5, 20 * this.scaleX, 5.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, footY + 0.5, shadowR * this.scaleX, 5.2, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 气泡水二段跳环绕水泡
-    if (this.hasBubble && !this.dead) {
-      this._drawBubbleAura(ctx, cx, footY - 27, timeSec, !this.airJumpUsed);
+    // 二段跳光环提示（蛋蛋奶蛙自带二段跳 或 拾取气泡水）
+    if (this.canDoubleJump() && !this.dead) {
+      this._drawBubbleAura(ctx, cx, footY - 24, timeSec, !this.airJumpUsed);
     }
 
-    // 拟 3D 粘土主体绘制
-    this._drawClayNaiwa(
+    // 绘制当前形态（egg / swirl / crawl / heart）
+    this._drawFormBody(
       ctx,
       cx,
       footY,
       this.facing,
+      this.form,
       this.scaleX,
       this.scaleY,
       this.bellyWobble,
@@ -678,48 +789,302 @@
 
     // 能量奶瓶护盾光环
     if (this.hasShield && !this.dead) {
-      this._drawShieldBubble(ctx, cx, footY - 28, timeSec);
+      this._drawShieldBubble(ctx, cx, footY - 24, timeSec);
     }
   };
 
-  // 构建流线型梨形躯干路径（头肩一体、无明显脖子、下腹圆滚微垂）
+  // 哑光黄粘土通用立体光影渐变（左上受光亮黄 #FFE55C -> 右下背光暖橘黄 #E69F24）
+  Player.prototype._makeClayGradient = function (ctx, x0, y0, r0, x1, y1, r1, isGhost) {
+    if (isGhost) {
+      return '#FFE55C';
+    }
+    var g = ctx.createRadialGradient(x0, y0, r0, x1, y1, r1);
+    g.addColorStop(0, '#FFF296');
+    g.addColorStop(0.28, '#FFE55C');
+    g.addColorStop(0.68, '#F5C434');
+    g.addColorStop(0.92, '#E69F24');
+    g.addColorStop(1, '#D28816');
+    return g;
+  };
+
+  // 浅米色柔和肚皮渐变（#F7E6C4，边缘渐隐无生硬边界）
+  Player.prototype._drawSoftBellyPatch = function (ctx, bx, by, rx, ry) {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(1, ry / rx);
+    var grad = ctx.createRadialGradient(-rx * 0.22, -rx * 0.3, rx * 0.08, 0, 0, rx);
+    grad.addColorStop(0, '#FFF9EB');
+    grad.addColorStop(0.55, '#F7E6C4');
+    grad.addColorStop(0.84, '#ECD4AA');
+    grad.addColorStop(0.95, 'rgba(247, 230, 196, 0.45)');
+    grad.addColorStop(1, 'rgba(247, 230, 196, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  Player.prototype._drawFormBody = function (ctx, cx, footY, facing, form, sx, sy, wobble, isGhost, timeSec) {
+    var running = this.onGround && Math.abs(this.vx) > 18;
+    var isLaughing = !this.dead && (this.expression === 'laugh' || this.winLock);
+    var isIdle = this.onGround && !running && !this.isDashing() && this.slamState === 'none' && !this.dead;
+
+    var stride = running ? Math.sin(this.runCycle * 2.25) : 0;
+    var strideCos = running ? Math.cos(this.runCycle * 2.25) : 1;
+    var breath = isIdle ? Math.sin(timeSec * 3.2) * 1.1 : 0;
+    var laughShake = isLaughing ? Math.sin(timeSec * 24) * 1.0 : 0;
+    var runBob = running ? Math.abs(strideCos) * 2.4 : 0;
+    var bellyPush = wobble * 3.8 + (this.isDashing() ? 4.8 : 0) + (isLaughing ? 1.6 + laughShake * 0.5 : 0);
+
+    var tilt = 0;
+    if (this.isDashing()) {
+      tilt = 0.16;
+    } else if (this.slamState === 'diving') {
+      tilt = 0.04;
+    } else if (running) {
+      tilt = 0.07;
+    } else if (!this.onGround) {
+      tilt = clamp(this.vy * 0.00022, -0.12, 0.12);
+    } else if (isLaughing) {
+      tilt = -0.07 + laughShake * 0.02;
+    }
+
+    ctx.save();
+    ctx.translate(cx, footY);
+    ctx.scale(facing * sx, sy);
+    ctx.rotate(tilt);
+
+    if (form === 'egg') {
+      this._drawEggForm(ctx, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec);
+    } else if (form === 'swirl') {
+      this._drawSwirlForm(ctx, stride, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec);
+    } else if (form === 'crawl') {
+      this._drawCrawlForm(ctx, stride, bellyPush, breath, isLaughing, laughShake, isGhost, timeSec);
+    } else {
+      this._drawHeartForm(ctx, stride, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec);
+    }
+
+    ctx.restore();
+  };
+
+  // ==================== 形态 1：蛋蛋奶蛙（egg，左上） ====================
+  // 光滑椭圆无手脚，梨形/蛋形哑光黄粘土 + 薄荷绿眼圈 + 呆萌嘴/仰头大笑
+  Player.prototype._drawEggForm = function (ctx, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec) {
+    var liftY = -20 - runBob * 0.6 + breath * 0.4;
+    var rx = 16.5 + bellyPush * 0.35 + breath * 0.3;
+    var ry = 20.5 - breath * 0.35;
+
+    ctx.save();
+    ctx.translate(bellyPush * 0.35, liftY);
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = this._makeClayGradient(ctx, -rx * 0.45, -ry * 0.55, 2, 2, 2, ry * 1.15, isGhost);
+    ctx.fill();
+
+    if (!isGhost) {
+      ctx.clip();
+
+      // 下腹暖橘立体阴影
+      var shade = ctx.createRadialGradient(0, -ry * 0.3, rx * 0.4, 0, ry * 0.2, ry * 1.1);
+      shade.addColorStop(0, 'rgba(230, 159, 36, 0)');
+      shade.addColorStop(0.75, 'rgba(230, 159, 36, 0.22)');
+      shade.addColorStop(1, 'rgba(176, 98, 14, 0.44)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(-rx - 4, -ry - 4, rx * 2 + 8, ry * 2 + 8);
+
+      // 浅米色柔和肚皮 #F7E6C4
+      this._drawSoftBellyPatch(ctx, 2.5 + bellyPush * 0.3, 4.2, rx * 0.72, ry * 0.46);
+
+      // 左上哑光柔光
+      var hi = ctx.createRadialGradient(-rx * 0.38, -ry * 0.42, 1, -rx * 0.3, -ry * 0.35, rx * 0.65);
+      hi.addColorStop(0, 'rgba(255, 254, 224, 0.52)');
+      hi.addColorStop(1, 'rgba(255, 254, 224, 0)');
+      ctx.fillStyle = hi;
+      ctx.beginPath();
+      ctx.arc(-rx * 0.3, -ry * 0.35, rx * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // 蛋蛋奶蛙五官（靠上半蛋身）
+      this._drawClayFace(ctx, 1.0, -7.5 + laughShake * 0.5, isLaughing, laughShake, timeSec);
+    } else {
+      ctx.restore();
+    }
+  };
+
+  // ==================== 形态 2：螺旋奶蛙（swirl，右上） ====================
+  // 三层螺旋造型（底宽圆墩 -> 中螺旋层 -> 顶小尖圆螺旋）+ 薄荷绿眼圈 + 大肚皮与手脚
+  Player.prototype._drawSwirlForm = function (ctx, stride, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec) {
+    var legSwing = (this.onGround && Math.abs(this.vx) > 18) ? stride * 0.52 : 0;
+    this._drawClayLeg(ctx, -6.5, -10.5, -legSwing, 0, true, isGhost);
+    this._drawClayLeg(ctx, 6.2, -10.5, legSwing, 0, false, isGhost);
+
+    ctx.save();
+    var yOff = -runBob * 0.45 - breath * 0.35;
+
+    // 螺旋第 1 层（宽厚底圈）
+    this._drawSwirlTier(ctx, 0.5 + bellyPush * 0.35, -15 + yOff, 17.5 + bellyPush * 0.35, 8.8, -0.06, isGhost);
+    // 螺旋第 2 层（中层圆鼓螺旋）
+    this._drawSwirlTier(ctx, -0.5 + bellyPush * 0.2, -25.5 + yOff, 13.8, 7.6, -0.1, isGhost);
+    // 螺旋第 3 层（顶层收拢小螺旋圆顶）
+    this._drawSwirlTier(ctx, -1.8 + laughShake * 0.5, -35.5 + yOff, 9.2, 6.4, -0.14, isGhost);
+
+    if (!isGhost) {
+      // 腹部与中层上的柔和浅米色肚皮 #F7E6C4
+      this._drawSoftBellyPatch(ctx, 3.0 + bellyPush * 0.45, -17.5 + yOff, 11.5, 7.2);
+
+      // 五官置于中上层醒目位置
+      this._drawClayFace(ctx, 0.6, 10.2 + yOff + laughShake * 0.5, isLaughing, laughShake, timeSec);
+
+      // 侧臂与深灰棕圆润手指
+      if (isLaughing) {
+        this._drawBellyClutchArm(ctx, 12.5, -24 + yOff, 9.5, -18 + yOff, true);
+        this._drawBellyClutchArm(ctx, -11.0, -25 + yOff, 1.0, -17 + yOff, false);
+      } else {
+        this._drawClayArm(ctx, -11.0, -24 + yOff, 1.35 + stride * 0.5, 14, false);
+      }
+    }
+
+    ctx.restore();
+  };
+
+  Player.prototype._drawSwirlTier = function (ctx, cx, cy, rx, ry, rot, isGhost) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = this._makeClayGradient(ctx, -rx * 0.4, -ry * 0.7, 1, 2, 2, rx * 1.1, isGhost);
+    ctx.fill();
+
+    if (!isGhost) {
+      // 螺旋层下沿柔和阴影，明确三层堆叠体积（无生硬黑线）
+      var under = ctx.createLinearGradient(0, 0, 0, ry);
+      under.addColorStop(0, 'rgba(218, 136, 20, 0)');
+      under.addColorStop(1, 'rgba(168, 92, 12, 0.36)');
+      ctx.fillStyle = under;
+      ctx.beginPath();
+      ctx.ellipse(0, ry * 0.25, rx * 0.94, ry * 0.68, 0, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // ==================== 形态 3：趴地奶蛙（crawl，左下） ====================
+  // 低矮四足胖蛙，流线型贴地大肚躯干 + 四条带深灰棕渐变脚掌的四肢 + 薄荷绿眼圈
+  Player.prototype._drawCrawlForm = function (ctx, stride, bellyPush, breath, isLaughing, laughShake, isGhost, timeSec) {
+    var step = (this.onGround && Math.abs(this.vx) > 18) ? stride * 0.55 : 0;
+    var bodyY = -14.5 - breath * 0.35 + (isLaughing ? laughShake * 0.4 : 0);
+    var rx = 21.5 + bellyPush * 0.4 + breath * 0.35;
+    var ry = 12.2 - breath * 0.25;
+
+    ctx.save();
+
+    // 后侧两只胖腿（先画）
+    this._drawCrawlLimb(ctx, -10, -7.5, -step * 0.6, true, isGhost);
+    this._drawCrawlLimb(ctx, 8, -7.5, step * 0.6, true, isGhost);
+
+    // 低矮圆滚大肚躯干（哑光粘土立体渐变，无描边）
+    ctx.save();
+    ctx.translate(bellyPush * 0.35, bodyY);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, -0.04, 0, Math.PI * 2);
+    ctx.fillStyle = this._makeClayGradient(ctx, -rx * 0.45, -ry * 0.75, 2, 2, 2, rx * 1.1, isGhost);
+    ctx.fill();
+
+    if (!isGhost) {
+      ctx.clip();
+      var rim = ctx.createLinearGradient(0, -2, 0, ry);
+      rim.addColorStop(0, 'rgba(210, 128, 18, 0)');
+      rim.addColorStop(1, 'rgba(162, 86, 12, 0.42)');
+      ctx.fillStyle = rim;
+      ctx.fillRect(-rx - 4, -2, rx * 2 + 8, ry + 6);
+
+      // 浅米色柔和肚皮 #F7E6C4
+      this._drawSoftBellyPatch(ctx, 2.5 + bellyPush * 0.3, 2.5, rx * 0.68, ry * 0.58);
+      ctx.restore();
+    } else {
+      ctx.restore();
+    }
+
+    // 前侧两只胖腿（带深灰棕渐变脚掌）
+    this._drawCrawlLimb(ctx, -7.5, -6.5, step * 0.6, false, isGhost);
+    this._drawCrawlLimb(ctx, 10.5, -6.5, -step * 0.6, false, isGhost);
+
+    // 头部五官置于趴地前上方（薄荷绿眼圈 + 大黑眼珠 + 小扁嘴/仰头大笑）
+    if (!isGhost) {
+      this._drawClayFace(ctx, 10.5, 24.5 + bodyY + laughShake * 0.5, isLaughing, laughShake, timeSec);
+    }
+
+    ctx.restore();
+  };
+
+  Player.prototype._drawCrawlLimb = function (ctx, x, y, swing, isFar, isGhost) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(swing);
+
+    var grad = ctx.createLinearGradient(0, -3, 3, 7);
+    if (isGhost) {
+      grad.addColorStop(0, '#FFE55C');
+      grad.addColorStop(1, '#E69F24');
+    } else {
+      grad.addColorStop(0, isFar ? '#D89622' : '#F4C133');
+      grad.addColorStop(0.55, isFar ? '#9A783C' : '#B58B3B');
+      grad.addColorStop(1, '#5A5036');
+    }
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(1.5, 3.2, 6.2, 4.2, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!isGhost) {
+      ctx.fillStyle = '#5A5036';
+      ctx.beginPath();
+      ctx.ellipse(5.8, 4.2, 2.8, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  };
+
+  // 流线型梨形躯干路径（头肩一体、无明显脖子、下腹圆滚微垂）
   Player.prototype._tracePearTorsoPath = function (ctx, headShiftX, headShiftY, bellyPush, breath) {
-    var topY = -55.5 + headShiftY;
+    var topY = -54.5 + headShiftY;
     var hx = 1.0 + headShiftX;
     var bOut = bellyPush;
     var bBreath = breath;
 
     ctx.beginPath();
-    // 顶部圆润窄小头顶
     ctx.moveTo(hx, topY);
-    // 右侧（前侧）：从头顶平滑流线过渡到胸口，无脖子折角，再鼓出圆滚滚大肚腩
     ctx.bezierCurveTo(
       hx + 6.4, topY,
       hx + 8.0, topY + 6.5,
-      hx + 9.2, -41.5 + headShiftY * 0.65
+      hx + 9.2, -41.0 + headShiftY * 0.65
     );
     ctx.bezierCurveTo(
-      12.4, -36.0,
-      19.2 + bOut * 0.65 + bBreath, -30.5,
-      20.2 + bOut + bBreath, -21.2
+      12.4, -35.5,
+      19.2 + bOut * 0.65 + bBreath, -30.0,
+      20.2 + bOut + bBreath, -20.8
     );
-    // 前下腹：圆润饱满、微微下垂
     ctx.bezierCurveTo(
       20.8 + bOut * 0.9, -11.5,
       14.5 + bOut * 0.45, -7.2,
       1.8, -7.8
     );
-    // 后下腹：圆润收拢过渡至背部
     ctx.bezierCurveTo(
       -12.5, -8.2,
       -17.8 - bOut * 0.2, -13.0,
-      -16.8 - bOut * 0.15, -22.8
+      -16.8 - bOut * 0.15, -22.5
     );
-    // 左侧（后背）：平滑斜上收敛回窄小圆头顶（头肩一体）
     ctx.bezierCurveTo(
-      -15.8, -32.2,
-      -10.2, -37.2,
-      hx - 8.2, -42.5 + headShiftY * 0.65
+      -15.8, -32.0,
+      -10.2, -37.0,
+      hx - 8.2, -42.0 + headShiftY * 0.65
     );
     ctx.bezierCurveTo(
       hx - 6.8, topY + 6.2,
@@ -729,63 +1094,19 @@
     ctx.closePath();
   };
 
-  Player.prototype._drawClayNaiwa = function (ctx, cx, footY, facing, sx, sy, wobble, isGhost, timeSec) {
+  // ==================== 形态 4：比心奶蛙（heart，右下） ====================
+  // 直立流线梨形奶蛙 + 双手在胸前比出可爱爱心 + 薄荷绿眼圈 + 呆萌嘴/仰头大笑
+  Player.prototype._drawHeartForm = function (ctx, stride, bellyPush, breath, runBob, isLaughing, laughShake, isGhost, timeSec) {
     var running = this.onGround && Math.abs(this.vx) > 18;
-    var isLaughing = !this.dead && (this.expression === 'laugh' || this.winLock);
-    var isIdle = this.onGround && !running && !this.isDashing() && this.slamState === 'none' && !this.dead;
+    var legSwing = running ? stride * 0.56 : !this.onGround ? 0.22 : 0;
+    var headShiftX = isLaughing ? -3.2 : this.isDashing() ? 1.6 : 0;
+    var headShiftY = (isLaughing ? -1.4 + laughShake * 0.5 : 0) - runBob * 0.45 - breath * 0.45;
 
-    var stride = running ? Math.sin(this.runCycle * 2.25) : 0;
-    var strideCos = running ? Math.cos(this.runCycle * 2.25) : 1;
-    var breath = isIdle ? Math.sin(timeSec * 3.2) * 1.15 : 0;
-    var laughShake = isLaughing ? Math.sin(timeSec * 24) * 1.1 : 0;
-    var runBob = running ? Math.abs(strideCos) * 2.6 : 0;
+    // 1. 后腿与前腿（宽大蛙脚掌带深灰棕渐变 #5A5036）
+    this._drawClayLeg(ctx, -6.2, -11.0, -legSwing, running ? Math.max(0, stride * 4) : 0, true, isGhost);
+    this._drawClayLeg(ctx, 6.0, -11.0, legSwing, running ? Math.max(0, -stride * 4) : 0, false, isGhost);
 
-    // 奔跑与跳跃时果冻肚皮动态前冲与垂坠
-    var bellyPush = wobble * 4.2 + (this.isDashing() ? 5.2 : 0) + (isLaughing ? 1.8 + laughShake * 0.6 : 0);
-    var headShiftX = isLaughing ? -3.4 : this.isDashing() ? 1.8 : 0;
-    var headShiftY = (isLaughing ? -1.4 + laughShake * 0.5 : 0) - runBob * 0.45 - breath * 0.5;
-
-    var bodyTilt = 0;
-    if (this.isDashing()) {
-      bodyTilt = 0.2;
-    } else if (this.slamState === 'diving') {
-      bodyTilt = 0.05;
-    } else if (running) {
-      bodyTilt = 0.09;
-    } else if (!this.onGround) {
-      bodyTilt = clamp(this.vy * 0.00024, -0.13, 0.13);
-    } else if (isLaughing) {
-      bodyTilt = -0.09 + laughShake * 0.025;
-    }
-
-    ctx.save();
-    ctx.translate(cx, footY);
-    ctx.scale(facing * sx, sy);
-    ctx.rotate(bodyTilt);
-
-    // ==================== 1. 后腿与宽大蛙脚（深灰棕渐变 #5A5036）====================
-    var backLegSwing = running ? -stride * 0.58 : !this.onGround ? -0.25 : 0;
-    var backLift = running ? Math.max(0, stride * 4.5) : !this.onGround ? 3.5 : 0;
-    this._drawClayLeg(ctx, -6.5, -11.5, backLegSwing, backLift, true, isGhost);
-
-    // ==================== 2. 后手臂（奔跑/跳跃/冲撞/千斤坠在身侧偏后）====================
-    if (!isGhost && !isIdle && !isLaughing) {
-      if (this.slamState === 'diving') {
-        this._drawClayArm(ctx, 9.5, -34, -2.05, 16, true);
-      } else if (this.isDashing()) {
-        this._drawClayArm(ctx, 11, -30, 2.55, 15, true);
-      } else {
-        var backArmRot = running ? 1.25 - stride * 0.72 : !this.onGround ? -0.55 : 1.3;
-        this._drawClayArm(ctx, 10.5, -33, backArmRot, 16.5, true);
-      }
-    }
-
-    // ==================== 3. 前腿与宽大蛙脚（先于腹部下沿微接，自然一体）====================
-    var frontLegSwing = running ? stride * 0.58 : !this.onGround ? 0.28 : 0;
-    var frontLift = running ? Math.max(0, -stride * 4.5) : !this.onGround ? 2.0 : 0;
-    this._drawClayLeg(ctx, 6.2, -11.5, frontLegSwing, frontLift, false, isGhost);
-
-    // ==================== 4. 梨形哑光粘土躯干（纯多段立体渐变，无描边）====================
+    // 2. 流线型梨形躯干（头肩一体无脖子、大肚腩微垂、无黑线描边）
     ctx.save();
     this._tracePearTorsoPath(ctx, headShiftX, headShiftY, bellyPush, breath);
 
@@ -793,150 +1114,114 @@
       ctx.fillStyle = '#FFE55C';
       ctx.fill();
       ctx.restore();
-      ctx.restore();
       return;
     }
 
-    // 主立体粘土光影渐变：左上受光亮黄 #FFE55C -> 中调暖黄 -> 右下背光暖橘黄 #E69F24
-    var clayGrad = ctx.createRadialGradient(-9, -46, 3, 2, -24, 42);
-    clayGrad.addColorStop(0, '#FFF18A');
-    clayGrad.addColorStop(0.28, '#FFE55C');
-    clayGrad.addColorStop(0.68, '#F6C635');
-    clayGrad.addColorStop(0.92, '#E69F24');
-    clayGrad.addColorStop(1, '#D48A18');
-    ctx.fillStyle = clayGrad;
+    ctx.fillStyle = this._makeClayGradient(ctx, -9, -46, 3, 2, -24, 42, false);
     ctx.fill();
-
-    // 裁切在梨形轮廓内，叠加肚皮、软体光影与环境遮蔽，确保边缘丝滑融合
     ctx.clip();
 
-    // 4a. 右侧与下垂大肚腩底部暖橘背光阴影（拟 3D 体积厚重感）
-    var underShadow = ctx.createRadialGradient(3, -34, 14, 3, -15, 29);
-    underShadow.addColorStop(0, 'rgba(230, 159, 36, 0)');
-    underShadow.addColorStop(0.7, 'rgba(230, 159, 36, 0.22)');
-    underShadow.addColorStop(1, 'rgba(182, 102, 14, 0.46)');
-    ctx.fillStyle = underShadow;
+    // 下腹与右侧立体背光阴影
+    var shade = ctx.createRadialGradient(3, -34, 14, 3, -15, 29);
+    shade.addColorStop(0, 'rgba(230, 159, 36, 0)');
+    shade.addColorStop(0.7, 'rgba(230, 159, 36, 0.22)');
+    shade.addColorStop(1, 'rgba(176, 98, 14, 0.45)');
+    ctx.fillStyle = shade;
     ctx.fillRect(-26, -62, 58, 66);
 
-    // 4b. 大面积边缘柔和的浅米色椭圆形肚皮 (#F7E6C4)
-    var bellyCx = 4.6 + bellyPush * 0.72;
-    var bellyCy = -23.5 + breath * 0.45 + laughShake * 0.45;
-    var bellyRx = 14.8 + Math.abs(bellyPush) * 0.16 + breath * 0.35;
-    var bellyRy = 12.6 + breath * 0.25;
+    // 浅米色柔和椭圆形肚皮 #F7E6C4
+    this._drawSoftBellyPatch(
+      ctx,
+      4.5 + bellyPush * 0.7,
+      -23.0 + breath * 0.4 + laughShake * 0.4,
+      14.5 + Math.abs(bellyPush) * 0.15,
+      12.4
+    );
 
-    ctx.save();
-    ctx.translate(bellyCx, bellyCy);
-    ctx.scale(1, bellyRy / bellyRx);
-    var bellyGrad = ctx.createRadialGradient(-3.5, -4.5, 1.5, 0, 0, bellyRx);
-    bellyGrad.addColorStop(0, '#FFF9EB');
-    bellyGrad.addColorStop(0.55, '#F7E6C4');
-    bellyGrad.addColorStop(0.84, '#ECD4AA');
-    bellyGrad.addColorStop(0.95, 'rgba(247, 230, 196, 0.48)');
-    bellyGrad.addColorStop(1, 'rgba(247, 230, 196, 0)');
-    ctx.fillStyle = bellyGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, bellyRx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 4c. 肚皮下沿柔和立体过渡影（还原参考图中浅米色肚皮到暖橘下腹的球面暗部）
-    var bellyRimShade = ctx.createLinearGradient(0, -16, 0, -7);
-    bellyRimShade.addColorStop(0, 'rgba(216, 134, 24, 0)');
-    bellyRimShade.addColorStop(0.55, 'rgba(216, 134, 24, 0.24)');
-    bellyRimShade.addColorStop(1, 'rgba(168, 92, 12, 0.44)');
-    ctx.fillStyle = bellyRimShade;
-    ctx.fillRect(-22, -16, 52, 12);
-
-    // 4d. 左上角柔和哑光粘土高光（避免塑料反光，保持粉糯哑光感）
-    var softHi = ctx.createRadialGradient(-7.5, -44 + headShiftY, 1, -6, -42 + headShiftY, 14);
-    softHi.addColorStop(0, 'rgba(255, 254, 224, 0.52)');
-    softHi.addColorStop(1, 'rgba(255, 254, 224, 0)');
-    ctx.fillStyle = softHi;
+    // 左上哑光柔光
+    var hi = ctx.createRadialGradient(-7.5, -44 + headShiftY, 1, -6, -42 + headShiftY, 14);
+    hi.addColorStop(0, 'rgba(255, 254, 224, 0.5)');
+    hi.addColorStop(1, 'rgba(255, 254, 224, 0)');
+    ctx.fillStyle = hi;
     ctx.beginPath();
     ctx.arc(-6, -42 + headShiftY, 14, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4e. 手臂抱胸或捂肚时投射到肚皮上的柔和环境遮蔽阴影
-    if (isIdle && !isLaughing) {
-      var armAO = ctx.createRadialGradient(3, -25.5 + breath * 0.4, 2, 3, -25.5 + breath * 0.4, 14);
-      armAO.addColorStop(0, 'rgba(130, 82, 22, 0.28)');
-      armAO.addColorStop(1, 'rgba(130, 82, 22, 0)');
-      ctx.fillStyle = armAO;
-      ctx.beginPath();
-      ctx.ellipse(3, -25.5 + breath * 0.4, 14, 5.5, 0.08, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (isLaughing) {
-      var clutchAO = ctx.createRadialGradient(4 + bellyPush * 0.5, -23, 2, 4 + bellyPush * 0.5, -23, 13);
-      clutchAO.addColorStop(0, 'rgba(130, 82, 22, 0.22)');
-      clutchAO.addColorStop(1, 'rgba(130, 82, 22, 0)');
-      ctx.fillStyle = clutchAO;
-      ctx.beginPath();
-      ctx.ellipse(4 + bellyPush * 0.5, -23, 13, 6.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.restore();
 
-    ctx.restore(); // 结束躯干 clip
-
-    // ==================== 5. 头部五官（微凸薄荷绿眼圈 #89CCA0 + 呆萌嘴 / 仰头大笑）====================
+    // 3. 头部五官
     this._drawClayFace(ctx, headShiftX, headShiftY, isLaughing, laughShake, timeSec);
 
-    // ==================== 6. 前手臂与带圆润手指的深灰棕渐变手掌 (#5A5036) ====================
-    if (isLaughing && !this.isDashing()) {
-      // 参考图 2：双手捂着大圆肚皮哈哈大笑（后手搭在肚皮右侧，前手捂在肚皮中央）
-      this._drawBellyClutchArm(ctx, 13.5 + bellyPush * 0.55, -29.5 + laughShake * 0.6, 10.5 + bellyPush * 0.72, -23.0 + laughShake * 0.7, true);
-      this._drawBellyClutchArm(ctx, -11.5, -31.5 + laughShake * 0.5, 1.5 + bellyPush * 0.55, -22.0 - laughShake * 0.5, false);
-    } else if (isIdle) {
-      // 参考图 1：呆萌经典双手抱胸（交叉搭在圆滚大肚腩上方）
-      this._drawCrossedArms(ctx, bellyPush, breath);
-    } else if (this.slamState === 'diving') {
-      // 千斤坠：前手高举
-      this._drawClayArm(ctx, -11.5, -33, -1.75, 17, false);
-    } else if (this.isDashing()) {
-      // 大肚冲撞：双手向后收紧叉腰，突出圆滚滚大肚腩冲锋！
-      this._drawClayArm(ctx, -11.5, -30, 2.35, 16, false);
-      // 柔和气浪光环
-      ctx.save();
-      var waveGrad = ctx.createLinearGradient(16, -24, 29, -24);
-      waveGrad.addColorStop(0, 'rgba(255, 250, 200, 0)');
-      waveGrad.addColorStop(0.5, 'rgba(255, 246, 176, 0.85)');
-      waveGrad.addColorStop(1, 'rgba(255, 250, 200, 0)');
-      ctx.strokeStyle = waveGrad;
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(16 + bellyPush * 0.6, -23, 15, -0.78, 0.78);
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      // 奔跑 / 跳跃：肉嘟嘟手臂随步频自然摆动
-      var frontArmRot = running ? 1.38 + stride * 0.78 : !this.onGround ? -0.35 : 1.45;
-      this._drawClayArm(ctx, -11.5, -32.5, frontArmRot, 17.5, false);
-    }
+    // 4. 双手在胸前比心（带深灰棕指尖渐变 + 柔和粉红爱心光晕）
+    this._drawHeartHands(ctx, 5.5 + bellyPush * 0.55, -27.5 + breath * 0.4 + laughShake * 0.5, timeSec);
+  };
+
+  // 比心手势：双手弧线合拢围出小爱心，指尖带深灰棕渐变 #5A5036
+  Player.prototype._drawHeartHands = function (ctx, hx, hy, timeSec) {
+    var pulse = 1 + Math.sin(timeSec * 6) * 0.06;
+
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.scale(pulse, pulse);
+
+    // 柔和爱心发光底色
+    var aura = ctx.createRadialGradient(0, -1, 1, 0, -1, 11);
+    aura.addColorStop(0, 'rgba(255, 118, 152, 0.45)');
+    aura.addColorStop(1, 'rgba(255, 118, 152, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, -1, 11, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 远侧手臂抬起比心
+    ctx.strokeStyle = this._makeClayGradient(ctx, 6, -4, 1, 1, 1, 9, false);
+    ctx.lineWidth = 5.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(6.5, -3.5);
+    ctx.quadraticCurveTo(3.5, 2.5, 0.5, 2.2);
+    ctx.stroke();
+
+    // 近侧手臂抬起比心，指尖呈深灰棕渐变
+    var armGrad = ctx.createLinearGradient(-8, -3, 1.5, 2.2);
+    armGrad.addColorStop(0, '#FFE55C');
+    armGrad.addColorStop(0.6, '#E69F24');
+    armGrad.addColorStop(1, '#5A5036');
+    ctx.strokeStyle = armGrad;
+    ctx.lineWidth = 6.0;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -3.5);
+    ctx.quadraticCurveTo(-4.5, 2.6, 0.2, 2.2);
+    ctx.stroke();
+
+    // 指尖交汇处的小爱心徽记
+    ctx.fillStyle = '#FF6B8B';
+    ctx.beginPath();
+    ctx.moveTo(0.5, 1.5);
+    ctx.bezierCurveTo(-2.5, -2.2, -5.5, 0.5, 0.5, 4.6);
+    ctx.bezierCurveTo(6.5, 0.5, 3.5, -2.2, 0.5, 1.5);
+    ctx.fill();
 
     ctx.restore();
   };
 
-  // 绘制拟 3D 粘土眼睛、呆萌小扁嘴，以及参考图 2 的“仰头张大嘴哈哈大笑”表情
+  // ==================== 通用五官绘制（薄荷绿眼圈 #89CCA0 + 大黑眼珠 + 小扁嘴/仰头大笑）====================
   Player.prototype._drawClayFace = function (ctx, headShiftX, headShiftY, isLaughing, laughShake, timeSec) {
     var baseX = 1.0 + headShiftX;
-    var baseY = -46.8 + headShiftY;
+    var baseY = -46.2 + headShiftY;
 
     ctx.save();
     ctx.translate(baseX, baseY);
 
     if (isLaughing) {
-      // 仰头角度，精准复刻参考图 2 的魔性爆笑神态！
       ctx.rotate(-0.34 + laughShake * 0.04);
 
-      // 微微隆起的两侧笑眼（薄荷绿眼泡 + 弯弯笑眯缝）
-      this._drawLaughSquintEye(ctx, -2.5, -4.2, 1.0);
-      this._drawLaughSquintEye(ctx, 6.2, -4.6, 0.92);
+      this._drawLaughSquintEye(ctx, -2.5, -4.0, 1.0);
+      this._drawLaughSquintEye(ctx, 6.2, -4.4, 0.92);
 
-      // 仰头张大嘴哈哈大笑（外唇暖影 + 深邃口腔 + 弧形小白牙 + 粉红舌头）
       var mx = 3.2;
       var my = 1.2;
 
-      // 嘴周柔和粘土隆起阴影视感
       var lipShade = ctx.createRadialGradient(mx, my + 0.5, 3, mx, my + 0.5, 9.5);
       lipShade.addColorStop(0, 'rgba(186, 112, 18, 0.42)');
       lipShade.addColorStop(1, 'rgba(186, 112, 18, 0)');
@@ -945,7 +1230,6 @@
       ctx.ellipse(mx, my + 0.5, 9.2, 7.6, 0.08, 0, Math.PI * 2);
       ctx.fill();
 
-      // 口腔内部深红褐渐变
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(mx - 6.6, my - 2.6);
@@ -961,7 +1245,6 @@
       ctx.fill();
       ctx.clip();
 
-      // 参考图 2 标志性洁白上排牙齿弧
       ctx.fillStyle = '#FFFDF7';
       ctx.beginPath();
       ctx.moveTo(mx - 6.2, my - 2.5);
@@ -970,7 +1253,6 @@
       ctx.closePath();
       ctx.fill();
 
-      // 微微可见的小舌头
       var tongueGrad = ctx.createRadialGradient(mx + 0.2, my + 3.2, 0.5, mx, my + 4.2, 5.2);
       tongueGrad.addColorStop(0, '#E87482');
       tongueGrad.addColorStop(1, '#9E2A3B');
@@ -984,13 +1266,11 @@
       return;
     }
 
-    // 常规 / 奔跑 / 跳跃 / 受伤：头顶两侧微凸的薄荷绿大眼 (#89CCA0)
-    // 远侧眼（略微探出头部轮廓，还原 3/4 视角灵魂！）
+    // 微凸薄荷绿眼圈 #89CCA0
     this._drawMintClayEye(ctx, 6.4, -1.6, 3.9, 4.3);
-    // 近侧眼（稍大更立体）
     this._drawMintClayEye(ctx, -1.8, -1.2, 4.4, 4.7);
 
-    // 嘴巴绘制（无生硬黑线，采用柔和暗棕微影）
+    // 呆萌小扁嘴
     var mouthX = 3.2;
     var mouthY = 4.6;
 
@@ -1003,7 +1283,6 @@
       ctx.ellipse(mouthX, mouthY + 0.5, 2.8, 3.3, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (this.expression === 'slam') {
-      // 千斤坠嘟嘴蓄力小弧线
       ctx.strokeStyle = 'rgba(72, 54, 24, 0.85)';
       ctx.lineWidth = 1.6;
       ctx.lineCap = 'round';
@@ -1012,7 +1291,6 @@
       ctx.quadraticCurveTo(mouthX, mouthY - 1.2, mouthX + 3.8, mouthY + 0.4);
       ctx.stroke();
     } else {
-      // 参考图 1 & 3：呆萌标志性小扁嘴 + 下唇极浅粘土凹陷阴影
       var chinShade = ctx.createRadialGradient(mouthX, mouthY + 1.4, 0.5, mouthX, mouthY + 1.4, 4.8);
       chinShade.addColorStop(0, 'rgba(176, 118, 22, 0.34)');
       chinShade.addColorStop(1, 'rgba(176, 118, 22, 0)');
@@ -1034,12 +1312,10 @@
     void timeSec;
   };
 
-  // 微凸薄荷绿眼圈 (#89CCA0) + 大黑眼珠 + 一点清晰白高光
   Player.prototype._drawMintClayEye = function (ctx, x, y, rx, ry) {
     ctx.save();
     ctx.translate(x, y);
 
-    // 眼窝周围极柔和的粘土嵌入影
     var socketShade = ctx.createRadialGradient(0.4, 0.8, rx * 0.5, 0.4, 0.8, rx * 1.38);
     socketShade.addColorStop(0, 'rgba(166, 112, 22, 0.32)');
     socketShade.addColorStop(1, 'rgba(166, 112, 22, 0)');
@@ -1048,7 +1324,6 @@
     ctx.ellipse(0.4, 0.8, rx * 1.32, ry * 1.3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 薄荷绿立体的眼圈 (#89CCA0)
     var mintGrad = ctx.createRadialGradient(-rx * 0.32, -ry * 0.35, 0.5, 0, 0, ry * 1.15);
     mintGrad.addColorStop(0, '#B5E9C7');
     mintGrad.addColorStop(0.55, '#89CCA0');
@@ -1084,7 +1359,6 @@
       return;
     }
 
-    // 大黑眼珠
     var lookX = 0.7;
     var lookY = this.slamState === 'diving' ? 1.1 : !this.onGround && this.vy < 0 ? -0.7 : 0.1;
     var pupilR = rx * 0.58;
@@ -1097,7 +1371,6 @@
     ctx.ellipse(lookX, lookY, pupilR, pupilR * 1.06, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 一点干净利落的白色高光
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     ctx.arc(lookX - pupilR * 0.34, lookY - pupilR * 0.36, Math.max(0.85, pupilR * 0.28), 0, Math.PI * 2);
@@ -1106,13 +1379,11 @@
     ctx.restore();
   };
 
-  // 大笑时弯成月牙的眯缝笑眼
   Player.prototype._drawLaughSquintEye = function (ctx, x, y, scale) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
 
-    // 淡薄荷绿眼睑柔光
     ctx.fillStyle = 'rgba(137, 204, 160, 0.55)';
     ctx.beginPath();
     ctx.ellipse(0, 0.8, 3.6, 1.9, 0, 0, Math.PI * 2);
@@ -1129,69 +1400,6 @@
     ctx.restore();
   };
 
-  // 参考图 1：待机双手抱胸（双臂交叉搭在浅米色圆肚皮上，手指末端深灰棕渐变 #5A5036）
-  Player.prototype._drawCrossedArms = function (ctx, bellyPush, breath) {
-    var cy = -28.5 + breath * 0.45;
-    var bx = bellyPush * 0.5;
-
-    // 1. 下层交叠手臂（从右侧环抱至左侧，露出深灰棕色圆润手指）
-    ctx.save();
-    var backGrad = ctx.createLinearGradient(15 + bx, cy, -5 + bx, cy + 2);
-    backGrad.addColorStop(0, '#FFE55C');
-    backGrad.addColorStop(0.55, '#F0B62B');
-    backGrad.addColorStop(0.82, '#8F7B48');
-    backGrad.addColorStop(1, '#5A5036');
-
-    ctx.strokeStyle = backGrad;
-    ctx.lineWidth = 7.4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(13.5 + bx, cy - 3.0);
-    ctx.quadraticCurveTo(16.5 + bx, cy + 4.0, -2.0 + bx, cy + 1.2);
-    ctx.stroke();
-
-    // 左侧露出的深灰棕圆润手指
-    this._drawFingerCluster(ctx, -3.2 + bx, cy + 0.8, Math.PI + 0.15, 0.92);
-    ctx.restore();
-
-    // 两臂交叉处的柔和接触阴影
-    ctx.save();
-    ctx.fillStyle = 'rgba(130, 82, 20, 0.24)';
-    ctx.beginPath();
-    ctx.ellipse(3.5 + bx, cy + 2.6, 8.5, 2.8, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 2. 上层前手臂（从左肩自然弯折搭在右上方，带立体受光亮黄与末端深灰棕手指）
-    ctx.save();
-    var frontGrad = ctx.createLinearGradient(-12, cy - 2, 13.5 + bx, cy - 0.5);
-    frontGrad.addColorStop(0, '#FFE55C');
-    frontGrad.addColorStop(0.52, '#F7C93B');
-    frontGrad.addColorStop(0.76, '#A38B4E');
-    frontGrad.addColorStop(1, '#5A5036');
-
-    ctx.strokeStyle = frontGrad;
-    ctx.lineWidth = 8.0;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-11.5, cy - 4.2);
-    ctx.quadraticCurveTo(-15.0, cy + 4.8, 11.2 + bx, cy - 0.4);
-    ctx.stroke();
-
-    // 上手臂顶部微弱柔亮高光，增强圆柱粘土立体感
-    ctx.strokeStyle = 'rgba(255, 250, 205, 0.42)';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(-10.5, cy - 3.6);
-    ctx.quadraticCurveTo(-11.0, cy + 1.8, 4.5 + bx, cy - 1.8);
-    ctx.stroke();
-
-    // 右侧圆润 3 指手掌（深灰棕 #5A5036）
-    this._drawFingerCluster(ctx, 11.8 + bx, cy - 0.6, -0.18, 1.0);
-    ctx.restore();
-  };
-
-  // 参考图 2：大笑时弯曲捂住大肚皮的手臂
   Player.prototype._drawBellyClutchArm = function (ctx, sx, sy, hx, hy, isFar) {
     ctx.save();
     var midX = isFar ? sx + 4.5 : sx - 5.5;
@@ -1216,7 +1424,6 @@
     ctx.restore();
   };
 
-  // 奔跑 / 跳跃 / 千斤坠自由摆动粘土手臂（末端深灰棕渐变 #5A5036 + 圆润手指）
   Player.prototype._drawClayArm = function (ctx, sx, sy, angle, len, isFar) {
     ctx.save();
     ctx.translate(sx, sy);
@@ -1228,7 +1435,6 @@
     grad.addColorStop(0.78, '#877445');
     grad.addColorStop(1, '#5A5036');
 
-    // 上宽下收再略膨的肉感圆手臂
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(0, -4.2);
@@ -1239,7 +1445,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // 手臂上方柔和哑光高光
     if (!isFar) {
       ctx.fillStyle = 'rgba(255, 252, 210, 0.34)';
       ctx.beginPath();
@@ -1247,12 +1452,10 @@
       ctx.fill();
     }
 
-    // 末端圆润 3 指（深灰棕 #5A5036）
     this._drawFingerCluster(ctx, len + 0.5, 0, 0, isFar ? 0.88 : 0.96);
     ctx.restore();
   };
 
-  // 圆润 3 指立体手掌细节（深灰棕色渐变 #5A5036，无黑线描边）
   Player.prototype._drawFingerCluster = function (ctx, x, y, rot, scale) {
     var sc = scale || 1;
     ctx.save();
@@ -1285,15 +1488,12 @@
     ctx.restore();
   };
 
-  // 粘土渐变腿 + 宽大蛙脚掌（参考图 2 & 3：粗壮圆腿向下收窄，脚掌宽大带深灰棕渐变 #5A5036）
   Player.prototype._drawClayLeg = function (ctx, hipX, hipY, swingRad, liftY, isFar, isGhost) {
     ctx.save();
     ctx.translate(hipX, hipY - liftY);
     ctx.rotate(swingRad);
 
     var legH = 10.5;
-
-    // 1. 腿部（上宽下窄自然衔接大肚腩）
     var legGrad = ctx.createLinearGradient(0, -2, 1, legH + 2);
     if (isGhost) {
       legGrad.addColorStop(0, '#FFE55C');
@@ -1317,7 +1517,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // 2. 宽大蛙脚掌（脚踝过渡到末端深灰棕 #5A5036，带圆润脚趾）
     ctx.save();
     ctx.translate(2.6, legH - 0.8);
     ctx.rotate(-swingRad * 0.65);
@@ -1338,7 +1537,6 @@
     ctx.ellipse(1.2, 0.2, 8.2, 3.1, 0.03, 0, Math.PI * 2);
     ctx.fill();
 
-    // 脚掌前端三颗圆润蛙趾（深灰棕立体高光）
     if (!isGhost) {
       var toes = [
         { tx: 7.4, ty: -1.1, rx: 2.3, ry: 1.35 },
@@ -1362,7 +1560,6 @@
     ctx.restore();
   };
 
-  // 能量奶瓶护盾视觉光环
   Player.prototype._drawShieldBubble = function (ctx, cx, cy, t) {
     var pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
     ctx.save();
@@ -1384,7 +1581,6 @@
     ctx.restore();
   };
 
-  // 气泡水二段跳环绕水泡
   Player.prototype._drawBubbleAura = function (ctx, cx, cy, t, ready) {
     ctx.save();
     for (var i = 0; i < 3; i++) {
@@ -1405,4 +1601,5 @@
   };
 
   NM.Player = Player;
+  NM.PlayerForms = VALID_FORMS.slice();
 })(window);

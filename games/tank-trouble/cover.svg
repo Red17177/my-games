@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1021"/>
+      <stop offset="55%" stop-color="#111833"/>
+      <stop offset="100%" stop-color="#19102c"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="35%" cy="55%" r="48%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pinkGlow" cx="76%" cy="42%" r="42%">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cyanHull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="55%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="pinkHull" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fda4af"/>
+      <stop offset="55%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#9f1239"/>
+    </linearGradient>
+    <filter id="neon" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 背景与战术雷达网格 -->
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <g stroke="#38bdf8" stroke-opacity="0.09" stroke-width="1">
+    <path d="M0 45H480M0 90H480M0 135H480M0 180H480M0 225H480"/>
+    <path d="M60 0V270M120 0V270M180 0V270M240 0V270M300 0V270M360 0V270M420 0V270"/>
+  </g>
+  <rect width="480" height="270" fill="url(#cyanGlow)"/>
+  <rect width="480" height="270" fill="url(#pinkGlow)"/>
+
+  <!-- 霓虹迷宫墙体 -->
+  <g stroke="#38bdf8" stroke-width="6" stroke-linecap="round" fill="none" opacity="0.72" filter="url(#neon)">
+    <path d="M26 26 H454 V244 H26 Z"/>
+    <path d="M120 26 V102"/>
+    <path d="M240 168 V244"/>
+    <path d="M352 26 V92 H412"/>
+    <path d="M68 188 H162"/>
+  </g>
+  <g stroke="#e0f2fe" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.85">
+    <path d="M26 26 H454 V244 H26 Z"/>
+    <path d="M120 26 V102"/>
+    <path d="M240 168 V244"/>
+    <path d="M352 26 V92 H412"/>
+    <path d="M68 188 H162"/>
+  </g>
+
+  <!-- 弹射霓虹激光轨线 -->
+  <polyline points="205,148 278,94 218,32 336,118" fill="none" stroke="#facc15" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" filter="url(#neon)"/>
+  <polyline points="205,148 278,94 218,32 336,118" fill="none" stroke="#fef08a" stroke-width="2.4" stroke-dasharray="10 7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- 反弹火花 -->
+  <circle cx="278" cy="94" r="5" fill="#fef08a" filter="url(#neon)"/>
+  <circle cx="218" cy="32" r="6" fill="#fde047" filter="url(#neon)"/>
+  <!-- 飞行中能量炮弹 -->
+  <circle cx="305" cy="96" r="5.5" fill="#ffffff" stroke="#38bdf8" stroke-width="2.5" filter="url(#neon)"/>
+
+  <!-- 主角青色霓虹战车 (P1) -->
+  <g transform="translate(154, 152) rotate(-22)">
+    <!-- 阴影 -->
+    <rect x="-42" y="-26" width="84" height="58" rx="10" fill="#020617" opacity="0.55" transform="translate(4, 7)"/>
+    <!-- 左右履带 -->
+    <rect x="-42" y="-31" width="84" height="14" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+    <rect x="-42" y="17" width="84" height="14" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+    <!-- 履带节纹 -->
+    <g stroke="#0f172a" stroke-width="2.2">
+      <path d="M-30 -30V-18M-16 -30V-18M-2 -30V-18M12 -30V-18M26 -30V-18"/>
+      <path d="M-30 18V30M-16 18V30M-2 18V30M12 18V30M26 18V30"/>
+    </g>
+    <!-- 装甲车体 -->
+    <rect x="-35" y="-20" width="70" height="40" rx="8" fill="url(#cyanHull)" stroke="#cffafe" stroke-width="2.2"/>
+    <rect x="-26" y="-12" width="16" height="24" rx="3" fill="#083344" opacity="0.55"/>
+    <!-- 炮管 -->
+    <rect x="6" y="-5.5" width="46" height="11" rx="4" fill="#cffafe" stroke="#0891b2" stroke-width="2"/>
+    <rect x="44" y="-7" width="10" height="14" rx="2.5" fill="#67e8f9" stroke="#0e7490" stroke-width="1.8"/>
+    <!-- 炮塔 -->
+    <circle cx="-2" cy="0" r="16" fill="#22d3ee" stroke="#ecfeff" stroke-width="2.4"/>
+    <circle cx="-2" cy="0" r="7.5" fill="#083344" stroke="#67e8f9" stroke-width="1.6"/>
+  </g>
+
+  <!-- 对手洋红战车 (AI / P2) -->
+  <g transform="translate(362, 162) rotate(148) scale(0.84)">
+    <rect x="-42" y="-31" width="84" height="14" rx="5" fill="#1e293b" stroke="#fb7185" stroke-width="2"/>
+    <rect x="-42" y="17" width="84" height="14" rx="5" fill="#1e293b" stroke="#fb7185" stroke-width="2"/>
+    <rect x="-35" y="-20" width="70" height="40" rx="8" fill="url(#pinkHull)" stroke="#ffe4e6" stroke-width="2.2"/>
+    <rect x="6" y="-5.5" width="45" height="11" rx="4" fill="#ffe4e6" stroke="#be123c" stroke-width="2"/>
+    <circle cx="-2" cy="0" r="16" fill="#f43f5e" stroke="#fff1f2" stroke-width="2.4"/>
+    <circle cx="-2" cy="0" r="7" fill="#4c0519" stroke="#fda4af" stroke-width="1.6"/>
+  </g>
+
+  <!-- 角标装饰 -->
+  <g font-family="Consolas, monospace" font-weight="700" font-size="11" fill="#67e8f9" opacity="0.85">
+    <text x="40" y="52">NEON TACTICAL ARENA</text>
+  </g>
+</svg>

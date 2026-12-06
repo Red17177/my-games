@@ -4,16 +4,16 @@
   var NM = (global.NaiwaMario = global.NaiwaMario || {});
 
   var TILE = 36;
-  var ROWS = 15; // 15 * 36 = 540px，与画布高度严丝合缝
+  var ROWS = 15; // 15 * 36 = 540px
+  var DEFAULT_MAX_SCREEN_ENEMIES = 6; // 同屏最大怪物数量上限，防止卡顿
 
   // 关卡元数据（供选关 UI 与 HUD 使用）
   var LEVEL_META = [
-    { index: 0, code: '1-1', name: '阳光草地', subtitle: '熟悉大肚弹跳与砖块冲撞！' },
-    { index: 1, code: '1-2', name: '遗迹砖阵', subtitle: '用大肚冲撞与千斤坠打通遗迹密道！' },
-    { index: 2, code: '1-3', name: '浮空云端', subtitle: '借助弹簧与气泡二段跳飞跃云海！' }
+    { index: 0, code: '1-1', name: '阳光草地', subtitle: '轻松跳跃、撞碎裂纹砖，小心绿色大水管！' },
+    { index: 1, code: '1-2', name: '遗迹砖阵', subtitle: '用大肚冲撞与千斤坠打通遗迹砖阵！' },
+    { index: 2, code: '1-3', name: '浮空云端', subtitle: '乘着移动云台与弹簧一路冲向终点！' }
   ];
 
-  // 创建单个方块对象
   function makeTile(type, loot) {
     return {
       type: type,
@@ -24,7 +24,6 @@
     };
   }
 
-  // 便捷关卡构建器
   function LevelBuilder(cols, theme, meta) {
     this.cols = cols;
     this.rows = ROWS;
@@ -41,10 +40,12 @@
       this.grid.push(row);
     }
 
+    this.pipes = [];
     this.movingPlatforms = [];
     this.coins = [];
     this.enemies = [];
-    this.spawn = { x: 2 * TILE, y: 11 * TILE };
+    this.maxScreenEnemies = DEFAULT_MAX_SCREEN_ENEMIES;
+    this.spawn = { x: 2.5 * TILE, y: 13 * TILE };
     this.checkpoint = { x: Math.floor(cols * 0.5) * TILE, y: 13 * TILE, activated: false, anim: 0 };
     this.flag = { x: (cols - 6) * TILE, y: 13 * TILE, poleHeight: 7 * TILE, triggered: false, flagY: 0 };
   }
@@ -72,9 +73,9 @@
     this.fill(c1, tr, c2, ROWS - 1, 'ground');
   };
 
-  // 建造带高度的台阶
+  // 建造逐级 +1 格的平滑台阶（每级仅高 1 格 = 36px，轻松连跳）
   LevelBuilder.prototype.stairs = function (startC, baseRow, steps, dir) {
-    var d = dir || 1; // 1=向右升高，-1=向右降低
+    var d = dir || 1;
     for (var i = 0; i < steps; i++) {
       var h = d > 0 ? i + 1 : steps - i;
       for (var k = 0; k < h; k++) {
@@ -83,16 +84,39 @@
     }
   };
 
-  // 建造马里奥风格障碍管（宽度 2 格）
-  LevelBuilder.prototype.pipe = function (col, groundRow, height) {
-    var topR = groundRow - height;
+  // 新增绿色大水管（宽度 2 格，默认高度 2 格 = 72px，普通跳跃轻松跃上）
+  // 同时写入碰撞格并记录到 level.pipes 供刷怪系统与立体渲染使用
+  LevelBuilder.prototype.addPipe = function (col, groundRow, height, opts) {
+    var h = Math.max(1, Math.min(2, height || 2)); // 强制高度不超过 2 格，杜绝跳不过去
+    var topR = groundRow - h;
     for (var r = topR; r < groundRow; r++) {
       this.set(col, r, r === topR ? 'pipeTL' : 'pipeBL');
       this.set(col + 1, r, r === topR ? 'pipeTR' : 'pipeBR');
     }
+
+    var cfg = opts || {};
+    var interval = cfg.spawnInterval != null ? cfg.spawnInterval : 6.0;
+    this.pipes.push({
+      id: this.pipes.length + 1,
+      col: col,
+      groundRow: groundRow,
+      height: h,
+      x: col * TILE,
+      y: topR * TILE,
+      w: 2 * TILE,
+      h: h * TILE,
+      spawnX: (col + 1) * TILE,
+      spawnY: topR * TILE,
+      spawnType: cfg.spawnType || 'slime',
+      spawnInterval: interval,
+      spawnTimer: cfg.initialDelay != null ? cfg.initialDelay : Math.min(2.4, interval * 0.4),
+      maxAliveOnScreen: cfg.maxAliveOnScreen || this.maxScreenEnemies,
+      maxFromPipe: cfg.maxFromPipe || 2,
+      spawnAnim: 0
+    });
   };
 
-  // 添加悬浮金币弧线或直线
+  // 添加悬浮金币
   LevelBuilder.prototype.coinLine = function (startC, row, count, stepC) {
     var step = stepC || 1;
     for (var i = 0; i < count; i++) {
@@ -108,8 +132,8 @@
   LevelBuilder.prototype.coinArc = function (centerC, peakRow, count) {
     for (var i = 0; i < count; i++) {
       var t = count > 1 ? i / (count - 1) - 0.5 : 0;
-      var cx = centerC + t * (count - 1) * 0.95;
-      var cy = peakRow + t * t * 4.2;
+      var cx = centerC + t * (count - 1) * 0.85;
+      var cy = peakRow + t * t * 3.2;
       this.coins.push({
         x: (cx + 0.5) * TILE,
         y: (cy + 0.5) * TILE,
@@ -134,8 +158,8 @@
       axis: axis || 'x',
       originX: ox,
       originY: oy,
-      range: (rangeTiles || 3) * TILE,
-      speed: speed || 1.6,
+      range: (rangeTiles || 2) * TILE,
+      speed: speed || 1.4,
       phase: 0,
       style: style || this.theme
     });
@@ -155,241 +179,255 @@
     this.enemies.push(e);
   };
 
-  // ==================== 关卡 1-1：阳光草地 ====================
+  // =========================================================================
+  // 关卡 1-1：阳光草地
+  // 地形安全原则：
+  // - 起点 col 0~12 完全开阔，无障碍
+  // - 所有必经高度差 <= 2 格（72px），远小于单跳最大高度 114.5px
+  // - 所有裸跳沟壑宽度 = 2 格（72px），轻松一跳跨越
+  // - 3 根绿色大水管（高 2 格），每 6 秒刷怪并受同屏上限控制
+  // =========================================================================
   function buildLevel1() {
-    var b = new LevelBuilder(136, 'meadow', LEVEL_META[0]);
+    var b = new LevelBuilder(128, 'meadow', LEVEL_META[0]);
+    b.maxScreenEnemies = 6;
 
-    // 地面分段（预留适度跳坑，均在轻松一跳可达范围内）
-    b.ground(0, 34, 13);
-    b.ground(38, 66, 13);
-    b.ground(70, 96, 13);
-    b.ground(101, 135, 13);
+    // 地面分段：裸跳沟壑全部严格 <= 2 格（38~39、90~91），移动平台沟壑 4 格（67~70）
+    b.ground(0, 37, 13);
+    b.ground(40, 66, 13);
+    b.ground(71, 89, 13);
+    b.ground(92, 127, 13);
 
-    // 起始教学区：问号箱（奶瓶护盾 + 金币）与可顶砖
-    b.set(11, 9, 'qblock', 'coin');
-    b.set(15, 9, 'brick');
-    b.set(16, 9, 'qblock', 'milk');
-    b.set(17, 9, 'brick');
-    b.set(18, 9, 'cracked');
-    b.set(19, 9, 'qblock', 'coin');
-    b.set(17, 5, 'qblock', 'coin');
-    b.coinLine(15, 7, 4);
-
-    // 障碍管与第一只小黑怪
-    b.pipe(23, 13, 2);
+    // 1. 开阔起跑区 + 低空问号箱与可踩砖块（row 10 轻松头顶，row 11 轻松踏上）
+    b.coinLine(6, 11, 3);
+    b.set(13, 10, 'qblock', 'coin');
+    b.set(16, 10, 'brick');
+    b.set(17, 10, 'qblock', 'milk');
+    b.set(18, 10, 'brick');
+    b.set(19, 10, 'qblock', 'coin');
+    b.coinLine(16, 8, 4);
     b.addEnemy('slime', 18, 12);
-    b.addEnemy('slime', 28, 12);
 
-    // 裂纹砖障碍墙：鼓励用 J/Shift 大肚冲撞一口气撞碎！
-    b.fill(31, 10, 31, 12, 'cracked');
-    b.set(32, 9, 'qblock', 'coin');
-    b.coinLine(32, 11, 2);
+    // 2. 第一根绿色大水管（高 2 格，一跳轻松踩顶，每 6 秒刷 1 只小黑怪）
+    b.addPipe(23, 13, 2, { spawnType: 'slime', spawnInterval: 6.0, initialDelay: 2.2 });
 
-    // 第一段跳坑与空中金币弧
-    b.coinArc(36, 9.2, 5);
-    b.pipe(42, 13, 3);
-    b.addEnemy('slime', 46, 12);
-    b.addEnemy('slime', 50, 12);
+    // 3. 裂纹砖小矮墙（仅高 2 格 row 11~12：大肚冲撞爽快撞碎，普通跳也能直接跳过，绝不卡死）
+    b.fill(30, 11, 30, 12, 'cracked');
+    b.set(32, 10, 'qblock', 'coin');
+    b.coinLine(31, 11, 3);
 
-    // 弹簧弹跳高台（魔性 Duang 弹上高空拿气泡水二段跳！）
-    b.set(53, 12, 'spring');
-    b.fill(55, 7, 61, 7, 'brick');
-    b.set(58, 7, 'qblock', 'bubble');
-    b.coinLine(55, 5, 7);
-    b.addEnemy('flyer', 62, 6, { amp: 46 });
+    // 4. 第一道小沟壑（仅宽 2 格：col 38~39）+ 空中金币弧
+    b.coinArc(38.5, 9.6, 4);
 
-    // 中途存档点
-    b.checkpoint = { x: 65 * TILE, y: 13 * TILE, activated: false, anim: 0 };
+    // 5. 平缓二层草地平台（row 11 高 2 格，轻松上；row 9 再高 2 格，阶梯式轻松上）
+    b.addEnemy('slime', 44, 12);
+    b.fill(46, 11, 49, 11, 'brick');
+    b.fill(51, 9, 55, 9, 'brick');
+    b.set(53, 9, 'qblock', 'bubble');
+    b.coinLine(51, 7, 5);
 
-    // 中后段：移动平台跨沟 + 裂纹砖秘密地下室（可用千斤坠砸穿）
-    b.addPlatform(67, 10, 2.5, 'x', 2.2, 1.5, 'meadow');
-    b.coinArc(68, 7.5, 4);
+    // 弹簧也可直接弹上 row 9 高台（双路径设计）
+    b.set(44, 12, 'spring');
 
-    b.fill(74, 9, 80, 9, 'brick');
-    b.set(76, 9, 'cracked');
-    b.set(77, 9, 'cracked');
-    b.set(78, 9, 'qblock', 'milk');
-    b.coinLine(75, 11, 5);
-    b.addEnemy('spiky', 77, 12);
-    b.addEnemy('slime', 84, 12);
+    // 6. 第二根绿色大水管（col 58，高 2 格，每 6.5 秒刷小黑怪）
+    b.addPipe(58, 13, 2, { spawnType: 'slime', spawnInterval: 6.5, initialDelay: 2.8 });
 
-    // 砖块阶梯与飞虫区
-    b.pipe(88, 13, 2);
-    b.set(92, 12, 'spring');
-    b.addEnemy('flyer', 94, 7, { amp: 52 });
-    b.addPlatform(97, 9, 2.5, 'y', 2.2, 1.8, 'meadow');
-    b.coinArc(98, 6.2, 5);
+    // 7. 中途存档点（宽阔安全区）
+    b.checkpoint = { x: 64 * TILE, y: 13 * TILE, activated: false, anim: 0 };
 
-    // 冲刺收尾区：尖刺怪 + 经典阶梯 + 终点旗杆
-    b.addEnemy('slime', 105, 12);
-    b.addEnemy('spiky', 110, 12);
-    b.fill(113, 10, 113, 12, 'cracked');
-    b.set(114, 10, 'qblock', 'coin');
-    b.stairs(118, 12, 5, 1);
+    // 8. 宽大横向移动平台跨越 4 格沟壑（col 67~70，平台宽 3 格，左右行程覆盖两岸）
+    b.addPlatform(67.5, 11.5, 3, 'x', 1.4, 1.35, 'meadow');
+    b.coinArc(68.5, 9.2, 4);
 
-    b.spawn = { x: 2.5 * TILE, y: 11 * TILE };
-    b.flag = { x: 128 * TILE, y: 13 * TILE, poleHeight: 7.2 * TILE, triggered: false, flagY: 0 };
-    b.set(128, 12, 'hard');
+    // 9. 中后段砖块小阵 + 尖刺怪教学区
+    b.fill(75, 10, 81, 10, 'brick');
+    b.set(77, 10, 'cracked');
+    b.set(78, 10, 'qblock', 'milk');
+    b.set(79, 10, 'cracked');
+    b.coinLine(76, 8, 5);
+    b.addEnemy('spiky', 78, 12);
+    b.addEnemy('flyer', 85, 8, { amp: 32 });
+
+    // 10. 第二道小沟壑（仅宽 2 格：col 90~91）
+    b.coinArc(90.5, 9.6, 4);
+
+    // 11. 第三根绿色大水管（col 96，高 2 格，每 6 秒刷小黑怪）
+    b.addPipe(96, 13, 2, { spawnType: 'slime', spawnInterval: 6.0, initialDelay: 2.5 });
+    b.addEnemy('slime', 102, 12);
+
+    // 12. 收尾矮裂纹墙 + 平滑 4 级阶梯 + 终点旗杆
+    b.fill(106, 11, 106, 12, 'cracked');
+    b.set(108, 10, 'qblock', 'coin');
+    b.stairs(112, 12, 4, 1);
+
+    b.spawn = { x: 2.5 * TILE, y: 13 * TILE };
+    b.flag = { x: 121 * TILE, y: 13 * TILE, poleHeight: 7 * TILE, triggered: false, flagY: 0 };
+    b.set(121, 12, 'hard');
     return finalizeLevel(b);
   }
 
-  // ==================== 关卡 1-2：遗迹砖阵 ====================
+  // =========================================================================
+  // 关卡 1-2：遗迹砖阵
+  // 同样严守安全高度差 <= 2 格、裸跳沟壑 <= 2 格，配 3 根绿色大水管
+  // =========================================================================
   function buildLevel2() {
-    var b = new LevelBuilder(146, 'ruins', LEVEL_META[1]);
+    var b = new LevelBuilder(136, 'ruins', LEVEL_META[1]);
+    b.maxScreenEnemies = 6;
 
-    // 遗迹地面
-    b.ground(0, 28, 13);
-    b.ground(32, 58, 13);
-    b.ground(63, 94, 13);
-    b.ground(99, 145, 13);
+    // 遗迹地面：裸跳沟壑 2 格（30~31、93~94），平台沟壑 4 格（60~63）
+    b.ground(0, 29, 13);
+    b.ground(32, 59, 13);
+    b.ground(64, 92, 13);
+    b.ground(95, 135, 13);
 
-    // 遗迹顶部天花板装饰走廊段（保留充足跳跃空间）
-    b.fill(10, 1, 26, 2, 'hard');
-    b.fill(44, 1, 56, 2, 'hard');
+    // 高空遗迹石梁装饰（保留 8 格以上充足跳跃空间，绝不顶头卡住）
+    b.fill(14, 1, 28, 2, 'hard');
+    b.fill(46, 1, 58, 2, 'hard');
 
-    // 开局能量补给 + 连续两堵裂纹砖墙（大肚冲撞爽快破阵！）
-    b.set(7, 9, 'qblock', 'milk');
-    b.set(9, 9, 'brick');
-    b.fill(14, 10, 14, 12, 'cracked');
-    b.fill(15, 10, 15, 12, 'cracked');
-    b.coinLine(16, 11, 3);
+    // 1. 开阔起跑区 + 能量补给 + 2 格高裂纹砖阵（撞碎爽快，跳过也轻松）
+    b.coinLine(6, 11, 3);
+    b.set(11, 10, 'qblock', 'milk');
+    b.set(13, 10, 'brick');
+    b.fill(16, 11, 16, 12, 'cracked');
+    b.coinLine(17, 11, 2);
     b.addEnemy('slime', 20, 12);
 
-    b.fill(23, 9, 23, 12, 'cracked');
-    b.set(25, 9, 'qblock', 'bubble');
-    b.addEnemy('spiky', 26, 12);
+    // 2. 第一根绿色大水管（col 24，高 2 格，每 6 秒刷小黑怪）
+    b.addPipe(24, 13, 2, { spawnType: 'slime', spawnInterval: 6.0, initialDelay: 2.4 });
+    b.set(27, 10, 'qblock', 'bubble');
 
-    // 移动石台越过深渊
-    b.addPlatform(29, 11, 2.4, 'y', 2.0, 1.7, 'ruins');
-    b.coinArc(30, 8.0, 4);
+    // 3. 2 格小深渊（col 30~31）
+    b.coinArc(30.5, 9.6, 4);
 
-    // 遗迹双层砖阵：上层高收益金币，中层裂纹地板可用空中 S/↓ 千斤坠砸穿直落宝库
-    b.fill(35, 9, 45, 9, 'brick');
-    b.set(39, 9, 'cracked');
-    b.set(40, 9, 'cracked');
-    b.set(41, 9, 'cracked');
-    b.set(37, 9, 'qblock', 'coin');
-    b.set(43, 9, 'qblock', 'coin');
-    b.coinLine(38, 11, 5);
-    b.addEnemy('slime', 38, 8);
-    b.addEnemy('spiky', 44, 12);
+    // 4. 遗迹双层砖阵：第一层 row 11（轻松跳上），第二层 row 9（再跳 2 格轻松上）
+    b.fill(35, 11, 38, 11, 'brick');
+    b.fill(40, 9, 48, 9, 'brick');
+    b.set(43, 9, 'cracked');
+    b.set(44, 9, 'cracked');
+    b.set(45, 9, 'cracked');
+    b.set(41, 9, 'qblock', 'coin');
+    b.set(47, 9, 'qblock', 'coin');
+    b.coinLine(42, 11, 5);
+    b.addEnemy('slime', 42, 8);
+    b.addEnemy('spiky', 46, 12);
 
-    // 弹簧登顶遗迹高台
-    b.set(49, 12, 'spring');
-    b.fill(51, 6, 57, 6, 'hard');
-    b.set(54, 6, 'qblock', 'milk');
-    b.coinLine(51, 4, 6);
-    b.addEnemy('flyer', 59, 6, { amp: 54 });
+    // 5. 弹簧 + 遗迹高台
+    b.set(52, 12, 'spring');
+    b.fill(54, 8, 58, 8, 'hard');
+    b.set(56, 8, 'qblock', 'milk');
+    b.coinLine(54, 6, 5);
 
-    // 横向移动遗迹石桥
-    b.addPlatform(59.5, 10, 2.5, 'x', 2.4, 1.8, 'ruins');
+    // 6. 宽大横向移动石桥跨越 4 格深渊（col 60~63）
+    b.addPlatform(60.5, 11.5, 3, 'x', 1.4, 1.45, 'ruins');
+    b.coinArc(61.5, 9.0, 4);
 
-    // 存档点
-    b.checkpoint = { x: 65 * TILE, y: 13 * TILE, activated: false, anim: 0 };
+    // 7. 存档点 + 第二根绿色大水管（col 70，每 6 秒刷尖刺怪）
+    b.checkpoint = { x: 66 * TILE, y: 13 * TILE, activated: false, anim: 0 };
+    b.addPipe(70, 13, 2, { spawnType: 'spiky', spawnInterval: 6.5, initialDelay: 3.0 });
 
-    // 后半程：遗迹石柱 + 交替小怪与尖刺 + 裂纹破壁密室
-    b.pipe(70, 13, 3);
-    b.addEnemy('slime', 74, 12);
-    b.addEnemy('spiky', 78, 12);
-    b.fill(75, 8, 83, 8, 'brick');
-    b.set(78, 8, 'cracked');
-    b.set(79, 8, 'qblock', 'bubble');
-    b.set(80, 8, 'cracked');
-    b.coinLine(76, 6, 6);
+    // 8. 砖阵中段与飞虫
+    b.fill(76, 10, 83, 10, 'brick');
+    b.set(79, 10, 'qblock', 'bubble');
+    b.set(80, 10, 'cracked');
+    b.coinLine(77, 8, 5);
+    b.addEnemy('slime', 78, 12);
+    b.addEnemy('flyer', 87, 8, { amp: 34 });
 
-    // 石阵阶梯与弹跳段
-    b.fill(86, 10, 86, 12, 'cracked');
-    b.set(88, 12, 'spring');
-    b.fill(90, 7, 94, 7, 'hard');
-    b.addEnemy('flyer', 96, 6, { amp: 60 });
-    b.addPlatform(95.5, 9.5, 2.4, 'x', 2.0, 2.0, 'ruins');
-    b.coinArc(96.5, 6.2, 5);
+    // 9. 2 格小沟壑（col 93~94）
+    b.coinArc(93.5, 9.6, 4);
 
-    // 最终破砖走廊与台阶
-    b.addEnemy('slime', 104, 12);
-    b.fill(108, 10, 108, 12, 'cracked');
-    b.fill(112, 10, 112, 12, 'cracked');
+    // 10. 第三根绿色大水管（col 100，每 5.8 秒刷小黑怪）+ 破砖冲刺
+    b.addPipe(100, 13, 2, { spawnType: 'slime', spawnInterval: 5.8, initialDelay: 2.2 });
+    b.fill(107, 11, 107, 12, 'cracked');
     b.addEnemy('spiky', 110, 12);
-    b.set(115, 9, 'qblock', 'coin');
-    b.addEnemy('slime', 118, 12);
-    b.addEnemy('flyer', 122, 7, { amp: 44 });
-    b.stairs(126, 12, 6, 1);
+    b.fill(113, 11, 113, 12, 'cracked');
+    b.set(115, 10, 'qblock', 'coin');
+    b.addEnemy('slime', 117, 12);
 
-    b.spawn = { x: 2.5 * TILE, y: 11 * TILE };
-    b.flag = { x: 137 * TILE, y: 13 * TILE, poleHeight: 7.5 * TILE, triggered: false, flagY: 0 };
-    b.set(137, 12, 'hard');
+    // 11. 终点阶梯与旗杆
+    b.stairs(121, 12, 4, 1);
+    b.spawn = { x: 2.5 * TILE, y: 13 * TILE };
+    b.flag = { x: 129 * TILE, y: 13 * TILE, poleHeight: 7.2 * TILE, triggered: false, flagY: 0 };
+    b.set(129, 12, 'hard');
     return finalizeLevel(b);
   }
 
-  // ==================== 关卡 1-3：浮空云端 ====================
+  // =========================================================================
+  // 关卡 1-3：浮空云端
+  // 彻底重构云岛高度与间距：
+  // - 裸跳云岛间距全部 = 2 格，且每次上升不超过 1~2 格（普通跳跃无需二段跳也能轻松过）
+  // - 宽大移动云台衔接长距离云海
+  // - 3 根绿色大水管坐落在宽敞云岛上，每 6 秒刷怪
+  // =========================================================================
   function buildLevel3() {
-    var b = new LevelBuilder(154, 'sky', LEVEL_META[2]);
+    var b = new LevelBuilder(140, 'sky', LEVEL_META[2]);
+    b.maxScreenEnemies = 6;
 
-    // 起始云岛（开局就给气泡水，让玩家尽情享受空中二段跳！）
-    b.ground(0, 14, 13);
-    b.set(6, 9, 'qblock', 'bubble');
-    b.set(9, 9, 'qblock', 'milk');
-    b.coinLine(6, 7, 4);
+    // 1. 开阔起跑云岛（col 0~15），开局提供气泡水与能量奶瓶
+    b.ground(0, 15, 13);
+    b.set(8, 10, 'qblock', 'bubble');
+    b.set(11, 10, 'qblock', 'milk');
+    b.coinLine(8, 8, 4);
 
-    // 第一段浮空跳岛 + 弹簧飞跃
-    b.fill(18, 11, 24, 12, 'ground');
-    b.addEnemy('slime', 21, 10);
-    b.set(23, 10, 'spring');
-    b.coinArc(26.5, 5.5, 5);
+    // 2. 平缓上升云岛阶梯（间距严格 2 格，每次最多升高 1 格：row 13 -> 12 -> 11）
+    b.fill(18, 12, 24, 13, 'ground');
+    b.addEnemy('slime', 21, 11);
+    b.coinLine(19, 10, 4);
 
-    b.fill(28, 8, 36, 9, 'ground');
-    b.set(32, 4, 'qblock', 'coin');
-    b.addEnemy('spiky', 32, 7);
-    b.addEnemy('flyer', 39, 7, { amp: 52 });
+    // 第一根绿色大水管坐落于第二云岛（col 27~35，row 11）
+    b.fill(27, 11, 35, 12, 'ground');
+    b.addPipe(30, 11, 2, { spawnType: 'slime', spawnInterval: 6.0, initialDelay: 2.5 });
+    b.set(34, 8, 'qblock', 'coin');
 
-    // 双移动云端电梯
-    b.addPlatform(39, 9, 2.5, 'x', 2.4, 1.9, 'sky');
-    b.addPlatform(46, 10, 2.5, 'y', 2.6, 1.8, 'sky');
-    b.coinLine(40, 6, 5);
+    // 3. 宽大横向移动云台跨越云海（col 36~41，平台宽 3 格）
+    b.addPlatform(37.5, 11, 3, 'x', 1.6, 1.45, 'sky');
+    b.coinArc(39, 8.8, 4);
 
-    // 云端裂纹砖浮桥（踩过或冲撞碎裂，刺激感拉满）
-    b.fill(52, 10, 62, 11, 'ground');
-    b.fill(56, 7, 56, 9, 'cracked');
-    b.set(58, 6, 'qblock', 'milk');
-    b.addEnemy('slime', 54, 9);
-    b.addEnemy('slime', 60, 9);
+    // 4. 云中跳岛 + 弹簧高空彩蛋（主路径无需弹簧也能稳过）
+    b.fill(42, 11, 51, 12, 'ground');
+    b.addEnemy('spiky', 46, 10);
+    b.set(49, 10, 'spring');
+    b.fill(51, 7, 56, 7, 'brick');
+    b.set(53, 7, 'qblock', 'milk');
+    b.coinLine(51, 5, 6);
 
-    // 弹簧冲云霄 + 存档云岛
-    b.set(61, 9, 'spring');
-    b.coinArc(65, 4.5, 6);
-    b.fill(67, 11, 78, 12, 'ground');
-    b.checkpoint = { x: 71 * TILE, y: 11 * TILE, activated: false, anim: 0 };
-    b.set(74, 7, 'qblock', 'bubble');
+    // 下方主路云岛（间距 2 格：col 52~53）
+    b.fill(54, 12, 62, 13, 'ground');
+    b.fill(58, 10, 58, 11, 'cracked');
+    b.addEnemy('slime', 60, 11);
 
-    // 后半程：高低云岛交错 + 飞虫群 + 弹簧接力
-    b.addPlatform(81, 10, 2.6, 'x', 2.6, 2.1, 'sky');
-    b.addEnemy('flyer', 85, 6, { amp: 58 });
-    b.fill(88, 9, 95, 10, 'ground');
-    b.addEnemy('spiky', 91, 8);
-    b.set(94, 8, 'spring');
-    b.coinArc(98, 4.5, 5);
+    // 5. 存档云岛（间距 2 格：col 63~64）
+    b.fill(65, 12, 77, 13, 'ground');
+    b.checkpoint = { x: 68 * TILE, y: 12 * TILE, activated: false, anim: 0 };
+    b.set(71, 9, 'qblock', 'bubble');
+    // 第二根绿色大水管（col 74，每 6 秒刷空中飞虫）
+    b.addPipe(74, 12, 2, { spawnType: 'flyer', spawnInterval: 6.5, initialDelay: 2.8 });
 
-    b.fill(100, 7, 108, 8, 'ground');
-    b.fill(104, 4, 104, 6, 'cracked');
-    b.set(106, 3, 'qblock', 'coin');
-    b.addEnemy('slime', 102, 6);
-    b.addEnemy('flyer', 111, 6, { amp: 50 });
+    // 6. 上下移动云端电梯 + 横向云桥（全部宽 3 格，平稳好落脚）
+    b.addPlatform(79.5, 11, 3, 'y', 1.5, 1.4, 'sky');
+    b.coinLine(80, 8, 3);
 
-    // 连续高速浮空平台冲刺
-    b.addPlatform(112, 9, 2.4, 'y', 2.4, 2.1, 'sky');
-    b.addPlatform(118, 9, 2.4, 'x', 2.5, 2.2, 'sky');
-    b.coinLine(113, 6, 6);
+    b.fill(84, 11, 92, 12, 'ground');
+    b.addEnemy('slime', 87, 10);
+    b.addEnemy('flyer', 91, 7, { amp: 32 });
 
-    // 终极云端岛与胜利旗杆
-    b.ground(124, 153, 13);
-    b.addEnemy('slime', 127, 12);
-    b.addEnemy('spiky', 131, 12);
-    b.set(134, 12, 'spring');
-    b.stairs(136, 12, 5, 1);
+    b.addPlatform(94, 11, 3, 'x', 1.6, 1.5, 'sky');
+    b.coinArc(95.5, 8.6, 4);
 
-    b.spawn = { x: 2.5 * TILE, y: 11 * TILE };
-    b.flag = { x: 146 * TILE, y: 13 * TILE, poleHeight: 7.5 * TILE, triggered: false, flagY: 0 };
-    b.set(146, 12, 'hard');
+    // 7. 后段云岛 + 第三根绿色大水管（col 104，每 5.8 秒刷小黑怪）
+    b.fill(99, 11, 109, 12, 'ground');
+    b.addPipe(104, 11, 2, { spawnType: 'slime', spawnInterval: 5.8, initialDelay: 2.4 });
+    b.coinLine(100, 9, 3);
+
+    // 间距 2 格跳向终点大云岛（col 110~111，且从 row 11 落向 row 13，超级轻松！）
+    b.coinArc(110.5, 9.2, 4);
+    b.ground(112, 139, 13);
+    b.addEnemy('slime', 116, 12);
+    b.addEnemy('spiky', 120, 12);
+    b.stairs(124, 12, 4, 1);
+
+    b.spawn = { x: 2.5 * TILE, y: 13 * TILE };
+    b.flag = { x: 133 * TILE, y: 13 * TILE, poleHeight: 7.2 * TILE, triggered: false, flagY: 0 };
+    b.set(133, 12, 'hard');
     return finalizeLevel(b);
   }
 
@@ -407,6 +445,8 @@
       width: b.width,
       height: b.height,
       grid: b.grid,
+      pipes: b.pipes,
+      maxScreenEnemies: b.maxScreenEnemies,
       movingPlatforms: b.movingPlatforms,
       coins: b.coins,
       enemySpawns: b.enemies,
@@ -426,9 +466,9 @@
     };
 
     level.isSolid = function (c, r) {
-      if (c < 0 || c >= this.cols) return true; // 左右边界墙
+      if (c < 0 || c >= this.cols) return true;
       if (r < 0) return false;
-      if (r >= this.rows) return false; // 下方深渊
+      if (r >= this.rows) return false;
       var t = this.grid[r][c];
       return !!(t && t.type !== 'spring');
     };
@@ -446,7 +486,6 @@
     };
 
     level.update = function (dt, timeSec) {
-      // 更新方块顶起回弹与弹簧动画
       for (var r = 0; r < this.rows; r++) {
         var row = this.grid[r];
         for (var c = 0; c < this.cols; c++) {
@@ -466,7 +505,13 @@
         }
       }
 
-      // 更新移动平台位置与帧位移（供玩家站立跟随）
+      // 衰减水管刷怪动画
+      for (var pIdx = 0; pIdx < this.pipes.length; pIdx++) {
+        if (this.pipes[pIdx].spawnAnim > 0) {
+          this.pipes[pIdx].spawnAnim = Math.max(0, this.pipes[pIdx].spawnAnim - dt * 2.8);
+        }
+      }
+
       for (var i = 0; i < this.movingPlatforms.length; i++) {
         var p = this.movingPlatforms[i];
         p.prevX = p.x;
@@ -481,7 +526,6 @@
         p.dy = p.y - p.prevY;
       }
 
-      // 存档点与终点旗杆动画
       if (this.checkpoint && this.checkpoint.activated && this.checkpoint.anim < 1) {
         this.checkpoint.anim = Math.min(1, this.checkpoint.anim + dt * 3.5);
       }
@@ -498,11 +542,14 @@
       var startC = Math.max(0, Math.floor(camX / TILE) - 1);
       var endC = Math.min(this.cols - 1, Math.ceil((camX + viewW) / TILE) + 1);
 
-      // 1. 静态地形与砖块
+      // 1. 静态地形与砖块（水管单独由立体绘制器渲染，更圆润饱满）
       for (var r = 0; r < this.rows; r++) {
         for (var c = startC; c <= endC; c++) {
           var t = this.grid[r][c];
           if (!t) continue;
+          if (t.type === 'pipeTL' || t.type === 'pipeTR' || t.type === 'pipeBL' || t.type === 'pipeBR') {
+            continue;
+          }
           var x = c * TILE - camX;
           var y = r * TILE + t.bumpY;
           var hasAbove = r > 0 && this.grid[r - 1][c] && this.grid[r - 1][c].type === 'ground';
@@ -510,15 +557,23 @@
         }
       }
 
-      // 2. 移动平台
-      for (var i = 0; i < this.movingPlatforms.length; i++) {
-        var p = this.movingPlatforms[i];
-        var px = p.x - camX;
-        if (px + p.w < -40 || px > viewW + 40) continue;
-        drawMovingPlatform(ctx, p, px, p.y);
+      // 2. 经典立体绿色大水管
+      for (var pIdx = 0; pIdx < this.pipes.length; pIdx++) {
+        var pipe = this.pipes[pIdx];
+        var px = pipe.x - camX;
+        if (px + pipe.w < -20 || px > viewW + 20) continue;
+        drawGreenPipe(ctx, pipe, px, pipe.y);
       }
 
-      // 3. 悬浮金币
+      // 3. 移动平台
+      for (var i = 0; i < this.movingPlatforms.length; i++) {
+        var mp = this.movingPlatforms[i];
+        var mpx = mp.x - camX;
+        if (mpx + mp.w < -40 || mpx > viewW + 40) continue;
+        drawMovingPlatform(ctx, mp, mpx, mp.y);
+      }
+
+      // 4. 悬浮金币
       for (var k = 0; k < this.coins.length; k++) {
         var coin = this.coins[k];
         if (coin.collected) continue;
@@ -527,7 +582,7 @@
         drawCoin(ctx, cx, coin.y + Math.sin(timeSec * 4.5 + coin.phase) * 4, timeSec + coin.phase);
       }
 
-      // 4. 存档点旗帜
+      // 5. 存档点旗帜
       if (this.checkpoint) {
         var cpx = this.checkpoint.x - camX;
         if (cpx > -60 && cpx < viewW + 60) {
@@ -535,7 +590,7 @@
         }
       }
 
-      // 5. 终点旗杆与小城堡
+      // 6. 终点旗杆与小城堡
       if (this.flag) {
         var fx = this.flag.x - camX;
         if (fx > -120 && fx < viewW + 240) {
@@ -545,6 +600,75 @@
     };
 
     return level;
+  }
+
+  // ==================== 立体绿色大水管绘制 ====================
+  function drawGreenPipe(ctx, pipe, x, y) {
+    var w = pipe.w;
+    var h = pipe.h;
+    var lipH = 22;
+    var lipPad = 5;
+    var pulse = pipe.spawnAnim > 0 ? Math.sin(pipe.spawnAnim * Math.PI) * 4 : 0;
+
+    ctx.save();
+
+    // 管身（稍窄于管口，立体圆柱渐变）
+    var bodyX = x + 3;
+    var bodyW = w - 6;
+    var bodyY = y + lipH - 2;
+    var bodyH = Math.max(0, h - lipH + 2);
+
+    if (bodyH > 0) {
+      var bodyGrad = ctx.createLinearGradient(bodyX, 0, bodyX + bodyW, 0);
+      bodyGrad.addColorStop(0, '#1f8a3c');
+      bodyGrad.addColorStop(0.22, '#62e373');
+      bodyGrad.addColorStop(0.42, '#34c759');
+      bodyGrad.addColorStop(0.78, '#1e8a3a');
+      bodyGrad.addColorStop(1, '#125924');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(bodyX, bodyY, bodyW, bodyH);
+
+      // 管口正下方投影
+      ctx.fillStyle = 'rgba(10, 42, 18, 0.34)';
+      ctx.fillRect(bodyX, bodyY, bodyW, 6);
+
+      ctx.strokeStyle = '#10441d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bodyX, bodyY, bodyW, bodyH);
+    }
+
+    // 管口宽大翻边（刷怪瞬间微微伸缩弹动）
+    var lx = x - lipPad - pulse * 0.5;
+    var lw = w + lipPad * 2 + pulse;
+    var ly = y - pulse * 0.4;
+    var lh = lipH + pulse * 0.4;
+
+    var lipGrad = ctx.createLinearGradient(lx, 0, lx + lw, 0);
+    lipGrad.addColorStop(0, '#229642');
+    lipGrad.addColorStop(0.2, '#86f792');
+    lipGrad.addColorStop(0.4, '#3cd461');
+    lipGrad.addColorStop(0.8, '#1d8a39');
+    lipGrad.addColorStop(1, '#115422');
+
+    ctx.fillStyle = lipGrad;
+    ctx.strokeStyle = '#10441d';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, lw, lh, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // 管口顶部柔和反光条与暗口缝
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    ctx.fillRect(lx + 4, ly + 3, lw - 8, 3);
+
+    // 即将刷怪或刚刷怪时管口内部微亮提示
+    if (pipe.spawnAnim > 0) {
+      ctx.fillStyle = 'rgba(255, 232, 120, ' + (pipe.spawnAnim * 0.55) + ')';
+      ctx.fillRect(lx + 8, ly + 2, lw - 16, 4);
+    }
+
+    ctx.restore();
   }
 
   // ==================== 主题视差背景绘制 ====================
@@ -567,7 +691,6 @@
     ctx.fillRect(0, 0, w, h);
 
     if (theme === 'meadow') {
-      // 太阳
       ctx.save();
       ctx.fillStyle = 'rgba(255, 241, 140, 0.35)';
       ctx.beginPath();
@@ -579,20 +702,15 @@
       ctx.fill();
       ctx.restore();
 
-      // 远景云朵
       drawCloudLayer(ctx, camX * 0.16, w, 92, 'rgba(255,255,255,0.88)', timeSec);
-
-      // 远山与近处柔和草丘
       drawHills(ctx, camX * 0.25, w, h, 380, 95, '#6ec98e');
       drawHills(ctx, camX * 0.45, w, h, 430, 70, '#46ab6b');
     } else if (theme === 'ruins') {
-      // 夕阳大圆盘
       ctx.fillStyle = 'rgba(255, 209, 102, 0.72)';
       ctx.beginPath();
       ctx.arc(w * 0.72, 130, 56, 0, Math.PI * 2);
       ctx.fill();
 
-      // 远景古遗迹石柱剪影
       var pShift = (camX * 0.24) % 220;
       ctx.fillStyle = 'rgba(54, 31, 66, 0.42)';
       for (var x = -pShift - 220; x < w + 220; x += 220) {
@@ -600,11 +718,9 @@
         ctx.fillRect(x + 22, 200, 54, 14);
         ctx.fillRect(x + 120, 260, 44, h - 260);
         ctx.fillRect(x + 112, 250, 60, 14);
-        // 残破拱梁
         ctx.fillRect(x + 34, 285, 110, 16);
       }
 
-      // 飘浮金色尘埃微粒
       ctx.fillStyle = 'rgba(255, 230, 150, 0.45)';
       for (var i = 0; i < 18; i++) {
         var dx = ((i * 97 - camX * 0.35) % (w + 40) + (w + 40)) % (w + 40) - 20;
@@ -614,7 +730,6 @@
         ctx.fill();
       }
     } else {
-      // 浮空云端彩虹弧
       ctx.save();
       var rx = w * 0.52 - ((camX * 0.08) % 240);
       var colors = [
@@ -632,7 +747,6 @@
       }
       ctx.restore();
 
-      // 高空多层翻涌云海
       drawCloudLayer(ctx, camX * 0.14, w, 96, 'rgba(255,255,255,0.84)', timeSec);
       drawCloudLayer(ctx, camX * 0.28 + 120, w, 240, 'rgba(255,255,255,0.6)', timeSec * 0.7);
       drawHills(ctx, camX * 0.32, w, h, 470, 56, 'rgba(255,255,255,0.75)');
@@ -701,7 +815,6 @@
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x + 0.5, y + 0.5, s - 1, s - 1);
       } else {
-        // 阳光草地土块
         ctx.fillStyle = '#a46434';
         ctx.fillRect(x, y, s, s);
         ctx.fillStyle = '#874f25';
@@ -741,7 +854,6 @@
     }
 
     if (type === 'cracked') {
-      // 裂纹砖：高亮脆裂纹路，提示可用大肚冲撞或千斤坠砸碎
       ctx.fillStyle = '#b97b45';
       ctx.fillRect(x, y, s, s);
       ctx.strokeStyle = '#543217';
@@ -777,14 +889,12 @@
       ctx.lineWidth = 2.2;
       ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
 
-      // 四角铆钉
       ctx.fillStyle = '#78350f';
       ctx.fillRect(x + 4, y + 4, 3, 3);
       ctx.fillRect(x + s - 7, y + 4, 3, 3);
       ctx.fillRect(x + 4, y + s - 7, 3, 3);
       ctx.fillRect(x + s - 7, y + s - 7, 3, 3);
 
-      // 问号
       ctx.fillStyle = '#ffffff';
       ctx.font = '900 22px Consolas, sans-serif';
       ctx.textAlign = 'center';
@@ -825,10 +935,8 @@
     if (type === 'spring') {
       var stretch = tile.springAnim > 0 ? Math.sin(tile.springAnim * Math.PI * 2) * 8 : 0;
       var topY = y + 14 - stretch;
-      // 底部铁座
       ctx.fillStyle = '#475569';
       ctx.fillRect(x + 4, y + s - 7, s - 8, 7);
-      // 弹簧螺旋线圈
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -837,7 +945,6 @@
       ctx.lineTo(x + 10, topY + (y + s - 7 - topY) * 0.33);
       ctx.lineTo(x + s - 10, topY + 6);
       ctx.stroke();
-      // 弹跳红黄顶盖
       ctx.fillStyle = '#ff4d6d';
       ctx.strokeStyle = '#7f1d1d';
       ctx.lineWidth = 2;
@@ -847,30 +954,6 @@
       ctx.stroke();
       ctx.fillStyle = '#ffd53d';
       ctx.fillRect(x + 7, topY + 2, s - 14, 3);
-      return;
-    }
-
-    if (type === 'pipeTL' || type === 'pipeTR' || type === 'pipeBL' || type === 'pipeBR') {
-      var isTop = type === 'pipeTL' || type === 'pipeTR';
-      var isLeft = type === 'pipeTL' || type === 'pipeBL';
-      var bodyColor = theme === 'ruins' ? '#5e8c61' : '#2fb653';
-      var hiColor = theme === 'ruins' ? '#95c998' : '#7df28d';
-      var darkColor = theme === 'ruins' ? '#2c4a2f' : '#186b31';
-
-      var ox = isTop ? (isLeft ? x - 3 : x) : x + (isLeft ? 2 : 0);
-      var ow = isTop ? s + 3 : s - 2;
-      ctx.fillStyle = bodyColor;
-      ctx.fillRect(ox, y, ow, s);
-      if (isLeft) {
-        ctx.fillStyle = hiColor;
-        ctx.fillRect(ox + 6, y, 8, s);
-      } else {
-        ctx.fillStyle = darkColor;
-        ctx.fillRect(ox + ow - 10, y, 10, s);
-      }
-      ctx.strokeStyle = '#123e1e';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(ox, y, ow, s);
     }
   }
 
@@ -884,7 +967,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // 平台底部活力条纹
     ctx.fillStyle = p.style === 'sky' ? '#88c999' : '#ffd53d';
     ctx.fillRect(x + 8, y + 4, p.w - 16, 4);
     ctx.restore();
@@ -911,14 +993,12 @@
   function drawCheckpoint(ctx, x, groundY, activated, timeSec) {
     var h = 72;
     ctx.save();
-    // 旗杆
     ctx.fillStyle = '#e2e8f0';
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 2;
     ctx.fillRect(x - 3, groundY - h, 6, h);
     ctx.strokeRect(x - 3, groundY - h, 6, h);
 
-    // 旗面
     var wave = activated ? Math.sin(timeSec * 8) * 3 : 0;
     ctx.fillStyle = activated ? '#22c55e' : '#94a3b8';
     ctx.beginPath();
@@ -929,7 +1009,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // 顶端球
     ctx.fillStyle = activated ? '#ffd53d' : '#cbd5e1';
     ctx.beginPath();
     ctx.arc(x, groundY - h, 6, 0, Math.PI * 2);
@@ -940,18 +1019,15 @@
 
   function drawGoalFlag(ctx, x, groundY, poleH, slideProgress, timeSec) {
     ctx.save();
-    // 底座
     ctx.fillStyle = '#6b5b35';
     ctx.fillRect(x - 16, groundY - 12, 32, 12);
 
-    // 高耸终点旗杆
     ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 2;
     ctx.fillRect(x - 4, groundY - poleH, 8, poleH - 12);
     ctx.strokeRect(x - 4, groundY - poleH, 8, poleH - 12);
 
-    // 顶端大金球
     ctx.fillStyle = '#ffd53d';
     ctx.strokeStyle = '#92400e';
     ctx.beginPath();
@@ -959,7 +1035,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // 可滑落的奶蛙胜利大旗
     var fy = groundY - poleH + 16 + slideProgress * (poleH - 68);
     var wave = Math.sin(timeSec * 6) * 4;
     ctx.fillStyle = '#ff4d6d';
@@ -973,13 +1048,11 @@
     ctx.fill();
     ctx.stroke();
 
-    // 旗上迷你奶蛙星标
     ctx.fillStyle = '#ffd53d';
     ctx.beginPath();
     ctx.arc(x + 22, fy + 17 + wave * 0.4, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    // 右侧终点奶蛙小城堡装饰
     var cx = x + 92;
     var cy = groundY;
     ctx.fillStyle = '#f5dfb0';
@@ -987,12 +1060,10 @@
     ctx.lineWidth = 2.5;
     ctx.fillRect(cx, cy - 108, 86, 108);
     ctx.strokeRect(cx, cy - 108, 86, 108);
-    // 城垛
     for (var m = 0; m < 4; m++) {
       ctx.fillRect(cx + m * 22, cy - 124, 16, 16);
       ctx.strokeRect(cx + m * 22, cy - 124, 16, 16);
     }
-    // 拱门
     ctx.fillStyle = '#3b2818';
     ctx.beginPath();
     ctx.arc(cx + 43, cy - 32, 18, Math.PI, 0);

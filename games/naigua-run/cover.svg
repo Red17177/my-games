@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4fb9f5"/>
+      <stop offset="60%" stop-color="#9fe2ff"/>
+      <stop offset="100%" stop-color="#fff0d1"/>
+    </linearGradient>
+    <radialGradient id="naiguaYellow" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFF5A5"/>
+      <stop offset="38%" stop-color="#FFE156"/>
+      <stop offset="82%" stop-color="#F2B229"/>
+      <stop offset="100%" stop-color="#D48414"/>
+    </radialGradient>
+    <linearGradient id="milkBoxGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff7ff"/>
+      <stop offset="50%" stop-color="#e9d5ff"/>
+      <stop offset="100%" stop-color="#fbcfe8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 甜品晴空与奶酪远山 -->
+  <rect width="480" height="270" fill="url(#sky2)"/>
+  <circle cx="88" cy="48" r="24" fill="#fff59d" opacity="0.55"/>
+  <g fill="#ffffff" opacity="0.88">
+    <circle cx="152" cy="44" r="16"/><circle cx="170" cy="38" r="20"/><circle cx="190" cy="45" r="15"/>
+    <circle cx="380" cy="42" r="16"/><circle cx="400" cy="36" r="20"/><circle cx="420" cy="44" r="14"/>
+  </g>
+
+  <!-- 草莓奶油山 + 孔洞芝士塔 + 风车 -->
+  <path d="M-10 210 Q56 96 122 210 Z" fill="#ffc2d4"/>
+  <rect x="292" y="102" width="58" height="108" rx="6" fill="#ffd147" stroke="#c08016" stroke-width="2"/>
+  <circle cx="310" cy="130" r="7" fill="#e6a817"/>
+  <circle cx="332" cy="156" r="9" fill="#e6a817"/>
+  <circle cx="310" cy="180" r="6" fill="#e6a817"/>
+
+  <!-- 漂浮泡泡与珍珠弧线 -->
+  <g stroke="#ffffff" stroke-width="1.6" fill="#ffffff" fill-opacity="0.28">
+    <circle cx="114" cy="76" r="9"/><circle cx="242" cy="54" r="7"/><circle cx="348" cy="68" r="10"/>
+  </g>
+  <g fill="#5c3a21" stroke="#ffd94a" stroke-width="2">
+    <circle cx="164" cy="96" r="8"/><circle cx="194" cy="80" r="8"/><circle cx="224" cy="72" r="8"/><circle cx="254" cy="80" r="8"/>
+  </g>
+
+  <!-- 华夫饼干桥 + 炼乳滴边 -->
+  <rect x="0" y="218" width="480" height="52" fill="#b87442"/>
+  <rect x="0" y="204" width="480" height="22" rx="6" fill="#f7c46c" stroke="#6e4725" stroke-width="2.4"/>
+  <path d="M0 206 H480 V211 Q465 218 450 211 T410 211 T370 211 T330 211 T290 211 T250 211 T210 211 T170 211 T130 211 T90 211 T50 211 T10 211 H0 Z" fill="#fff7e0"/>
+
+  <!-- 彩虹魔法奶茶问号盒 -->
+  <g transform="translate(248, 128)">
+    <path d="M30 8 L38 -12" stroke="#ff85b3" stroke-width="6" stroke-linecap="round"/>
+    <rect x="2" y="14" width="46" height="62" rx="8" fill="url(#milkBoxGrad)" stroke="#7c3aed" stroke-width="2.4"/>
+    <polygon points="2,16 25,2 48,16" fill="#ffffff" stroke="#7c3aed" stroke-width="2.2"/>
+    <text x="25" y="53" text-anchor="middle" font-family="Consolas, sans-serif" font-weight="900" font-size="28" fill="#7c3aed">?</text>
+  </g>
+
+  <!-- 4 人门槛小黄鸭送奶车 -->
+  <g transform="translate(346, 134)">
+    <!-- 顶部人数徽章 -->
+    <rect x="28" y="-28" width="48" height="20" rx="8" fill="#22c55e" stroke="#432711" stroke-width="2"/>
+    <text x="52" y="-14" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-weight="900" font-size="11" fill="#ffffff">撞! 4</text>
+    <!-- 车身 -->
+    <rect x="4" y="8" width="96" height="56" rx="12" fill="#ffd84d" stroke="#6e4725" stroke-width="2.6"/>
+    <rect x="14" y="18" width="76" height="22" rx="6" fill="#fff8dc" stroke="#6e4725" stroke-width="1.8"/>
+    <rect x="42" y="44" width="20" height="16" rx="4" fill="#ffffff" stroke="#6e4725" stroke-width="1.6"/>
+    <text x="52" y="56" text-anchor="middle" font-family="Consolas, sans-serif" font-weight="900" font-size="12" fill="#6e4725">4</text>
+    <!-- 车顶奶瓶 -->
+    <rect x="22" y="-4" width="44" height="14" rx="7" fill="#fffdf7" stroke="#6e4725" stroke-width="2"/>
+    <circle cx="72" cy="3" r="9" fill="#ffb833" stroke="#6e4725" stroke-width="2"/>
+    <!-- 车轮 -->
+    <circle cx="26" cy="66" r="11" fill="#332922" stroke="#fffdf7" stroke-width="2.4"/>
+    <circle cx="78" cy="66" r="11" fill="#332922" stroke="#fffdf7" stroke-width="2.4"/>
+  </g>
+
+  <!-- 奶黄家族小队员队列（奶兔 + 奶蛋 + 奶鸡，波浪跟跳） -->
+  <!-- 奶兔 -->
+  <g transform="translate(52, 186)">
+    <ellipse cx="-6" cy="-26" rx="4.5" ry="12" fill="#fff0a8" stroke="#825f36" stroke-width="1.8"/>
+    <ellipse cx="6" cy="-26" rx="4.5" ry="12" fill="#fff0a8" stroke="#825f36" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-2" rx="15" ry="18" fill="#fff0a8" stroke="#825f36" stroke-width="2"/>
+    <circle cx="-4" cy="-6" r="2.3" fill="#18181b"/><circle cx="6" cy="-6" r="2.3" fill="#18181b"/>
+  </g>
+  <!-- 奶蛋 -->
+  <g transform="translate(94, 178)">
+    <ellipse cx="0" cy="0" rx="17" ry="21" fill="#ffe680" stroke="#7a542b" stroke-width="2"/>
+    <ellipse cx="2" cy="6" rx="10" ry="8" fill="#fff8df"/>
+    <circle cx="-4" cy="-6" r="2.5" fill="#18181b"/><circle cx="6" cy="-6" r="2.5" fill="#18181b"/>
+  </g>
+  <!-- 奶鸡 -->
+  <g transform="translate(136, 184)">
+    <path d="M-4,-20 Q0,-28 6,-20 Q10,-26 12,-18 Z" fill="#e84a4a"/>
+    <ellipse cx="0" cy="0" rx="17" ry="18" fill="#ffe066" stroke="#754c24" stroke-width="2"/>
+    <circle cx="-2" cy="-5" r="2.5" fill="#18181b"/><circle cx="8" cy="-5" r="2.5" fill="#18181b"/>
+  </g>
+
+  <!-- 领头主力：仰头大笑大肚黄奶蛙（还原参考图！） -->
+  <g transform="translate(194, 172)">
+    <ellipse cx="0" cy="36" rx="26" ry="6" fill="#432711" opacity="0.24"/>
+    <ellipse cx="-14" cy="30" rx="11" ry="5.5" transform="rotate(-18 -14 30)" fill="#6a5c3c"/>
+    <ellipse cx="16" cy="28" rx="11" ry="5.5" transform="rotate(12 16 28)" fill="#5a5036"/>
+    <!-- 梨形黄奶蛙身躯 -->
+    <path d="M-2,-52 C12,-52 17,-37 22,-25 C34,-14 39,0 35,16 C30,29 15,32 0,32 C-16,32 -31,28 -35,14 C-39,-1 -33,-16 -22,-27 C-17,-38 -14,-52 -2,-52 Z" fill="url(#naiguaYellow)"/>
+    <!-- 浅米色圆滚大肚皮 -->
+    <ellipse cx="5" cy="6" rx="24" ry="19" fill="#fff4d6" opacity="0.95"/>
+    <!-- 仰头大笑弯弯笑眼 + 张大嘴哈哈大笑 -->
+    <path d="M-12,-35 Q-6,-41 0,-35" fill="none" stroke="#432711" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M8,-36 Q14,-42 19,-35" fill="none" stroke="#432711" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-4,-28 Q8,-33 18,-26 C18,-15 -2,-14 -4,-28 Z" fill="#4a1118"/>
+    <ellipse cx="8" cy="-20" rx="6" ry="3.5" fill="#e87482"/>
+    <!-- 双手捧大肚皮 -->
+    <path d="M-22,-2 Q-14,10 -3,7" fill="none" stroke="#6a5c3c" stroke-width="7" stroke-linecap="round"/>
+    <path d="M26,-2 Q20,10 10,8" fill="none" stroke="#5a5036" stroke-width="7" stroke-linecap="round"/>
+    <!-- 领头小皇冠 -->
+    <polygon points="-10,-52 -13,-63 -4,-57 0,-66 4,-57 13,-63 10,-52" fill="#ff8c2b" stroke="#6e4725" stroke-width="1.8"/>
+  </g>
+</svg>

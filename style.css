@@ -49,11 +49,64 @@ a {
 }
 
 .site-header {
-  height: 78px;
+  min-height: 78px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.uid-pill {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(199, 250, 104, .24);
+  background: rgba(199, 250, 104, .07);
+  color: #e4e5f0;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 11px;
+  transition: border-color .16s ease, background .16s ease, transform .14s ease;
+}
+
+.uid-pill:hover {
+  border-color: rgba(199, 250, 104, .52);
+  background: rgba(199, 250, 104, .14);
+}
+
+.uid-pill.copied {
+  border-color: var(--accent);
+  background: rgba(199, 250, 104, .22);
+  color: var(--accent);
+}
+
+.uid-tag {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+.uid-pill strong {
+  color: #f8fafc;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+
+.hidden {
+  display: none !important;
 }
 
 .wordmark,
@@ -158,14 +211,370 @@ p {
   align-items: end;
   justify-content: space-between;
   gap: 20px;
+  flex-wrap: wrap;
   margin-bottom: 22px;
 }
 
-.section-heading h2 {
-  margin: 8px 0 0;
-  font-size: 21px;
-  font-weight: 650;
+.section-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.section-tab {
+  appearance: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  transition: border-color .16s ease, background .16s ease, opacity .16s ease, transform .14s ease;
+}
+
+.section-tab.is-primary {
+  padding: 6px 12px 6px 2px;
+}
+
+.section-tab.is-primary h2 {
+  margin: 6px 0 0;
+  font-size: 23px;
+  font-weight: 700;
   letter-spacing: -.035em;
+  line-height: 1.2;
+}
+
+.section-tab.is-primary:not(.active) {
+  opacity: .56;
+}
+
+.section-tab.is-primary:hover {
+  opacity: 1;
+}
+
+/* 排行榜入口：与游戏目录同级并列，但视觉尺寸略小 */
+.section-tab.is-secondary {
+  padding: 5px 12px 6px;
+  margin-bottom: 1px;
+  border-color: rgba(255, 255, 255, .10);
+  background: rgba(255, 255, 255, .03);
+}
+
+.section-tab.is-secondary .section-kicker {
+  font-size: 8.5px;
+  color: #a9abb8;
+}
+
+.tab-title-sm {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #d6d7e4;
+  line-height: 1.25;
+}
+
+.section-tab.is-secondary:hover {
+  border-color: rgba(199, 250, 104, .34);
+  background: rgba(199, 250, 104, .07);
+}
+
+.section-tab.is-secondary.active {
+  border-color: rgba(199, 250, 104, .52);
+  background: rgba(199, 250, 104, .12);
+}
+
+.section-tab.is-secondary.active .section-kicker,
+.section-tab.is-secondary.active .tab-title-sm {
+  color: var(--accent);
+}
+
+/* ==================== 排行榜双层面板 ==================== */
+.lb-hub,
+.lb-detail {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(17, 18, 26, .92);
+  padding: 20px;
+}
+
+.lb-hub-header,
+.lb-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.lb-detail-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.lb-title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.lb-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #9798a8;
+}
+
+.lb-sub strong {
+  color: var(--accent);
+  font-family: "Consolas", "Courier New", monospace;
+}
+
+.lb-back-btn,
+.lb-play-link {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background .16s ease, border-color .16s ease;
+}
+
+.lb-back-btn {
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(255, 255, 255, .04);
+  color: #d6d7e4;
+}
+
+.lb-back-btn:hover {
+  border-color: rgba(255, 255, 255, .3);
+  background: rgba(255, 255, 255, .09);
+}
+
+.lb-play-link {
+  border: 1px solid rgba(199, 250, 104, .34);
+  background: rgba(199, 250, 104, .12);
+  color: var(--accent);
+}
+
+.lb-play-link:hover {
+  border-color: rgba(199, 250, 104, .6);
+  background: rgba(199, 250, 104, .2);
+}
+
+.lb-game-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lb-game-card {
+  appearance: none;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, .10);
+  border-radius: 12px;
+  background: rgba(23, 25, 35, .92);
+  display: flex;
+  flex-direction: column;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.lb-game-card:not(.is-disabled):hover {
+  transform: translateY(-3px);
+  border-color: rgba(199, 250, 104, .46);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .28);
+}
+
+.lb-game-card.is-disabled {
+  cursor: not-allowed;
+  opacity: .56;
+}
+
+.lb-game-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: #101119;
+}
+
+.lb-game-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lb-status-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(9, 10, 16, .78);
+  border: 1px solid rgba(255, 255, 255, .16);
+  color: #a4a5b5;
+}
+
+.lb-status-chip.is-open {
+  border-color: rgba(199, 250, 104, .5);
+  color: var(--accent);
+}
+
+.lb-game-info {
+  padding: 14px 15px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.lb-game-info h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.lb-game-info p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #9798a8;
+}
+
+.lb-game-meta {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: #b7b8c7;
+}
+
+.lb-meta-me {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.lb-my-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(199, 250, 104, .24);
+  background: rgba(199, 250, 104, .06);
+  font-size: 12.5px;
+  color: #dfe0ec;
+}
+
+.lb-my-summary strong {
+  color: var(--accent);
+  font-family: "Consolas", "Courier New", monospace;
+}
+
+.lb-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.lb-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 11px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.lb-table th {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8c8d9e;
+  letter-spacing: .04em;
+}
+
+.lb-table tbody tr.is-me {
+  background: rgba(199, 250, 104, .09);
+}
+
+.lb-table tbody tr.is-empty-slot td {
+  color: #5e6070;
+}
+
+.col-rank {
+  font-family: "Consolas", "Courier New", monospace;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.col-uid {
+  font-family: "Consolas", "Courier New", monospace;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.me-chip {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent);
+  color: #090a10;
+}
+
+.col-score {
+  font-family: "Consolas", "Courier New", monospace;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.lb-table tbody tr.is-empty-slot .col-score {
+  color: #5e6070;
+}
+
+.col-time {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 11px;
+  color: #8f90a2;
+  white-space: nowrap;
 }
 
 .section-note {
@@ -233,11 +642,39 @@ p {
   transform: scale(1.08) rotate(-4deg);
 }
 
+.card-art.has-cover-image {
+  display: block;
+  aspect-ratio: 16 / 9;
+  min-height: 157px;
+}
+
+.card-art.has-cover-image::before {
+  display: none;
+}
+
+.cover-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform .28s ease;
+}
+
+.game-card:hover .cover-art-img {
+  transform: scale(1.045);
+}
+
 .art-label {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  color: rgba(223, 224, 236, .68);
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(9, 10, 16, .68);
+  border: 1px solid rgba(255, 255, 255, .14);
+  backdrop-filter: blur(4px);
+  color: rgba(236, 238, 248, .88);
   font-size: 9px;
 }
 
@@ -369,6 +806,11 @@ p {
     gap: 14px;
   }
 
+  .lb-game-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
   .card-art {
     min-height: 136px;
   }
@@ -380,12 +822,33 @@ p {
   }
 
   .site-header {
-    height: 67px;
+    min-height: 67px;
   }
 
   .collection-label {
-    font-size: 8px;
-    letter-spacing: .1em;
+    display: none;
+  }
+
+  .uid-pill {
+    font-size: 10.5px;
+    padding: 4px 9px;
+  }
+
+  .section-tab.is-primary h2 {
+    font-size: 20px;
+  }
+
+  .tab-title-sm {
+    font-size: 13.5px;
+  }
+
+  .lb-hub,
+  .lb-detail {
+    padding: 14px;
+  }
+
+  .lb-game-list {
+    grid-template-columns: 1fr;
   }
 
   .hero h1 {
