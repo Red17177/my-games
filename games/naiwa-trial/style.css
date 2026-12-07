@@ -595,51 +595,55 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
-  padding-top: 26px;
+  padding-top: 22px;
 }
 
-/* 终极 Boss 双阶段大血条 */
+/* 顶部贴边超薄半透明 Boss 血条（绝不遮挡战斗视野） */
 .boss-bar-panel {
-  pointer-events: auto;
-  width: min(420px, 78vw);
-  padding: 7px 11px 8px;
-  border-radius: 14px;
-  background: rgba(34, 14, 16, 0.86);
-  border: 1.5px solid rgba(255, 110, 96, 0.68);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 8px 24px rgba(120, 14, 24, 0.45);
+  pointer-events: none;
+  width: min(390px, 76vw);
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: rgba(15, 15, 25, 0.52);
+  border: 1px solid rgba(255, 212, 71, 0.36);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  box-shadow: none;
 }
 
 .boss-bar-panel.phase-2 {
-  background: rgba(48, 10, 22, 0.92);
-  border-color: #ff2a5f;
-  box-shadow: 0 0 24px rgba(255, 42, 95, 0.55);
-  animation: bossBarShake 0.42s ease-in-out infinite alternate;
+  background: rgba(34, 10, 20, 0.62);
+  border-color: rgba(255, 42, 95, 0.72);
+  animation: bossBarShake 0.45s ease-in-out infinite alternate;
+}
+
+.boss-bar-panel.phase-3 {
+  background: rgba(28, 12, 16, 0.62);
+  border-color: rgba(250, 204, 21, 0.68);
 }
 
 @keyframes bossBarShake {
   from { transform: translateY(0); }
-  to { transform: translateY(-1.5px); }
+  to { transform: translateY(-1px); }
 }
 
 .boss-bar-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  margin-bottom: 3px;
 }
 
 .boss-phase-badge {
   flex: 0 0 auto;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 
 .boss-phase-badge.phase-1 {
@@ -650,13 +654,12 @@ body {
 .boss-phase-badge.phase-2 {
   background: linear-gradient(180deg, #ff4d6d, #c9184a);
   color: #ffffff;
-  box-shadow: 0 0 10px rgba(255, 42, 95, 0.65);
 }
 
 .boss-name {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
+  font-size: 11.5px;
   font-weight: 800;
   color: #fff7e6;
   text-align: center;
@@ -667,7 +670,7 @@ body {
 
 .boss-hp-num {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: #fecaca;
 }
@@ -675,10 +678,10 @@ body {
 .boss-hp-track {
   position: relative;
   width: 100%;
-  height: 13px;
+  height: 10px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.58);
+  background: rgba(0, 0, 0, 0.52);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -700,8 +703,9 @@ body {
   transition: width 0.12s ease-out;
 }
 
-.boss-bar-panel.phase-2 .boss-hp-fill {
-  background: linear-gradient(90deg, #881337 0%, #ff2a5f 55%, #ffd447 100%);
+.boss-bar-panel.phase-2 .boss-hp-fill,
+.boss-bar-panel.phase-3 .boss-hp-fill {
+  background: linear-gradient(90deg, #991b1b 0%, #ff2a5f 55%, #ffd447 100%);
 }
 
 .boss-phase-divider {
@@ -710,30 +714,27 @@ body {
   bottom: 0;
   left: 50%;
   width: 2px;
-  background: rgba(255, 248, 220, 0.9);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+  background: rgba(255, 248, 220, 0.85);
 }
 
 .boss-rage-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 5px;
+  gap: 6px;
+  margin-top: 2px;
 }
 
 .boss-rage-track {
   position: relative;
   flex: 1;
-  height: 7px;
+  height: 3px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(15, 23, 42, 0.72);
-  border: 1px solid rgba(251, 146, 60, 0.35);
 }
 
 .boss-rage-wrap.locked .boss-rage-track {
-  border-color: rgba(148, 163, 184, 0.28);
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .boss-rage-fill {
@@ -750,10 +751,10 @@ body {
 
 .boss-rage-label {
   flex: 0 0 auto;
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 800;
   color: #fed7aa;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
 }
 
 .boss-rage-wrap.locked .boss-rage-label {
@@ -762,6 +763,64 @@ body {
 
 .boss-rage-wrap.crazy .boss-rage-label {
   color: #fde047;
+}
+
+/* 终极三兄弟并排等宽迷你副血条 */
+.tri-brother-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.mini-brother-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  transition: opacity 0.25s ease;
+}
+
+.mini-brother-card.defeated {
+  opacity: 0.42;
+}
+
+.mini-brother-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fef3c7;
+  line-height: 1.1;
+}
+
+.frenzy-mini {
+  font-style: normal;
+  color: #fde047;
+}
+
+.mini-brother-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mini-brother-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.12s ease-out;
+}
+
+.mini-brother-fill.niulai {
+  background: linear-gradient(90deg, #b45309, #f59e0b);
+}
+
+.mini-brother-fill.daishu {
+  background: linear-gradient(90deg, #ca8a04, #fde047);
 }
 
 /* 活跃生肖/彩蛋 Boss 紧凑芯片栏 */
@@ -909,35 +968,57 @@ body {
    顶部公告横幅 & 底部微提示
    ========================================================================== */
 
+/* 纤细半透明丝带公告条（单行紧凑、绝不盖住屏幕中央主角区） */
 .alert-banner {
+  pointer-events: none;
   align-self: center;
-  margin-top: 8px;
+  margin-top: 4px;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 16px;
-  border-radius: 14px;
-  background: rgba(42, 16, 18, 0.9);
-  border: 1.5px solid rgba(255, 107, 107, 0.78);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  animation: bannerPop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 15, 25, 0.64);
+  border: 1px solid rgba(255, 107, 107, 0.62);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  max-width: min(560px, 92vw);
+  transition: opacity 0.28s ease;
+  animation: bannerPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .alert-banner.easter {
-  background: rgba(48, 36, 10, 0.92);
-  border-color: #ffd447;
+  background: rgba(34, 26, 10, 0.68);
+  border-color: rgba(255, 212, 71, 0.72);
 }
 
 .alert-banner.rage {
-  background: rgba(68, 10, 26, 0.94);
-  border-color: #ff2a5f;
+  background: rgba(48, 10, 20, 0.72);
+  border-color: rgba(255, 42, 95, 0.78);
+}
+
+.alert-banner.fake-win {
+  background: rgba(20, 48, 28, 0.78);
+  border-color: #4ade80;
+}
+
+.alert-banner.glitch-crack {
+  background: linear-gradient(125deg, rgba(80, 12, 24, 0.88) 0%, rgba(25, 12, 18, 0.90) 48%, rgba(127, 29, 29, 0.88) 100%);
+  border: 1.5px dashed #ff2a5f;
+  animation: glitchJitter 0.14s steps(2, end) infinite;
+}
+
+@keyframes glitchJitter {
+  0% { transform: translate(0, 0) skewX(0deg); }
+  25% { transform: translate(-2px, 1px) skewX(-3deg); }
+  50% { transform: translate(2px, -1px) skewX(3deg); }
+  75% { transform: translate(-1px, -1px) skewX(-2deg); }
+  100% { transform: translate(1px, 1px) skewX(2deg); }
 }
 
 .alert-banner.phase2-crimson {
-  background: linear-gradient(135deg, rgba(88, 10, 28, 0.96) 0%, rgba(46, 8, 52, 0.96) 100%);
-  border: 2px solid #facc15;
-  box-shadow: 0 10px 30px rgba(190, 18, 60, 0.55), inset 0 0 18px rgba(250, 204, 21, 0.2);
+  background: linear-gradient(135deg, rgba(64, 10, 24, 0.82) 0%, rgba(36, 8, 40, 0.82) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.82);
 }
 
 .alert-banner.phase2-crimson .alert-badge {
@@ -947,13 +1028,13 @@ body {
 
 .alert-banner.phase2-crimson .alert-title {
   color: #fef08a;
-  font-size: 15px;
+  font-size: 12.5px;
 }
 
 @keyframes bannerPop {
   from {
     opacity: 0;
-    transform: translateY(-12px) scale(0.95);
+    transform: translateY(-8px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -962,34 +1043,43 @@ body {
 }
 
 .alert-badge {
-  padding: 3px 8px;
+  flex: 0 0 auto;
+  padding: 2px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   background: #ef4444;
   color: #ffffff;
 }
 
-.alert-banner.easter .alert-badge {
+.alert-banner.easter .alert-badge,
+.alert-banner.fake-win .alert-badge {
   background: #ffd447;
   color: #3d2102;
 }
 
 .alert-text-wrap {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .alert-title {
-  font-size: 14px;
+  font-size: 12.5px;
   color: #fff9e6;
+  white-space: nowrap;
 }
 
 .alert-sub {
-  font-size: 12px;
-  color: rgba(255, 240, 200, 0.85);
+  font-size: 11px;
+  color: rgba(255, 240, 200, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .control-hint {
@@ -1747,8 +1837,24 @@ body {
   }
 
   .boss-bar-panel {
-    width: min(350px, 94vw);
-    padding: 5px 9px 6px;
+    width: min(320px, 92vw);
+    padding: 3px 7px;
+  }
+
+  .boss-hp-track {
+    height: 8px;
+  }
+
+  .boss-name {
+    font-size: 10.5px;
+  }
+
+  .boss-hp-num {
+    font-size: 10px;
+  }
+
+  .mini-brother-track {
+    height: 6px;
   }
 
   .boss-chips-row {
@@ -1757,23 +1863,23 @@ body {
   }
 
   .boss-chip {
-    min-width: 82px;
-    padding: 3px 6px 4px;
+    min-width: 78px;
+    padding: 2px 6px 3px;
   }
 
   .alert-banner {
-    margin-top: 4px;
-    padding: 6px 11px;
-    gap: 7px;
+    margin-top: 3px;
+    padding: 3px 10px;
+    gap: 5px;
     max-width: calc(100vw - 16px);
   }
 
   .alert-title {
-    font-size: 12.5px;
+    font-size: 11px;
   }
 
   .alert-sub {
-    font-size: 11px;
+    display: none;
   }
 
   /* 手机竖屏底部虚拟摇杆响应区：拇指自然落点居中偏左，避开系统底部手势条 */
@@ -2003,26 +2109,26 @@ body {
   }
 
   .boss-bar-panel {
-    width: min(320px, 46vw);
-    padding: 4px 9px 5px;
-    border-radius: 10px;
+    width: min(310px, 46vw);
+    padding: 3px 7px;
+    border-radius: 9px;
   }
 
   .boss-bar-top {
-    margin-bottom: 3px;
-    gap: 6px;
+    margin-bottom: 2px;
+    gap: 5px;
   }
 
   .boss-name {
-    font-size: 11px;
-  }
-
-  .boss-hp-num {
     font-size: 10.5px;
   }
 
+  .boss-hp-num {
+    font-size: 10px;
+  }
+
   .boss-hp-track {
-    height: 9px;
+    height: 8px;
   }
 
   .boss-chip {

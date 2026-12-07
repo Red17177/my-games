@@ -126,6 +126,8 @@
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
       'finalBossHpText', 'finalBossHpDelayed', 'finalBossHpFill',
       'finalBossRageWrap', 'finalBossRageFill', 'finalBossRageLabel',
+      'triBrotherRow', 'brotherNiulaiBar', 'brotherNiulaiFill', 'brotherNiulaiHpText', 'brotherNiulaiFrenzy',
+      'brotherDaishuBar', 'brotherDaishuFill', 'brotherDaishuHpText', 'brotherDaishuFrenzy',
       'activeBossChips',
       'btnMute', 'btnPause',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
@@ -427,8 +429,10 @@
     if (dom.alertTitle) dom.alertTitle.textContent = title || '';
     if (dom.alertSub) dom.alertSub.textContent = sub || '';
 
-    dom.alertBanner.classList.remove('hidden', 'easter', 'rage', 'phase2-crimson');
+    dom.alertBanner.classList.remove('hidden', 'easter', 'rage', 'phase2-crimson', 'fake-win', 'glitch-crack');
     if (styleType === 'easter') dom.alertBanner.classList.add('easter');
+    else if (styleType === 'fake_win') dom.alertBanner.classList.add('fake-win');
+    else if (styleType === 'glitch_crack') dom.alertBanner.classList.add('glitch-crack');
     else if (styleType === 'phase2_crimson') dom.alertBanner.classList.add('phase2-crimson');
     else if (styleType === 'rage' || styleType === 'final' || styleType === 'countdown') dom.alertBanner.classList.add('rage');
 
@@ -438,7 +442,7 @@
     }
     alertTimer = styleType === 'countdown'
       ? 1.8
-      : ((styleType === 'final' || styleType === 'rage' || styleType === 'phase2_crimson') ? 5.6 : 3.8);
+      : (styleType === 'fake_win' ? 10.5 : 2.4);
   }
 
   function hideAllModals() {
@@ -474,6 +478,7 @@
     controlHintTimer = 7.5;
     hudSyncTimer = 0;
 
+    if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
     if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
     if (dom.midBossBar) {
@@ -482,8 +487,10 @@
     }
     if (dom.finalBossBar) {
       dom.finalBossBar.classList.add('hidden');
-      dom.finalBossBar.classList.remove('phase-2');
+      dom.finalBossBar.classList.remove('phase-2', 'phase-3');
     }
+    if (dom.finalBossName) dom.finalBossName.textContent = '终极 Boss：大笑奶蛙';
+    if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.remove('hidden');
 
@@ -552,6 +559,37 @@
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
+        onFakeDeathStart: function () {
+          if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.remove('active');
+          showAlert('🎉 假胜利？！', '🎉 试炼通关？！', '所有危险已清空，趁机拾取战场血包与经验庆祝吧！', 'fake_win');
+        },
+        onFakeDeathGlitch: function () {
+          addScreenShake(8);
+          showAlert('⚠️ GLITCH', '⚠️ 通关……才怪！！', '地面开始震裂，倒地的大笑奶蛙手指抽动起来了！', 'glitch_crack');
+        },
+        onTrueReviveStance: function () {
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.add('phase-3');
+          }
+          if (dom.finalBossName) dom.finalBossName.textContent = '完全体·大笑奶蛙';
+          if (dom.finalBossPhaseBadge) {
+            dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
+            dom.finalBossPhaseBadge.textContent = '完全体 · 招架起手';
+          }
+          showAlert('🔥 真·最终战', '🔥 笑了十秒够了吧？完全体「大笑奶蛙」参上！', '左右武术招架蓄势中，全状态补满迎战！', 'phase2_crimson');
+        },
+        onTrueBattleStart: function () {
+          if (dom.finalBossPhaseBadge) {
+            dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
+            dom.finalBossPhaseBadge.textContent = '完全体 · 狂暴音波';
+          }
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.remove('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          showAlert('⚡ 三兄弟总攻', '🐂 牛来 & 🦘 袋鼠从屏幕外压境进场！', '击败大笑奶蛙三兄弟全部成员才算真正通关！', 'rage');
+        },
         onMidBossSpawn: function () {
           if (dom.midBossBar) {
             dom.midBossBar.classList.remove('hidden', 'phase-2');
@@ -596,8 +634,8 @@
             'rage'
           );
         },
-        onFinalBossDefeated: function () {
-          finishRun(true);
+        onFinalBossDefeated: function (boss, opts) {
+          finishRun(true, opts);
         }
       });
     }
@@ -670,8 +708,13 @@
       global.NaiwaAudio.stopNaigeJi();
     }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+    if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+    if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
     var curP = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
-    if (curP) curP.victoryLaugh = false;
+    if (curP) {
+      curP.victoryLaugh = false;
+      curP.fakeCelebrateTimer = 0;
+    }
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
@@ -683,18 +726,23 @@
     if (dom.startModal) dom.startModal.classList.remove('hidden');
   }
 
-  function finishRun(isVictory) {
+  function finishRun(isVictory, opts) {
     if (state === 'gameover' || state === 'victory') return;
     state = isVictory ? 'victory' : 'gameover';
+    var isTrueEnding = !!(isVictory && ((opts && opts.trueEnding) || (global.NaiwaEnemies && global.NaiwaEnemies.getStats && global.NaiwaEnemies.getStats().trueEndingAchieved)));
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
+    if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+    if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
 
     var p = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
+    if (p) p.fakeCelebrateTimer = 0;
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
     }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+    if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
     if (isVictory) {
       if (p) p.victoryLaugh = true;
       if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
@@ -726,17 +774,22 @@
       global.NaiwaAudio.playResult(isVictory);
     }
 
-    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋与通关奖励）
-    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (isVictory ? 5000 : 0);
+    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋与通关/真结局奖励）
+    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (isVictory ? 5000 : 0) + (isTrueEnding ? 8000 : 0);
     var uidText = '------------';
     var rankText = '未上榜';
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       try {
-        var res = global.PlayroomStore.submitScore('naiwa-trial', scoreVal, {
+        var submitMeta = {
           kills: eStats.kills,
           timeSec: secInt,
           victory: isVictory
-        });
+        };
+        if (isTrueEnding) {
+          submitMeta.trueEnding = true;
+          submitMeta.badge = '👑真结局';
+        }
+        var res = global.PlayroomStore.submitScore('naiwa-trial', scoreVal, submitMeta);
         if (res && res.uid) uidText = res.uid;
         if (res && res.rank > 0) rankText = '第 ' + res.rank + ' 名 (' + scoreVal + '分)';
         else rankText = scoreVal + ' 分';
@@ -747,17 +800,23 @@
 
     if (dom.resultBadge) {
       dom.resultBadge.className = 'brand-badge ' + (isVictory ? 'win-badge' : 'over-badge');
-      dom.resultBadge.textContent = isVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败';
+      dom.resultBadge.textContent = isTrueEnding
+        ? '👑 真结局通关 · TRUE ENDING'
+        : (isVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败');
     }
     if (dom.resultTitle) {
-      dom.resultTitle.textContent = isVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！';
+      dom.resultTitle.textContent = isTrueEnding
+        ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
+        : (isVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！');
     }
     if (dom.resultSub) {
-      dom.resultSub.textContent = isVictory
-        ? (eStats.earlyProvoked
-            ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
-            : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
-        : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！';
+      dom.resultSub.textContent = isTrueEnding
+        ? '你识破了奶蛙十秒诈死陷阱，硬刚完全体狂暴音波与「牛来」「袋鼠」三兄弟合围，成就传奇真结局！'
+        : (isVictory
+          ? (eStats.earlyProvoked
+              ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
+              : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
+          : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！');
     }
 
     if (dom.finalTimeVal) dom.finalTimeVal.textContent = formatTime(elapsedSec);
@@ -946,42 +1005,73 @@
       dom.midBossBar.classList.add('hidden');
     }
 
-    // 终极 Boss 双阶段大血条 + 二阶段橙红狂笑怒气条
+    // 终极 Boss 双阶段大血条 + 真·完全体三联紧凑副血条
     var fBoss = E ? E.getFinalBoss() : null;
-    if (fBoss && dom.finalBossBar) {
+    var tfState = E && E.getTrueFightState ? E.getTrueFightState() : null;
+    var isFakeDeath = !!(tfState && tfState.state === 'fake_death');
+    var isTrueBattleHud = !!(tfState && (tfState.state === 'true_battle' || tfState.state === 'revive_stance'));
+
+    if ((fBoss || isTrueBattleHud) && !isFakeDeath && dom.finalBossBar) {
       dom.finalBossBar.classList.remove('hidden');
-      var fPct = clamp((fBoss.hp / Math.max(1, fBoss.maxHp)) * 100, 0, 100);
+      var fPct = fBoss ? clamp((fBoss.hp / Math.max(1, fBoss.maxHp)) * 100, 0, 100) : 0;
       if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = fPct.toFixed(1) + '%';
       if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = fPct.toFixed(1) + '%';
-      if (dom.finalBossHpText) dom.finalBossHpText.textContent = Math.ceil(fPct) + '%';
+      if (dom.finalBossHpText) dom.finalBossHpText.textContent = fBoss ? (Math.ceil(fPct) + '%') : '已击败';
 
       if (dom.finalBossRageWrap && dom.finalBossRageFill && dom.finalBossRageLabel) {
-        var locked = fBoss.phase < 2;
-        var crazyActive = !locked && (fBoss.crazyLaughTimer || 0) > 0;
-        dom.finalBossRageWrap.classList.toggle('locked', locked);
-        dom.finalBossRageWrap.classList.toggle('crazy', crazyActive);
-        var ragePct = locked ? 0 : clamp(fBoss.rage || 0, 0, 100);
-        dom.finalBossRageFill.style.width = ragePct.toFixed(1) + '%';
-        if (locked) {
-          dom.finalBossRageLabel.textContent = '🔒 狂笑怒气 · 50% 血量解锁';
-        } else if (crazyActive) {
-          dom.finalBossRageLabel.textContent = '😂 疯狂大笑狂追 ' + fBoss.crazyLaughTimer.toFixed(1) + 's';
-        } else {
-          dom.finalBossRageLabel.textContent = '🔥 怒气 ' + Math.floor(ragePct) + '%';
+        if (isTrueBattleHud) {
+          dom.finalBossRageWrap.classList.remove('locked');
+          dom.finalBossRageWrap.classList.add('crazy');
+          dom.finalBossRageFill.style.width = '100%';
+          dom.finalBossRageLabel.textContent = fBoss ? '😂 狂暴音波常驻' : '👑 兄弟残局收割';
+        } else if (fBoss) {
+          var locked = fBoss.phase < 2;
+          var crazyActive = !locked && (fBoss.crazyLaughTimer || 0) > 0;
+          dom.finalBossRageWrap.classList.toggle('locked', locked);
+          dom.finalBossRageWrap.classList.toggle('crazy', crazyActive);
+          var ragePct = locked ? 0 : clamp(fBoss.rage || 0, 0, 100);
+          dom.finalBossRageFill.style.width = ragePct.toFixed(1) + '%';
+          if (locked) {
+            dom.finalBossRageLabel.textContent = '🔒 50%解锁狂笑';
+          } else if (crazyActive) {
+            dom.finalBossRageLabel.textContent = '😂 疯狂大笑 ' + fBoss.crazyLaughTimer.toFixed(1) + 's';
+          } else {
+            dom.finalBossRageLabel.textContent = '🔥 怒气 ' + Math.floor(ragePct) + '%';
+          }
         }
       }
-    } else if (dom.finalBossBar && !fBoss) {
+
+      if (dom.triBrotherRow && E && E.getBrotherBosses) {
+        var bros = E.getBrotherBosses();
+        var showBros = tfState && tfState.state === 'true_battle' && (bros.niulai || bros.daishu);
+        dom.triBrotherRow.classList.toggle('hidden', !showBros);
+        if (showBros) {
+          var syncBro = function (bro, barEl, fillEl, txtEl, frEl) {
+            if (!barEl) return;
+            var alive = !!(bro && !bro.dead);
+            var bp = alive ? clamp((bro.hp / Math.max(1, bro.maxHp)) * 100, 0, 100) : 0;
+            barEl.classList.toggle('defeated', !alive);
+            if (fillEl) fillEl.style.width = bp.toFixed(1) + '%';
+            if (txtEl) txtEl.textContent = alive ? (Math.ceil(bp) + '%') : '已击败';
+            if (frEl) frEl.classList.toggle('hidden', !(alive && (bro.frenzyTimer || 0) > 0));
+          };
+          syncBro(bros.niulai, dom.brotherNiulaiBar, dom.brotherNiulaiFill, dom.brotherNiulaiHpText, dom.brotherNiulaiFrenzy);
+          syncBro(bros.daishu, dom.brotherDaishuBar, dom.brotherDaishuFill, dom.brotherDaishuHpText, dom.brotherDaishuFrenzy);
+        }
+      }
+    } else if (dom.finalBossBar) {
       dom.finalBossBar.classList.add('hidden');
+      if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
     }
 
-    // 活跃生肖与已激怒彩蛋 Boss 紧凑芯片栏（未激怒驻守彩蛋不在顶部占格，保留小地图金点探索）
+    // 活跃生肖与已激怒彩蛋 Boss 紧凑芯片栏（未激怒驻守彩蛋及三联兄弟不在额外芯片重复占格）
     if (dom.activeBossChips && E) {
       var bosses = E.getActiveBosses();
       var html = '';
       var chipCount = 0;
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
         var b = bosses[i];
-        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige') continue;
+        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige' || b.bossCategory === 'brother') continue;
         if (b.bossCategory === 'easter' && b.peaceful) continue;
         chipCount++;
         var bp = clamp((b.hp / Math.max(1, b.maxHp)) * 100, 0, 100);
@@ -1220,11 +1310,16 @@
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
     }
 
-    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角（静态离屏缓存渐变，移动端防发烫）
-    if (R && R.drawPhase2Vignette && E && E.getFinalBossState && state !== 'menu') {
-      var fState = E.getFinalBossState();
-      if (fState && fState.active && fState.phase === 2) {
-        R.drawPhase2Vignette(ctx, viewW, viewH, visualTime, 1.0);
+    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角 & 完全体金红暗角（静态离屏缓存渐变，移动端防发烫）
+    if (R && E && state !== 'menu') {
+      var tfSt = E.getTrueFightState ? E.getTrueFightState() : null;
+      if (tfSt && (tfSt.state === 'true_battle' || tfSt.state === 'revive_stance') && R.drawTrueBattleVignette) {
+        R.drawTrueBattleVignette(ctx, viewW, viewH, visualTime);
+      } else if (R.drawPhase2Vignette && E.getFinalBossState) {
+        var fState = E.getFinalBossState();
+        if (fState && fState.active && fState.phase === 2) {
+          R.drawPhase2Vignette(ctx, viewW, viewH, visualTime, 1.0);
+        }
       }
     }
 

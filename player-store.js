@@ -85,7 +85,14 @@
       enabled: true,
       description: '记录割草试炼积分、存活/速通耗时与击杀数。',
       columns: [
-        { label: '存活/速通', render: function (e) { var t = safeNum((e.meta && e.meta.timeSec) || e.timeSec, 0); return t > 0 ? formatDuration(t) : '--'; } },
+        { label: '存活/速通', render: function (e) {
+          var t = safeNum((e.meta && e.meta.timeSec) || e.timeSec, 0);
+          var base = t > 0 ? formatDuration(t) : '--';
+          if (e.meta && e.meta.trueEnding) {
+            return '👑真结局 · ' + base;
+          }
+          return base;
+        } },
         { label: '击杀数', render: function (e) { return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只'; } }
       ]
     },

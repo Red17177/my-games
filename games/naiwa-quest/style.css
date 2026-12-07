@@ -251,37 +251,46 @@ html, body {
   font-weight: 900;
 }
 
-.touch-actions {
+.touch-fan-cluster {
   position: absolute;
-  right: 12px;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: grid;
-  grid-template-columns: repeat(4, 46px);
-  gap: 6px;
-  align-items: center;
-  justify-items: center;
+  right: 14px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 210px;
+  height: 190px;
   pointer-events: auto;
 }
 
 .t-act {
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 1.5px solid rgba(251, 191, 36, 0.65);
-  background: rgba(28, 14, 36, 0.78);
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  background: rgba(24, 12, 34, 0.78);
   color: #fff;
   font-weight: 800;
-  font-size: 12px;
+  font-size: 13px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  line-height: 1;
+  line-height: 1.05;
+  padding: 0;
 }
 
-.t-act small { font-size: 8.5px; color: #fde68a; }
-.t-lg { width: 54px; height: 54px; grid-column: span 2; font-size: 16px; }
-.t-atk { background: linear-gradient(135deg, #fde047, #ea580c); color: #211102; border-color: #fff; }
+.t-act small { font-size: 9px; color: #fde68a; margin-top: 1px; }
+.t-sm { width: 42px; height: 42px; font-size: 11px; }
+.t-lg { width: 58px; height: 58px; font-size: 17px; }
+.t-atk { width: 66px; height: 66px; background: linear-gradient(135deg, #fde047, #ea580c); color: #211102; border-color: #fff; font-size: 19px; }
+
+/* 右下扇形弧线排布：攻为核心，左/上外弧依次 跳 / 唱 / 跳砸 / Rap，外缘 无双 / 法宝 */
+.t-fan-atk { right: 4px; bottom: 4px; }
+.t-fan-jump { right: 76px; bottom: 6px; }
+.t-fan-u { right: 138px; bottom: 18px; border-color: #38bdf8; }
+.t-fan-i { right: 98px; bottom: 72px; border-color: #fb923c; }
+.t-fan-o { right: 28px; bottom: 84px; border-color: #f472b6; }
+.t-fan-h { right: 98px; bottom: 132px; border-color: #facc15; }
+.t-fan-f { right: 150px; bottom: 82px; border-color: #4ade80; }
 
 .modal-backdrop {
   position: absolute;

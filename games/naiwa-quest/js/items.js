@@ -74,7 +74,7 @@
     return {
       souls: 40,
       maxStageCleared: 0,
-      skillLevels: { u: 1, i: 1, o: 1, l: 1, h: 1 },
+      skillLevels: { u: 1, i: 1, o: 1, h: 1 },
       equipped: { weapon: w0, armor: a0, treasure: t0 },
       bag: []
     };
@@ -86,10 +86,16 @@
       var raw = global.localStorage.getItem(Cfg.SAVE_KEY);
       if (!raw) return def;
       var p = JSON.parse(raw);
+      var mergedSkills = {
+        u: (p.skillLevels && p.skillLevels.u) || 1,
+        i: (p.skillLevels && p.skillLevels.i) || 1,
+        o: (p.skillLevels && p.skillLevels.o) || 1,
+        h: (p.skillLevels && p.skillLevels.h) || 1
+      };
       return {
         souls: Math.max(0, Math.floor(Number(p.souls) || 0)),
         maxStageCleared: Math.min(5, Math.max(0, Math.floor(Number(p.maxStageCleared) || 0))),
-        skillLevels: Object.assign(def.skillLevels, p.skillLevels || {}),
+        skillLevels: mergedSkills,
         equipped: {
           weapon: (p.equipped && p.equipped.weapon) || def.equipped.weapon,
           armor: (p.equipped && p.equipped.armor) || def.equipped.armor,

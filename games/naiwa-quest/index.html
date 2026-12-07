@@ -52,29 +52,27 @@
       <div class="skill-bar hidden" id="desktopSkillBar">
         <span><kbd>J</kbd> 三段连击</span>
         <span><kbd>K</kbd> 二段跳</span>
-        <span><kbd>U</kbd> 升龙顶</span>
-        <span><kbd>I</kbd> 烈焰闪</span>
-        <span><kbd>O</kbd> 旋风斩</span>
-        <span><kbd>L</kbd> 震天吼</span>
-        <span><kbd>H</kbd> 捧腹无双</span>
+        <span><kbd>U</kbd> 🎤 唱·声波</span>
+        <span><kbd>I</kbd> 🤸 跳·铁山砸</span>
+        <span><kbd>O</kbd> 🎙️ Rap·嘴炮</span>
+        <span><kbd>H</kbd> 😂 捧腹无双</span>
         <span><kbd>F</kbd> 法宝</span>
       </div>
 
-      <!-- 移动端触控按键区 -->
+      <!-- 移动端触控按键区（左下移动 + 右下扇形 唱/跳/Rap 3技能大按钮） -->
       <div class="touch-controls hidden" id="touchControls">
         <div class="touch-dpad">
           <button type="button" class="t-dir" data-key="left">◀</button>
           <button type="button" class="t-dir" data-key="right">▶</button>
         </div>
-        <div class="touch-actions">
-          <button type="button" class="t-act t-sm" data-key="treasure">F<small>法宝</small></button>
-          <button type="button" class="t-act t-sm" data-key="musou">H<small>无双</small></button>
-          <button type="button" class="t-act t-sm" data-key="skillU">U<small>升龙</small></button>
-          <button type="button" class="t-act t-sm" data-key="skillI">I<small>烈焰</small></button>
-          <button type="button" class="t-act t-sm" data-key="skillO">O<small>旋风</small></button>
-          <button type="button" class="t-act t-sm" data-key="skillL">L<small>震吼</small></button>
-          <button type="button" class="t-act t-lg" data-key="jump">跳</button>
-          <button type="button" class="t-act t-lg t-atk" data-key="atk">攻</button>
+        <div class="touch-fan-cluster">
+          <button type="button" class="t-act t-fan-u" data-key="skillU">🎤<small>唱 U</small></button>
+          <button type="button" class="t-act t-fan-i" data-key="skillI">🤸<small>跳 I</small></button>
+          <button type="button" class="t-act t-fan-o" data-key="skillO">🎙️<small>Rap O</small></button>
+          <button type="button" class="t-act t-sm t-fan-h" data-key="musou">😂<small>无双</small></button>
+          <button type="button" class="t-act t-sm t-fan-f" data-key="treasure">F<small>法宝</small></button>
+          <button type="button" class="t-act t-lg t-fan-jump" data-key="jump">跳</button>
+          <button type="button" class="t-act t-lg t-atk t-fan-atk" data-key="atk">攻</button>
         </div>
       </div>
 

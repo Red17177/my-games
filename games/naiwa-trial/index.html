@@ -46,9 +46,9 @@
     <div class="timer-capsule" aria-live="off">
       <div class="timer-main">
         <span id="hudTimer" class="timer-digits num-tabular">00:00</span>
-        <span class="timer-target">/ 05:00</span>
+        <span class="timer-target">/ 07:00</span>
       </div>
-      <span id="hudWaveLabel" class="wave-label">00:00 草地热身 · 00:22 奶牛首秀</span>
+      <span id="hudWaveLabel" class="wave-label">00:00 草地热身 · 00:20 奶牛首秀</span>
     </div>
 
     <!-- 主 HUD 浮层（不阻挡画布触控，交互组件单独开启 pointer-events 防误触摇杆） -->
@@ -132,7 +132,24 @@
               <div class="boss-rage-track">
                 <div id="finalBossRageFill" class="boss-rage-fill" style="width: 0%;"></div>
               </div>
-              <span id="finalBossRageLabel" class="boss-rage-label">🔒 狂笑怒气 · 50% 血量解锁</span>
+              <span id="finalBossRageLabel" class="boss-rage-label">🔒 50%解锁狂笑</span>
+            </div>
+            <!-- 终极三兄弟总决战：第 2 行左右并排等宽迷你副血条 -->
+            <div id="triBrotherRow" class="tri-brother-row hidden">
+              <div id="brotherNiulaiBar" class="mini-brother-card">
+                <div class="mini-brother-head">
+                  <span>🐂 牛来 <em id="brotherNiulaiFrenzy" class="frenzy-mini hidden">⚡</em></span>
+                  <span id="brotherNiulaiHpText" class="num-tabular">100%</span>
+                </div>
+                <div class="mini-brother-track"><div id="brotherNiulaiFill" class="mini-brother-fill niulai" style="width: 100%;"></div></div>
+              </div>
+              <div id="brotherDaishuBar" class="mini-brother-card">
+                <div class="mini-brother-head">
+                  <span>🦘 袋鼠 <em id="brotherDaishuFrenzy" class="frenzy-mini hidden">⚡</em></span>
+                  <span id="brotherDaishuHpText" class="num-tabular">100%</span>
+                </div>
+                <div class="mini-brother-track"><div id="brotherDaishuFill" class="mini-brother-fill daishu" style="width: 100%;"></div></div>
+              </div>
             </div>
           </div>
 

@@ -6,10 +6,9 @@
   var GROUND_Y = 445;
 
   var SKILLS = [
-    { key: 'U', id: 'u', name: '升龙肚皮顶', mp: 14, cd: 3.0, desc: '挑飞敌人接空中连击' },
-    { key: 'I', id: 'i', name: '狂笑烈焰闪', mp: 18, cd: 4.5, desc: '无敌位移+金色残影延迟爆' },
-    { key: 'O', id: 'o', name: '旋风大笑斩', mp: 24, cd: 6.0, desc: '6段高频霸体连击' },
-    { key: 'L', id: 'l', name: '捧腹震天吼', mp: 35, cd: 9.0, desc: '5段全屏重击+眩晕Boss 1.5s' },
+    { key: 'U', id: 'u', name: '【唱】声波狂想曲', mp: 16, cd: 3.8, desc: '仰头高歌扩散金色音符声波，中大范围AOE并震晕打断Boss施法' },
+    { key: 'I', id: 'i', name: '【跳】魔性铁山跳砸', mp: 18, cd: 4.4, desc: '空中鬼畜回旋带无敌帧随后俯冲重砸，挑飞敌人震碎机关' },
+    { key: 'O', id: 'o', name: '【Rap】疾风嘴炮连打', mp: 22, cd: 5.5, desc: '霸体高速连喷Yo!/Check!/哈!弹幕，狂飙连击与高额削韧' },
     { key: 'H', id: 'h', name: '捧腹无双', mp: 0, cd: 14.0, desc: '10秒金身狂笑(+35%攻速 +40%暴击 回血)' }
   ];
 

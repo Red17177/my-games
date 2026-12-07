@@ -65,12 +65,31 @@
   }
 
   function playSkill(id) {
-    if (id === 'l' || id === 'h') {
+    if (id === 'u') {
+      // 唱：高歌三连音旋律
+      tone('sine', 523, 659, 0.14, 0.22, 0);
+      tone('sine', 659, 784, 0.14, 0.22, 0.08);
+      tone('triangle', 784, 1046, 0.24, 0.24, 0.16);
+    } else if (id === 'i') {
+      // 跳砸：高跃回旋 + 重落地轰鸣
+      tone('sine', 300, 720, 0.14, 0.20, 0);
+      tone('sawtooth', 180, 58, 0.24, 0.25, 0.20);
+    } else if (id === 'o') {
+      // Rap：节奏鼓点连拍
+      tone('square', 220, 140, 0.06, 0.16, 0);
+      tone('triangle', 420, 290, 0.06, 0.18, 0.08);
+      tone('square', 260, 160, 0.06, 0.16, 0.16);
+    } else if (id === 'h') {
       tone('sawtooth', 240, 520, 0.25, 0.25, 0);
       tone('triangle', 520, 980, 0.28, 0.22, 0.08);
     } else {
       tone('triangle', 340, 740, 0.15, 0.2, 0);
     }
+  }
+
+  function playBarrelBoom() {
+    tone('sawtooth', 165, 42, 0.34, 0.28, 0);
+    tone('triangle', 320, 90, 0.22, 0.20, 0.03);
   }
 
   function playLoot() {
@@ -89,6 +108,7 @@
     playHit: playHit,
     playJump: playJump,
     playSkill: playSkill,
+    playBarrelBoom: playBarrelBoom,
     playLoot: playLoot,
     setMuted: setMuted,
     getMuted: function () { return muted; },

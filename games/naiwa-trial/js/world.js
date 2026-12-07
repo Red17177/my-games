@@ -74,13 +74,20 @@
   function getMedkitSpawnSettings() {
     var cfg = getCfg();
     var mCfg = (cfg.WORLD && cfg.WORLD.medkit) || {};
+    var E = global.NaiwaEnemies;
+    var isTrueBattle = !!(E && typeof E.isTrueBattleActive === 'function' && E.isTrueBattleActive());
     var isFinal = isFinalBossBattleActive();
-    var mult = isFinal ? (mCfg.finalBossRateMult || 3.0) : (mCfg.normalRateMult || 1.5);
-    var maxActive = isFinal ? (mCfg.finalBossMaxActive || 12) : (mCfg.normalMaxActive || 6);
+    var mult = isTrueBattle
+      ? (mCfg.trueBattleRateMult || 3.5)
+      : (isFinal ? (mCfg.finalBossRateMult || 3.0) : (mCfg.normalRateMult || 1.5));
+    var maxActive = isTrueBattle
+      ? (mCfg.trueBattleMaxActive || 14)
+      : (isFinal ? (mCfg.finalBossMaxActive || 12) : (mCfg.normalMaxActive || 6));
     var minInt = (mCfg.baseIntervalMin || 30) / mult;
     var maxInt = (mCfg.baseIntervalMax || 45) / mult;
     return {
       isFinal: isFinal,
+      isTrueBattle: isTrueBattle,
       mult: mult,
       maxActive: maxActive,
       intervalMin: minInt,

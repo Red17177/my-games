@@ -1097,6 +1097,134 @@
     o.stop(t + 0.06);
   }
 
+  function playFakeVictoryFanfare() {
+    if (!canPlay('fake_win', 500)) return;
+    var t = ctx.currentTime;
+    var notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    for (var i = 0; i < notes.length; i++) {
+      var st = t + i * 0.085;
+      var o = ctx.createOscillator();
+      var g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(notes[i], st);
+      g.gain.setValueAtTime(0.001, st);
+      g.gain.linearRampToValueAtTime(0.24, st + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, st + 0.36);
+      o.connect(g);
+      g.connect(compressor);
+      bindAutoDisconnect(o, [g]);
+      o.start(st);
+      o.stop(st + 0.38);
+    }
+  }
+
+  function playGlitchCrack() {
+    if (!canPlay('glitch_crack', 220)) return;
+    var t = ctx.currentTime;
+    var n = ctx.createBufferSource();
+    n.buffer = noiseBuffer;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, t);
+    bp.frequency.exponentialRampToValueAtTime(340, t + 0.28);
+    bp.Q.setValueAtTime(2.5, t);
+    var ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.32, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+    n.connect(bp);
+    bp.connect(ng);
+    ng.connect(compressor);
+    bindAutoDisconnect(n, [bp, ng]);
+    n.start(t, 0.08, 0.32);
+
+    var o = ctx.createOscillator();
+    var og = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(310, t);
+    o.frequency.setValueAtTime(145, t + 0.08);
+    o.frequency.setValueAtTime(420, t + 0.15);
+    o.frequency.exponentialRampToValueAtTime(90, t + 0.32);
+    og.gain.setValueAtTime(0.18, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.33);
+    o.connect(og);
+    og.connect(compressor);
+    bindAutoDisconnect(o, [og]);
+    o.start(t);
+    o.stop(t + 0.35);
+  }
+
+  function playMartialWhoosh() {
+    if (!canPlay('martial_whoosh', 140)) return;
+    var t = ctx.currentTime;
+    var n = ctx.createBufferSource();
+    n.buffer = noiseBuffer;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(550, t);
+    bp.frequency.exponentialRampToValueAtTime(1850, t + 0.09);
+    bp.frequency.exponentialRampToValueAtTime(480, t + 0.24);
+    bp.Q.setValueAtTime(1.8, t);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.30, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    n.connect(bp);
+    bp.connect(g);
+    g.connect(compressor);
+    bindAutoDisconnect(n, [bp, g]);
+    n.start(t, 0.12, 0.28);
+
+    var o = ctx.createOscillator();
+    var og = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.exponentialRampToValueAtTime(75, t + 0.18);
+    og.gain.setValueAtTime(0.22, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.20);
+    o.connect(og);
+    og.connect(compressor);
+    bindAutoDisconnect(o, [og]);
+    o.start(t);
+    o.stop(t + 0.22);
+  }
+
+  function playBullRoar() {
+    if (!canPlay('bull_roar', 300)) return;
+    var t = ctx.currentTime;
+    var o = ctx.createOscillator();
+    var og = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(125, t);
+    o.frequency.exponentialRampToValueAtTime(62, t + 0.42);
+    og.gain.setValueAtTime(0.001, t);
+    og.gain.linearRampToValueAtTime(0.26, t + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+    o.connect(og);
+    og.connect(compressor);
+    bindAutoDisconnect(o, [og]);
+    o.start(t);
+    o.stop(t + 0.46);
+  }
+
+  function playBoingJump() {
+    if (!canPlay('boing_jump', 120)) return;
+    var t = ctx.currentTime;
+    var o = ctx.createOscillator();
+    var og = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(175, t);
+    o.frequency.exponentialRampToValueAtTime(520, t + 0.16);
+    o.frequency.exponentialRampToValueAtTime(340, t + 0.24);
+    og.gain.setValueAtTime(0.001, t);
+    og.gain.linearRampToValueAtTime(0.22, t + 0.02);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    o.connect(og);
+    og.connect(compressor);
+    bindAutoDisconnect(o, [og]);
+    o.start(t);
+    o.stop(t + 0.28);
+  }
+
   function playResult(isWin) {
     if (!canPlay('result', 300)) return;
     var t = ctx.currentTime;
@@ -1154,6 +1282,11 @@
     playPickup: playPickup,
     playThunder: playThunder,
     playUiClick: playUiClick,
+    playFakeVictoryFanfare: playFakeVictoryFanfare,
+    playGlitchCrack: playGlitchCrack,
+    playMartialWhoosh: playMartialWhoosh,
+    playBullRoar: playBullRoar,
+    playBoingJump: playBoingJump,
     playResult: playResult
   };
 })(window);

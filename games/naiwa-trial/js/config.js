@@ -183,8 +183,10 @@
     medkit: {
       normalRateMult: 1.5,
       finalBossRateMult: 3.0,
+      trueBattleRateMult: 3.5,
       normalMaxActive: 6,
       finalBossMaxActive: 12,
+      trueBattleMaxActive: 14,
       baseIntervalMin: 30,
       baseIntervalMax: 45,
       chestBonusChance: 0.50
@@ -1180,6 +1182,107 @@
       crazyLaughSpeedMult: 1.60,
       crazyLaughPulseInterval: 0.80,
       crazyLaughWaveRadius: 195
+    },
+    trueForm: {
+      badge: '真·完全体 · 狂暴音波',
+      hp: 540000,
+      radius: 118,
+      speed: 158,
+      contactDamage: 72,
+      fakeDeathDuration: 10.0,
+      glitchStartSec: 8.0,
+      fakeCelebrateDuration: 8.0,
+      stanceDuration: 2.5,
+      stanceLeftStart: 0.5,
+      stanceRightStart: 1.25,
+      rageWaveIntervalMin: 2.2,
+      rageWaveIntervalMax: 2.8,
+      rageWaveRadius: 390,
+      rageWaveSpeed: 340,
+      rageWaveDamage: 14,
+      frenzyDuration: 6.0,
+      frenzySpeedMult: 1.30,
+      frenzyFreqMult: 1.30,
+      frenzyDmgMult: 1.20,
+      frenzyScale: 1.12,
+      medkitRateMult: 3.5,
+      palmDashCooldown: 5.5,
+      palmDashSpeed: 490,
+      palmDashDamage: 54,
+      laughBarrageCooldown: 3.4
+    }
+  };
+
+  /* ------------------------------------------------------------------------
+     【真结局召唤兄弟 Boss】牛来 & 袋鼠（中期大 Boss 规格，75~110s 三兄弟决战校准）
+     ------------------------------------------------------------------------ */
+  var BROTHER_BOSSES = {
+    niulai: {
+      id: 'niulai',
+      name: '兄弟 Boss：牛来',
+      shortName: '牛来',
+      icon: '🐂',
+      radius: 62,
+      hp: 270000,
+      speed: 148,
+      contactDamage: 46,
+      chargeCooldown: 6.2,
+      chargeWindup: 0.75,
+      chargeSpeed: 480,
+      chargeDuration: 0.78,
+      chargeDamage: 56,
+      slamCooldown: 7.4,
+      slamWindup: 0.72,
+      slamWaves: 3,
+      slamMaxRadius: 290,
+      slamDamage: 24,
+      roarCooldown: 8.6,
+      roarRadius: 190,
+      roarProjCount: 4,
+      roarProjSpeed: 255,
+      roarProjDamage: 34,
+      rewards: {
+        medkitDrops: 2,
+        goldOrbs: 10,
+        freeUpgradeChoices: 1
+      }
+    },
+    daishu: {
+      id: 'daishu',
+      name: '兄弟 Boss：袋鼠',
+      shortName: '袋鼠',
+      icon: '🦘',
+      radius: 56,
+      hp: 250000,
+      speed: 162,
+      contactDamage: 40,
+      hopCooldown: 6.6,
+      hopWindup: 0.60,
+      hopCount: 3,
+      hopDuration: 0.56,
+      hopFrenzyDuration: 0.44,
+      hopHeight: 135,
+      hopLandingRadius: 112,
+      hopDamage: 32,
+      hopFrenzyPuffCount: 3,
+      hopFrenzyPuffSpeed: 235,
+      hopFrenzyPuffDamage: 22,
+      tailCooldown: 7.0,
+      tailWindup: 0.52,
+      tailRange: 175,
+      tailBladeSpeed: 330,
+      tailBladeDamage: 34,
+      bellySlideCooldown: 6.2,
+      bellySlideWindup: 0.48,
+      bellySlideSpeed: 440,
+      bellySlideDur: 0.46,
+      bellySlideDamage: 38,
+      bellyRecoveryDur: 0.38,
+      rewards: {
+        medkitDrops: 2,
+        goldOrbs: 10,
+        freeUpgradeChoices: 1
+      }
     }
   };
 
@@ -1573,6 +1676,7 @@
     EASTER_BOSSES: EASTER_BOSSES,
     MID_BOSS_NAIGE: MID_BOSS_NAIGE,
     FINAL_BOSS: FINAL_BOSS,
+    BROTHER_BOSSES: BROTHER_BOSSES,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     PASSIVE_SKILLS: PASSIVE_SKILLS,
     ACTIVE_SKILL_MAP: ACTIVE_SKILL_MAP,
