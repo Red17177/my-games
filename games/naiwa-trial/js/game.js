@@ -121,6 +121,8 @@
       'hudKills', 'hudZodiacDefeated',
       'hudLevelBadge', 'hudHpText', 'hudHpDelayed', 'hudHpFill',
       'hudTimer', 'hudWaveLabel', 'hudRelicBadges',
+      'midBossBar', 'midBossPhaseBadge', 'midBossName',
+      'midBossHpText', 'midBossHpDelayed', 'midBossHpFill', 'midBossMeta',
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
       'finalBossHpText', 'finalBossHpDelayed', 'finalBossHpFill',
       'finalBossRageWrap', 'finalBossRageFill', 'finalBossRageLabel',
@@ -458,8 +460,10 @@
 
   function startNewRun() {
     hideAllModals();
-    if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
-      global.NaiwaAudio.stopFinaleLaugh();
+    if (global.NaiwaAudio) {
+      if (global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
+      if (global.NaiwaAudio.stopNaigeJi) global.NaiwaAudio.stopNaigeJi();
+      if (global.NaiwaAudio.preloadNaigeJi) global.NaiwaAudio.preloadNaigeJi();
     }
     elapsedSec = 0;
     accumulator = 0;
@@ -472,6 +476,10 @@
 
     if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
+    if (dom.midBossBar) {
+      dom.midBossBar.classList.add('hidden');
+      dom.midBossBar.classList.remove('phase-2');
+    }
     if (dom.finalBossBar) {
       dom.finalBossBar.classList.add('hidden');
       dom.finalBossBar.classList.remove('phase-2');
@@ -524,7 +532,11 @@
         onFinalBossSpawn: function () {
           finalCountdownActive = false;
           finalCountdownSec = 0;
-          if (dom.finalBossBar) {
+          if (dom.midBossBar) {
+      dom.midBossBar.classList.add('hidden');
+      dom.midBossBar.classList.remove('phase-2');
+    }
+    if (dom.finalBossBar) {
             dom.finalBossBar.classList.remove('hidden', 'phase-2');
           }
           if (dom.finalBossPhaseBadge) {
@@ -540,13 +552,36 @@
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
+        onMidBossSpawn: function () {
+          if (dom.midBossBar) {
+            dom.midBossBar.classList.remove('hidden', 'phase-2');
+          }
+          if (dom.midBossPhaseBadge) {
+            dom.midBossPhaseBadge.className = 'boss-phase-badge phase-1';
+            dom.midBossPhaseBadge.textContent = '一阶段 · 粘土胖鸽';
+          }
+        },
+        onMidBossPhase2: function () {
+          if (dom.midBossBar) dom.midBossBar.classList.add('phase-2');
+          if (dom.midBossPhaseBadge) {
+            dom.midBossPhaseBadge.className = 'boss-phase-badge phase-2';
+            dom.midBossPhaseBadge.textContent = '二阶段 · 圣翼觉醒';
+          }
+        },
+        onMidBossDefeated: function () {
+          if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+        },
         onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
           finalCountdownActive = false;
           finalCountdownSec = 0;
           redAlarmTimer = 3.6;
           addScreenShake(26);
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
-          if (dom.finalBossBar) {
+          if (dom.midBossBar) {
+      dom.midBossBar.classList.add('hidden');
+      dom.midBossBar.classList.remove('phase-2');
+    }
+    if (dom.finalBossBar) {
             dom.finalBossBar.classList.remove('hidden', 'phase-2');
           }
           if (dom.finalBossPhaseBadge) {
@@ -594,6 +629,9 @@
     if (global.NaiwaAudio && global.NaiwaAudio.pauseFinaleLaugh) {
       global.NaiwaAudio.pauseFinaleLaugh();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
+      global.NaiwaAudio.stopNaigeJi();
+    }
 
     var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : { kills: 0 };
     if (dom.pauseTimeVal) dom.pauseTimeVal.textContent = formatTime(elapsedSec);
@@ -628,6 +666,10 @@
     if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
       global.NaiwaAudio.stopFinaleLaugh();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
+      global.NaiwaAudio.stopNaigeJi();
+    }
+    if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     var curP = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
     if (curP) curP.victoryLaugh = false;
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
@@ -649,6 +691,10 @@
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
 
     var p = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
+    if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
+      global.NaiwaAudio.stopNaigeJi();
+    }
+    if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     if (isVictory) {
       if (p) p.victoryLaugh = true;
       if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
@@ -883,6 +929,23 @@
     if (dom.hudKills) dom.hudKills.textContent = String(eStats.kills);
     if (dom.hudZodiacDefeated) dom.hudZodiacDefeated.textContent = eStats.zodiacDefeated + '/12';
 
+    // 中期大 Boss「奶鸽」专属独立血条
+    var mBoss = E && E.getMidBoss ? E.getMidBoss() : null;
+    if (mBoss && dom.midBossBar) {
+      dom.midBossBar.classList.remove('hidden');
+      dom.midBossBar.classList.toggle('phase-2', (mBoss.phase || 1) >= 2);
+      var mPct = clamp((mBoss.hp / Math.max(1, mBoss.maxHp)) * 100, 0, 100);
+      if (dom.midBossHpFill) dom.midBossHpFill.style.width = mPct.toFixed(1) + '%';
+      if (dom.midBossHpDelayed) dom.midBossHpDelayed.style.width = mPct.toFixed(1) + '%';
+      if (dom.midBossHpText) dom.midBossHpText.textContent = Math.ceil(mPct) + '%';
+      if (dom.midBossMeta && E.getMidBossMetaCounts) {
+        var cnts = E.getMidBossMetaCounts();
+        dom.midBossMeta.textContent = '🥚 场中奶蛋 ' + cnts.eggs + ' · 🐥 篮球鸡仔 ' + cnts.chicks;
+      }
+    } else if (dom.midBossBar && !mBoss) {
+      dom.midBossBar.classList.add('hidden');
+    }
+
     // 终极 Boss 双阶段大血条 + 二阶段橙红狂笑怒气条
     var fBoss = E ? E.getFinalBoss() : null;
     if (fBoss && dom.finalBossBar) {
@@ -918,7 +981,7 @@
       var chipCount = 0;
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
         var b = bosses[i];
-        if (b.bossCategory === 'final') continue;
+        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige') continue;
         if (b.bossCategory === 'easter' && b.peaceful) continue;
         chipCount++;
         var bp = clamp((b.hp / Math.max(1, b.maxHp)) * 100, 0, 100);

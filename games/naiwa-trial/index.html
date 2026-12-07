@@ -99,8 +99,23 @@
           </div>
         </div>
 
-        <!-- 顶部居中：Boss 双阶段血条 + 活跃生肖/彩蛋芯片（无 Boss 时零占用） -->
+        <!-- 顶部居中：中期奶鸽血条 + 终极 Boss 双阶段血条 + 活跃生肖/彩蛋芯片（无 Boss 时零占用） -->
         <div class="hud-center">
+          <!-- 中期大 Boss「奶鸽」专属独立双段血条 -->
+          <div id="midBossBar" class="boss-bar-panel naige-bar hidden" role="status" aria-live="polite">
+            <div class="boss-bar-top">
+              <span id="midBossPhaseBadge" class="boss-phase-badge phase-1">一阶段 · 粘土胖鸽</span>
+              <strong id="midBossName" class="boss-name">中期大 Boss：奶鸽</strong>
+              <span id="midBossHpText" class="boss-hp-num num-tabular">100%</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="midBossHpDelayed" class="boss-hp-delayed" style="width: 100%;"></div>
+              <div id="midBossHpFill" class="boss-hp-fill" style="width: 100%;"></div>
+              <div class="boss-phase-divider" title="50% 血量展开圣洁天使翅膀！"></div>
+            </div>
+            <div id="midBossMeta" class="mid-boss-meta">🥚 场中奶蛋 0 · 🐥 篮球鸡仔 0</div>
+          </div>
+
           <!-- 终极 Boss 双阶段大血条（奶蛙降临或激战时显示） -->
           <div id="finalBossBar" class="boss-bar-panel hidden" role="status" aria-live="polite">
             <div class="boss-bar-top">
@@ -158,9 +173,9 @@
     <!-- 开始界面弹窗 -->
     <div id="startModal" class="modal-backdrop poster-modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
       <div class="poster-top-bar">
-        <div class="brand-badge">ROGUELIKE 割草生存 · 5分钟快节奏试炼</div>
+        <div class="brand-badge">ROGUELIKE 割草生存 · 7分钟史诗试炼</div>
         <h1 id="startTitle" class="game-title">奶蛙的试炼</h1>
-        <p class="game-subtitle">单挑 12 生肖阶段 Boss · 挑战 5 大彩蛋圣物 · 决战半血怒气狂笑终极奶蛙！</p>
+        <p class="game-subtitle">击败奶鸡唤醒 02:25 圣羽奶鸽与篮球鸡仔潮，收割 12 生肖与 5 圣物，决战 07:00 终极大笑奶蛙！</p>
         <div class="best-record-bar">
           <span>🏆 最佳生存：<strong id="startBestTime">00:00</strong></span>
           <span>🔥 通关：<strong id="startClears">0 次</strong></span>

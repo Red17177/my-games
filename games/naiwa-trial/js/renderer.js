@@ -1326,10 +1326,29 @@
         同时完整映射 config.js 的 id：slime, ant, mantis, beetle, fly
      ======================================================================== */
   var minionSpriteCache = {};
+  var naigeSpriteCache = {};
   var phase2VignetteCanvas = null;
   var mochiSpriteCanvas = null;
   var tangyuanSpriteCanvas = null;
   var cloudSpriteCanvas = null;
+  var basketballSpriteCanvas = null;
+
+  function getCachedOffscreen(cacheObj, key, half, drawFn) {
+    if (cacheObj[key]) return cacheObj[key];
+    if (typeof document === 'undefined') return null;
+    var scale = 2;
+    var size = half * 2;
+    var c = document.createElement('canvas');
+    c.width = size * scale;
+    c.height = size * scale;
+    var gctx = c.getContext('2d');
+    if (!gctx) return null;
+    gctx.scale(scale, scale);
+    gctx.translate(half, half);
+    drawFn(gctx);
+    cacheObj[key] = { canvas: c, half: half };
+    return cacheObj[key];
+  }
 
   function getMinionCacheSize() {
     return Object.keys(minionSpriteCache).length;
@@ -1620,15 +1639,295 @@
     return minionSpriteCache[key];
   }
 
+  function renderNaigeEggToCtx(gctx, r) {
+    var eg = gctx.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.1, 0, 0, r * 1.25);
+    eg.addColorStop(0, '#FFFDF6');
+    eg.addColorStop(0.45, '#FFEFA1');
+    eg.addColorStop(0.85, '#F2C14E');
+    eg.addColorStop(1, '#C98A1A');
+    gctx.fillStyle = eg;
+    gctx.beginPath();
+    gctx.moveTo(0, -r * 1.15);
+    gctx.bezierCurveTo(r * 0.72, -r * 1.12, r * 1.02, -r * 0.10, r * 0.88, r * 0.56);
+    gctx.bezierCurveTo(r * 0.74, r * 1.04, -r * 0.74, r * 1.04, -r * 0.88, r * 0.56);
+    gctx.bezierCurveTo(-r * 1.02, -r * 0.10, -r * 0.72, -r * 1.12, 0, -r * 1.15);
+    gctx.closePath();
+    gctx.fill();
+
+    // 粉糯蛋壳柔光斑点
+    drawClayGloss(gctx, -r * 0.28, -r * 0.45, r * 0.26, r * 0.14, -0.45, 0.72);
+    gctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+    gctx.beginPath();
+    gctx.arc(r * 0.32, r * 0.18, r * 0.12, 0, TWO_PI);
+    gctx.arc(-r * 0.36, r * 0.35, r * 0.09, 0, TWO_PI);
+    gctx.fill();
+  }
+
+  function renderBasketballToCtx(gctx, br) {
+    var bg = gctx.createRadialGradient(-br * 0.28, -br * 0.28, br * 0.1, 0, 0, br * 1.05);
+    bg.addColorStop(0, '#FB923C');
+    bg.addColorStop(0.6, '#EA580C');
+    bg.addColorStop(1, '#9A3412');
+    gctx.fillStyle = bg;
+    gctx.beginPath();
+    gctx.arc(0, 0, br, 0, TWO_PI);
+    gctx.fill();
+
+    gctx.strokeStyle = '#1C1917';
+    gctx.lineWidth = Math.max(1.5, br * 0.14);
+    gctx.beginPath();
+    gctx.arc(0, 0, br - gctx.lineWidth * 0.4, 0, TWO_PI);
+    gctx.stroke();
+
+    // 经典篮球横纵黑线与左右弧线
+    gctx.beginPath();
+    gctx.moveTo(-br * 0.92, 0);
+    gctx.lineTo(br * 0.92, 0);
+    gctx.moveTo(0, -br * 0.92);
+    gctx.lineTo(0, br * 0.92);
+    gctx.stroke();
+
+    gctx.beginPath();
+    gctx.arc(-br * 0.85, 0, br * 0.68, -0.88, 0.88);
+    gctx.stroke();
+    gctx.beginPath();
+    gctx.arc(br * 0.85, 0, br * 0.68, Math.PI - 0.88, Math.PI + 0.88);
+    gctx.stroke();
+  }
+
+  function getBasketballProjSprite(r) {
+    var br = Math.max(8, Math.round(r || 10));
+    var key = 'bball_proj_' + br;
+    return getCachedOffscreen(naigeSpriteCache, key, Math.ceil(br * 1.4), function (gctx) {
+      renderBasketballToCtx(gctx, br);
+    });
+  }
+
+  function renderBasketballChickToCtx(gctx, r) {
+    // 1) 右侧橙色黑纹经典篮球（严格还原图 1 右肩旁露出部分）
+    gctx.save();
+    gctx.translate(r * 0.78, r * 0.44);
+    renderBasketballToCtx(gctx, r * 0.48);
+    gctx.restore();
+
+    // 2) 圆润明黄 Q 版小鸡仔头身
+    var cg = gctx.createRadialGradient(-r * 0.22, -r * 0.25, r * 0.1, 0, -r * 0.05, r * 1.15);
+    cg.addColorStop(0, '#FFF7A8');
+    cg.addColorStop(0.55, '#FACC15');
+    cg.addColorStop(1, '#CA8A04');
+    gctx.fillStyle = cg;
+    gctx.strokeStyle = '#3B2314';
+    gctx.lineWidth = Math.max(1.5, r * 0.09);
+    gctx.beginPath();
+    gctx.ellipse(0, -r * 0.08, r * 0.94, r * 0.88, 0, 0, TWO_PI);
+    gctx.fill();
+    gctx.stroke();
+
+    // 3) 黑色背带裤 + 白色背带与领口白边（图 1 经典款）
+    gctx.fillStyle = '#18181B';
+    gctx.beginPath();
+    gctx.moveTo(-r * 0.82, r * 0.38);
+    gctx.quadraticCurveTo(-r * 0.72, r * 0.30, 0, r * 0.44);
+    gctx.quadraticCurveTo(r * 0.72, r * 0.30, r * 0.82, r * 0.38);
+    gctx.lineTo(r * 0.88, r * 0.96);
+    gctx.quadraticCurveTo(0, r * 1.06, -r * 0.88, r * 0.96);
+    gctx.closePath();
+    gctx.fill();
+
+    // 两条清晰白色背带 + V 形白领边
+    gctx.strokeStyle = '#F8FAFC';
+    gctx.lineWidth = Math.max(2, r * 0.14);
+    gctx.lineCap = 'round';
+    gctx.beginPath();
+    gctx.moveTo(-r * 0.48, r * 0.38);
+    gctx.lineTo(-r * 0.38, r * 0.96);
+    gctx.moveTo(r * 0.48, r * 0.38);
+    gctx.lineTo(r * 0.38, r * 0.96);
+    gctx.stroke();
+    gctx.lineWidth = Math.max(1.4, r * 0.08);
+    gctx.beginPath();
+    gctx.moveTo(-r * 0.28, r * 0.48);
+    gctx.lineTo(0, r * 0.68);
+    gctx.lineTo(r * 0.28, r * 0.48);
+    gctx.stroke();
+
+    // 4) 对称大圆橘红腮红
+    gctx.fillStyle = '#EA580C';
+    gctx.beginPath();
+    gctx.arc(-r * 0.56, r * 0.14, r * 0.24, 0, TWO_PI);
+    gctx.arc(r * 0.56, r * 0.14, r * 0.24, 0, TWO_PI);
+    gctx.fill();
+
+    // 5) 紧靠在一起的大白圆眼 + 黑亮眼珠
+    gctx.fillStyle = '#FFFFFF';
+    gctx.strokeStyle = '#18181B';
+    gctx.lineWidth = Math.max(1.4, r * 0.08);
+    gctx.beginPath();
+    gctx.arc(-r * 0.24, -r * 0.12, r * 0.27, 0, TWO_PI);
+    gctx.fill();
+    gctx.stroke();
+    gctx.beginPath();
+    gctx.arc(r * 0.24, -r * 0.12, r * 0.27, 0, TWO_PI);
+    gctx.fill();
+    gctx.stroke();
+
+    gctx.fillStyle = '#111827';
+    gctx.beginPath();
+    gctx.arc(-r * 0.18, -r * 0.11, r * 0.10, 0, TWO_PI);
+    gctx.arc(r * 0.20, -r * 0.11, r * 0.10, 0, TWO_PI);
+    gctx.fill();
+    gctx.fillStyle = '#FFFFFF';
+    gctx.beginPath();
+    gctx.arc(-r * 0.21, -r * 0.15, r * 0.035, 0, TWO_PI);
+    gctx.arc(r * 0.17, -r * 0.15, r * 0.035, 0, TWO_PI);
+    gctx.fill();
+
+    // 6) 正中扁圆橙色微笑小鸡嘴
+    gctx.fillStyle = '#FB923C';
+    gctx.strokeStyle = '#431407';
+    gctx.lineWidth = Math.max(1.4, r * 0.08);
+    gctx.beginPath();
+    gctx.ellipse(0, r * 0.15, r * 0.28, r * 0.17, 0, 0, TWO_PI);
+    gctx.fill();
+    gctx.stroke();
+    gctx.beginPath();
+    gctx.arc(0, r * 0.12, r * 0.18, 0.15, Math.PI - 0.15);
+    gctx.stroke();
+
+    // 7) 标志性深灰棕色蓬松中分头（对称向左右额头垂落）
+    var hg = gctx.createLinearGradient(0, -r * 1.15, 0, -r * 0.25);
+    hg.addColorStop(0, '#6B5E5B');
+    hg.addColorStop(0.55, '#473E3C');
+    hg.addColorStop(1, '#2D2726');
+    gctx.fillStyle = hg;
+    // 左分刘海
+    gctx.beginPath();
+    gctx.moveTo(0, -r * 0.72);
+    gctx.bezierCurveTo(-r * 0.18, -r * 1.18, -r * 1.08, -r * 1.04, -r * 1.08, -r * 0.26);
+    gctx.quadraticCurveTo(-r * 0.85, -r * 0.06, -r * 0.68, -r * 0.22);
+    gctx.quadraticCurveTo(-r * 0.42, -r * 0.48, 0, -r * 0.72);
+    gctx.closePath();
+    gctx.fill();
+    // 右分刘海
+    gctx.beginPath();
+    gctx.moveTo(0, -r * 0.72);
+    gctx.bezierCurveTo(r * 0.18, -r * 1.18, r * 1.08, -r * 1.04, r * 1.08, -r * 0.26);
+    gctx.quadraticCurveTo(r * 0.85, -r * 0.06, r * 0.68, -r * 0.22);
+    gctx.quadraticCurveTo(r * 0.42, -r * 0.48, 0, -r * 0.72);
+    gctx.closePath();
+    gctx.fill();
+  }
+
   function drawMinion(ctx, e, time) {
     var x = e.x;
     var y = e.y;
     var r = e.radius || 13;
     var phase = (e.animPhase || 0) + time * 8;
-    var facing = (e.vx || 0) < -2 ? -1 : 1;
+    var facing = (e.facing != null && e.isBasketballChick) ? e.facing : ((e.vx || 0) < -2 ? -1 : 1);
     var flash = e.hitFlash || 0;
     var slowed = (e.slowTimer || 0) > 0;
     var type = e.kind || e.typeId || 'slime';
+
+    // 特例 1：奶鸽的高血量粘土大奶蛋（裂纹 + 二阶段倒计时进度环 + 摇晃）
+    if (e.isNaigeEgg) {
+      var wobble = 0;
+      if (e.hatchTimer > 0 && e.hatchTimer <= 2.2) {
+        wobble = Math.sin(time * 28 + e.uid) * 0.22 * (1 - e.hatchTimer / 2.2);
+      } else {
+        wobble = Math.sin(time * 5 + e.uid) * 0.04;
+      }
+      ctx.save();
+      ctx.translate(x, y);
+      drawGroundShadow(ctx, 0, r * 0.88, r * 0.92, r * 0.38, 0.30);
+      ctx.save();
+      ctx.rotate(wobble);
+      var eggSp = getCachedOffscreen(naigeSpriteCache, 'egg_' + Math.round(r), Math.ceil(r * 1.5), function (gctx) {
+        renderNaigeEggToCtx(gctx, r);
+      });
+      if (eggSp && eggSp.canvas) {
+        ctx.drawImage(eggSp.canvas, -eggSp.half, -eggSp.half, eggSp.half * 2, eggSp.half * 2);
+      }
+      var hpRatio = Math.max(0, Math.min(1, (e.hp || 0) / Math.max(1, e.maxHp || 1)));
+      if (hpRatio < 0.72) {
+        ctx.strokeStyle = '#5C3A14';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.28, -r * 0.25);
+        ctx.lineTo(0, -r * 0.02);
+        ctx.lineTo(-r * 0.16, r * 0.25);
+        if (hpRatio < 0.38) {
+          ctx.moveTo(0, -r * 0.02);
+          ctx.lineTo(r * 0.34, r * 0.16);
+        }
+        ctx.stroke();
+      }
+      if (flash > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.9, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 二阶段孵化环形进度条
+      if (e.hatchTimer > 0 && e.hatchMax > 0) {
+        var hProg = Math.max(0, Math.min(1, 1 - e.hatchTimer / e.hatchMax));
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, 0, TWO_PI);
+        ctx.stroke();
+        ctx.strokeStyle = hProg > 0.72 ? '#FB7185' : '#FACC15';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, -Math.PI * 0.5, -Math.PI * 0.5 + TWO_PI * hProg);
+        ctx.stroke();
+      }
+
+      // 奶蛋独立小血条
+      var bw = r * 1.6;
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.fillRect(-bw * 0.5, -r * 1.48, bw, 4.5);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(-bw * 0.5, -r * 1.48, bw * hpRatio, 4.5);
+      ctx.restore();
+      return;
+    }
+
+    // 特例 2：Q 版篮球鸡仔（严格还原中分头、大眼腮红、黑白背带裤与侧身篮球）
+    if (e.isBasketballChick) {
+      ctx.save();
+      ctx.translate(x, y);
+      drawGroundShadow(ctx, 0, r * 0.92, r * 0.95, r * 0.38, 0.30);
+      var hop = -Math.abs(Math.sin(phase * 0.8)) * 5.2;
+      var throwTilt = e.throwAnimTimer > 0 ? facing * 0.16 : 0;
+      ctx.save();
+      ctx.translate(0, hop);
+      ctx.rotate(throwTilt);
+      ctx.scale(facing, 1);
+      var chkSp = getCachedOffscreen(naigeSpriteCache, 'chick_' + Math.round(r), Math.ceil(r * 1.65), function (gctx) {
+        renderBasketballChickToCtx(gctx, r);
+      });
+      if (chkSp && chkSp.canvas) {
+        ctx.drawImage(chkSp.canvas, -chkSp.half, -chkSp.half, chkSp.half * 2, chkSp.half * 2);
+      }
+      if (flash > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.95, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      var cRatio = Math.max(0, Math.min(1, (e.hp || 0) / Math.max(1, e.maxHp || 1)));
+      var cbw = r * 1.75;
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.fillRect(-cbw * 0.5, -r * 1.45, cbw, 4.5);
+      ctx.fillStyle = '#FB923C';
+      ctx.fillRect(-cbw * 0.5, -r * 1.45, cbw * cRatio, 4.5);
+      ctx.restore();
+      return;
+    }
 
     ctx.save();
     ctx.translate(x, y);
@@ -2966,7 +3265,285 @@
   }
 
   /* ========================================================================
-     统一 Boss 绘制入口（生肖 Boss / 彩蛋 Boss / 终极奶蛙 + 头顶名字与血条）
+     7.8 中期大 Boss「奶鸽」双阶段拟 3D 哑光粘土绘制（严格参考图 3 一阶段胖鸽 & 图 2 二阶段天使圣翼）
+     ======================================================================== */
+  function renderNaigePhase1ToCtx(gctx, r) {
+    // 1) 尾部淡黄扇形尾羽（左后方翘起）
+    var tfg = gctx.createLinearGradient(-r * 1.15, -r * 0.85, -r * 0.35, -r * 0.05);
+    tfg.addColorStop(0, '#FFF5B8');
+    tfg.addColorStop(1, '#E6B22A');
+    gctx.fillStyle = tfg;
+    for (var ti = 0; ti < 4; ti++) {
+      gctx.save();
+      gctx.translate(-r * 0.45, -r * 0.05);
+      gctx.rotate(-0.88 + ti * 0.24);
+      gctx.beginPath();
+      gctx.ellipse(0, -r * 0.65, r * 0.16, r * 0.46, 0, 0, TWO_PI);
+      gctx.fill();
+      gctx.restore();
+    }
+
+    // 2) 两只三趾明黄小脚爪
+    gctx.fillStyle = '#EAB308';
+    for (var side = -1; side <= 1; side += 2) {
+      var fx = side * r * 0.30;
+      var fy = r * 0.82;
+      gctx.beginPath();
+      gctx.ellipse(fx, fy - r * 0.10, r * 0.11, r * 0.16, 0, 0, TWO_PI);
+      gctx.fill();
+      for (var t = -1; t <= 1; t++) {
+        gctx.beginPath();
+        gctx.ellipse(fx + t * r * 0.12, fy + r * 0.04, r * 0.07, r * 0.12, t * 0.35, 0, TWO_PI);
+        gctx.fill();
+      }
+    }
+
+    // 3) 圆滚滚明黄粘土肥嘟嘟鸽子身形（头胸一体，无硬黑线）
+    var bg = gctx.createRadialGradient(-r * 0.24, -r * 0.36, r * 0.12, 0, r * 0.05, r * 1.18);
+    bg.addColorStop(0, '#FFF7AC');
+    bg.addColorStop(0.45, '#FFE045');
+    bg.addColorStop(0.85, '#F2AE2E');
+    bg.addColorStop(1, '#CC7E12');
+    gctx.fillStyle = bg;
+    gctx.beginPath();
+    gctx.ellipse(r * 0.04, r * 0.14, r * 0.78, r * 0.68, -0.1, 0, TWO_PI);
+    gctx.fill();
+    gctx.beginPath();
+    gctx.ellipse(r * 0.24, -r * 0.44, r * 0.46, r * 0.45, 0, 0, TWO_PI);
+    gctx.fill();
+
+    // 4) 胸腹处柔和奶白色大椭圆肚皮
+    var bl = gctx.createRadialGradient(r * 0.16, r * 0.16, r * 0.05, r * 0.20, r * 0.24, r * 0.56);
+    bl.addColorStop(0, '#FFFDF7');
+    bl.addColorStop(0.7, '#F7EEDB');
+    bl.addColorStop(1, '#E7D4B3');
+    gctx.fillStyle = bl;
+    gctx.beginPath();
+    gctx.ellipse(r * 0.22, r * 0.24, r * 0.48, r * 0.42, 0.12, 0, TWO_PI);
+    gctx.fill();
+
+    // 5) 身侧贴身短圆小肉翅
+    var wg = gctx.createRadialGradient(-r * 0.15, -r * 0.02, r * 0.05, -r * 0.22, r * 0.12, r * 0.52);
+    wg.addColorStop(0, '#FFF49E');
+    wg.addColorStop(0.7, '#F5C438');
+    wg.addColorStop(1, '#CE8916');
+    gctx.fillStyle = wg;
+    gctx.beginPath();
+    gctx.ellipse(-r * 0.24, r * 0.16, r * 0.34, r * 0.46, 0.28, 0, TWO_PI);
+    gctx.fill();
+
+    // 6) 微凸薄荷绿眼圈配圆亮黑瞳 + 正中娇小尖黄鸟嘴
+    var eyeSpecs = [
+      { ex: r * 0.04, ey: -r * 0.52, er: r * 0.14 },
+      { ex: r * 0.50, ey: -r * 0.52, er: r * 0.135 }
+    ];
+    for (var ei = 0; ei < eyeSpecs.length; ei++) {
+      var es = eyeSpecs[ei];
+      gctx.fillStyle = '#9CD3A4';
+      gctx.beginPath();
+      gctx.arc(es.ex, es.ey, es.er, 0, TWO_PI);
+      gctx.fill();
+      gctx.fillStyle = '#18181B';
+      gctx.beginPath();
+      gctx.arc(es.ex + r * 0.02, es.ey, es.er * 0.56, 0, TWO_PI);
+      gctx.fill();
+      gctx.fillStyle = '#FFFFFF';
+      gctx.beginPath();
+      gctx.arc(es.ex - r * 0.01, es.ey - es.er * 0.22, es.er * 0.22, 0, TWO_PI);
+      gctx.fill();
+    }
+
+    // 娇小尖黄立体鸟嘴
+    gctx.fillStyle = '#FCD34D';
+    gctx.beginPath();
+    gctx.moveTo(r * 0.18, -r * 0.41);
+    gctx.quadraticCurveTo(r * 0.30, -r * 0.47, r * 0.40, -r * 0.40);
+    gctx.lineTo(r * 0.30, -r * 0.26);
+    gctx.closePath();
+    gctx.fill();
+  }
+
+  function renderNaigePhase2ToCtx(gctx, r) {
+    // 1) 背后一对硕大、洁白、层次分明的多层羽毛天使翅膀（严格还原图 2）
+    for (var wSide = -1; wSide <= 1; wSide += 2) {
+      gctx.save();
+      gctx.scale(wSide, 1);
+      var wingG = gctx.createLinearGradient(0, -r * 0.9, r * 1.45, r * 0.1);
+      wingG.addColorStop(0, '#FFFFFF');
+      wingG.addColorStop(0.65, '#F1F5F9');
+      wingG.addColorStop(1, '#CBD5E1');
+      gctx.fillStyle = wingG;
+      for (var f = 0; f < 5; f++) {
+        gctx.save();
+        gctx.translate(r * 0.26, -r * 0.24);
+        gctx.rotate(-0.42 + f * 0.23);
+        gctx.beginPath();
+        gctx.ellipse(r * 0.66, 0, r * 0.64 - f * r * 0.07, r * 0.22, 0, 0, TWO_PI);
+        gctx.fill();
+        gctx.restore();
+      }
+      gctx.restore();
+    }
+
+    // 2) 左下伸出黄色尾羽
+    gctx.fillStyle = '#F4C63D';
+    gctx.beginPath();
+    gctx.ellipse(-r * 0.54, r * 0.62, r * 0.36, r * 0.14, -0.52, 0, TWO_PI);
+    gctx.fill();
+
+    // 3) 深灰棕蹼脚
+    gctx.fillStyle = '#5A5036';
+    for (var fs = -1; fs <= 1; fs += 2) {
+      gctx.beginPath();
+      gctx.ellipse(fs * r * 0.24, r * 0.94, r * 0.16, r * 0.11, fs * 0.18, 0, TWO_PI);
+      gctx.fill();
+    }
+
+    // 4) 经典梨形大奶蛙粘土体 + 右手高举施法 + 左臂斜展
+    var armGradL = gctx.createLinearGradient(-r * 0.45, -r * 0.05, -r * 0.96, r * 0.35);
+    armGradL.addColorStop(0, '#F5C438');
+    armGradL.addColorStop(0.62, '#C8982A');
+    armGradL.addColorStop(1, '#5A5036');
+    gctx.fillStyle = armGradL;
+    gctx.beginPath();
+    gctx.ellipse(-r * 0.68, r * 0.14, r * 0.34, r * 0.14, -0.56, 0, TWO_PI);
+    gctx.fill();
+
+    var armGradR = gctx.createLinearGradient(r * 0.35, -r * 0.15, r * 0.85, -r * 1.12);
+    armGradR.addColorStop(0, '#FFE045');
+    armGradR.addColorStop(0.68, '#BA8E26');
+    armGradR.addColorStop(1, '#5A5036');
+    gctx.fillStyle = armGradR;
+    gctx.beginPath();
+    gctx.ellipse(r * 0.64, -r * 0.62, r * 0.16, r * 0.46, 0.36, 0, TWO_PI);
+    gctx.fill();
+    // 高举张开的深灰棕手掌
+    gctx.fillStyle = '#5A5036';
+    gctx.beginPath();
+    gctx.ellipse(r * 0.82, -r * 1.04, r * 0.13, r * 0.16, 0.1, 0, TWO_PI);
+    gctx.fill();
+
+    // 梨形亮黄粘土身体
+    var bodyG = gctx.createRadialGradient(-r * 0.2, -r * 0.3, r * 0.1, 0, r * 0.1, r * 1.25);
+    bodyG.addColorStop(0, '#FFF6A3');
+    bodyG.addColorStop(0.42, '#FFE045');
+    bodyG.addColorStop(0.84, '#F2AE2E');
+    bodyG.addColorStop(1, '#CC7E12');
+    gctx.fillStyle = bodyG;
+    gctx.beginPath();
+    gctx.moveTo(0, -r * 0.96);
+    gctx.bezierCurveTo(r * 0.32, -r * 0.96, r * 0.40, -r * 0.56, r * 0.52, -r * 0.30);
+    gctx.bezierCurveTo(r * 0.80, r * 0.04, r * 0.78, r * 0.82, 0, r * 0.86);
+    gctx.bezierCurveTo(-r * 0.78, r * 0.82, -r * 0.80, r * 0.04, -r * 0.52, -r * 0.30);
+    gctx.bezierCurveTo(-r * 0.40, -r * 0.56, -r * 0.32, -r * 0.96, 0, -r * 0.96);
+    gctx.closePath();
+    gctx.fill();
+
+    // 柔和奶白圆润大肚皮
+    var bl2 = gctx.createRadialGradient(r * 0.04, r * 0.22, r * 0.05, r * 0.06, r * 0.28, r * 0.58);
+    bl2.addColorStop(0, '#FFFDF8');
+    bl2.addColorStop(0.7, '#F5EBDA');
+    bl2.addColorStop(1, '#E2CDA9');
+    gctx.fillStyle = bl2;
+    gctx.beginPath();
+    gctx.ellipse(r * 0.08, r * 0.30, r * 0.48, r * 0.44, 0, 0, TWO_PI);
+    gctx.fill();
+
+    // 薄荷绿微凸眼圈 + 平嘴表情
+    var ePos = [-r * 0.20, r * 0.22];
+    for (var k = 0; k < 2; k++) {
+      var ex = ePos[k];
+      gctx.fillStyle = '#9CD3A4';
+      gctx.beginPath();
+      gctx.arc(ex, -r * 0.68, r * 0.13, 0, TWO_PI);
+      gctx.fill();
+      gctx.fillStyle = '#18181B';
+      gctx.beginPath();
+      gctx.arc(ex, -r * 0.68, r * 0.075, 0, TWO_PI);
+      gctx.fill();
+      gctx.fillStyle = '#FFFFFF';
+      gctx.beginPath();
+      gctx.arc(ex - r * 0.02, -r * 0.71, r * 0.025, 0, TWO_PI);
+      gctx.fill();
+    }
+    gctx.strokeStyle = '#3E2712';
+    gctx.lineWidth = Math.max(2, r * 0.045);
+    gctx.lineCap = 'round';
+    gctx.beginPath();
+    gctx.moveTo(-r * 0.14, -r * 0.54);
+    gctx.lineTo(r * 0.16, -r * 0.56);
+    gctx.stroke();
+  }
+
+  function drawMidBossNaige(ctx, boss, time) {
+    var r = boss.radius || 54;
+    var isPhase2 = (boss.phase || 1) >= 2;
+    var flash = boss.hitFlash || 0;
+    var facing = boss.facing || 1;
+    var bob = Math.sin(time * (isPhase2 ? 7 : 9)) * (r * 0.06);
+    var waddle = Math.sin(time * (isPhase2 ? 5 : 9)) * (isPhase2 ? 0.04 : 0.08);
+
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    // 圣翼二阶段飘飞金白光环与转场冲击波
+    if (isPhase2) {
+      var auraR = r * (1.42 + Math.sin(time * 5) * 0.08);
+      var ag = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, auraR);
+      ag.addColorStop(0, 'rgba(255, 251, 235, 0.35)');
+      ag.addColorStop(0.65, 'rgba(253, 224, 71, 0.18)');
+      ag.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    drawGroundShadow(ctx, 0, r * 0.90, r * 0.95, r * 0.36, 0.32);
+
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.rotate(waddle);
+    ctx.scale(facing, 1);
+
+    var key = (isPhase2 ? 'naige_p2_' : 'naige_p1_') + Math.round(r);
+    var sp = getCachedOffscreen(naigeSpriteCache, key, Math.ceil(r * 1.9), function (gctx) {
+      if (isPhase2) renderNaigePhase2ToCtx(gctx, r);
+      else renderNaigePhase1ToCtx(gctx, r);
+    });
+    if (sp && sp.canvas) {
+      ctx.drawImage(sp.canvas, -sp.half, -sp.half, sp.half * 2, sp.half * 2);
+    }
+
+    // 二阶段施法白羽漂浮点缀
+    if (isPhase2 && (boss.castPoseTimer > 0 || boss.state === 'ult_windup')) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+      for (var pf = 0; pf < 4; pf++) {
+        var ang = time * 2.4 + pf * 1.57;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(ang) * r * 1.15, Math.sin(ang) * r * 0.7 - r * 0.2, 6, 2.5, ang, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.6, flash * 4.5) + ')';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.0, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 头顶小名牌
+    ctx.font = '800 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isPhase2 ? '#FEF08A' : '#FFFFFF';
+    ctx.fillText(isPhase2 ? '🕊️ 圣翼奶鸽' : '🕊️ 粘土奶鸽', 0, -r * 1.24);
+    ctx.restore();
+  }
+
+  /* ========================================================================
+     统一 Boss 绘制入口（生肖 Boss / 彩蛋 Boss / 奶鸽 / 终极奶蛙 + 头顶名字与血条）
      ======================================================================== */
   function drawBoss(ctx, boss, time) {
     if (boss.isSleepingFinal || boss.bossCategory === 'sleeping_final') {
@@ -2979,6 +3556,10 @@
     }
     if (boss.bossCategory === 'final' || boss.typeId === 'naiwa') {
       drawFinalBoss(ctx, boss, time);
+      return;
+    }
+    if (boss.bossCategory === 'mid_naige' || boss.typeId === 'naige') {
+      drawMidBossNaige(ctx, boss, time);
       return;
     }
 
@@ -3298,10 +3879,81 @@
     ctx.restore();
   }
 
+  function drawHealZone(ctx, hz, time) {
+    var r = hz.radius || 280;
+    var fade = Math.max(0, Math.min(1, (hz.timer || 0) / 0.5));
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(hz.x, hz.y);
+
+    var hg = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r);
+    hg.addColorStop(0, 'rgba(74, 222, 128, 0.14)');
+    hg.addColorStop(0.72, 'rgba(250, 204, 21, 0.20)');
+    hg.addColorStop(1, 'rgba(74, 222, 128, 0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TWO_PI);
+    ctx.fill();
+
+    // 旋转圣洁符文外圈
+    ctx.save();
+    ctx.rotate(time * 1.1);
+    ctx.strokeStyle = 'rgba(134, 239, 172, 0.82)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 12]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.96, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+
+    // 上升 + 治疗十字粒子
+    ctx.fillStyle = '#86EFAC';
+    ctx.font = '900 16px sans-serif';
+    ctx.textAlign = 'center';
+    for (var i = 0; i < 6; i++) {
+      var ang = time * 0.8 + i * (TWO_PI / 6);
+      var rad = r * (0.42 + (i % 2) * 0.28);
+      var lift = ((time * 28 + i * 19) % 30);
+      ctx.fillText('+', Math.cos(ang) * rad, Math.sin(ang) * rad - lift);
+    }
+    ctx.restore();
+  }
+
   function drawEnemyProjectile(ctx, proj) {
     ctx.save();
     ctx.translate(proj.x, proj.y);
     var r = proj.radius || 7;
+    if (proj.projKind === 'basketball') {
+      var bSp = getBasketballProjSprite(r);
+      var spin = ((proj.x + proj.y) * 0.04) % TWO_PI;
+      ctx.rotate(spin);
+      if (bSp && bSp.canvas) {
+        ctx.drawImage(bSp.canvas, -bSp.half, -bSp.half, bSp.half * 2, bSp.half * 2);
+      } else {
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+    if (proj.projKind === 'feather') {
+      var ang = Math.atan2(proj.vy || 0, proj.vx || 1);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#FFFDF0';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.45, r * 0.48, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.2, 0);
+      ctx.lineTo(r * 1.2, 0);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     var col = proj.color || '#A3E635';
     var g = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 1, 0, 0, r * 1.4);
     g.addColorStop(0, '#FFFDF0');
@@ -4008,6 +4660,7 @@
     drawSonicWave: drawSonicWave,
     drawTelegraph: drawTelegraph,
     drawAcidPool: drawAcidPool,
+    drawHealZone: drawHealZone,
     drawEnemyProjectile: drawEnemyProjectile,
     drawPlayerSkillEffects: drawPlayerSkillEffects,
     drawPhase2Vignette: drawPhase2Vignette,

@@ -115,7 +115,7 @@
         id: 'bronze',
         name: '青铜宝箱',
         startSec: 0,           // 00:00
-        endSec: 100,           // 01:40
+        endSec: 140,           // 02:20
         hp: 95,
         radius: 22,
         color: '#cd7f32',
@@ -130,8 +130,8 @@
       silver: {
         id: 'silver',
         name: '白银宝箱',
-        startSec: 100,         // 01:40
-        endSec: 200,           // 03:20
+        startSec: 140,         // 02:20
+        endSec: 280,           // 04:40
         hp: 260,
         radius: 24,
         color: '#cbd5e1',
@@ -146,8 +146,8 @@
       gold: {
         id: 'gold',
         name: '黄金宝箱',
-        startSec: 200,         // 03:20
-        endSec: 300,           // 05:00
+        startSec: 280,         // 04:40
+        endSec: 420,           // 07:00
         hp: 520,
         radius: 26,
         color: '#facc15',
@@ -403,59 +403,56 @@
      ------------------------------------------------------------------------ */
   function getNonLinearSpawnParams(elapsedSec, isMobile) {
     var t = Math.max(0, Number(elapsedSec) || 0);
-    var p = Math.min(1, t / 300);
+    var p = Math.min(1, t / 420);
     var w = Math.pow(p, 2.3);
     var mobile = !!isMobile;
 
-    // 刷怪间隔：总体加密 +50% 割草密度（移动端最低 0.31s 防发烫）
+    // 刷怪间隔：沿用 7 分钟平滑进度，维持防发烫基线
     var minInterval = mobile ? 0.31 : 0.24;
     var spawnInterval = (1.65 - (1.65 - minInterval) * w) / 1.5;
 
-    // 同屏上限：整体 +50%（21 -> 215，移动端封顶 128 保障 60 FPS）
+    // 同屏上限：保持现有数值基线
     var maxCap = mobile ? 128 : 215;
     var maxMobs = Math.round(21 + (maxCap - 21) * w);
 
-    // 每次刷新数量：+50%（1 -> 7~11，移动端封顶 7）
+    // 每次刷新数量
     var batchMaxCap = mobile ? 7 : 11;
     var batchMin = Math.max(1, Math.round((1 + 3 * w) * 1.35));
     var batchMax = Math.max(batchMin, Math.round(2 + (batchMaxCap - 2) * w));
 
-    // 属性倍率随时间平稳上升
+    // 属性倍率随 7 分钟平稳上升，绝不暴力暴涨
     var hpMult = 1.0 + 3.4 * Math.pow(p, 1.55);
     var dmgMult = 1.0 + 0.85 * Math.pow(p, 1.3);
     var spdMult = 1.0 + 0.20 * Math.pow(p, 1.2);
 
-    // 分阶段 Q 版小怪池 & 经验球权重
+    // 分阶段 Q 版小怪池 & 经验球权重（0~2:20 前期 / 2:20~4:40 中期奶鸽大战 / 4:40~7:00 后期）
     var pool;
     var orbWeights;
     var label;
-    if (t < 100) {
-      // 前期 00:00 ~ 01:40
-      pool = t < 55
+    if (t < 140) {
+      pool = t < 75
         ? ['milk_bean', 'milk_bean', 'slime', 'slime']
         : ['milk_bean', 'slime', 'milk_bean', 'milk_rat'];
-      orbWeights = t < 45
+      orbWeights = t < 65
         ? { green: 0.90, blue: 0.10, purple: 0 }
         : { green: 0.72, blue: 0.28, purple: 0 };
       label = '前期 · 软萌热身波';
-    } else if (t < 200) {
-      // 中期 01:40 ~ 03:20
+    } else if (t < 280) {
       pool = ['biscuit_guard', 'milk_rat', 'bubble_fish', 'biscuit_guard', 'milk_rat', 'slime'];
-      orbWeights = t < 150
+      orbWeights = t < 210
         ? { green: 0.32, blue: 0.56, purple: 0.12 }
         : { green: 0.18, blue: 0.56, purple: 0.26 };
-      label = '中期 · 奶兵军团袭来';
+      label = '中期 · 圣羽奶鸽决战';
     } else {
-      // 后期 03:20 ~ 05:00
       pool = ['horned_clay', 'cape_general', 'shadow_mage', 'horned_clay', 'cape_general', 'bubble_fish'];
-      orbWeights = t < 250
+      orbWeights = t < 350
         ? { green: 0.04, blue: 0.44, purple: 0.52 }
         : { green: 0.0, blue: 0.28, purple: 0.72 };
-      label = t >= 300 ? '05:00 终极决战 · 大笑奶蛙降临！' : '后期 · 精英狂潮割草';
+      label = t >= 420 ? '07:00 终极决战 · 大笑奶蛙降临！' : '后期 · 精英狂潮割草';
     }
 
     // 终极决战阶段维持适中密度，留出性能与走位给大笑奶蛙
-    if (t >= 300) {
+    if (t >= 420) {
       maxMobs = mobile ? 80 : 120;
       spawnInterval = mobile ? 0.42 : 0.32;
       batchMin = 3;
@@ -479,81 +476,81 @@
   }
 
   /* ------------------------------------------------------------------------
-     5 分钟快节奏刷怪波次时间轴（每 30 秒推进一阶，共 10 阶 + 05:00 决战波）
+     7 分钟平滑刷怪波次时间轴（420 秒，每 42 秒推进一阶 + 07:00 决战波）
      ------------------------------------------------------------------------ */
   var WAVES = [
     {
-      minute: 0, startSec: 0, label: '00:00 草地热身 · 00:22 奶牛首秀',
+      minute: 0, startSec: 0, label: '00:00 草地热身 · 00:20 奶牛首秀',
       spawnInterval: 0.55, batchMin: 2, batchMax: 3, maxMobs: 48,
       hpMult: 1.00, dmgMult: 1.00, spdMult: 1.00,
       pool: ['slime', 'ant'],
       orbWeights: { green: 0.92, blue: 0.08, purple: 0 }
     },
     {
-      minute: 0.5, startSec: 30, label: '00:30 虫群初动 · 铜箱探索',
+      minute: 0.7, startSec: 42, label: '00:42 虫群初动 · 铜箱探索',
       spawnInterval: 0.43, batchMin: 2, batchMax: 3, maxMobs: 66,
       hpMult: 1.18, dmgMult: 1.06, spdMult: 1.02,
       pool: ['slime', 'ant', 'fly'],
       orbWeights: { green: 0.82, blue: 0.18, purple: 0 }
     },
     {
-      minute: 1, startSec: 60, label: '01:00 虎啸蛇影 · 飞蝇袭来',
+      minute: 1.4, startSec: 84, label: '01:24 兔虎集结 · 迎接奶鸡',
       spawnInterval: 0.33, batchMin: 2, batchMax: 4, maxMobs: 84,
       hpMult: 1.40, dmgMult: 1.13, spdMult: 1.04,
       pool: ['slime', 'ant', 'fly', 'beetle'],
       orbWeights: { green: 0.66, blue: 0.34, purple: 0 }
     },
     {
-      minute: 1.5, startSec: 90, label: '01:30 奶兔跃进 · 甲虫集结',
+      minute: 2.1, startSec: 126, label: '02:06 奶鸡压阵 · 备战奶鸽',
       spawnInterval: 0.27, batchMin: 3, batchMax: 5, maxMobs: 102,
       hpMult: 1.66, dmgMult: 1.21, spdMult: 1.06,
       pool: ['ant', 'fly', 'beetle', 'slime'],
       orbWeights: { green: 0.48, blue: 0.46, purple: 0.06 }
     },
     {
-      minute: 2, startSec: 120, label: '02:00 猴狗奔袭 · 银箱现世',
+      minute: 2.8, startSec: 168, label: '02:48 圣羽奶鸽 · 银箱现世',
       spawnInterval: 0.23, batchMin: 3, batchMax: 5, maxMobs: 120,
       hpMult: 1.98, dmgMult: 1.30, spdMult: 1.08,
       pool: ['fly', 'beetle', 'ant', 'mantis'],
       orbWeights: { green: 0.32, blue: 0.54, purple: 0.14 }
     },
     {
-      minute: 2.5, startSec: 150, label: '02:30 半程升温 · 螳螂入阵',
+      minute: 3.5, startSec: 210, label: '03:30 圣翼觉醒 · 篮球鸡仔潮',
       spawnInterval: 0.20, batchMin: 3, batchMax: 6, maxMobs: 138,
       hpMult: 2.34, dmgMult: 1.39, spdMult: 1.10,
       pool: ['beetle', 'fly', 'mantis', 'slime'],
       orbWeights: { green: 0.20, blue: 0.56, purple: 0.24 }
     },
     {
-      minute: 3, startSec: 180, label: '03:00 鸡羊轮番 · 兽潮翻涌',
+      minute: 4.2, startSec: 252, label: '04:12 猴狗返场 · 生肖后篇',
       spawnInterval: 0.17, batchMin: 3, batchMax: 6, maxMobs: 156,
       hpMult: 2.75, dmgMult: 1.49, spdMult: 1.12,
       pool: ['beetle', 'mantis', 'fly'],
       orbWeights: { green: 0.12, blue: 0.52, purple: 0.36 }
     },
     {
-      minute: 3.5, startSec: 210, label: '03:30 鼠猪齐进 · 金箱现世',
+      minute: 4.9, startSec: 294, label: '04:54 金箱现世 · 鼠羊猪围攻',
       spawnInterval: 0.15, batchMin: 3, batchMax: 7, maxMobs: 174,
       hpMult: 3.20, dmgMult: 1.60, spdMult: 1.14,
       pool: ['beetle', 'mantis', 'ant', 'fly'],
       orbWeights: { green: 0.06, blue: 0.46, purple: 0.48 }
     },
     {
-      minute: 4, startSec: 240, label: '04:00 烈马疾驰 · 疯狂割草',
+      minute: 5.6, startSec: 336, label: '05:36 烈马狂奔 · 疯狂割草',
       spawnInterval: 0.14, batchMin: 4, batchMax: 7, maxMobs: 188,
       hpMult: 3.70, dmgMult: 1.71, spdMult: 1.16,
       pool: ['mantis', 'beetle', 'fly'],
       orbWeights: { green: 0.02, blue: 0.38, purple: 0.60 }
     },
     {
-      minute: 4.5, startSec: 270, label: '04:30 奶龙压轴 · 终战将临',
+      minute: 6.3, startSec: 378, label: '06:18 奶龙压轴 · 终战将临',
       spawnInterval: 0.12, batchMin: 4, batchMax: 8, maxMobs: 202,
       hpMult: 4.20, dmgMult: 1.80, spdMult: 1.18,
       pool: ['mantis', 'beetle', 'fly'],
       orbWeights: { green: 0.0, blue: 0.30, purple: 0.70 }
     },
     {
-      minute: 5, startSec: 300, label: '05:00 终极试炼 · 大笑奶蛙降临！',
+      minute: 7, startSec: 420, label: '07:00 终极试炼 · 大笑奶蛙降临！',
       spawnInterval: 0.31, batchMin: 3, batchMax: 5, maxMobs: 128,
       hpMult: 4.40, dmgMult: 1.85, spdMult: 1.18,
       pool: ['slime', 'mantis', 'beetle'],
@@ -562,13 +559,10 @@
   ];
 
   /* ------------------------------------------------------------------------
-     【二阶梯队】十二生肖奶黄 Boss 完整时间轴（全部 neverDespawn: true）
-     - 5 分钟紧凑节奏：00:22 奶牛首发，每 23 秒均匀刷新一位，04:35 奶龙压轴！
-     - 数值较上一版适度下调（血量 680 ~ 8,600，伤害 16 ~ 38），更利于顺滑通关。
-     - 严格限弹：所有生肖远程单次炮弹上限 <= 4 颗，绝不封死走位空间！
-     00:22 奶牛 | 00:45 奶蛇 | 01:08 奶虎 | 01:31 奶兔
-     01:54 奶猴 | 02:17 奶狗 | 02:40 奶鸡 | 03:03 奶羊
-     03:26 奶鼠 | 03:49 奶猪 | 04:12 奶马 | 04:35 奶龙
+     【二阶梯队】十二生肖奶黄 Boss 7 分钟重排时间轴（全部 neverDespawn: true）
+     - 前期 (00:20 ~ 02:00)：奶牛 -> 奶蛇 -> 奶虎 -> 奶兔 -> 【奶鸡收尾】（击败奶鸡解锁 02:25 奶鸽）
+     - 中局高潮 (02:25 ~ 04:00)：中期大 Boss「奶鸽」专属 90s 大战（暂停主线生肖）
+     - 后期 (04:10 ~ 06:34)：奶猴 -> 奶狗 -> 奶羊 -> 奶鼠 -> 奶猪 -> 奶马 -> 奶龙
      ------------------------------------------------------------------------ */
   var ZODIAC_BOSSES = [
     {
@@ -576,10 +570,10 @@
       name: '阶段Boss·奶牛',
       shortName: '奶牛',
       tier: 'zodiac',
-      spawnTime: 22,        // 00:22
+      spawnTime: 20,        // 00:20
       neverDespawn: true,
       radius: 34,
-      hp: 1360,             // x2.0
+      hp: 1360,
       speed: 116,
       damage: 16,
       attackType: 'charge',
@@ -599,12 +593,12 @@
       spawnTime: 45,        // 00:45
       neverDespawn: true,
       radius: 30,
-      hp: 2100,             // x2.0
+      hp: 2100,
       speed: 130,
       damage: 18,
       attackType: 'venom_spray',
       attackCooldown: 3.4,
-      projectileCount: 3,   // 严格限弹 <= 4
+      projectileCount: 3,
       projectileSpeed: 280,
       acidPoolDuration: 4.5,
       rewardGoldOrbs: 2,
@@ -616,7 +610,7 @@
       name: '阶段Boss·奶虎',
       shortName: '奶虎',
       tier: 'zodiac',
-      spawnTime: 68,        // 01:08
+      spawnTime: 70,        // 01:10
       neverDespawn: true,
       radius: 35,
       hp: 4200,
@@ -635,37 +629,57 @@
       name: '阶段Boss·奶兔',
       shortName: '奶兔',
       tier: 'zodiac',
-      spawnTime: 91,        // 01:31
+      spawnTime: 95,        // 01:35
       neverDespawn: true,
       radius: 29,
-      hp: 6200,
+      hp: 6800,
       speed: 158,
       damage: 26,
       attackType: 'hop_volley',
       attackCooldown: 2.8,
-      projectileCount: 4,   // 严格限弹 <= 4
+      projectileCount: 4,
       projectileSpeed: 305,
       rewardGoldOrbs: 3,
       rewardPurpleOrbs: 5,
       alertSub: '「奶兔」轻快弹跳并散射 4 向能量弹，轻松穿隙反打！'
     },
     {
+      id: 'rooster',
+      name: '阶段Boss·奶鸡',
+      shortName: '奶鸡',
+      tier: 'zodiac',
+      spawnTime: 120,       // 02:00 前期收尾（击杀解锁中期大 Boss 奶鸽）
+      neverDespawn: true,
+      radius: 33,
+      hp: 15500,
+      speed: 152,
+      damage: 30,
+      attackType: 'sonic_fan',
+      attackCooldown: 2.6,
+      projectileCount: 4,
+      projectileSpeed: 330,
+      rewardGoldOrbs: 5,
+      rewardPurpleOrbs: 8,
+      alertSub: '前期压轴「奶鸡」现身！击败后即可唤醒中期大 Boss「奶鸽」！'
+    },
+    {
       id: 'monkey',
       name: '阶段Boss·奶猴',
       shortName: '奶猴',
       tier: 'zodiac',
-      spawnTime: 114,       // 01:54
+      afterMidBoss: true,
+      spawnTime: 250,       // 04:10
       neverDespawn: true,
-      radius: 30,
-      hp: 16000,            // 中期大幅加强 x2.5
-      speed: 162,
-      damage: 32,
+      radius: 31,
+      hp: 24000,
+      speed: 164,
+      damage: 34,
       attackType: 'orbit_throw',
       attackCooldown: 2.4,
-      projectileCount: 3,   // 严格限弹 <= 4
+      projectileCount: 3,
       projectileSpeed: 335,
       rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 6,
+      rewardPurpleOrbs: 7,
       alertSub: '灵巧强韧的「奶猴」绕位游走，连抛 3 颗高伤奶黄弹！'
     },
     {
@@ -673,56 +687,39 @@
       name: '阶段Boss·奶狗',
       shortName: '奶狗',
       tier: 'zodiac',
-      spawnTime: 137,       // 02:17
+      afterMidBoss: true,
+      spawnTime: 274,       // 04:34
       neverDespawn: true,
-      radius: 31,
-      hp: 18000,            // 中期大幅加强 x2.5+
-      speed: 168,
-      damage: 34,
+      radius: 32,
+      hp: 29000,
+      speed: 170,
+      damage: 36,
       attackType: 'charge',
       attackCooldown: 2.8,
       chargeSpeed: 445,
       chargeWindup: 0.70,
       chargeDuration: 0.68,
-      rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 7,
-      alertSub: '狂猎「奶狗」血量暴涨且加速追击，看清冲刺轨迹侧身闪避！'
-    },
-    {
-      id: 'rooster',
-      name: '阶段Boss·奶鸡',
-      shortName: '奶鸡',
-      tier: 'zodiac',
-      spawnTime: 160,       // 02:40
-      neverDespawn: true,
-      radius: 31,
-      hp: 21500,            // 中期大幅加强 x2.6
-      speed: 148,
-      damage: 36,
-      attackType: 'sonic_fan',
-      attackCooldown: 2.6,
-      projectileCount: 4,   // 严格限弹 <= 4
-      projectileSpeed: 330,
-      rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 7,
-      alertSub: '红冠精英「奶鸡」扇形发射 4 道高伤声波弹，把握间隙突进！'
+      rewardGoldOrbs: 5,
+      rewardPurpleOrbs: 8,
+      alertSub: '狂猎「奶狗」加速追击，看清冲刺轨迹侧身闪避！'
     },
     {
       id: 'sheep',
       name: '阶段Boss·奶羊',
       shortName: '奶羊',
       tier: 'zodiac',
-      spawnTime: 183,       // 03:03
+      afterMidBoss: true,
+      spawnTime: 298,       // 04:58
       neverDespawn: true,
-      radius: 33,
-      hp: 25000,            // 中期大幅加强 x2.67
-      speed: 142,
+      radius: 34,
+      hp: 35000,
+      speed: 146,
       damage: 38,
       attackType: 'shock_ring',
       attackCooldown: 3.1,
       ringRadius: 175,
       rewardGoldOrbs: 5,
-      rewardPurpleOrbs: 7,
+      rewardPurpleOrbs: 8,
       alertSub: '重装「奶羊」携厚重体魄压阵，释放轻伤震荡奶波！'
     },
     {
@@ -730,17 +727,18 @@
       name: '阶段Boss·奶鼠',
       shortName: '奶鼠',
       tier: 'zodiac',
-      spawnTime: 206,       // 03:26
+      afterMidBoss: true,
+      spawnTime: 322,       // 05:22
       neverDespawn: true,
-      radius: 28,
-      hp: 36000,            // 后期大幅加强 x2.9+
+      radius: 29,
+      hp: 44000,
       speed: 176,
-      damage: 38,
+      damage: 40,
       attackType: 'summon_dash',
       attackCooldown: 3.1,
       summonCount: 4,
-      rewardGoldOrbs: 5,
-      rewardPurpleOrbs: 8,
+      rewardGoldOrbs: 6,
+      rewardPurpleOrbs: 9,
       alertSub: '大耳统领「奶鼠」极速突袭并召唤鼠群，顺手清场收割经验！'
     },
     {
@@ -748,11 +746,12 @@
       name: '阶段Boss·奶猪',
       shortName: '奶猪',
       tier: 'zodiac',
-      spawnTime: 229,       // 03:49
+      afterMidBoss: true,
+      spawnTime: 346,       // 05:46
       neverDespawn: true,
       radius: 38,
-      hp: 46000,            // 后期大幅加强 x2.95
-      speed: 140,
+      hp: 54000,
+      speed: 142,
       damage: 44,
       attackType: 'roll_crush',
       attackCooldown: 2.9,
@@ -760,7 +759,7 @@
       chargeWindup: 0.72,
       chargeDuration: 0.88,
       rewardGoldOrbs: 6,
-      rewardPurpleOrbs: 9,
+      rewardPurpleOrbs: 10,
       alertSub: '铁甲「奶猪」狂暴翻滚碾压，拉开身位持续输出！'
     },
     {
@@ -768,10 +767,11 @@
       name: '阶段Boss·奶马',
       shortName: '奶马',
       tier: 'zodiac',
-      spawnTime: 252,       // 04:12
+      afterMidBoss: true,
+      spawnTime: 370,       // 06:10
       neverDespawn: true,
       radius: 36,
-      hp: 58000,            // 后期大幅加强 x3.0
+      hp: 68000,
       speed: 180,
       damage: 48,
       attackType: 'triple_charge',
@@ -780,7 +780,7 @@
       chargeWindup: 0.62,
       chargeDuration: 0.58,
       rewardGoldOrbs: 7,
-      rewardPurpleOrbs: 10,
+      rewardPurpleOrbs: 11,
       alertSub: '烈火战神「奶马」三段极速连冲，保持横向走位切勿硬抗！'
     },
     {
@@ -788,18 +788,19 @@
       name: '阶段Boss·奶龙',
       shortName: '奶龙',
       tier: 'zodiac',
-      spawnTime: 275,       // 04:35
+      afterMidBoss: true,
+      spawnTime: 394,       // 06:34
       neverDespawn: true,
       radius: 42,
-      hp: 78000,            // 后期压轴大幅加强 x3.0
+      hp: 92000,
       speed: 164,
       damage: 54,
       attackType: 'dragon_breath',
       attackCooldown: 2.6,
-      projectileCount: 4,   // 严格限弹 <= 4
+      projectileCount: 4,
       projectileSpeed: 355,
-      rewardGoldOrbs: 8,
-      rewardPurpleOrbs: 12,
+      rewardGoldOrbs: 9,
+      rewardPurpleOrbs: 13,
       alertSub: '十二生肖最强压轴「奶龙」降世！喷吐 4 道高伤旋转龙息弹！'
     }
   ];
@@ -819,7 +820,7 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 40,        // 00:40
+      spawnTime: 50,        // 00:50
       spawnZoneName: '西北晴川草坡',
       spawnPos: { x: 2050, y: 2050 },
       radius: 33,
@@ -857,7 +858,7 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 85,        // 01:25
+      spawnTime: 115,       // 01:55
       spawnZoneName: '西南暖阳花田',
       spawnPos: { x: 2050, y: 3950 },
       radius: 35,
@@ -897,7 +898,7 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 130,       // 02:10
+      spawnTime: 195,       // 03:15
       spawnZoneName: '正南蜜糖草坪',
       spawnPos: { x: 3450, y: 4150 },
       radius: 36,
@@ -936,7 +937,7 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 175,       // 02:55
+      spawnTime: 275,       // 04:35
       spawnZoneName: '东南硬汉岩台',
       spawnPos: { x: 4250, y: 3650 },
       radius: 39,
@@ -976,7 +977,7 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 220,       // 03:40
+      spawnTime: 350,       // 05:50
       spawnZoneName: '正西秘境蘑菇林',
       spawnPos: { x: 1650, y: 2950 },
       radius: 40,
@@ -1011,26 +1012,111 @@
   ];
 
   /* ------------------------------------------------------------------------
-     【四阶梯队 · 碾压级存在】终极 Boss：大笑奶蛙（5 倍血量 + 并发全 12 生肖技能）
-     - 05:00（300 秒）准时降临，降临前 15 秒（04:45 / 285 秒）触发全屏倒计时预警
-     - 血量上调至原来的 5 倍（68,000 -> 340,000）
-     - 波动/声波类全屏或扩散环技能伤害统一削弱 70%（WAVE_DAMAGE_MULT = 0.30）
-     - 半血进入二阶段：0.6s 震屏变大转场 + 真实 MP3 大笑 + 2~3 技能并发狂暴压迫
+     【中期核心大 Boss】圣羽奶鸽（击杀前期压轴「奶鸡」后约 02:25~02:40 登场）
+     - 一阶段（粘土胖鸽）：高血量不可自动孵化奶蛋 + 羽刃扇射 + 肥鸽俯冲撞击
+     - 二阶段（半血圣翼觉醒）：全场剩蛋瞬间孵化为 Q 版篮球鸡仔 + 治疗光圈（<=5%自疗） + 圣翼裁决
+     - 战斗时长锚定约 90 秒，兼顾高燃体验与 7 分钟数值平衡
+     ------------------------------------------------------------------------ */
+  var MID_BOSS_NAIGE = {
+    id: 'naige',
+    name: '中期大 Boss：奶鸽',
+    shortName: '奶鸽',
+    tier: 'mid_apex',
+    requireZodiacId: 'rooster',
+    spawnTime: 145,           // 02:25（需先击杀「奶鸡」）
+    neverDespawn: true,
+    radius: 54,
+    phase2Radius: 62,
+    phase2TransitionDur: 0.55,
+    jiAudioPath: './assets/naige-ji.mp3',
+    hp: 64000,
+    phase2Threshold: 0.5,
+    egg: {
+      hp: 1250,
+      radius: 22,
+      maxActive: 8,
+      phase1IntervalMin: 4.5,
+      phase1IntervalMax: 5.5,
+      phase1CountMin: 1,
+      phase1CountMax: 2,
+      phase2IntervalMin: 2.5,
+      phase2IntervalMax: 3.2,
+      phase2HatchSec: 7.2
+    },
+    chick: {
+      hp: 2500,               // 固定约 2.0 倍奶蛋血量
+      radius: 20,
+      speed: 122,
+      contactDamage: 22,
+      maxActive: 9,
+      throwCooldownMin: 2.2,
+      throwCooldownMax: 2.8,
+      ballSpeed: 285,
+      ballDamage: 18,
+      ballRadius: 10,
+      maxConcurrentBalls: 4
+    },
+    phase1: {
+      badge: '一阶段 · 粘土胖鸽',
+      speed: 126,
+      contactDamage: 34,
+      featherCooldown: 3.6,
+      featherCount: 4,
+      featherSpeed: 315,
+      featherDamage: 24,
+      diveCooldown: 6.2,
+      diveWindup: 0.72,
+      diveSpeed: 430,
+      diveDuration: 0.72,
+      diveDamage: 38
+    },
+    phase2: {
+      badge: '二阶段 · 圣翼觉醒',
+      speed: 142,
+      contactDamage: 40,
+      featherCooldown: 3.1,
+      featherCount: 4,
+      featherSpeed: 335,
+      featherDamage: 26,
+      healCooldown: 12.0,
+      healRadius: 290,
+      healDuration: 3.8,
+      healBossMaxPct: 0.05,   // 严格限制单次光圈总回血上限 <= 5% 最大生命
+      healMinionPerSec: 45,
+      healChickPerSec: 180,   // 对 Q 版篮球鸡仔高额优先治疗
+      ultCooldown: 15.0,
+      ultWindup: 0.90,
+      ultPillarCount: 6,
+      ultPillarRadius: 72,
+      ultPillarDamage: 36,
+      ultCrossWaveRadius: 380,
+      ultCrossWaveDamage: 16
+    },
+    rewards: {
+      goldOrbs: 14,
+      purpleOrbs: 14,
+      medkitDrops: 3,
+      freeUpgradeChoices: 1
+    }
+  };
+
+  /* ------------------------------------------------------------------------
+     【四阶梯队 · 碾压级存在】终极 Boss：大笑奶蛙（07:00 降临）
      ------------------------------------------------------------------------ */
   var FINAL_BOSS = {
     id: 'naiwa',
     name: '终极 Boss：大笑奶蛙',
     tier: 'final_apex',
-    spawnTime: 300,            // 05:00 正式降临（或闯入领地贴近/攻击提前唤醒）
+    spawnTime: 420,            // 07:00 正式降临（或闯入领地贴近/攻击提前唤醒）
     countdownWarningSec: 15,   // 降临前 15 秒触发全屏倒计时预警
-    warningStartTime: 285,     // 04:45 触发全屏倒计时预警
+    warningStartTime: 405,     // 06:45 触发全屏倒计时预警
     territory: FINAL_BOSS_TERRITORY,
     radius: 96,
     phase2Radius: 112,
     phase2TransitionDur: 0.6,
     finaleLaughAudioPath: '../laughing-naiwa/assets/finale-laugh.mp3',
     WAVE_DAMAGE_MULT: 0.30,    // 全屏/扩散波动技能伤害统一乘以 0.30（削弱 70%）
-    hp: 850000,                // 中后期终极Boss再强化 x2.5
+    hp: 1050000,               // 顺应 7 分钟成长平滑校对（温和 ~1.24x）
     phase2Threshold: 0.5,      // 425,000 HP 以下进入【狂暴二阶段 · 12生肖全员包围】
     phase1: {
       badge: '一阶段 · 十二生肖合击',
@@ -1473,7 +1559,7 @@
   }
 
   global.NaiwaConfig = {
-    TRIAL_DURATION: 300, // 5 分钟 = 300 秒
+    TRIAL_DURATION: 420, // 7 分钟 = 420 秒
     PROJECTILE_LIMITS: PROJECTILE_LIMITS,
     WORLD: WORLD,
     FINAL_BOSS_TERRITORY: FINAL_BOSS_TERRITORY,
@@ -1485,6 +1571,7 @@
     WAVES: WAVES,
     ZODIAC_BOSSES: ZODIAC_BOSSES,
     EASTER_BOSSES: EASTER_BOSSES,
+    MID_BOSS_NAIGE: MID_BOSS_NAIGE,
     FINAL_BOSS: FINAL_BOSS,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     PASSIVE_SKILLS: PASSIVE_SKILLS,

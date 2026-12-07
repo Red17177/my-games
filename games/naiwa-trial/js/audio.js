@@ -36,6 +36,125 @@
   var finalePausedBySuspend = false;
   var finalePausedByGame = false;
 
+  // 中期大 Boss「奶鸽」专属「鸡！」音效播放器（带 600ms 防抖与合成兜底）
+  var jiAudio = null;
+  var jiUnlocked = false;
+  var jiFailed = false;
+  var jiLastPlayMs = 0;
+
+  function getNaigeJiPath() {
+    var cfg = global.NaiwaConfig;
+    if (cfg && cfg.MID_BOSS_NAIGE && cfg.MID_BOSS_NAIGE.jiAudioPath) {
+      return cfg.MID_BOSS_NAIGE.jiAudioPath;
+    }
+    return './assets/naige-ji.mp3';
+  }
+
+  function ensureNaigeJiAudio() {
+    var AudioCtor = global.Audio || (typeof Audio !== 'undefined' ? Audio : null);
+    if (jiAudio || jiFailed || !AudioCtor) return jiAudio;
+    try {
+      var a = new AudioCtor(getNaigeJiPath());
+      a.preload = 'auto';
+      a.loop = false;
+      a.muted = muted;
+      a.volume = 0.92;
+      a.addEventListener('error', function () {
+        jiFailed = true;
+      });
+      jiAudio = a;
+    } catch (e) {
+      jiFailed = true;
+      jiAudio = null;
+    }
+    return jiAudio;
+  }
+
+  function preloadNaigeJi() {
+    var a = ensureNaigeJiAudio();
+    if (!a || jiUnlocked) return false;
+    try {
+      if (typeof a.play === 'function') {
+        var prevVol = a.volume;
+        a.volume = 0;
+        var p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            try {
+              a.pause();
+              a.currentTime = 0;
+            } catch (e2) {}
+            a.volume = prevVol || 0.92;
+            jiUnlocked = true;
+          }).catch(function () {
+            a.volume = prevVol || 0.92;
+          });
+        }
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function playNaigeJiFallback() {
+    if (muted) return;
+    var audioCtx = initContext();
+    if (!audioCtx || audioCtx.state === 'suspended') return;
+    try {
+      var t = audioCtx.currentTime;
+      var o = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(520, t);
+      o.frequency.exponentialRampToValueAtTime(1040, t + 0.08);
+      o.frequency.exponentialRampToValueAtTime(760, t + 0.22);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.28, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      o.connect(g);
+      g.connect(compressor || masterGain || audioCtx.destination);
+      bindAutoDisconnect(o, [g]);
+      o.start(t);
+      o.stop(t + 0.26);
+    } catch (e) {}
+  }
+
+  function playNaigeJi() {
+    if (muted) return false;
+    var tMs = nowMs();
+    if (tMs - jiLastPlayMs < 600) return false;
+    jiLastPlayMs = tMs;
+
+    unlock();
+    var a = ensureNaigeJiAudio();
+    if (!a || jiFailed) {
+      playNaigeJiFallback();
+      return false;
+    }
+    try {
+      a.muted = muted;
+      a.volume = 0.92;
+      a.currentTime = 0;
+      var p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () {
+          playNaigeJiFallback();
+        });
+      }
+      return true;
+    } catch (e) {
+      playNaigeJiFallback();
+      return false;
+    }
+  }
+
+  function stopNaigeJi() {
+    if (!jiAudio) return;
+    try {
+      jiAudio.pause();
+      jiAudio.currentTime = 0;
+    } catch (e) {}
+  }
+
   function clearFallbackLoopTimer() {
     if (finaleFallbackLoopTimer) {
       clearInterval(finaleFallbackLoopTimer);
@@ -66,9 +185,10 @@
   }
 
   function ensureFinaleAudio() {
-    if (finaleAudio || typeof Audio === 'undefined') return finaleAudio;
+    var AudioCtor = global.Audio || (typeof Audio !== 'undefined' ? Audio : null);
+    if (finaleAudio || !AudioCtor) return finaleAudio;
     try {
-      var a = new Audio(getFinaleAudioPath());
+      var a = new AudioCtor(getFinaleAudioPath());
       a.preload = 'auto';
       a.loop = true;
       a.muted = muted;
@@ -275,6 +395,7 @@
   }
 
   function suspend() {
+    stopNaigeJi();
     if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) {
       try {
         finaleAudio.pause();
@@ -346,6 +467,9 @@
     if (!finaleUnlocked) {
       preloadFinaleLaugh();
     }
+    if (!jiUnlocked) {
+      preloadNaigeJi();
+    }
     var audioCtx = initContext();
     if (!audioCtx) return false;
 
@@ -413,6 +537,10 @@
     }
     if (finaleAudio) {
       finaleAudio.muted = muted;
+    }
+    if (jiAudio) {
+      jiAudio.muted = muted;
+      if (muted) stopNaigeJi();
     }
     try {
       global.localStorage && global.localStorage.setItem('naiwa_trial_muted', muted ? '1' : '0');
@@ -1005,6 +1133,9 @@
     toggleMute: toggleMute,
     isMuted: isMuted,
     preloadFinaleLaugh: preloadFinaleLaugh,
+    preloadNaigeJi: preloadNaigeJi,
+    playNaigeJi: playNaigeJi,
+    stopNaigeJi: stopNaigeJi,
     playFinaleLaugh: playFinaleLaugh,
     pauseFinaleLaugh: pauseFinaleLaugh,
     resumeFinaleLaugh: resumeFinaleLaugh,
