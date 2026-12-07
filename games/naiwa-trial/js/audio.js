@@ -30,8 +30,32 @@
   var finalePlaying = false;
   var finaleUsingFallback = false;
   var finaleFallbackUntil = 0;
+  var finaleFallbackLoopTimer = 0;
+  var finaleLoopDesired = true;
   var finalePlayStartMs = 0;
   var finalePausedBySuspend = false;
+  var finalePausedByGame = false;
+
+  function clearFallbackLoopTimer() {
+    if (finaleFallbackLoopTimer) {
+      clearInterval(finaleFallbackLoopTimer);
+      finaleFallbackLoopTimer = 0;
+    }
+  }
+
+  function startFallbackLaughLoop(shouldLoop) {
+    clearFallbackLoopTimer();
+    finaleUsingFallback = true;
+    finalePlaying = true;
+    finaleFallbackUntil = shouldLoop ? Infinity : (nowMs() + 4800);
+    if (!muted) playNaiwaLaugh(2);
+    if (shouldLoop) {
+      finaleFallbackLoopTimer = setInterval(function () {
+        if (!finalePlaying || muted || finalePausedBySuspend || finalePausedByGame) return;
+        playNaiwaLaugh(2);
+      }, 2100);
+    }
+  }
 
   function getFinaleAudioPath() {
     var cfg = global.NaiwaConfig;
@@ -46,16 +70,27 @@
     try {
       var a = new Audio(getFinaleAudioPath());
       a.preload = 'auto';
-      a.loop = false;
+      a.loop = true;
       a.muted = muted;
       a.volume = 0.95;
       a.addEventListener('ended', function () {
+        if (a.loop && finalePlaying && !finalePausedBySuspend && !finalePausedByGame) {
+          try {
+            a.currentTime = 0;
+            var rp = a.play();
+            if (rp && typeof rp.catch === 'function') rp.catch(function () {});
+          } catch (e3) {}
+          return;
+        }
         finalePlaying = false;
         finalePausedBySuspend = false;
       });
       a.addEventListener('error', function () {
-        finalePlaying = false;
-        finaleUsingFallback = true;
+        if (finalePlaying) {
+          startFallbackLaughLoop(finaleLoopDesired);
+        } else {
+          finaleUsingFallback = true;
+        }
       });
       finaleAudio = a;
     } catch (e) {
@@ -107,23 +142,31 @@
     }
   }
 
-  function playFinaleLaugh() {
-    if (muted) return false;
-    unlock();
-    var a = ensureFinaleAudio();
+  function playFinaleLaugh(opts) {
+    var o = opts || {};
+    var shouldLoop = (o.loop === false) ? false : true;
+    finaleLoopDesired = shouldLoop;
     finalePlayStartMs = nowMs();
     finalePausedBySuspend = false;
+    finalePausedByGame = false;
+    clearFallbackLoopTimer();
+
+    if (muted) {
+      var ma = ensureFinaleAudio();
+      if (ma) { ma.loop = shouldLoop; ma.muted = true; }
+      return false;
+    }
+    unlock();
+    var a = ensureFinaleAudio();
 
     if (!a) {
-      finaleUsingFallback = true;
-      finalePlaying = true;
-      finaleFallbackUntil = finalePlayStartMs + 4800;
-      playNaiwaLaugh(2);
+      startFallbackLaughLoop(shouldLoop);
       return false;
     }
 
     try {
       setupFinaleAnalyser();
+      a.loop = shouldLoop;
       a.muted = muted;
       a.volume = 0.96;
       a.currentTime = 0;
@@ -132,27 +175,42 @@
       var playPromise = a.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch(function () {
-          finaleUsingFallback = true;
-          finalePlaying = true;
-          finaleFallbackUntil = nowMs() + 4800;
-          playNaiwaLaugh(2);
+          startFallbackLaughLoop(shouldLoop);
         });
       }
       return true;
     } catch (e) {
-      finaleUsingFallback = true;
-      finalePlaying = true;
-      finaleFallbackUntil = nowMs() + 4800;
-      playNaiwaLaugh(2);
+      startFallbackLaughLoop(shouldLoop);
       return false;
     }
   }
 
+  function pauseFinaleLaugh() {
+    if (!finalePlaying) return;
+    finalePausedByGame = true;
+    if (finaleAudio && !finaleAudio.paused) {
+      try { finaleAudio.pause(); } catch (e) {}
+    }
+  }
+
+  function resumeFinaleLaugh() {
+    if (!finalePlaying || !finalePausedByGame) return;
+    finalePausedByGame = false;
+    if (!muted && finaleAudio && finaleAudio.paused && !finaleUsingFallback) {
+      try {
+        var fp = finaleAudio.play();
+        if (fp && typeof fp.catch === 'function') fp.catch(function () {});
+      } catch (e) {}
+    }
+  }
+
   function stopFinaleLaugh() {
+    clearFallbackLoopTimer();
     finalePlaying = false;
     finaleUsingFallback = false;
     finaleFallbackUntil = 0;
     finalePausedBySuspend = false;
+    finalePausedByGame = false;
     if (finaleAudio) {
       try {
         finaleAudio.pause();
@@ -162,9 +220,10 @@
   }
 
   function isFinaleLaughPlaying() {
+    if (!finalePlaying || finalePausedByGame || finalePausedBySuspend) return false;
     if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) return true;
     if (finaleUsingFallback && nowMs() < finaleFallbackUntil) return true;
-    return false;
+    return finalePlaying && !!finaleAudio && finaleAudio.loop;
   }
 
   function getFinaleLaughAmplitude() {
@@ -947,6 +1006,8 @@
     isMuted: isMuted,
     preloadFinaleLaugh: preloadFinaleLaugh,
     playFinaleLaugh: playFinaleLaugh,
+    pauseFinaleLaugh: pauseFinaleLaugh,
+    resumeFinaleLaugh: resumeFinaleLaugh,
     stopFinaleLaugh: stopFinaleLaugh,
     isFinaleLaughPlaying: isFinaleLaughPlaying,
     getFinaleLaughAmplitude: getFinaleLaughAmplitude,

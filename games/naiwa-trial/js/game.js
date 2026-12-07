@@ -130,6 +130,7 @@
       'startModal', 'weaponPickerGrid', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
       'pauseModal', 'pauseTimeVal', 'pauseKillsVal', 'pauseBuildSummary', 'btnResume', 'btnPauseRestart',
       'resultModal', 'resultBadge', 'resultTitle', 'resultSub',
+      'victoryLaughStage', 'victoryLaughCanvas',
       'finalTimeVal', 'finalLevelVal', 'finalKillsVal', 'finalZodiacVal', 'finalEasterVal',
       'finalBestTimeVal', 'finalUidVal', 'finalRankVal', 'resultBuildTags',
       'btnRetry', 'btnResultMenu', 'btnLocalBoard'
@@ -469,6 +470,7 @@
     hudSyncTimer = 0;
 
     if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
+    if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
     if (dom.finalBossBar) {
       dom.finalBossBar.classList.add('hidden');
       dom.finalBossBar.classList.remove('phase-2');
@@ -533,7 +535,7 @@
           if (dom.finalBossBar) dom.finalBossBar.classList.add('phase-2');
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
-            dom.finalBossPhaseBadge.textContent = '二阶段 · 狂暴终极觉醒';
+            dom.finalBossPhaseBadge.textContent = '二阶段 · 十二生肖包围狂笑';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
@@ -588,6 +590,9 @@
     if (state !== 'playing') return;
     state = 'paused';
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
+    if (global.NaiwaAudio && global.NaiwaAudio.pauseFinaleLaugh) {
+      global.NaiwaAudio.pauseFinaleLaugh();
+    }
 
     var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : { kills: 0 };
     if (dom.pauseTimeVal) dom.pauseTimeVal.textContent = formatTime(elapsedSec);
@@ -611,6 +616,9 @@
     if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
     state = 'playing';
     lastFrameTs = performance.now();
+    if (global.NaiwaAudio && global.NaiwaAudio.resumeFinaleLaugh) {
+      global.NaiwaAudio.resumeFinaleLaugh();
+    }
   }
 
   function backToMenu() {
@@ -619,6 +627,9 @@
     if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
       global.NaiwaAudio.stopFinaleLaugh();
     }
+    var curP = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
+    if (curP) curP.victoryLaugh = false;
+    if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
     if (minimapCanvas && minimapCtx) {
@@ -632,14 +643,26 @@
   function finishRun(isVictory) {
     if (state === 'gameover' || state === 'victory') return;
     state = isVictory ? 'victory' : 'gameover';
-    if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
-      global.NaiwaAudio.stopFinaleLaugh();
-    }
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
 
     var p = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
+    if (isVictory) {
+      if (p) p.victoryLaugh = true;
+      if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
+      if (global.NaiwaAudio && global.NaiwaAudio.playFinaleLaugh) {
+        if (!global.NaiwaAudio.isFinaleLaughPlaying || !global.NaiwaAudio.isFinaleLaughPlaying()) {
+          global.NaiwaAudio.playFinaleLaugh({ loop: true });
+        }
+      }
+    } else {
+      if (p) p.victoryLaugh = false;
+      if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
+      if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
+        global.NaiwaAudio.stopFinaleLaugh();
+      }
+    }
     var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : {
       kills: 0, zodiacDefeated: 0, easterDefeated: 0
     };
@@ -1150,6 +1173,28 @@
     if (state !== 'menu') {
       renderMinimap();
     }
+
+    // 13) 通关胜利结算弹窗内的主角捧腹大笑舞台实时帧动画
+    if (state === 'victory' && dom.victoryLaughCanvas && R && R.drawVictoryLaughingStickman) {
+      var vc = dom.victoryLaughCanvas;
+      var vCtx = vc.getContext && vc.getContext('2d');
+      if (vCtx) {
+        var vw = 220;
+        var vh = 142;
+        var vDpr = Math.min(2, dpr || 1);
+        if (vc.width !== Math.round(vw * vDpr) || vc.height !== Math.round(vh * vDpr)) {
+          vc.width = Math.round(vw * vDpr);
+          vc.height = Math.round(vh * vDpr);
+        }
+        vCtx.save();
+        vCtx.setTransform(vDpr, 0, 0, vDpr, 0, 0);
+        var ampV = (global.NaiwaAudio && global.NaiwaAudio.getFinaleLaughAmplitude)
+          ? global.NaiwaAudio.getFinaleLaughAmplitude()
+          : 0.65;
+        R.drawVictoryLaughingStickman(vCtx, vw, vh, visualTime, ampV);
+        vCtx.restore();
+      }
+    }
   }
 
   /* ========================================================================
@@ -1182,8 +1227,8 @@
         subSteps++;
       }
       if (subSteps >= 5) accumulator = 0;
-    } else if (state === 'menu') {
-      // 封面背景保持草丛微风摇曳
+    } else if (state === 'menu' || state === 'victory') {
+      // 封面草地摇曳 & 通关胜利时保持主角捧腹狂笑动画持续循环
       visualTime += frameDt;
     }
 

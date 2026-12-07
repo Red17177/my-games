@@ -674,17 +674,72 @@
     return boss;
   }
 
+  function spawnAllTwelveZodiacsAroundPlayer(boss, player) {
+    var cfg = getCfg();
+    var zodiacs = cfg.ZODIAC_BOSSES || [];
+    if (!zodiacs.length || !player) return 0;
+
+    var W = global.NaiwaWorld;
+    var dims = W && W.getDimensions ? W.getDimensions() : { width: 6000, height: 6000 };
+    var byId = {};
+    for (var i = 0; i < zodiacs.length; i++) {
+      byId[zodiacs[i].id] = zodiacs[i];
+    }
+
+    var count = ZODIAC_ROLL_CALL_ORDER.length;
+    var baseAngle = Math.random() * TWO_PI;
+    var summoned = 0;
+    for (var k = 0; k < count; k++) {
+      var id = ZODIAC_ROLL_CALL_ORDER[k];
+      var baseCfg = byId[id];
+      if (!baseCfg) continue;
+
+      var ang = baseAngle + (TWO_PI / count) * k;
+      var ringDist = randRange(315, 360);
+      var miniRadius = Math.max(24, Math.round((baseCfg.radius || 32) * 0.85));
+      var sx = clamp(player.x + Math.cos(ang) * ringDist, miniRadius + 60, (dims.width || 6000) - miniRadius - 60);
+      var sy = clamp(player.y + Math.sin(ang) * ringDist, miniRadius + 60, (dims.height || 6000) - miniRadius - 60);
+      var safePos = (W && W.isBlockedByObstacle && W.isBlockedByObstacle(sx, sy, miniRadius + 6) && W.findSafeSpawnPos)
+        ? W.findSafeSpawnPos(sx, sy, 0, 120, miniRadius + 4)
+        : { x: sx, y: sy };
+
+      var miniHp = Math.max(4500, Math.round((baseCfg.hp || 10000) * 0.25));
+      var miniDmg = Math.max(20, Math.round((baseCfg.damage || 30) * 0.72));
+      var miniSpd = Math.round((baseCfg.speed || 125) * 1.04);
+
+      var mini = spawnZodiacBoss(baseCfg, player, null, {
+        pos: safePos,
+        radius: miniRadius,
+        hp: miniHp,
+        damage: miniDmg,
+        speed: miniSpd,
+        name: '二阶段护卫·' + baseCfg.shortName,
+        isRollCallMini: true,
+        silent: true
+      });
+      if (mini) {
+        mini.isPhase2Surround = true;
+        mini.attackTimer = randRange(1.4, 3.6);
+        summoned++;
+        if (W) {
+          W.spawnRing(mini.x, mini.y, 130, '#FF2A5F', 5, 0.45);
+        }
+      }
+    }
+    return summoned;
+  }
+
   function spawnRollCallZodiac(boss, player) {
     var cfg = getCfg();
     var zodiacs = cfg.ZODIAC_BOSSES || [];
     if (!zodiacs.length) return null;
 
-    // 限制同时存活的点名生肖小 Boss 上限，确保同屏高密度实体不卡死
+    // 限制同时存活的点名生肖小 Boss 上限（12 生肖围攻清理至 4 只以内才继续增援）
     var activeRollCallCount = 0;
     for (var ci = 0; ci < enemies.length; ci++) {
       if (!enemies[ci].dead && enemies[ci].isRollCallMini) activeRollCallCount++;
     }
-    if (activeRollCallCount >= 6) return null;
+    if (activeRollCallCount >= 4) return null;
 
     var targetId = ZODIAC_ROLL_CALL_ORDER[boss.zodiacRollIndex % ZODIAC_ROLL_CALL_ORDER.length];
     boss.zodiacRollIndex = (boss.zodiacRollIndex + 1) % ZODIAC_ROLL_CALL_ORDER.length;
@@ -835,15 +890,19 @@
 
     if (global.NaiwaAudio) {
       if (global.NaiwaAudio.playBossAlert) global.NaiwaAudio.playBossAlert('rage');
-      if (global.NaiwaAudio.playFinaleLaugh) global.NaiwaAudio.playFinaleLaugh();
+      if (global.NaiwaAudio.playFinaleLaugh) global.NaiwaAudio.playFinaleLaugh({ loop: true });
       else if (global.NaiwaAudio.playNaiwaLaugh) global.NaiwaAudio.playNaiwaLaugh(2);
     }
+
+    // 半血开启二阶段瞬间直接召唤全部 12 生肖 360° 包围主角！
+    var surroundedCount = spawnAllTwelveZodiacsAroundPlayer(boss, player);
+
     if (callbacks.onScreenShake) callbacks.onScreenShake(24);
     if (callbacks.onAlert) {
       callbacks.onAlert(
         '二阶段狂暴',
-        '⚠️ 终极觉醒 · 大笑奶蛙进入狂暴二阶段！',
-        '狂笑震慑全场！体型暴涨、血雾压迫降临，2~3 项生肖与神级绝招同步爆发！',
+        '⚠️ 终极觉醒 · 大笑奶蛙召唤 12 生肖全员包围！',
+        '狂笑不止！全 ' + surroundedCount + ' 生肖合围降临，2~3 项绝招同步爆发！',
         'phase2_crimson'
       );
     }
@@ -895,9 +954,7 @@
       }
     } else if (enemy.bossCategory === 'final') {
       finalBossDefeated = true;
-      if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
-        global.NaiwaAudio.stopFinaleLaugh();
-      }
+      // 击杀最终 Boss 进入胜利结算，交由 game.js 切换为主角胜利捧腹大笑持续播放
       // 清空场上所有敌方危险物，华丽通关
       enemyProjectiles.length = 0;
       sonicWaves.length = 0;

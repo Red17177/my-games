@@ -619,13 +619,13 @@
       spawnTime: 68,        // 01:08
       neverDespawn: true,
       radius: 35,
-      hp: 3200,             // x2.0
-      speed: 140,
-      damage: 22,
+      hp: 4200,
+      speed: 144,
+      damage: 25,
       attackType: 'leap_slam',
-      attackCooldown: 3.5,
+      attackCooldown: 3.3,
       leapRadius: 104,
-      leapWindup: 0.82,
+      leapWindup: 0.80,
       rewardGoldOrbs: 2,
       rewardPurpleOrbs: 5,
       alertSub: '额头带王字的「奶虎」扑猎而来，看准红圈躲开飞扑落地！'
@@ -638,13 +638,13 @@
       spawnTime: 91,        // 01:31
       neverDespawn: true,
       radius: 29,
-      hp: 4200,             // x2.0
-      speed: 154,
-      damage: 22,
+      hp: 6200,
+      speed: 158,
+      damage: 26,
       attackType: 'hop_volley',
-      attackCooldown: 3.0,
+      attackCooldown: 2.8,
       projectileCount: 4,   // 严格限弹 <= 4
-      projectileSpeed: 295,
+      projectileSpeed: 305,
       rewardGoldOrbs: 3,
       rewardPurpleOrbs: 5,
       alertSub: '「奶兔」轻快弹跳并散射 4 向能量弹，轻松穿隙反打！'
@@ -657,16 +657,16 @@
       spawnTime: 114,       // 01:54
       neverDespawn: true,
       radius: 30,
-      hp: 6375,             // x2.5
-      speed: 154,
-      damage: 24,
+      hp: 16000,            // 中期大幅加强 x2.5
+      speed: 162,
+      damage: 32,
       attackType: 'orbit_throw',
-      attackCooldown: 2.8,
+      attackCooldown: 2.4,
       projectileCount: 3,   // 严格限弹 <= 4
-      projectileSpeed: 325,
-      rewardGoldOrbs: 3,
+      projectileSpeed: 335,
+      rewardGoldOrbs: 4,
       rewardPurpleOrbs: 6,
-      alertSub: '灵巧「奶猴」绕位游走，连抛 3 颗奶黄弹！'
+      alertSub: '灵巧强韧的「奶猴」绕位游走，连抛 3 颗高伤奶黄弹！'
     },
     {
       id: 'dog',
@@ -676,17 +676,17 @@
       spawnTime: 137,       // 02:17
       neverDespawn: true,
       radius: 31,
-      hp: 7000,             // x2.5
-      speed: 160,
-      damage: 25,
+      hp: 18000,            // 中期大幅加强 x2.5+
+      speed: 168,
+      damage: 34,
       attackType: 'charge',
-      attackCooldown: 3.3,
-      chargeSpeed: 420,
-      chargeWindup: 0.74,
+      attackCooldown: 2.8,
+      chargeSpeed: 445,
+      chargeWindup: 0.70,
       chargeDuration: 0.68,
-      rewardGoldOrbs: 3,
-      rewardPurpleOrbs: 6,
-      alertSub: '垂耳「奶狗」加速追猎，看清冲刺轨迹侧身闪避！'
+      rewardGoldOrbs: 4,
+      rewardPurpleOrbs: 7,
+      alertSub: '狂猎「奶狗」血量暴涨且加速追击，看清冲刺轨迹侧身闪避！'
     },
     {
       id: 'rooster',
@@ -696,16 +696,16 @@
       spawnTime: 160,       // 02:40
       neverDespawn: true,
       radius: 31,
-      hp: 8250,             // x2.5
-      speed: 142,
-      damage: 26,
+      hp: 21500,            // 中期大幅加强 x2.6
+      speed: 148,
+      damage: 36,
       attackType: 'sonic_fan',
-      attackCooldown: 3.1,
+      attackCooldown: 2.6,
       projectileCount: 4,   // 严格限弹 <= 4
-      projectileSpeed: 315,
-      rewardGoldOrbs: 3,
-      rewardPurpleOrbs: 6,
-      alertSub: '红冠「奶鸡」扇形发射 4 道声波弹，把握宽敞间隙突进！'
+      projectileSpeed: 330,
+      rewardGoldOrbs: 4,
+      rewardPurpleOrbs: 7,
+      alertSub: '红冠精英「奶鸡」扇形发射 4 道高伤声波弹，把握间隙突进！'
     },
     {
       id: 'sheep',
@@ -715,15 +715,15 @@
       spawnTime: 183,       // 03:03
       neverDespawn: true,
       radius: 33,
-      hp: 9375,             // x2.5
-      speed: 136,
-      damage: 27,
+      hp: 25000,            // 中期大幅加强 x2.67
+      speed: 142,
+      damage: 38,
       attackType: 'shock_ring',
-      attackCooldown: 3.6,
-      ringRadius: 170,
-      rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 6,
-      alertSub: '厚重「奶羊」释放轻伤震荡奶波，保持节奏稳步削血！'
+      attackCooldown: 3.1,
+      ringRadius: 175,
+      rewardGoldOrbs: 5,
+      rewardPurpleOrbs: 7,
+      alertSub: '重装「奶羊」携厚重体魄压阵，释放轻伤震荡奶波！'
     },
     {
       id: 'rat',
@@ -733,15 +733,15 @@
       spawnTime: 206,       // 03:26
       neverDespawn: true,
       radius: 28,
-      hp: 12300,            // x3.0
-      speed: 168,
-      damage: 27,
+      hp: 36000,            // 后期大幅加强 x2.9+
+      speed: 176,
+      damage: 38,
       attackType: 'summon_dash',
-      attackCooldown: 3.7,
+      attackCooldown: 3.1,
       summonCount: 4,
-      rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 7,
-      alertSub: '大耳「奶鼠」疾驰突袭并召唤鼠群，顺手清场收割经验！'
+      rewardGoldOrbs: 5,
+      rewardPurpleOrbs: 8,
+      alertSub: '大耳统领「奶鼠」极速突袭并召唤鼠群，顺手清场收割经验！'
     },
     {
       id: 'pig',
@@ -751,17 +751,17 @@
       spawnTime: 229,       // 03:49
       neverDespawn: true,
       radius: 38,
-      hp: 15600,            // x3.0
-      speed: 132,
-      damage: 31,
+      hp: 46000,            // 后期大幅加强 x2.95
+      speed: 140,
+      damage: 44,
       attackType: 'roll_crush',
-      attackCooldown: 3.5,
-      chargeSpeed: 395,
-      chargeWindup: 0.78,
+      attackCooldown: 2.9,
+      chargeSpeed: 425,
+      chargeWindup: 0.72,
       chargeDuration: 0.88,
-      rewardGoldOrbs: 4,
-      rewardPurpleOrbs: 8,
-      alertSub: '重装「奶猪」翻滚碾压，拉开身位持续输出！'
+      rewardGoldOrbs: 6,
+      rewardPurpleOrbs: 9,
+      alertSub: '铁甲「奶猪」狂暴翻滚碾压，拉开身位持续输出！'
     },
     {
       id: 'horse',
@@ -771,17 +771,17 @@
       spawnTime: 252,       // 04:12
       neverDespawn: true,
       radius: 36,
-      hp: 19200,            // x3.0
-      speed: 172,
-      damage: 34,
+      hp: 58000,            // 后期大幅加强 x3.0
+      speed: 180,
+      damage: 48,
       attackType: 'triple_charge',
-      attackCooldown: 3.7,
-      chargeSpeed: 465,
-      chargeWindup: 0.66,
+      attackCooldown: 3.1,
+      chargeSpeed: 495,
+      chargeWindup: 0.62,
       chargeDuration: 0.58,
-      rewardGoldOrbs: 5,
-      rewardPurpleOrbs: 8,
-      alertSub: '烈火「奶马」三段连冲，保持横向走位切勿硬抗！'
+      rewardGoldOrbs: 7,
+      rewardPurpleOrbs: 10,
+      alertSub: '烈火战神「奶马」三段极速连冲，保持横向走位切勿硬抗！'
     },
     {
       id: 'dragon',
@@ -791,16 +791,16 @@
       spawnTime: 275,       // 04:35
       neverDespawn: true,
       radius: 42,
-      hp: 25800,            // x3.0
-      speed: 156,
-      damage: 38,
+      hp: 78000,            // 后期压轴大幅加强 x3.0
+      speed: 164,
+      damage: 54,
       attackType: 'dragon_breath',
-      attackCooldown: 3.1,
+      attackCooldown: 2.6,
       projectileCount: 4,   // 严格限弹 <= 4
-      projectileSpeed: 335,
-      rewardGoldOrbs: 6,
-      rewardPurpleOrbs: 10,
-      alertSub: '十二生肖压轴「奶龙」降世！喷吐 4 道高伤旋转龙息弹！'
+      projectileSpeed: 355,
+      rewardGoldOrbs: 8,
+      rewardPurpleOrbs: 12,
+      alertSub: '十二生肖最强压轴「奶龙」降世！喷吐 4 道高伤旋转龙息弹！'
     }
   ];
 
@@ -861,14 +861,14 @@
       spawnZoneName: '西南暖阳花田',
       spawnPos: { x: 2050, y: 3950 },
       radius: 35,
-      hp: 34320,            // x2.6
+      hp: 62000,            // 中后期强化
       wanderSpeed: 70,
-      aggroSpeed: 156,
-      fleeSpeed: 156,
+      aggroSpeed: 162,
+      fleeSpeed: 162,
       fleeDetectRadius: 260,
       deaggroRadius: 1250,
-      damage: 44,
-      counterDamage: 44,
+      damage: 50,
+      counterDamage: 50,
       counterType: 'shell_slam',
       attackCooldown: 3.3,
       chargeSpeed: 420,
@@ -901,14 +901,14 @@
       spawnZoneName: '正南蜜糖草坪',
       spawnPos: { x: 3450, y: 4150 },
       radius: 36,
-      hp: 44550,            // x2.7
+      hp: 115000,           // 中后期加强 ~2.6x
       wanderSpeed: 76,
-      aggroSpeed: 164,
-      fleeSpeed: 164,
+      aggroSpeed: 170,
+      fleeSpeed: 170,
       fleeDetectRadius: 275,
       deaggroRadius: 1300,
-      damage: 46,
-      counterDamage: 46,
+      damage: 58,
+      counterDamage: 58,
       counterType: 'boba_barrage',
       attackCooldown: 2.9,
       projectileCount: 4,   // 严格限弹 <= 4
@@ -940,14 +940,14 @@
       spawnZoneName: '东南硬汉岩台',
       spawnPos: { x: 4250, y: 3650 },
       radius: 39,
-      hp: 56000,            // x2.8
+      hp: 155000,           // 中后期加强 ~2.8x
       wanderSpeed: 82,
-      aggroSpeed: 174,
-      fleeSpeed: 174,
+      aggroSpeed: 180,
+      fleeSpeed: 180,
       fleeDetectRadius: 285,
       deaggroRadius: 1350,
-      damage: 50,
-      counterDamage: 50,
+      damage: 64,
+      counterDamage: 64,
       counterType: 'sigma_dash',
       attackCooldown: 3.0,
       chargeSpeed: 475,
@@ -980,14 +980,14 @@
       spawnZoneName: '正西秘境蘑菇林',
       spawnPos: { x: 1650, y: 2950 },
       radius: 40,
-      hp: 72000,            // x3.0
+      hp: 215000,           // 后期最强彩蛋加强 ~3.0x
       wanderSpeed: 78,
-      aggroSpeed: 170,
-      fleeSpeed: 170,
+      aggroSpeed: 178,
+      fleeSpeed: 178,
       fleeDetectRadius: 295,
       deaggroRadius: 1400,
-      damage: 52,
-      counterDamage: 52,
+      damage: 68,
+      counterDamage: 68,
       counterType: 'toxic_nova',
       attackCooldown: 2.9,
       projectileCount: 4,   // 严格限弹 <= 4
@@ -1030,41 +1030,41 @@
     phase2TransitionDur: 0.6,
     finaleLaughAudioPath: '../laughing-naiwa/assets/finale-laugh.mp3',
     WAVE_DAMAGE_MULT: 0.30,    // 全屏/扩散波动技能伤害统一乘以 0.30（削弱 70%）
-    hp: 340000,                // 5 倍血量（原 68,000 * 5）
-    phase2Threshold: 0.5,      // 170,000 HP 以下进入【狂暴二阶段】
+    hp: 850000,                // 中后期终极Boss再强化 x2.5
+    phase2Threshold: 0.5,      // 425,000 HP 以下进入【狂暴二阶段 · 12生肖全员包围】
     phase1: {
       badge: '一阶段 · 十二生肖合击',
-      speed: 148,
-      contactDamage: 56,
-      concurrentCooldown: 2.35,   // 并发调度器周期（每轮同时释放 2 个不同技能）
+      speed: 152,
+      contactDamage: 66,
+      concurrentCooldown: 2.25,   // 并发调度器周期（每轮同时释放 2 个不同技能）
       concurrentCount: 2,
       laughWaveCooldown: 3.6,
       laughWaveSpeed: 335,
       laughWaveMaxRadius: 1220,
       laughWaveDamage: 17,        // 波动降伤 ~70%（原 56）
-      bellyBounceCooldown: 5.6,
-      bellyBounceSpeed: 500,
+      bellyBounceCooldown: 5.4,
+      bellyBounceSpeed: 515,
       bellyBounceCount: 2,
       bellyBounceRadius: 210,
-      bellyBounceDamage: 58,
-      acidRainCooldown: 4.3,
+      bellyBounceDamage: 66,
+      acidRainCooldown: 4.1,
       acidRainCount: 7,
       acidRadius: 82,
-      acidWindup: 0.96,
+      acidWindup: 0.94,
       acidPoolDuration: 5.2,
-      acidDamage: 52,
-      jumpSlamCooldown: 6.0,
+      acidDamage: 62,
+      jumpSlamCooldown: 5.8,
       jumpSlamRadius: 170,
-      jumpWindup: 0.94,
-      jumpDamage: 60,
-      summonCooldown: 8.2,
+      jumpWindup: 0.90,
+      jumpDamage: 72,
+      summonCooldown: 8.0,
       summonCount: 5
     },
     phase2: {
-      badge: '二阶段 · 捧腹狂笑终极觉醒',
-      speed: 184,
-      contactDamage: 68,
-      concurrentCooldown: 1.72,   // 二阶段高频并发调度（每轮同时释放 2~3 个不同技能）
+      badge: '二阶段 · 十二生肖包围狂笑',
+      speed: 192,
+      contactDamage: 82,
+      concurrentCooldown: 1.65,   // 二阶段高频并发调度（每轮同时释放 2~3 个不同技能）
       concurrentMin: 2,
       concurrentMax: 3,
       laughWaveCooldown: 2.5,
@@ -1072,21 +1072,21 @@
       laughWaveSpeed: 395,
       laughWaveMaxRadius: 1520,
       laughWaveDamage: 20,        // 波动降伤 ~70%（原 68）
-      acidRainCooldown: 3.1,
+      acidRainCooldown: 3.0,
       acidRainCount: 10,
       acidRadius: 92,
-      acidWindup: 0.82,
+      acidWindup: 0.80,
       acidPoolDuration: 5.8,
-      acidDamage: 56,
-      vortexCooldown: 7.2,
+      acidDamage: 68,
+      vortexCooldown: 7.0,
       vortexDuration: 2.4,
       vortexRadius: 560,
       vortexPullStrength: 195,
-      jumpSlamCooldown: 4.4,
+      jumpSlamCooldown: 4.2,
       jumpSlamRadius: 205,
-      jumpWindup: 0.80,
-      jumpDamage: 70,
-      summonCooldown: 5.4,
+      jumpWindup: 0.78,
+      jumpDamage: 86,
+      summonCooldown: 5.2,
       summonCount: 8
     }
   };

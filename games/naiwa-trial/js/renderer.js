@@ -858,8 +858,97 @@
     ctx.translate(x, y);
 
     // 无敌帧半透明微闪
-    if (invuln > 0 && Math.floor(time * 20) % 2 === 0 && hitFlash <= 0) {
+    if (invuln > 0 && Math.floor(time * 20) % 2 === 0 && hitFlash <= 0 && !player.victoryLaugh) {
       ctx.globalAlpha = 0.55;
+    }
+
+    // 通关胜利专用：主角火柴人丢下武器、原地捧腹仰天/弯腰狂笑动画
+    if (player.victoryLaugh) {
+      var A = global.NaiwaAudio;
+      var amp = (A && A.getFinaleLaughAmplitude) ? A.getFinaleLaughAmplitude() : 0;
+      var beat = Math.sin(time * 15);
+      var leanBack = Math.sin(time * 5.2); // 正为仰天大笑，负为弯腰捧腹
+      var shakeX = Math.sin(time * 28) * (1.8 + amp * 2.4);
+
+      ctx.save();
+      ctx.translate(shakeX, 0);
+      drawGroundShadow(ctx, 0, 14, 15, 6, 0.36);
+
+      // 脚下欢庆金光环
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 20 + Math.sin(time * 8) * 3, 8, 0, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.scale(0.88, 0.88);
+      var stomp = Math.abs(beat) * 3.2;
+      ctx.strokeStyle = '#111115';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // 外八跺脚双腿
+      ctx.beginPath();
+      ctx.moveTo(0, 1);
+      ctx.lineTo(-6, 8);
+      ctx.lineTo(-9, 14 - stomp * 0.5);
+      ctx.moveTo(0, 1);
+      ctx.lineTo(6, 8);
+      ctx.lineTo(9, 14 - (3.2 - stomp) * 0.5);
+      ctx.stroke();
+
+      // 躯干随捧腹节奏大幅前俯后仰
+      var spineTopX = leanBack < 0 ? facing * 5 : -facing * 4;
+      var spineTopY = leanBack < 0 ? -10 : -14;
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.quadraticCurveTo(facing * 2.5, -5, spineTopX, spineTopY);
+      ctx.stroke();
+
+      // 双手死死抱住肚子高频揉拍
+      var bellyX = spineTopX * 0.45 + facing * 3.5;
+      var bellyY = -4 + beat * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(spineTopX, spineTopY + 3);
+      ctx.lineTo(spineTopX - facing * 5, -7);
+      ctx.lineTo(bellyX - 2, bellyY);
+      ctx.moveTo(spineTopX, spineTopY + 3);
+      ctx.lineTo(spineTopX + facing * 6, -6);
+      ctx.lineTo(bellyX + 3, bellyY + 1);
+      ctx.stroke();
+
+      // 笑到颤抖的头 + 月牙笑眼 + 大张哈哈笑嘴
+      var headX = spineTopX + (leanBack < 0 ? facing * 2.5 : -facing * 1.5);
+      var headY = spineTopY - 7.5;
+      ctx.fillStyle = '#111115';
+      ctx.beginPath();
+      ctx.arc(headX, headY, 7.6, 0, TWO_PI);
+      ctx.fill();
+
+      // 弯弯月牙笑眼 & 暗红张开大嘴
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(headX - 4.2, headY - 2.2);
+      ctx.quadraticCurveTo(headX - 2.5, headY - 4.0, headX - 1.0, headY - 2.2);
+      ctx.moveTo(headX + 1.0, headY - 2.2);
+      ctx.quadraticCurveTo(headX + 2.5, headY - 4.0, headX + 4.2, headY - 2.2);
+      ctx.stroke();
+
+      var mOpen = 2.6 + amp * 1.5 + Math.abs(beat) * 0.9;
+      ctx.fillStyle = '#9E2A2B';
+      ctx.beginPath();
+      ctx.ellipse(headX + facing * 0.8, headY + 2.2, 4.0, mOpen, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(headX + facing * 0.8 - 2.8, headY + 0.3, 5.6, 1.3);
+
+      ctx.restore();
+      ctx.restore();
+      ctx.restore();
+      return;
     }
 
     // 整体缩放 0.72（缩小约 28%，手机竖屏观感更利落敏捷）
@@ -1088,6 +1177,144 @@
     ctx.fillRect(-barW * 0.5 - 1, barY - 1, barW + 2, barH + 2);
     ctx.fillStyle = hpRatio > 0.5 ? '#4ADE80' : hpRatio > 0.25 ? '#FACC15' : '#EF4444';
     ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
+     3.5 胜利结算弹窗专属特写：火柴人捧腹仰天/弯腰狂笑舞台
+     ======================================================================== */
+  function drawVictoryLaughingStickman(ctx, w, h, time, amp) {
+    if (!ctx || w <= 0 || h <= 0) return;
+    ctx.clearRect(0, 0, w, h);
+
+    var a = Math.max(0, Math.min(1, amp || 0));
+    var laughCycle = Math.sin(time * 4.8); // +1 仰头后仰狂笑，-1 弯腰捂肚笑到直不起腰
+    var shakeFreq = Math.sin(time * 22);
+    var pat = Math.sin(time * 18) * (3.5 + a * 3.5);
+    var cx = w * 0.5 + shakeFreq * (2.0 + a * 2.5);
+    var baseY = h * 0.80;
+
+    // 背景欢庆暖金聚光圆晕
+    var bg = ctx.createRadialGradient(w * 0.5, h * 0.52, 8, w * 0.5, h * 0.52, h * 0.58);
+    bg.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+    bg.addColorStop(0.6, 'rgba(245, 158, 11, 0.14)');
+    bg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 地面投影
+    drawGroundShadow(ctx, cx, baseY + 4, 34, 9, 0.38);
+
+    ctx.save();
+    ctx.translate(cx, baseY);
+
+    // 双脚外八高频剁地
+    var stompL = Math.max(0, Math.sin(time * 19)) * 7;
+    var stompR = Math.max(0, Math.sin(time * 19 + Math.PI)) * 7;
+    ctx.strokeStyle = '#FFFDF5';
+    ctx.lineWidth = 6.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 先画一层微暖白外衬保证深色弹窗背景内极高辨识度，再画实黑火柴人本体
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass === 0 ? 'rgba(255, 243, 176, 0.42)' : '#141418';
+      ctx.lineWidth = pass === 0 ? 9.5 : 5.4;
+
+      var hipX = 0;
+      var hipY = -28;
+      // 弯腰驼背(-1) vs 仰头后仰(+1)
+      var shoulderX = laughCycle < 0 ? 15 + (-laughCycle) * 10 : -10 - laughCycle * 7;
+      var shoulderY = laughCycle < 0 ? -52 + (-laughCycle) * 6 : -64;
+      var bellyX = (hipX + shoulderX) * 0.5 + 10;
+      var bellyY = (hipY + shoulderY) * 0.5 + 6;
+
+      // 双腿外八微蹲蹬地
+      ctx.beginPath();
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(-14, -14);
+      ctx.lineTo(-21, -stompL);
+      ctx.moveTo(hipX, hipY);
+      ctx.lineTo(15, -14);
+      ctx.lineTo(22, -stompR);
+      ctx.stroke();
+
+      // 弯曲躯干
+      ctx.beginPath();
+      ctx.moveTo(hipX, hipY);
+      ctx.quadraticCurveTo(bellyX - 6, bellyY - 2, shoulderX, shoulderY);
+      ctx.stroke();
+
+      // 双手紧紧捂在肚皮上高频拍打
+      ctx.beginPath();
+      ctx.moveTo(shoulderX, shoulderY + 4);
+      ctx.lineTo(shoulderX - 16, bellyY - 4);
+      ctx.lineTo(bellyX - 3, bellyY + pat * 0.65);
+      ctx.moveTo(shoulderX, shoulderY + 4);
+      ctx.lineTo(shoulderX + 20, bellyY - 2);
+      ctx.lineTo(bellyX + 5, bellyY - pat * 0.65);
+      ctx.stroke();
+    }
+
+    // 捧腹时的头部坐标与角度
+    var shX = laughCycle < 0 ? 15 + (-laughCycle) * 10 : -10 - laughCycle * 7;
+    var shY = laughCycle < 0 ? -52 + (-laughCycle) * 6 : -64;
+    var headX = shX + (laughCycle < 0 ? 8 : -6);
+    var headY = shY - 19;
+    var headTilt = laughCycle < 0 ? 0.38 : -0.45;
+
+    ctx.save();
+    ctx.translate(headX, headY);
+    ctx.rotate(headTilt);
+
+    // 柔和金光头廓 + 纯黑圆头
+    ctx.fillStyle = 'rgba(255, 243, 176, 0.38)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 19.5, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.fillStyle = '#141418';
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, TWO_PI);
+    ctx.fill();
+
+    // 眯成向上弯的月牙笑眼
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-9.5, -5);
+    ctx.quadraticCurveTo(-5.5, -10, -1.5, -5.5);
+    ctx.moveTo(2.5, -5.5);
+    ctx.quadraticCurveTo(6.5, -10, 10.5, -5);
+    ctx.stroke();
+
+    // 极致张开的大笑嘴巴 + 暗红口腔 + 洁白大牙 + 小舌头
+    var mouthH = 7.8 + a * 3.8 + Math.abs(Math.sin(time * 20)) * 2.2;
+    ctx.fillStyle = '#7F1D1D';
+    ctx.beginPath();
+    ctx.ellipse(2, 5.2, 8.8, mouthH * 0.72, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = '#FFFDF5';
+    ctx.fillRect(-5.2, 0.4, 14.4, 3.0);
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(2, 7.2 + mouthH * 0.18, 4.6, 2.3, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+
+    // 飞溅的欢呼“哈！”弧纹与喜极而泣小星点
+    ctx.font = '900 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    for (var hi = 0; hi < 3; hi++) {
+      var hp = ((time * 1.4 + hi * 0.33) % 1);
+      var hx = cx - cx + (hi === 0 ? -48 : (hi === 1 ? 52 : 34)) + Math.sin(time * 5 + hi) * 6;
+      var hy = -76 - hp * 32;
+      ctx.globalAlpha = (1 - hp) * 0.92;
+      ctx.fillStyle = hi === 1 ? '#FDE047' : '#FFFBEB';
+      ctx.fillText(hi === 2 ? 'HAHA!' : '哈!', hx, hy);
+    }
 
     ctx.restore();
   }
@@ -3763,6 +3990,7 @@
     drawMonolith: drawMonolith,
     drawChest: drawChest,
     drawPlayer: drawPlayer,
+    drawVictoryLaughingStickman: drawVictoryLaughingStickman,
     drawMinion: drawMinion,
     drawBoss: drawBoss,
     drawFinalBoss: drawFinalBoss,
