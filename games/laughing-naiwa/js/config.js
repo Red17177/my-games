@@ -103,8 +103,8 @@
     {
       level: 4,
       id: 'hypoxia',
-      name: '笑到缺氧失控',
-      shortName: 'Lv.4 缺氧失控',
+      name: '捧腹狂笑失控',
+      shortName: 'Lv.4 捧腹狂笑',
       min: 99,
       max: 100,
       decayPerSec: 0,
@@ -118,7 +118,7 @@
       durationMin: 5.0,
       durationMax: 8.0,
       exhaustedDuration: 3.0,
-      desc: '彻底失控满地打滚抽搐，5~8秒后精疲力竭回 Lv.0'
+      desc: '仰天与弯腰捧腹狂笑剧烈交替、双手猛拍大肚皮，5~8秒后笑脱力回 Lv.0'
     }
   ];
 
@@ -685,7 +685,7 @@
       name: '奶蛙笑神登基',
       icon: '👑',
       rewardCoins: 100,
-      hint: '戴黄金皇冠 + 肚皮涂鸦「八块腹肌」+ 触发 Lv.4 笑到缺氧失控',
+      hint: '戴黄金皇冠 + 肚皮涂鸦「八块腹肌」+ 触发 Lv.4 捧腹狂笑失控',
       story: '八块腹肌全是笑出来的，封你为本世纪最魔性解压之王！',
       voiceOverride: 'signature',
       condition: {
@@ -714,7 +714,7 @@
       durationSec: 10,
       rewardCoins: 60,
       targetLevel: 4,
-      desc: '从死鱼眼 Lv.0 开始，10秒内疯狂挠痒/拍肚/用道具把奶蛙逼到 Lv.4 缺氧失控！'
+      desc: '从死鱼眼 Lv.0 开始，10秒内疯狂挠痒/拍肚/用道具把奶蛙逼到 Lv.4 捧腹狂笑！'
     }
   ];
 

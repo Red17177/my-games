@@ -33,6 +33,9 @@
   var coinHeatBucket = 0;
   var lastHudLevel = -1;
   var lastHudPercent = -1;
+  var sessionPeakDb = 0;
+  var sessionLaughSec = 0;
+  var maxSessionLaughSec = 0;
 
   var dom = {};
 
@@ -200,10 +203,11 @@
           if (Features) {
             Features.recordInteractionStat(true);
             Features.addCoins(12, false);
-            Features.showToast('😵‍💫 奶蛙笑到缺氧失控！+12 笑点币');
+            Features.showToast('😂 奶蛙进入 Lv.4 捧腹狂笑失控！+12 笑点币');
             Features.checkEasterEggs({ level: 4, event: 'hypoxia_start' });
           }
         } else if (name === 'hypoxia_end') {
+          submitLaughLeaderboard();
           if (Features) {
             Features.showToast('😮‍💨 笑脱力了，大口喘气回死鱼眼……');
           }
@@ -454,6 +458,10 @@
       Audio.playPop(false);
     }
 
+    sessionPeakDb = 0;
+    sessionLaughSec = 0;
+    maxSessionLaughSec = 0;
+
     // 瞬间切回 Lv.0 死鱼眼冷漠待机（清空仰头/捂肚弹簧，拉满反差感）
     if (Physics) {
       Physics.setHeatImmediate(0);
@@ -552,6 +560,15 @@
         }
         if (Features) {
           Features.showToast(nextMuted ? '🔇 已静音' : '🔊 已开启奶蛙魔性音效');
+        }
+      });
+    }
+
+    if (dom.btnLeaderboard) {
+      dom.btnLeaderboard.addEventListener('click', function () {
+        submitLaughLeaderboard();
+        if (global.PlayroomStore && global.PlayroomStore.openModal) {
+          global.PlayroomStore.openModal('laughing-naiwa');
         }
       });
     }
@@ -668,6 +685,14 @@
     }
 
     var st = Physics.getState();
+    var curDb = Math.round(Math.max(micInfo ? (micInfo.db || 0) : 0, 42 + amp * 76 + st.level * 5));
+    if (curDb > sessionPeakDb) sessionPeakDb = curDb;
+    if (st.level >= 2) {
+      sessionLaughSec += steps * FIXED_DT;
+      if (sessionLaughSec > maxSessionLaughSec) maxSessionLaughSec = sessionLaughSec;
+    } else {
+      sessionLaughSec = 0;
+    }
 
     // 实时同步电风扇颤音过滤 & 电容麦靠近嘴边混响增强
     if (Audio) {
@@ -708,6 +733,7 @@
       micLevelBar: $('micLevelBar'),
       btnShake: $('btnShake'),
       btnMute: $('btnMute'),
+      btnLeaderboard: $('btnLeaderboard'),
       muteIcon: $('muteIcon'),
       gestureHint: $('gestureHint')
     };
@@ -737,8 +763,21 @@
     start();
   }
 
+  function submitLaughLeaderboard() {
+    if (!global.PlayroomStore || typeof global.PlayroomStore.submitScore !== 'function') return;
+    if (sessionPeakDb <= 0 && maxSessionLaughSec <= 0) return;
+    var saveData = Features ? Features.getSave() : null;
+    var eggBonus = saveData && Array.isArray(saveData.unlockedEggs) ? saveData.unlockedEggs.length * 40 : 0;
+    var score = Math.round(sessionPeakDb * 8 + maxSessionLaughSec * 45 + eggBonus);
+    global.PlayroomStore.submitScore('laughing-naiwa', score, {
+      maxDb: Math.round(sessionPeakDb),
+      laughSec: Math.round(maxSessionLaughSec * 10) / 10
+    });
+  }
+
   global.LaughGame = {
     resizeCanvas: resizeCanvas,
-    start: start
+    start: start,
+    submitLaughLeaderboard: submitLaughLeaderboard
   };
 })(window);

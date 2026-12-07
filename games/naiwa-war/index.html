@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>对战吧奶蛙 · Naiwa War</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="war-shell">
+    <canvas id="gameCanvas" aria-label="对战吧奶蛙横版战场"></canvas>
+
+    <!-- 顶部战场 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-pill" href="../../index.html">← 大厅</a>
+        <div class="hud-pill"><span id="hudStage">1关 草原遭遇战</span></div>
+        <div class="hud-pill gold-pill"><span>🪙 金币</span><strong id="hudGold">120</strong><small id="hudIncome">(+100/波)</small></div>
+        <div class="hud-pill wave-pill"><span>⏱ 下波爆兵</span><strong id="hudWaveCd">12.0s</strong></div>
+      </div>
+
+      <div class="castle-bars">
+        <div class="castle-hp left-hp">
+          <span>我方堡垒 <strong id="hudMyHp">1500</strong></span>
+          <div class="hp-track"><div class="hp-fill my-fill" id="hudMyHpBar" style="width:100%"></div></div>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="castle-hp right-hp">
+          <span>敌方要塞 <strong id="hudEnemyHp">1500</strong></span>
+          <div class="hp-track"><div class="hp-fill enemy-fill" id="hudEnemyHpBar" style="width:100%"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button type="button" class="hud-pill active" id="btnFollowCam" title="自动跟随前线交火区">📷 跟随前线</button>
+        <button type="button" class="hud-pill" id="btnMute" title="静音">🔊</button>
+        <button type="button" class="hud-pill" id="btnPause" title="暂停">⏸</button>
+      </div>
+    </header>
+
+    <!-- 小地图与狂笑战吼大招 -->
+    <div class="mid-controls">
+      <div class="minimap-wrap">
+        <canvas id="minimapCanvas" width="220" height="36"></canvas>
+      </div>
+      <button type="button" class="marshal-btn" id="btnMarshalShout" disabled>
+        <span class="m-ico">😂</span>
+        <span class="m-txt">狂笑战吼 <strong id="hudMorale">0%</strong></span>
+      </button>
+    </div>
+
+    <!-- 底部 10 兵种选兵栏 -->
+    <footer class="unit-dock" id="unitDock"></footer>
+
+    <!-- 开局选关弹窗 -->
+    <div class="modal-backdrop" id="startModal">
+      <div class="modal-card">
+        <div class="badge">NAIWA TACTICAL WARFARE</div>
+        <h1>对战吧奶蛙</h1>
+        <p class="desc">每 12 秒倒计时归零一口气倾泻当前所选兵种！花钱造兵永久滚雪球提升经济，积满士气召唤大笑元帅震退全军！</p>
+
+        <div class="stage-grid" id="stagePicker"></div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnStart">开战出兵！</button>
+          <button type="button" class="btn-secondary" id="btnBoardStart">🏆 排行榜</button>
+          <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div class="modal-backdrop hidden" id="pauseModal">
+      <div class="modal-card compact-card">
+        <h2>休整布阵</h2>
+        <p class="desc">前线奶蛙们正在原地蓄力…</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnResume">继续战斗</button>
+          <button type="button" class="btn-secondary" id="btnPauseRestart">重开本关</button>
+          <button type="button" class="btn-ghost" id="btnPauseMenu">返回选关</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 胜负结算弹窗 -->
+    <div class="modal-backdrop hidden" id="endModal">
+      <div class="modal-card compact-card">
+        <div class="badge" id="endBadge">VICTORY!</div>
+        <h2 id="endTitle">大获全胜！</h2>
+        <p class="desc" id="endSub">我方奶蛙军团推平了敌方生肖要塞！</p>
+        <div class="metrics-grid">
+          <div class="metric"><span>统帅评分</span><strong id="endScore">0</strong></div>
+          <div class="metric"><span>战斗用时</span><strong id="endTime">0s</strong></div>
+          <div class="metric"><span>累计击杀</span><strong id="endKills">0</strong></div>
+          <div class="metric"><span>星级评价</span><strong id="endStars">★★★</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnNextOrRetry">下一关 / 再来</button>
+          <button type="button" class="btn-secondary" id="btnBoardEnd">🏆 排行榜</button>
+          <button type="button" class="btn-ghost" id="btnEndMenu">选关</button>
+          <a class="btn-ghost" href="../../index.html">大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生相对路径顺序加载 -->
+  <script src="../../shared/naiwa-sprites.js"></script>
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/units.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -471,6 +471,7 @@
       this.mazeSizeKey = 'standard';
       this.roundNumber = 1;
       this.betweenRoundsTimer = 0;
+      this.matchElapsed = 0;
 
       // 联机适配器与沙盒回环桥接
       this.netAdapter = null;
@@ -511,7 +512,10 @@
         minimapCanvas: $('minimapCanvas'),
         touchControls: $('touchControls'),
         aliveCountLabel: $('aliveCountLabel'),
+        p1ControlHint: $('p1ControlHint'),
         p2ControlHint: $('p2ControlHint'),
+        globalControlHint: $('globalControlHint'),
+        btnLobbyLeaderboard: $('btnLobbyLeaderboard'),
 
         bossHudBar: $('bossHudBar'),
         bossPhaseBadge: $('bossPhaseBadge'),
@@ -535,6 +539,7 @@
         winnerSub: $('winnerSub'),
         finalScoreList: $('finalScoreList'),
         btnRematch: $('btnRematch'),
+        btnTankLeaderboard: $('btnTankLeaderboard'),
         btnMatchLobby: $('btnMatchLobby'),
 
         lobbyOverlay: $('lobbyOverlay'),
@@ -626,6 +631,14 @@
         this.dom.btnStartCoopBoss.addEventListener('click', () => {
           TT.Audio.ensureContext();
           this.startMatch('coopBoss');
+        });
+      }
+
+      if (this.dom.btnLobbyLeaderboard) {
+        this.dom.btnLobbyLeaderboard.addEventListener('click', () => {
+          if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+            global.PlayroomStore.openModal('tank-trouble');
+          }
         });
       }
 
@@ -752,6 +765,14 @@
       this.dom.btnMatchLobby.addEventListener('click', () => {
         this.returnToLobby();
       });
+
+      if (this.dom.btnTankLeaderboard) {
+        this.dom.btnTankLeaderboard.addEventListener('click', () => {
+          if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+            global.PlayroomStore.openModal('tank-trouble');
+          }
+        });
+      }
     }
 
     _bindGlobalHotkeys() {
@@ -891,9 +912,27 @@
       this.renderer.render(this.world, 0);
     }
 
+    _syncControlHints() {
+      const isDual = this._isDualLocalMode();
+      if (this.dom.p1ControlHint) {
+        this.dom.p1ControlHint.innerHTML = isDual
+          ? '<b>P1:</b> WASD 移动 · <kbd>Space</kbd> 开火'
+          : '<b>P1:</b> WASD / 方向键移动 · <kbd>Space</kbd> / <kbd>J</kbd> 开火';
+      }
+      if (this.dom.p2ControlHint) {
+        this.dom.p2ControlHint.classList.toggle('hidden', !isDual);
+      }
+      if (this.dom.globalControlHint) {
+        this.dom.globalControlHint.innerHTML = isDual
+          ? '<kbd>R</kbd> 快速重开 · <kbd>P</kbd> 暂停'
+          : '<kbd>R</kbd> 快速重开 · <kbd>P</kbd> 暂停 · <kbd>M</kbd> 静音';
+      }
+    }
+
     startMatch(mode) {
       this.settings.mode = mode;
       this.roundNumber = 1;
+      this.matchElapsed = 0;
       this.onlineInputSender = null;
       this.onlineRemoteInput = null;
 
@@ -1057,6 +1096,7 @@
       }
 
       this.roster = roster;
+      this._syncControlHints();
       this.dom.lobbyOverlay.classList.add('hidden');
       this.dom.matchOverOverlay.classList.add('hidden');
       this.dom.pauseOverlay.classList.add('hidden');
@@ -1233,6 +1273,20 @@
         .join('');
 
       this.dom.matchOverOverlay.classList.remove('hidden');
+
+      if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+        const humanDmg = entries
+          .filter(function (it) { return !it.isAI; })
+          .reduce(function (sum, it) { return sum + (it.damage || 0); }, 0);
+        const coopScore = isWin
+          ? Math.max(500, Math.round(humanDmg + 2500 - sec * 3))
+          : Math.max(50, Math.round(humanDmg));
+        global.PlayroomStore.submitScore('tank-trouble', coopScore, {
+          modeLabel: '合作Boss·' + diffLabel,
+          damage: Math.round(humanDmg),
+          clearTime: sec
+        });
+      }
     }
 
     _handleTankDestroyed(victim, killerId, weaponId) {
@@ -1342,6 +1396,19 @@
         .join('');
 
       this.dom.matchOverOverlay.classList.remove('hidden');
+
+      if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+        const humanWin = !winner.isAI;
+        this._classicStreak = humanWin ? ((this._classicStreak || 0) + 1) : 0;
+        const p1Entry = this.roster.find(function (r) { return !r.isAI; });
+        const p1Pts = p1Entry ? p1Entry.score : 0;
+        const classicScore = Math.max(50, p1Pts * 250 + (humanWin ? 400 : 0) + (this._classicStreak * 200));
+        global.PlayroomStore.submitScore('tank-trouble', classicScore, {
+          modeLabel: '经典' + (this._classicStreak > 0 ? (' ' + this._classicStreak + '连胜') : ''),
+          wins: p1Pts,
+          clearTime: Math.round(this.matchElapsed || (this.world && this.world.elapsed) || 0)
+        });
+      }
     }
 
     _renderScoreboard() {
@@ -1403,6 +1470,7 @@
 
     // ==================== 固定步长主循环 ====================
     _stepSimulation(dt) {
+      this.matchElapsed += dt;
       // 联机沙盒模式：先将本地键盘指令通过 NetworkAdapter 发送
       if (this.settings.mode === 'online' && this.netAdapter && this.onlineInputSender) {
         const localTank = this.world.tanks.find((t) => t.id === this.onlineLocalTankId);

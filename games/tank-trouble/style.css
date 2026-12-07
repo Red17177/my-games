@@ -545,6 +545,13 @@ kbd {
   font-weight: 700;
 }
 
+.lobby-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .lobby-badge {
   font-family: var(--font-mono);
   font-size: 11px;

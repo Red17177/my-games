@@ -19,6 +19,10 @@
         <span>PLAYROOM</span>
       </a>
       <div class="header-right">
+        <button type="button" id="player-nick-pill" class="uid-pill nick-pill" title="点击修改你的玩家昵称（排行榜显示）">
+          <span class="uid-tag">昵称</span>
+          <strong id="player-nick-value">奶蛙玩家</strong>
+        </button>
         <button type="button" id="player-uid-pill" class="uid-pill" title="点击复制你的专属玩家 UID（永久保留，重进不会重置）">
           <span class="uid-tag">UID</span>
           <strong id="player-uid-value">------------</strong>
@@ -81,6 +85,7 @@
             <a id="lb-detail-play-link" class="lb-play-link" href="./games/naigua-run/index.html">去冲榜 ↗</a>
           </div>
 
+          <div id="lb-quick-tabs" class="lb-quick-tabs" role="tablist" aria-label="切换游戏排行榜"></div>
           <div id="lb-my-summary" class="lb-my-summary"></div>
           <div id="lb-table-wrap" class="lb-table-wrap"></div>
         </div>

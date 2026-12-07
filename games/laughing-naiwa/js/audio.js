@@ -27,7 +27,7 @@
           id: FINALE_VOICE_ID,
           name: '终极压轴狂笑',
           icon: '🔥',
-          desc: '真人压轴魔性大笑原声！Lv.4 缺氧狂暴必播，也可随时点播',
+          desc: '真人压轴魔性大笑原声！Lv.4 捧腹狂笑必播，也可随时点播',
           price: 0,
           unlockedByDefault: true,
           isFinaleMp3: true,

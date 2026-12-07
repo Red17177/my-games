@@ -6,6 +6,8 @@
   var count = document.getElementById('game-count');
   var games = Array.isArray(window.GAMES) ? window.GAMES : [];
 
+  var nickPill = document.getElementById('player-nick-pill');
+  var nickValueEl = document.getElementById('player-nick-value');
   var uidPill = document.getElementById('player-uid-pill');
   var uidValueEl = document.getElementById('player-uid-value');
   var lbMyUidEl = document.getElementById('lb-my-uid');
@@ -19,6 +21,7 @@
   var lbHub = document.getElementById('lb-hub');
   var lbDetail = document.getElementById('lb-detail');
   var lbGameList = document.getElementById('lb-game-list');
+  var lbQuickTabs = document.getElementById('lb-quick-tabs');
   var btnBackCatalogFromHub = document.getElementById('btn-back-catalog-from-hub');
   var btnBackLbHub = document.getElementById('btn-back-lb-hub');
 
@@ -30,10 +33,26 @@
 
   var activeBoardGameId = null;
 
-  // ==================== 1. 显示持久化玩家 UID ====================
+  // ==================== 1. 显示持久化玩家 UID 与昵称 ====================
   var myUid = Store ? Store.getUid() : '000000000000';
+  var myNick = Store && Store.getNickname ? Store.getNickname() : '奶蛙玩家';
   if (uidValueEl) uidValueEl.textContent = myUid;
-  if (lbMyUidEl) lbMyUidEl.textContent = myUid;
+  if (nickValueEl) nickValueEl.textContent = myNick;
+  if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
+
+  if (nickPill && Store && Store.setNickname) {
+    nickPill.addEventListener('click', function () {
+      var next = typeof window.prompt === 'function'
+        ? window.prompt('设置你的全站排行榜昵称（最多 14 字）：', myNick)
+        : null;
+      if (next !== null) {
+        myNick = Store.setNickname(next);
+        if (nickValueEl) nickValueEl.textContent = myNick;
+        if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
+        if (activeBoardGameId) openGameLeaderboard(activeBoardGameId);
+      }
+    });
+  }
 
   if (uidPill) {
     uidPill.addEventListener('click', function () {
@@ -52,15 +71,20 @@
     });
   }
 
-  // ==================== 2. 渲染游戏目录 ====================
-  count.textContent = String(games.length);
+  // ==================== 2. 渲染游戏目录（9 款游戏 + 个人最佳纪录） ====================
+  function renderCatalog() {
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (count) count.textContent = String(games.length);
 
-  if (games.length === 0) {
-    var emptyState = document.createElement('p');
-    emptyState.className = 'empty-state';
-    emptyState.textContent = '这里暂时还没有游戏，添加新作后就会出现在这里。';
-    grid.appendChild(emptyState);
-  } else {
+    if (games.length === 0) {
+      var emptyState = document.createElement('p');
+      emptyState.className = 'empty-state';
+      emptyState.textContent = '这里暂时还没有游戏，添加新作后就会出现在这里。';
+      grid.appendChild(emptyState);
+      return;
+    }
+
     games.forEach(function (game) {
       var article = document.createElement('article');
       article.className = 'game-card';
@@ -123,6 +147,20 @@
       });
       content.appendChild(tags);
 
+      // 个人最佳纪录展示条
+      if (Store && Store.getLeaderboardGameConfig && Store.getPlayerBest) {
+        var lbCfg = Store.getLeaderboardGameConfig(game.id);
+        var bestInfo = Store.getPlayerBest(game.id);
+        var bestStrip = document.createElement('div');
+        bestStrip.className = 'card-best-strip' + (bestInfo && bestInfo.entry ? ' has-record' : '');
+        if (lbCfg && bestInfo && bestInfo.entry) {
+          bestStrip.textContent = '🏆 个人最佳：' + bestInfo.entry.score + lbCfg.unit + ' (第 ' + bestInfo.rank + ' 名)';
+        } else {
+          bestStrip.textContent = '🎯 暂无个人纪录 · 等你来冲榜';
+        }
+        content.appendChild(bestStrip);
+      }
+
       var actions = document.createElement('div');
       actions.className = 'card-actions';
 
@@ -145,7 +183,9 @@
     });
   }
 
-  // ==================== 3. 大厅同级视图切换：游戏目录 <-> 排行榜 ====================
+  renderCatalog();
+
+  // ==================== 3. 大厅同级视图切换：游戏目录 <-> 全站 9 游戏排行榜 ====================
   function switchHallView(viewName) {
     var isLb = viewName === 'leaderboard';
     if (tabCatalog) {
@@ -161,7 +201,7 @@
 
     if (sectionNote) {
       sectionNote.innerHTML = isLb
-        ? '先选择游戏，再查看前 10 名战绩 <span aria-hidden="true">🏆</span>'
+        ? '全站 9 款游戏 Top 10 战绩总榜 <span aria-hidden="true">🏆</span>'
         : '挑一款，马上开局 <span aria-hidden="true">↘</span>';
     }
 
@@ -197,7 +237,23 @@
     );
   }
 
-  // 排行榜第一层：展示各游戏排行榜入口卡片（先进排行榜，再点击对应游戏）
+  function renderQuickTabs(selectedId) {
+    if (!lbQuickTabs || !Store) return;
+    lbQuickTabs.innerHTML = '';
+    var lbGames = Store.getLeaderboardGames();
+    lbGames.forEach(function (g) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'lb-qtab' + (g.id === selectedId ? ' active' : '');
+      btn.textContent = g.title.replace(/（.*?）/g, '');
+      btn.addEventListener('click', function () {
+        openGameLeaderboard(g.id);
+      });
+      lbQuickTabs.appendChild(btn);
+    });
+  }
+
+  // 排行榜第一层：展示全部 9 款游戏排行榜入口卡片
   function renderLeaderboardGameList() {
     if (!lbGameList || !Store) return;
     lbGameList.innerHTML = '';
@@ -206,7 +262,7 @@
     lbGames.forEach(function (item) {
       var board = item.enabled ? Store.getLeaderboard(item.id) : [];
       var topEntry = board.length > 0 ? board[0] : null;
-      var myRankInfo = item.enabled ? Store.getPlayerRank(item.id) : { rank: -1, entry: null };
+      var myBest = item.enabled && Store.getPlayerBest ? Store.getPlayerBest(item.id) : { rank: -1, entry: null };
 
       var card = document.createElement('button');
       card.type = 'button';
@@ -245,21 +301,17 @@
       if (item.enabled) {
         var champion = document.createElement('span');
         champion.textContent = topEntry
-          ? '榜首：' + topEntry.score + item.unit
+          ? '榜首：' + topEntry.nickname + ' · ' + topEntry.score + item.unit
           : '榜首：虚位以待';
         metaRow.appendChild(champion);
 
         var myStat = document.createElement('span');
         myStat.className = 'lb-meta-me';
         myStat.textContent =
-          myRankInfo.rank > 0
-            ? '我的排名：第 ' + myRankInfo.rank + ' 名 (' + myRankInfo.entry.score + item.unit + ')'
+          myBest.rank > 0 && myBest.entry
+            ? '我的最佳：第 ' + myBest.rank + ' 名 (' + myBest.entry.score + item.unit + ')'
             : '点击进入前 10 榜单 →';
         metaRow.appendChild(myStat);
-      } else {
-        var soon = document.createElement('span');
-        soon.textContent = '后续版本接入战绩统计';
-        metaRow.appendChild(soon);
       }
 
       info.appendChild(metaRow);
@@ -276,7 +328,7 @@
     });
   }
 
-  // 排行榜第二层：具体游戏前 10 名详情表
+  // 排行榜第二层：具体游戏前 10 名详情表（动态列渲染，严禁 undefined/NaN）
   function openGameLeaderboard(gameId) {
     if (!Store) return;
     var cfg = Store.getLeaderboardGameConfig(gameId);
@@ -286,28 +338,34 @@
     if (lbHub) lbHub.classList.add('hidden');
     if (lbDetail) lbDetail.classList.remove('hidden');
 
+    renderQuickTabs(gameId);
+
     if (lbDetailTitle) lbDetailTitle.textContent = cfg.title;
     if (lbDetailSubtitle) lbDetailSubtitle.textContent = cfg.boardTitle;
     if (lbDetailPlayLink) lbDetailPlayLink.href = cfg.playPath || './index.html';
 
     var board = Store.getLeaderboard(gameId);
-    var myRank = Store.getPlayerRank(gameId);
+    var myBest = Store.getPlayerBest ? Store.getPlayerBest(gameId) : Store.getPlayerRank(gameId);
 
     if (lbMySummary) {
       lbMySummary.innerHTML = '';
       var leftSpan = document.createElement('span');
-      leftSpan.innerHTML = '我的 UID：<strong>' + myUid + '</strong>';
+      leftSpan.textContent = '我的昵称：' + myNick + ' · UID ';
+      var uidStrong = document.createElement('strong');
+      uidStrong.textContent = myUid;
+      leftSpan.appendChild(uidStrong);
+
       var rightSpan = document.createElement('span');
-      if (myRank.rank > 0 && myRank.entry) {
+      if (myBest.rank > 0 && myBest.entry) {
         rightSpan.innerHTML =
-          '当前名次：<strong>第 ' +
-          myRank.rank +
-          ' 名</strong> · 最远 <strong>' +
-          myRank.entry.score +
+          '个人最佳：<strong>第 ' +
+          myBest.rank +
+          ' 名</strong> · <strong>' +
+          myBest.entry.score +
           cfg.unit +
           '</strong>';
       } else {
-        rightSpan.textContent = '暂未上榜，去跑一局冲击前 10 吧！';
+        rightSpan.textContent = '暂无上榜纪录，去玩一局冲击前 10 吧！';
       }
       lbMySummary.appendChild(leftSpan);
       lbMySummary.appendChild(rightSpan);
@@ -319,16 +377,18 @@
       var table = document.createElement('table');
       table.className = 'lb-table';
 
+      var cols = Array.isArray(cfg.columns) ? cfg.columns : [];
       var thead = document.createElement('thead');
-      thead.innerHTML =
-        '<tr>' +
-        '<th>排名</th>' +
-        '<th>玩家 UID</th>' +
-        '<th>' + cfg.metricLabel + '</th>' +
-        '<th>最高阵容</th>' +
-        '<th>珍珠数</th>' +
-        '<th>记录时间</th>' +
-        '</tr>';
+      var htr = document.createElement('tr');
+      var headers = ['排名', '玩家昵称 / UID', cfg.metricLabel];
+      for (var c = 0; c < cols.length; c++) headers.push(cols[c].label);
+      headers.push('记录时间');
+      headers.forEach(function (h) {
+        var th = document.createElement('th');
+        th.textContent = h;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
       table.appendChild(thead);
 
       var tbody = document.createElement('tbody');
@@ -338,47 +398,46 @@
         var entry = board[i] || null;
         var tr = document.createElement('tr');
         var isMe = !!(entry && entry.uid === myUid);
-        if (isMe) tr.classList.add('is-me');
+        var isPersonalBest = !!(entry && myBest.entry && entry.runId === myBest.entry.runId);
+        if (isPersonalBest) tr.classList.add('is-me');
         if (!entry) tr.classList.add('is-empty-slot');
 
         var rankTd = document.createElement('td');
         rankTd.className = 'col-rank';
         rankTd.textContent = i < 3 ? medals[i] + ' #' + (i + 1) : '#' + (i + 1);
+        tr.appendChild(rankTd);
 
         var uidTd = document.createElement('td');
         uidTd.className = 'col-uid';
         if (entry) {
-          uidTd.textContent = entry.uid;
+          uidTd.textContent = (entry.nickname || '奶蛙玩家') + ' (' + entry.uid.slice(-4) + ')';
           if (isMe) {
             var meBadge = document.createElement('span');
             meBadge.className = 'me-chip';
-            meBadge.textContent = '我';
+            meBadge.textContent = isPersonalBest ? '个人最佳' : '我';
             uidTd.appendChild(meBadge);
           }
         } else {
           uidTd.textContent = '虚位以待';
         }
+        tr.appendChild(uidTd);
 
         var scoreTd = document.createElement('td');
         scoreTd.className = 'col-score';
         scoreTd.textContent = entry ? entry.score + cfg.unit : '--';
+        tr.appendChild(scoreTd);
 
-        var swarmTd = document.createElement('td');
-        swarmTd.textContent = entry ? entry.maxSwarm + ' 只' : '--';
-
-        var pearlTd = document.createElement('td');
-        pearlTd.textContent = entry ? String(entry.pearls) : '--';
+        for (var ci = 0; ci < cols.length; ci++) {
+          var colTd = document.createElement('td');
+          colTd.textContent = entry ? cols[ci].render(entry) : '--';
+          tr.appendChild(colTd);
+        }
 
         var timeTd = document.createElement('td');
         timeTd.className = 'col-time';
         timeTd.textContent = entry ? formatDateTime(entry.updatedAt) : '--';
-
-        tr.appendChild(rankTd);
-        tr.appendChild(uidTd);
-        tr.appendChild(scoreTd);
-        tr.appendChild(swarmTd);
-        tr.appendChild(pearlTd);
         tr.appendChild(timeTd);
+
         tbody.appendChild(tr);
       }
 
@@ -408,13 +467,12 @@
     });
   }
 
-  // 支持从子游戏带 #leaderboard 锚点跳回时自动落到排行榜第一层（先选游戏）
   if (window.location && window.location.hash === '#leaderboard') {
     switchHallView('leaderboard');
   }
 
-  // 从子游戏返回或刷新存储时自动刷新当前榜单
   window.addEventListener('storage', function () {
+    renderCatalog();
     if (activeBoardGameId) {
       openGameLeaderboard(activeBoardGameId);
     } else if (leaderboardView && !leaderboardView.classList.contains('hidden')) {

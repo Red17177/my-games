@@ -255,7 +255,8 @@
     this._updateHud();
     this._scheduleResize();
 
-    requestAnimationFrame(this._loop.bind(this));
+    this._boundLoop = this._loop.bind(this);
+    requestAnimationFrame(this._boundLoop);
   }
 
   NaiguaRunGame.prototype._cacheDom = function () {
@@ -312,7 +313,8 @@
       finalUidVal: $('finalUidVal'),
       finalRankVal: $('finalRankVal'),
       btnRetry: $('btnRetry'),
-      btnOverMenu: $('btnOverMenu')
+      btnOverMenu: $('btnOverMenu'),
+      btnLocalBoard: $('btnLocalBoard')
     };
   };
 
@@ -497,6 +499,14 @@
     this.dom.btnOverMenu.addEventListener('click', function () {
       self.openMenu();
     });
+
+    if (this.dom.btnLocalBoard) {
+      this.dom.btnLocalBoard.addEventListener('click', function () {
+        if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+          global.PlayroomStore.openModal('naigua-run');
+        }
+      });
+    }
   };
 
   NaiguaRunGame.prototype._bindHotkeys = function () {
@@ -1165,7 +1175,7 @@
     }
 
     this._render();
-    requestAnimationFrame(this._loop.bind(this));
+    requestAnimationFrame(this._boundLoop);
   };
 
   global.addEventListener('DOMContentLoaded', function () {

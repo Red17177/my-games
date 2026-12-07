@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="palace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#31102f"/>
+      <stop offset="55%" stop-color="#6b1d45"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <radialGradient id="clay" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFF59E"/>
+      <stop offset="45%" stop-color="#FFE045"/>
+      <stop offset="100%" stop-color="#D98515"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#palace)"/>
+  <rect x="0" y="205" width="480" height="65" fill="#2a1622"/>
+  <!-- Golden Musou Aura -->
+  <circle cx="155" cy="158" r="68" fill="none" stroke="#FFE045" stroke-width="4" opacity="0.55"/>
+  <circle cx="155" cy="158" r="52" fill="#FFE045" opacity="0.18"/>
+  <!-- Laughing Naiwa Hero -->
+  <g transform="translate(155,158)">
+    <ellipse cx="0" cy="0" rx="34" ry="44" fill="url(#clay)"/>
+    <ellipse cx="6" cy="12" rx="22" ry="22" fill="#FFF7DF"/>
+    <path d="M-14,-20 Q-6,-28 2,-20" fill="none" stroke="#332214" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M8,-20 Q16,-28 24,-20" fill="none" stroke="#332214" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M-12,-8 Q4,-16 20,-8 Q16,14 4,14 Q-8,14 -12,-8 Z" fill="#3B0B13"/>
+    <path d="M-8,-7 Q4,-11 16,-7 L13,-1 Q4,-3 -5,-1 Z" fill="#FAF9F4"/>
+    <ellipse cx="-14" cy="14" rx="9" ry="6" fill="#5A5036"/>
+    <ellipse cx="18" cy="14" rx="9" ry="6" fill="#5A5036"/>
+  </g>
+  <!-- Boss Sigma / Dragon silhouette -->
+  <g transform="translate(360,145)">
+    <ellipse cx="0" cy="0" rx="46" ry="52" fill="#f59e0b" opacity="0.9"/>
+    <line x1="-22" y1="-22" x2="-6" y2="-16" stroke="#1e1b18" stroke-width="5" stroke-linecap="round"/>
+    <line x1="6" y1="-16" x2="22" y2="-22" stroke="#1e1b18" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <!-- Slash Arc -->
+  <path d="M 205,110 Q 280,140 245,205" fill="none" stroke="#fef08a" stroke-width="8" stroke-linecap="round" opacity="0.9"/>
+  <text x="24" y="48" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="28" font-weight="900" fill="#FFE045">闯关吧奶蛙</text>
+  <text x="26" y="72" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#fde68a">三段连招 · 捧腹无双 · 刷装战凌霄</text>
+</svg>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d1b3e"/>
+      <stop offset="55%" stop-color="#1e3c72"/>
+      <stop offset="100%" stop-color="#2a5298"/>
+    </linearGradient>
+    <radialGradient id="clay" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFF59E"/>
+      <stop offset="45%" stop-color="#FFE045"/>
+      <stop offset="100%" stop-color="#D98515"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#sky)"/>
+  <!-- Stars & bullet streaks -->
+  <g fill="#7dd3fc" opacity="0.65">
+    <circle cx="52" cy="40" r="2"/><circle cx="140" cy="80" r="1.5"/><circle cx="390" cy="48" r="2.5"/><circle cx="430" cy="145" r="2"/>
+  </g>
+  <!-- Player Laser / Bubble Barrage -->
+  <g opacity="0.85">
+    <rect x="292" y="18" width="8" height="105" rx="4" fill="#FFE045"/>
+    <rect x="318" y="8" width="10" height="118" rx="5" fill="#7dd3fc"/>
+    <rect x="346" y="18" width="8" height="105" rx="4" fill="#FFE045"/>
+  </g>
+  <!-- Jet Flames & Hero -->
+  <g transform="translate(323, 178)">
+    <polygon points="-24,26 -14,56 -4,26" fill="#ff7b29"/>
+    <polygon points="4,26 14,56 24,26" fill="#ff7b29"/>
+    <ellipse cx="0" cy="0" rx="34" ry="42" fill="url(#clay)"/>
+    <ellipse cx="0" cy="10" rx="22" ry="22" fill="#FFF7DF"/>
+    <circle cx="0" cy="10" r="6" fill="#ff4d6d"/>
+    <!-- Aviator Goggles -->
+    <rect x="-26" y="-28" width="22" height="14" rx="6" fill="#38bdf8" stroke="#222" stroke-width="2.5"/>
+    <rect x="4" y="-28" width="22" height="14" rx="6" fill="#38bdf8" stroke="#222" stroke-width="2.5"/>
+    <path d="M-12,-6 Q0,-12 12,-6 Q10,10 0,10 Q-10,10 -12,-6 Z" fill="#3b0b13"/>
+    <path d="M-9,-5 Q0,-8 9,-5 L7,0 Q0,-2 -7,0 Z" fill="#FAF9F4"/>
+  </g>
+  <!-- Wingmen -->
+  <circle cx="248" cy="192" r="16" fill="url(#clay)"/>
+  <circle cx="398" cy="192" r="16" fill="url(#clay)"/>
+  <!-- Title -->
+  <text x="26" y="102" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="30" font-weight="900" fill="#FFE045">战斗的奶蛙</text>
+  <text x="28" y="132" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#bae6fd">3大主炮 · 狂笑暴走 · 迎战生肖巨型Boss</text>
+</svg>

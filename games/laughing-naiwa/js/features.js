@@ -425,7 +425,7 @@
     props: { title: '互动道具', subtitle: '选中后在奶蛙身上点按、搓动或拖动使用' },
     wardrobe: { title: '奶蛙换装间', subtitle: '头饰 / 肚皮装 / 肚皮涂鸦 / 手持道具自由混搭' },
     scenes: { title: '互动场景', subtitle: '切换不同场景并享受专属空间声场混响' },
-    voices: { title: '魔性笑声库', subtitle: '10 种程序化合成笑声 + 随机盲盒模式' },
+    voices: { title: '魔性笑声库', subtitle: '11 种魔性笑声（含真人压轴原声）+ 随机盲盒模式' },
     archive: { title: '彩蛋图鉴 & 挑战', subtitle: '收集隐藏组合赢笑点币，或发起限时挑战' }
   };
 
@@ -795,7 +795,7 @@
         PhysicsMod.setHeatImmediate(0);
       }
       if (dom.challengeMetricRight) {
-        dom.challengeMetricRight.textContent = '目标: Lv.4 缺氧失控';
+        dom.challengeMetricRight.textContent = '目标: Lv.4 捧腹狂笑';
       }
       showToast('🔥 10秒逗笑挑战开始！快疯狂挠痒/拍肚/摇晃！');
     }
@@ -918,7 +918,7 @@
 
       if (phyState.hypoxiaActive || phyState.level >= 4) {
         var used = (challenge.duration - challenge.timeLeft).toFixed(1);
-        finishChallenge(true, '仅用 ' + used + ' 秒就把死鱼眼奶蛙逗到缺氧倒地！解压大师就是你！');
+        finishChallenge(true, '仅用 ' + used + ' 秒就把死鱼眼奶蛙逗到捧腹狂笑失控！解压大师就是你！');
         return;
       }
 

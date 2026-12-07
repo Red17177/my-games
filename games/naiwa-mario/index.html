@@ -136,6 +136,7 @@
 
             <div class="modal-actions start-actions">
               <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始冒险！</button>
+              <button type="button" id="btnBoardStart" class="btn-secondary">🏆 排行榜</button>
               <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
             </div>
           </div>
@@ -185,6 +186,7 @@
             </div>
             <div class="modal-actions">
               <button type="button" id="btnRetry" class="btn-primary">重新挑战</button>
+              <button type="button" id="btnBoardOver" class="btn-secondary">🏆 排行榜</button>
               <button type="button" id="btnOverMenu" class="btn-secondary">选择关卡</button>
               <a class="btn-ghost" href="../../index.html">返回大厅</a>
             </div>
@@ -210,9 +212,9 @@
             <span class="t-main">坠</span>
             <span class="t-sub">千斤坠</span>
           </button>
-          <button type="button" class="t-btn t-action t-dash" data-action="dash" aria-label="大肚冲撞">
+          <button type="button" class="t-btn t-action t-dash" data-action="dash" aria-label="斜上方冲撞">
             <span class="t-main">撞</span>
-            <span class="t-sub">冲撞</span>
+            <span class="t-sub">斜冲撞</span>
           </button>
           <button type="button" class="t-btn t-action t-jump" data-action="jump" aria-label="跳跃">
             <span class="t-main">跳</span>
@@ -224,6 +226,7 @@
   </div>
 
   <!-- 按顺序加载普通脚本（纯相对路径，严禁 ES Module） -->
+  <script src="../../player-store.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/player.js"></script>

@@ -39,16 +39,16 @@
       <div class="exp-bar-track">
         <div id="hudExpFill" class="exp-bar-fill" style="width: 0%;"></div>
       </div>
-      <div id="hudExpText" class="exp-bar-label">LV.1 · 0 / 12</div>
+      <div id="hudExpText" class="exp-bar-label">LV.1 · 0 / 42</div>
     </div>
 
     <!-- 极简半透明顶部计时胶囊（紧贴经验条下方居中，不遮挡视野） -->
     <div class="timer-capsule" aria-live="off">
       <div class="timer-main">
         <span id="hudTimer" class="timer-digits num-tabular">00:00</span>
-        <span class="timer-target">/ 10:00</span>
+        <span class="timer-target">/ 05:00</span>
       </div>
-      <span id="hudWaveLabel" class="wave-label">草地热身 · 01:00 生肖降临</span>
+      <span id="hudWaveLabel" class="wave-label">00:00 草地热身 · 00:22 奶牛首秀</span>
     </div>
 
     <!-- 主 HUD 浮层（不阻挡画布触控，交互组件单独开启 pointer-events 防误触摇杆） -->
@@ -75,7 +75,7 @@
             <div class="hp-group">
               <div class="hp-header">
                 <span class="hp-title">火柴人 HP</span>
-                <strong id="hudHpText" class="hp-value num-tabular">100 / 100</strong>
+                <strong id="hudHpText" class="hp-value num-tabular">110 / 110</strong>
               </div>
               <div class="hp-track">
                 <div id="hudHpDelayed" class="hp-delayed" style="width: 100%;"></div>
@@ -103,7 +103,7 @@
           <!-- 终极 Boss 双阶段大血条（奶蛙降临或激战时显示） -->
           <div id="finalBossBar" class="boss-bar-panel hidden" role="status" aria-live="polite">
             <div class="boss-bar-top">
-              <span id="finalBossPhaseBadge" class="boss-phase-badge phase-1">一阶段 · 普通大笑</span>
+              <span id="finalBossPhaseBadge" class="boss-phase-badge phase-1">一阶段 · 碾压大笑</span>
               <strong id="finalBossName" class="boss-name">终极 Boss：大笑奶蛙</strong>
               <span id="finalBossHpText" class="boss-hp-num num-tabular">100%</span>
             </div>
@@ -213,9 +213,9 @@
           </div>
 
           <div class="hero-copy">
-            <div class="brand-badge">ROGUELIKE 割草生存 · 10分钟试炼</div>
+            <div class="brand-badge">ROGUELIKE 割草生存 · 5分钟快节奏试炼</div>
             <h1 id="startTitle" class="game-title">奶蛙的试炼</h1>
-            <p class="game-subtitle">操控极简火柴人在无尽草地疯狂割草升级，熬过十二生肖奶黄 Boss 永不消失的围猎，迎接 10:00 终极「大笑奶蛙」的双阶段魔性考验！</p>
+            <p class="game-subtitle">操控极简火柴人在无尽草地疯狂割草升级，打破铜/银/金宝箱并扛住十二生肖奶黄 Boss 永不消失的围猎，迎接 05:00 终极「大笑奶蛙」（或闯入东北禁区提前踢馆）！</p>
           </div>
         </div>
 
@@ -231,21 +231,21 @@
             <span class="feat-ico">🐮</span>
             <div>
               <strong>十二生肖持续施压</strong>
-              <p>0~9 分钟生肖奶黄 Boss 接连降临，绝不消失，屏幕红标实时追踪。</p>
+              <p>00:22~04:35 十二生肖奶黄 Boss 接连降临，绝不消失，屏幕红标实时追踪。</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="feat-ico">🥚</span>
             <div>
-              <strong>奶家族谱和平彩蛋</strong>
-              <p>寻找金色指示标上的奶蛋、奶豆、奶茶等彩蛋成员，追捕赢取专属神装。</p>
+              <strong>中立彩蛋 Boss &amp; 宝箱</strong>
+              <p>探索小地图金点上的豆奶、奶蛋、奶茶、西格玛奶、奶屎（受击反击，击败赢神装），打破青铜/白银/黄金宝箱爆海量经验与血包！</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="feat-ico">🐸</span>
             <div>
-              <strong>10:00 终极大笑奶蛙</strong>
-              <p>半血进入【狂暴大笑】二阶段：捂肚震荡波、毒液雨与魔性全屏声波！</p>
+              <strong>05:00 终极大笑奶蛙</strong>
+              <p>05:00 准时降临（也可直奔东北禁区提前唤醒），半血进入【灭世狂暴大笑】二阶段！</p>
             </div>
           </div>
         </div>
@@ -264,6 +264,7 @@
 
         <div class="modal-actions">
           <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始试炼！</button>
+          <button type="button" id="btnStartBoard" class="btn-secondary">🏆 排行榜</button>
           <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
         </div>
       </div>
@@ -352,7 +353,8 @@
         <div class="modal-actions">
           <button type="button" id="btnRetry" class="btn-primary btn-lg">再来一局！</button>
           <button type="button" id="btnResultMenu" class="btn-secondary">返回封面</button>
-          <a class="btn-ghost" href="../../index.html#leaderboard">🏆 排行榜</a>
+          <button type="button" id="btnLocalBoard" class="btn-secondary">🏆 本游戏榜单</button>
+          <a class="btn-ghost" href="../../index.html#leaderboard">总榜</a>
           <a class="btn-ghost" href="../../index.html">返回大厅</a>
         </div>
       </div>

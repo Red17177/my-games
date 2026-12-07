@@ -1416,7 +1416,7 @@ a {
 
   .hud-right {
     grid-area: right;
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-center {
@@ -1438,8 +1438,9 @@ a {
   }
 
   .hud-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
+    font-size: 13px;
   }
 
   .laugh-meter {
@@ -1493,17 +1494,20 @@ a {
   }
 }
 
-/* 超小屏手机（360px 以下） */
-@media (max-width: 380px) {
+/* 窄屏手机（440px 以下）折叠返回文字避免挤占右侧 6 枚图标按钮 */
+@media (max-width: 440px) {
   .back-btn .btn-txt {
     display: none;
   }
 
   .back-btn {
-    width: 36px;
+    width: 34px;
     padding: 0;
   }
+}
 
+/* 超小屏手机（380px 以下） */
+@media (max-width: 380px) {
   .item-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

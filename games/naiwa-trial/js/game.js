@@ -126,12 +126,12 @@
       'btnMute', 'btnPause',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
       'controlHint',
-      'startModal', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame',
+      'startModal', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
       'pauseModal', 'pauseTimeVal', 'pauseKillsVal', 'pauseBuildSummary', 'btnResume', 'btnPauseRestart',
       'resultModal', 'resultBadge', 'resultTitle', 'resultSub',
       'finalTimeVal', 'finalLevelVal', 'finalKillsVal', 'finalZodiacVal', 'finalEasterVal',
       'finalBestTimeVal', 'finalUidVal', 'finalRankVal', 'resultBuildTags',
-      'btnRetry', 'btnResultMenu'
+      'btnRetry', 'btnResultMenu', 'btnLocalBoard'
     ];
     for (var i = 0; i < ids.length; i++) {
       dom[ids[i]] = document.getElementById(ids[i]);
@@ -263,6 +263,14 @@
       });
     }
 
+    if (dom.btnStartBoard) {
+      dom.btnStartBoard.addEventListener('click', function () {
+        if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+          global.PlayroomStore.openModal('naiwa-trial');
+        }
+      });
+    }
+
     if (dom.btnMute) {
       dom.btnMute.addEventListener('click', function () {
         if (global.NaiwaAudio) {
@@ -306,6 +314,14 @@
       dom.btnResultMenu.addEventListener('click', function () {
         if (global.NaiwaAudio) global.NaiwaAudio.playUiClick();
         backToMenu();
+      });
+    }
+
+    if (dom.btnLocalBoard) {
+      dom.btnLocalBoard.addEventListener('click', function () {
+        if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+          global.PlayroomStore.openModal('naiwa-trial');
+        }
       });
     }
 
@@ -465,14 +481,14 @@
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
-            dom.finalBossPhaseBadge.textContent = '一阶段 · 普通大笑';
+            dom.finalBossPhaseBadge.textContent = '一阶段 · 碾压大笑';
           }
         },
         onFinalBossPhase2: function () {
           if (dom.finalBossBar) dom.finalBossBar.classList.add('phase-2');
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
-            dom.finalBossPhaseBadge.textContent = '二阶段 · 狂暴大笑';
+            dom.finalBossPhaseBadge.textContent = '二阶段 · 灭世狂暴大笑';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
@@ -683,7 +699,7 @@
         },
         onChestTierChange: function (tierCfg) {
           if (tierCfg && tierCfg.name && !finalCountdownActive) {
-            showAlert('宝箱升级', tierCfg.name + ' 已现身地图！', '打破可爆出海量化经验球与高回血急救血包，小地图已标出位置！', 'easter');
+            showAlert('宝箱升级', tierCfg.name + ' 已现身地图！', '打破可爆出海量经验球与高回血急救血包，小地图已标出位置！', 'easter');
           }
         }
       });
@@ -840,6 +856,35 @@
     minimapCtx.strokeStyle = 'rgba(255, 255, 240, 0.35)';
     minimapCtx.lineWidth = 1;
     minimapCtx.strokeRect(camMx, camMy, camMw, camMh);
+
+    // 0) 东北「大笑奶蛙领地」边界与未开宝箱方框标记
+    var terr = W && W.getBossTerritory ? W.getBossTerritory() : null;
+    if (terr) {
+      var tx = (terr.x / worldW) * mw;
+      var ty = (terr.y / worldH) * mh;
+      var tr = Math.max(5, ((terr.radius || 560) / worldW) * mw);
+      minimapCtx.save();
+      minimapCtx.strokeStyle = terr.awakened ? 'rgba(255, 77, 95, 0.65)' : 'rgba(250, 204, 21, 0.55)';
+      minimapCtx.lineWidth = 1.2;
+      minimapCtx.setLineDash([2.5, 2]);
+      minimapCtx.beginPath();
+      minimapCtx.arc(tx, ty, tr, 0, Math.PI * 2);
+      minimapCtx.stroke();
+      minimapCtx.restore();
+    }
+
+    var chests = W && W.getActiveChests ? W.getActiveChests() : [];
+    for (var ci = 0; ci < chests.length; ci++) {
+      var ch = chests[ci];
+      if (!ch || ch.dead || ch.opened) continue;
+      var chx = clamp((ch.x / worldW) * mw, 3, mw - 3);
+      var chy = clamp((ch.y / worldH) * mh, 3, mh - 3);
+      minimapCtx.fillStyle = ch.color || '#cd7f32';
+      minimapCtx.fillRect(chx - 2.3, chy - 2.3, 4.6, 4.6);
+      minimapCtx.strokeStyle = ch.trimColor || '#fde68a';
+      minimapCtx.lineWidth = 0.8;
+      minimapCtx.strokeRect(chx - 2.3, chy - 2.3, 4.6, 4.6);
+    }
 
     var bosses = E ? E.getActiveBosses() : [];
     var zodiacList = [];

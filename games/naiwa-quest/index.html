@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e1024" />
+  <title>闯关吧奶蛙 · Naiwa Quest</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="quest-shell">
+    <div class="stage-frame">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="闯关吧奶蛙横版动作"></canvas>
+
+      <!-- 顶部战斗 HUD -->
+      <header class="top-hud">
+        <div class="hud-left">
+          <a class="hud-pill" href="../../index.html">← 大厅</a>
+          <div class="hud-pill"><span id="hudStage">1关 奶村南天门</span></div>
+          <div class="hud-bars">
+            <div class="bar-row"><span>HP</span><div class="bar-track"><div class="bar-fill hp-fill" id="hudHpBar" style="width:100%"></div></div><strong id="hudHpText">300/300</strong></div>
+            <div class="bar-row"><span>MP</span><div class="bar-track"><div class="bar-fill mp-fill" id="hudMpBar" style="width:100%"></div></div><strong id="hudMpText">150/150</strong></div>
+            <div class="bar-row"><span>无双</span><div class="bar-track"><div class="bar-fill musou-fill" id="hudMusouBar" style="width:0%"></div></div><strong id="hudMusouText">0%</strong></div>
+          </div>
+        </div>
+
+        <!-- Boss 多管彩色血条 -->
+        <div class="boss-hud hidden" id="bossHud">
+          <div class="boss-top">
+            <strong id="bossName">BOSS · 奶猪八戒</strong>
+            <span id="bossBarsLeft">×3</span>
+          </div>
+          <div class="boss-track" id="bossTrack">
+            <div class="boss-under-fill" id="bossUnderFill"></div>
+            <div class="boss-cur-fill" id="bossCurFill"></div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-pill"><span>🔥 灵魂</span><strong id="hudSouls">0</strong></div>
+          <button type="button" class="hud-pill" id="btnMute" title="静音">🔊</button>
+          <button type="button" class="hud-pill" id="btnPause" title="暂停">⏸</button>
+        </div>
+      </header>
+
+      <!-- GO -> 推进提示 & 连击显示 -->
+      <div class="go-banner hidden" id="goBanner">GO ➔</div>
+      <div class="combo-badge hidden" id="comboBadge"><strong id="comboNum">0</strong><span>COMBO!</span></div>
+      <div class="musou-banner hidden" id="musouBanner">😂 捧腹无双 · 战神降临!</div>
+
+      <!-- 桌面端技能快捷提示 -->
+      <div class="skill-bar hidden" id="desktopSkillBar">
+        <span><kbd>J</kbd> 三段连击</span>
+        <span><kbd>K</kbd> 二段跳</span>
+        <span><kbd>U</kbd> 升龙顶</span>
+        <span><kbd>I</kbd> 烈焰闪</span>
+        <span><kbd>O</kbd> 旋风斩</span>
+        <span><kbd>L</kbd> 震天吼</span>
+        <span><kbd>H</kbd> 捧腹无双</span>
+        <span><kbd>F</kbd> 法宝</span>
+      </div>
+
+      <!-- 移动端触控按键区 -->
+      <div class="touch-controls hidden" id="touchControls">
+        <div class="touch-dpad">
+          <button type="button" class="t-dir" data-key="left">◀</button>
+          <button type="button" class="t-dir" data-key="right">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button type="button" class="t-act t-sm" data-key="treasure">F<small>法宝</small></button>
+          <button type="button" class="t-act t-sm" data-key="musou">H<small>无双</small></button>
+          <button type="button" class="t-act t-sm" data-key="skillU">U<small>升龙</small></button>
+          <button type="button" class="t-act t-sm" data-key="skillI">I<small>烈焰</small></button>
+          <button type="button" class="t-act t-sm" data-key="skillO">O<small>旋风</small></button>
+          <button type="button" class="t-act t-sm" data-key="skillL">L<small>震吼</small></button>
+          <button type="button" class="t-act t-lg" data-key="jump">跳</button>
+          <button type="button" class="t-act t-lg t-atk" data-key="atk">攻</button>
+        </div>
+      </div>
+
+      <!-- 大地图选关弹窗 -->
+      <div class="modal-backdrop" id="mapModal">
+        <div class="modal-card map-card">
+          <div class="badge">NAIWA JOURNEY TO THE WEST</div>
+          <h1>闯关吧奶蛙 · 大地图</h1>
+          <p class="desc">战力：<strong id="mapPower">0</strong> · 灵魂：<strong id="mapSouls">0</strong> 🔥 · 已通关：<strong id="mapCleared">0/5</strong></p>
+
+          <div class="stage-list" id="stageList"></div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnStartStage">出征本关！</button>
+            <button type="button" class="btn-secondary" id="btnOpenBag">🎒 行囊与强化</button>
+            <button type="button" class="btn-secondary" id="btnBoardMap">🏆 排行榜</button>
+            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 行囊与强化弹窗 -->
+      <div class="modal-backdrop hidden" id="bagModal">
+        <div class="modal-card bag-card">
+          <div class="badge">EQUIPMENT & SKILLS</div>
+          <h2>行囊与强化（灵魂：<strong id="bagSouls">0</strong> 🔥）</h2>
+          <div class="bag-slots" id="equippedSlots"></div>
+          <div class="bag-toolbar">
+            <button type="button" class="btn-primary btn-sm" id="btnEquipBest">⚡ 一键穿最强</button>
+            <button type="button" class="btn-secondary btn-sm" id="btnSalvageAll">♻️ 一键分解多余装</button>
+          </div>
+          <div class="bag-section-title">背包装备（点击装备 / 强化）</div>
+          <div class="bag-grid" id="bagGrid"></div>
+          <div class="bag-section-title">技能升级</div>
+          <div class="skill-upgrade-grid" id="skillUpgradeGrid"></div>
+          <div class="modal-actions" style="margin-top:12px;">
+            <button type="button" class="btn-primary" id="btnCloseBag">关闭返回</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 暂停弹窗 -->
+      <div class="modal-backdrop hidden" id="pauseModal">
+        <div class="modal-card compact-card">
+          <h2>打坐调息中</h2>
+          <p class="desc">奶蛙正在运气恢复真元…</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnResume">继续闯关</button>
+            <button type="button" class="btn-secondary" id="btnRestartStage">重开本关</button>
+            <button type="button" class="btn-ghost" id="btnPauseMap">返回大地图</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结算弹窗 -->
+      <div class="modal-backdrop hidden" id="endModal">
+        <div class="modal-card compact-card">
+          <div class="badge" id="endBadge">STAGE CLEAR!</div>
+          <h2 id="endTitle">通关成功！</h2>
+          <p class="desc" id="endSub">获得 Boss 宝箱与灵魂！</p>
+          <div class="loot-box hidden" id="endLootBox"></div>
+          <div class="metrics-grid">
+            <div class="metric"><span>巅峰评分</span><strong id="endScore">0</strong></div>
+            <div class="metric"><span>最高连击</span><strong id="endCombo">0</strong></div>
+            <div class="metric"><span>收获灵魂</span><strong id="endSouls">+0</strong></div>
+            <div class="metric"><span>通关评级</span><strong id="endGrade">S</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnEndPrimary">返回大地图</button>
+            <button type="button" class="btn-secondary" id="btnBoardEnd">🏆 排行榜</button>
+            <a class="btn-ghost" href="../../index.html">大厅</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生相对路径顺序加载 -->
+  <script src="../../shared/naiwa-sprites.js"></script>
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/items.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/level.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

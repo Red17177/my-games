@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b132b" />
+  <title>战斗的奶蛙 · Naiwa Shooter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="arcade-shell">
+    <div class="arcade-frame" id="arcadeFrame">
+      <canvas id="gameCanvas" width="480" height="800" aria-label="战斗的奶蛙竖屏街机"></canvas>
+
+      <!-- 顶部战斗 HUD -->
+      <header class="top-hud">
+        <div class="hud-row">
+          <a class="hud-pill back-link" href="../../index.html">← 大厅</a>
+          <div class="hud-pill"><span id="hudStage">1关 晴空云海</span></div>
+          <div class="hud-pill"><span>分</span> <strong id="hudScore">0</strong></div>
+          <div class="hud-pill"><span>🪙</span> <strong id="hudCoins">0</strong></div>
+          <button type="button" class="hud-pill icon-btn" id="btnMute" title="静音">🔊</button>
+          <button type="button" class="hud-pill icon-btn" id="btnPause" title="暂停">⏸</button>
+        </div>
+
+        <div class="hud-row sub-row">
+          <div class="hp-bar-wrap">
+            <span>HP</span>
+            <div class="hp-track"><div class="hp-fill" id="hudHpFill" style="width:100%"></div></div>
+            <strong id="hudHpText">5/5</strong>
+          </div>
+          <div class="power-chip" id="hudPower">Lv.1 奶泡炮</div>
+          <div class="shield-chip hidden" id="hudShield">🍼 护盾</div>
+        </div>
+
+        <!-- Boss 多段血条 -->
+        <div class="boss-hud hidden" id="bossHud">
+          <div class="boss-head">
+            <span id="bossName">BOSS · 奶鸡</span>
+            <span id="bossHpPct">100%</span>
+          </div>
+          <div class="boss-track">
+            <div class="boss-fill" id="bossHpFill" style="width:100%"></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 暴走横幅 & WARNING 横幅 -->
+      <div class="warning-banner hidden" id="warningBanner">⚠️ WARNING · 巨型生肖 BOSS 来袭 ⚠️</div>
+      <div class="overdrive-banner hidden" id="overdriveBanner">😂 狂笑暴走 OVERDRIVE!</div>
+
+      <!-- 右侧清屏必杀大按钮 -->
+      <button type="button" class="bomb-btn hidden" id="btnBomb" title="释放捧腹清屏必杀 (Space)">
+        <span class="bomb-ico">💥</span>
+        <span class="bomb-txt">必杀 <strong id="hudBombs">2</strong></span>
+      </button>
+
+      <!-- 开局/机库封面弹窗 -->
+      <div class="modal-backdrop" id="startModal">
+        <div class="modal-card">
+          <div class="badge">VERTICAL ARCADE SHOOTER</div>
+          <h1>战斗的奶蛙</h1>
+          <p class="desc">戴上护目镜驾驭喷射奶蛙！吃 P 核升至 Lv.4 触发狂笑暴走，释放「捧腹清屏必杀」炸碎漫天弹幕！</p>
+
+          <div class="section-label">选择初始主炮</div>
+          <div class="weapon-grid" id="weaponPicker">
+            <button type="button" class="weapon-btn active" data-weapon="bubble_spread">
+              <strong>🫧 奶泡散射炮</strong>
+              <span>广角扇形覆盖，清杂兵利器</span>
+            </button>
+            <button type="button" class="weapon-btn" data-weapon="laugh_laser">
+              <strong>⚡ 笑声穿透激光</strong>
+              <span>高能光束穿透，Boss 克星</span>
+            </button>
+            <button type="button" class="weapon-btn" data-weapon="egg_homing">
+              <strong>🥚 追踪奶蛋导弹</strong>
+              <span>自动拐弯锁敌，走位更省心</span>
+            </button>
+          </div>
+
+          <div class="hangar-bar">
+            <span>局外机库金币：<strong id="hangarCoins">0</strong> 🪙</span>
+            <button type="button" class="btn-secondary btn-sm" id="btnOpenHangar">🔧 机库强化</button>
+          </div>
+
+          <div class="controls-tip">桌面：鼠标拖拽 / WASD + Space 必杀 · 手机：单指滑屏移动（不遮挡机体）</div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnStart">起飞开战！</button>
+            <button type="button" class="btn-secondary" id="btnBoardStart">🏆 排行榜</button>
+            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 机库强化弹窗 -->
+      <div class="modal-backdrop hidden" id="hangarModal">
+        <div class="modal-card">
+          <div class="badge">NAIWA HANGAR</div>
+          <h2>机库强化（永久保存）</h2>
+          <p class="desc">当前持有金币：<strong id="hangarModalCoins">0</strong> 🪙</p>
+          <div class="hangar-list" id="hangarList"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnCloseHangar">完成返回</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 暂停弹窗 -->
+      <div class="modal-backdrop hidden" id="pauseModal">
+        <div class="modal-card compact-card">
+          <h2>战机悬停中</h2>
+          <p class="desc">奶蛙正在擦拭护目镜…</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnResume">继续战斗</button>
+            <button type="button" class="btn-secondary" id="btnPauseRestart">重新出击</button>
+            <button type="button" class="btn-ghost" id="btnPauseMenu">返回封面</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结算弹窗 -->
+      <div class="modal-backdrop hidden" id="endModal">
+        <div class="modal-card compact-card">
+          <div class="badge" id="endBadge">MISSION COMPLETE</div>
+          <h2 id="endTitle">作战结束</h2>
+          <p class="desc" id="endSub">精彩空战！</p>
+          <div class="metrics-grid">
+            <div class="metric"><span>总得分</span><strong id="endScore">0</strong></div>
+            <div class="metric"><span>到达关卡</span><strong id="endStage">1关</strong></div>
+            <div class="metric"><span>击落敌机</span><strong id="endKills">0</strong></div>
+            <div class="metric"><span>收获金币</span><strong id="endCoins">0</strong></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn-primary" id="btnRetry">再次出击</button>
+            <button type="button" class="btn-secondary" id="btnBoardEnd">🏆 排行榜</button>
+            <button type="button" class="btn-ghost" id="btnEndMenu">回机库</button>
+            <a class="btn-ghost" href="../../index.html">大厅</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生相对路径顺序加载 -->
+  <script src="../../shared/naiwa-sprites.js"></script>
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/bullets.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -586,6 +586,7 @@
 
     this.camX = 0;
     this.timeSec = 0;
+    this.runElapsedSec = 0;
     this.respawnTimer = 0;
     this.clearTimer = 0;
     this.bannerTimer = 0;
@@ -659,6 +660,8 @@
       finalCoinsVal: $('finalCoinsVal'),
       btnRetry: $('btnRetry'),
       btnOverMenu: $('btnOverMenu'),
+      btnBoardStart: $('btnBoardStart'),
+      btnBoardOver: $('btnBoardOver'),
 
       touchControls: $('touchControls'),
       touchSlamBtn: document.querySelector('#touchControls .t-slam'),
@@ -864,6 +867,14 @@
     this.dom.btnOverMenu.addEventListener('click', function () {
       self.openMenu();
     });
+
+    var openBoard = function () {
+      if (global.PlayroomStore && global.PlayroomStore.openModal) {
+        global.PlayroomStore.openModal('naiwa-mario');
+      }
+    };
+    if (this.dom.btnBoardStart) this.dom.btnBoardStart.addEventListener('click', openBoard);
+    if (this.dom.btnBoardOver) this.dom.btnBoardOver.addEventListener('click', openBoard);
   };
 
   NaiwaGame.prototype._bindHotkeys = function () {
@@ -909,6 +920,8 @@
     this.score = 0;
     this.coins = 0;
     this.lives = 3;
+    this.runElapsedSec = 0;
+    this.allCleared = false;
     this.startLevel(startLevelIdx || 0, false);
   };
 
@@ -1027,6 +1040,14 @@
 
     this.dom.finalScoreVal.textContent = padScore(this.score);
     this.dom.finalCoinsVal.textContent = String(this.coins);
+    if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+      var stLabel = allCleared ? '全7关通关' : (this.level ? (this.level.code + ' ' + this.level.name) : '1-1');
+      global.PlayroomStore.submitScore('naiwa-mario', this.score, {
+        stage: stLabel,
+        clearTime: Math.round(this.runElapsedSec || 0),
+        allCleared: !!allCleared
+      });
+    }
     this._syncModals();
   };
 
@@ -1043,6 +1064,12 @@
     this.dom.clearCoins.textContent = String(this.coins);
     this.dom.clearFlagBonus.textContent = '+' + this.flagBonus;
     this.dom.btnNextLevel.textContent = '进入下一关 (' + NM.Levels.getMeta(this.levelIndex + 1).code + ') →';
+    if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+      global.PlayroomStore.submitScore('naiwa-mario', this.score, {
+        stage: this.level ? (this.level.code + ' ' + this.level.name) : '1-1',
+        clearTime: Math.round(this.runElapsedSec || 0)
+      });
+    }
     this._syncModals();
   };
 
@@ -1120,14 +1147,13 @@
       return false;
     }
 
-    // 2. 裂纹砖：大肚冲撞（side）、千斤坠（top）、头顶（bottom）或爱心光波（projectile）皆可撞碎！
+    // 2. 裂纹砖：斜上方冲撞（side）、千斤坠（top）或头顶（bottom）皆可撞碎！
     if (tile.type === 'cracked') {
       this.level.setTile(col, row, null);
       this._knockEnemiesAboveTile(col, row);
       this.effects.spawnBrickShards(cx, cy, '#b97b45');
-      var crackedLabel =
-        hitFrom === 'projectile' ? '♥ 击碎 +60' : hitFrom === 'side' ? 'CRASH! +60' : '+60';
-      this._addScore(60, cx, cy - 10, crackedLabel, hitFrom === 'projectile' ? '#ff6ba6' : '#ffd53d');
+      var crackedLabel = hitFrom === 'side' ? 'CRASH! +60' : '+60';
+      this._addScore(60, cx, cy - 10, crackedLabel, '#ffd53d');
       if (NM.Audio) NM.Audio.playBreakBrick();
       return true;
     }
@@ -1367,6 +1393,7 @@
     this.effects.update(dt);
 
     if (this.state === 'playing') {
+      this.runElapsedSec += dt;
       var inputFrame = this.input.sampleFrame();
       var self = this;
 

@@ -83,6 +83,10 @@
           <span class="btn-ico" aria-hidden="true">🖼️</span>
           <span class="btn-label">表情包</span>
         </button>
+        <button type="button" class="hud-icon-btn" id="btnLeaderboard" title="查看《会大笑的奶蛙》爆笑排行榜">
+          <span class="btn-ico" aria-hidden="true">🏆</span>
+          <span class="btn-label">榜单</span>
+        </button>
         <button type="button" class="hud-icon-btn icon-only" id="btnMute" title="静音 / 开启声音" aria-pressed="false">
           <span class="btn-ico" id="muteIcon" aria-hidden="true">🔊</span>
         </button>
@@ -111,15 +115,15 @@
         <div class="challenge-bar-fill" id="challengeBarFill" style="width: 0%;"></div>
       </div>
       <div class="challenge-foot">
-        <span id="challengeMetricLeft">当前音量: 0 dB</span>
-        <span id="challengeMetricRight">破功线: 45%</span>
+        <span id="challengeMetricLeft">当前音量: 0%</span>
+        <span id="challengeMetricRight">破功线: 42%</span>
       </div>
     </section>
 
     <!-- 当前手持道具提示条 -->
     <div class="active-prop-bar hidden" id="activePropBar">
       <span class="prop-chip-icon" id="activePropIcon">🪶</span>
-      <span class="prop-chip-name" id="activePropName">羽毛挠痒</span>
+      <span class="prop-chip-name" id="activePropName">鸡毛掸子</span>
       <button type="button" class="prop-clear-btn" id="btnClearProp">切回徒手</button>
     </div>
 
@@ -210,7 +214,7 @@
         <div class="result-badge" id="resultEmoji">🏆</div>
         <h3 class="result-title" id="resultTitle">挑战成功！</h3>
         <p class="result-desc" id="resultDesc">你成功顶住了奶蛙 15 秒的魔性大笑攻击！</p>
-        <div class="result-reward" id="resultReward">+50 笑点币</div>
+        <div class="result-reward" id="resultReward">+70 笑点币</div>
         <div class="modal-actions">
           <button type="button" class="btn-secondary" id="btnCloseResult">返回互动</button>
           <button type="button" class="btn-primary" id="btnRetryChallenge">再来一次</button>
@@ -220,6 +224,7 @@
   </div>
 
   <!-- 原生顺序脚本引入（严禁 ES Module 与构建依赖） -->
+  <script src="../../player-store.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/physics.js"></script>

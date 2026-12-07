@@ -11,10 +11,10 @@
   var LEVEL_META = [
     { index: 0, code: '1-1', name: '阳光草地', subtitle: '轻松跳跃、撞碎裂纹砖，小心绿色大水管！' },
     { index: 1, code: '1-2', name: '水管丛林', subtitle: '踩着丛林大水管连跳穿梭，探索树冠秘道！' },
-    { index: 2, code: '1-3', name: '遗迹砖阵', subtitle: '用大肚冲撞与千斤坠打通落日古遗迹！' },
+    { index: 2, code: '1-3', name: '遗迹砖阵', subtitle: '用斜上方冲撞与千斤坠打通落日古遗迹！' },
     { index: 3, code: '1-4', name: '高空浮台', subtitle: '乘着移动云台与弹簧一路冲向云端终点！' },
     { index: 4, code: '1-5', name: '夜间霓虹', subtitle: '霓虹天台高速跑酷，跃过赛博光桥与电梯！' },
-    { index: 5, code: '1-6', name: '熔岩冲刺', subtitle: '飞跃灼热熔岩柱，大肚冲撞破开黑曜石壁！' },
+    { index: 5, code: '1-6', name: '熔岩冲刺', subtitle: '飞跃灼热熔岩柱，斜上方冲撞破开黑曜石壁！' },
     { index: 6, code: '1-7', name: '终极城堡', subtitle: '集大成的皇家堡垒试炼，向王座旗杆发起冲锋！' }
   ];
 

@@ -5,8 +5,8 @@
     {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
-      description: '驾驶霓虹战车穿梭变幻迷宫，在弹射激光与战术交锋中击败 AI 或挑战本地双人对战。',
-      tags: ['动作', '迷宫', '本地双人'],
+      description: '驾驶霓虹战车穿梭变幻迷宫！支持单人混战、本地双人对决、4 倍巨型要塞合作打 Boss（围攻双阶段 OMEGA 重装要塞）与联机沙盒。',
+      tags: ['动作迷宫', '合作Boss', '双人/触屏'],
       path: './games/tank-trouble/index.html',
       coverImage: './games/tank-trouble/cover.svg',
       coverEmoji: '🎯'
@@ -14,8 +14,8 @@
     {
       id: 'naiwa-mario',
       title: '超级奶蛙大冒险',
-      description: '操控圆滚滚的黄色大肚奶蛙横版闯关！4 种形态任选，用大肚冲撞、肚皮千斤坠与爱心光波突破三大主题关卡。',
-      tags: ['横版闯关', '4种形态', '触屏适配'],
+      description: '操控大笑奶蛙横版闯关！用斜上方冲撞、肚皮千斤坠（2.2秒冷却）、奶瓶护盾与气泡二段跳突破从阳光草地到终极城堡的 7 大主题关卡。',
+      tags: ['横版闯关', '7大主题关', '触屏适配'],
       path: './games/naiwa-mario/index.html',
       coverImage: './games/naiwa-mario/cover.svg',
       coverEmoji: '⭐'
@@ -23,7 +23,7 @@
     {
       id: 'naigua-run',
       title: '奶蛙快跑（Naigua Run!）',
-      description: '带领奶黄家族开启甜点大暴走！波浪队列跳跃、凑人数推翻 5 级甜点载具，喝魔法奶茶触发 5 种奇趣变身。',
+      description: '带领奶黄家族开启甜点大暴走！单键波浪队列跳跃、凑齐 2~16 只推翻 5 级载具，喝魔法奶茶触发忍者/巨无霸/气球/铁头/飞碟 5 种变身，偶遇彩蛋奔跑奶蛙！',
       tags: ['跑酷', '队列玩法', '触屏适配'],
       path: './games/naigua-run/index.html',
       coverImage: './games/naigua-run/cover.svg',
@@ -32,8 +32,8 @@
     {
       id: 'naiwa-trial',
       title: '奶蛙的试炼',
-      description: '操控极简火柴人在 6000×6000 草地疯狂割草升级！扛住 12 生肖奶黄 Boss 永不消失的围猎，追捕和平彩蛋赢神装，决战 10:00 双阶段狂暴大笑奶蛙。',
-      tags: ['割草生存', 'Roguelike', '触屏适配'],
+      description: '5 分钟快节奏割草生存试炼！操控火柴人割草开铜/银/金宝箱升级，扛住 12 生肖永不消失的围猎，挑战 5 位驻守中立彩蛋 Boss 赢神装，决战 05:00 终极大笑奶蛙（或闯东北禁区提前踢馆）。',
+      tags: ['5分钟割草', 'Roguelike', '触屏适配'],
       path: './games/naiwa-trial/index.html',
       coverImage: './games/naiwa-trial/cover.svg',
       coverEmoji: '🐸'
@@ -41,7 +41,7 @@
     {
       id: 'laughing-naiwa',
       title: '会大笑的奶蛙',
-      description: '超解压哑光粘土奶蛙互动！拍肚皮、搓腋下挠脚心、捏脸扒嘴，解锁 10 种魔性笑声、换装彩蛋图鉴、15 秒憋笑挑战与表情包导出。',
+      description: '超解压哑光粘土奶蛙互动！拍肚皮、搓腋下挠脚心、捏脸扒嘴触发 Lv.4 捧腹狂笑，解锁 11 种魔性笑声（含真人压轴原声）、换装彩蛋图鉴、双限时挑战与录屏/表情包导出。',
       tags: ['解压互动', '魔性声控', '全端适配'],
       path: './games/laughing-naiwa/index.html',
       coverImage: './games/laughing-naiwa/cover.svg',
@@ -119,6 +119,42 @@
         '</g>' +
         '<g stroke="#F0931B" stroke-width="3.6" stroke-linecap="round" opacity="0.88"><line x1="364" y1="42" x2="376" y2="30"/><line x1="378" y1="56" x2="395" y2="51"/><line x1="344" y1="32" x2="348" y2="18"/></g>' +
         '</svg>'
+    },
+    {
+      id: 'naiwa-snake',
+      title: '贪吃的奶蛙',
+      description: '带领小奶蛙队列在 2400×2400 草原狂笑乱斗！撞翻对手爆奶蛋，喝奶茶狂吸、吃奶屎无敌喷射，支持 3 分钟争霸赛与无尽模式。',
+      tags: ['贪吃蛇', '双模式', '触屏适配'],
+      path: './games/naiwa-snake/index.html',
+      coverImage: './games/naiwa-snake/cover.svg',
+      coverEmoji: '🐍'
+    },
+    {
+      id: 'naiwa-shooter',
+      title: '战斗的奶蛙',
+      description: '竖屏街机雷霆空战！3 大主炮、双僚机助阵，吃 P 核触发 8 秒狂笑暴走与清屏冲击波，迎战 4 大主题关生肖巨型 Boss！',
+      tags: ['弹幕空战', '机库养成', '触屏适配'],
+      path: './games/naiwa-shooter/index.html',
+      coverImage: './games/naiwa-shooter/cover.svg',
+      coverEmoji: '✈️'
+    },
+    {
+      id: 'naiwa-war',
+      title: '对战吧奶蛙',
+      description: '横版即时爆兵对战！12 秒倒计时自动倾泻兵团、滚雪球涨经济，10 大家族兵种 ×1.45 克制反制，积满士气召唤大笑元帅战吼冲锋！',
+      tags: ['策略爆兵', '兵种克制', '触屏适配'],
+      path: './games/naiwa-war/index.html',
+      coverImage: './games/naiwa-war/cover.svg',
+      coverEmoji: '⚔️'
+    },
+    {
+      id: 'naiwa-quest',
+      title: '闯关吧奶蛙',
+      description: '造梦西游式横版动作冒险！三段连招、升龙烈焰闪旋风斩、10 秒金身捧腹无双，刷 5 大关卡 Boss 宝箱与行囊强化！',
+      tags: ['横版动作', '刷装养成', '触屏适配'],
+      path: './games/naiwa-quest/index.html',
+      coverImage: './games/naiwa-quest/cover.svg',
+      coverEmoji: '🔥'
     }
   ];
 })();
