@@ -75,10 +75,30 @@ body {
    ========================================================================== */
 
 .game-shell {
+  --hud-exp-height: 16px;
+  --hud-top: 22px;
+  --hud-gutter: 10px;
+  --hud-bottom: 10px;
+  --hud-gap: 12px;
+  --hud-left-min: 250px;
+  --hud-clock-min: 76px;
+  --hud-map-size: 118px;
+  --hud-boss-width: min(clamp(135px, 22vw, 210px),
+    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-map-size) - 3 * var(--hud-gap))));
+  --hud-columns: minmax(var(--hud-left-min), 1fr) minmax(var(--hud-clock-min), 32vw)
+    var(--hud-boss-width) var(--hud-map-size);
+
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100dvh;
+  /* 计时器和游戏 HUD 共用四列网格。 */
+  display: grid;
+  grid-template-columns: var(--hud-columns);
+  grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--hud-gap);
+  padding: calc(var(--safe-top) + var(--hud-top)) calc(var(--safe-right) + var(--hud-gutter))
+    calc(var(--safe-bottom) + var(--hud-bottom)) calc(var(--safe-left) + var(--hud-gutter));
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -86,6 +106,8 @@ body {
 }
 
 #gameCanvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -235,7 +257,7 @@ body {
   top: var(--safe-top);
   left: 0;
   right: 0;
-  height: 16px;
+  height: var(--hud-exp-height);
   z-index: 24;
   pointer-events: none;
   background: rgba(11, 20, 14, 0.85);
@@ -272,23 +294,15 @@ body {
 
 /* 紧贴经验条下方的无框悬浮极简计时器（彻底去掉底框遮挡） */
 .timer-capsule {
-  position: fixed;
-  top: calc(var(--safe-top) + 16px);
-  left: 50%;
-  transform: translateX(-50%);
+  grid-area: 1 / 2;
+  place-self: start;
+  min-width: 0;
+  max-width: 100%;
   z-index: 23;
   pointer-events: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 8px;
-  border-radius: 0;
-  background: transparent;
-  border: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-  max-width: min(360px, 56vw);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.85);
 }
 
@@ -297,6 +311,7 @@ body {
   align-items: baseline;
   gap: 3px;
   flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .timer-digits {
@@ -331,29 +346,26 @@ body {
    ========================================================================== */
 
 .hud-layer {
-  position: fixed;
-  top: calc(var(--safe-top) + 16px);
-  right: var(--safe-right);
-  bottom: var(--safe-bottom);
-  left: var(--safe-left);
+  grid-area: 1 / 1 / 2 / -1;
+  min-width: 0;
   z-index: 20;
   pointer-events: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 8px 12px 10px;
 }
 
 .hud-top {
   display: grid;
-  grid-template-columns: minmax(190px, 1fr) minmax(0, auto) minmax(120px, 1fr);
+  grid-template-columns: var(--hud-columns);
   align-items: start;
-  gap: 10px;
+  column-gap: var(--hud-gap);
 }
 
 /* ---------- 左上角：返回大厅 + 生命 + 技能 ---------- */
 
 .hud-left {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -364,8 +376,8 @@ body {
 .hud-left-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 5px;
+  white-space: nowrap;
 }
 
 .back-hall-btn {
@@ -519,6 +531,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-width: 100%;
 }
 
 .skill-slot-row {
@@ -569,15 +582,16 @@ body {
 
 .skill-lv-tag {
   position: absolute;
-  right: -3px;
-  bottom: -4px;
+  right: 1px;
+  bottom: 1px;
   min-width: 16px;
   height: 14px;
-  padding: 0 3px;
+  padding: 0 1px;
   border-radius: 5px;
   background: #172318;
   border: 1px solid rgba(255, 212, 71, 0.65);
   color: #ffe88a;
+  font-family: Arial, sans-serif;
   font-size: 9px;
   font-weight: 900;
   line-height: 12px;
@@ -589,72 +603,56 @@ body {
   box-shadow: 0 0 10px rgba(255, 212, 71, 0.42);
 }
 
-/* ---------- 顶部居中：Boss 双阶段血条 + 活跃芯片 ---------- */
+/* ---------- 小地图左侧：Boss 主血条、怒气条与副血条 ---------- */
 
 .hud-center {
+  grid-area: 1 / 3;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  padding-top: 22px;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
-/* 顶部无框悬浮裸条 Boss 血条（严禁深色大底框或模糊卡片阻挡视野） */
-.boss-bar-panel {
-  pointer-events: none;
-  width: min(380px, 74vw);
+.hud-center > :empty {
+  display: none;
+}
+
+.boss-bar-panel,
+.boss-chip,
+.boss-rage-wrap,
+.tri-brother-row,
+.mini-brother-card {
   padding: 0;
-  border-radius: 0;
   background: transparent;
   border: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: none;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.9);
 }
 
-.boss-bar-panel.phase-2 {
-  background: transparent;
-  border: none;
-  animation: bossBarShake 0.45s ease-in-out infinite alternate;
-}
-
-.boss-bar-panel.phase-3 {
-  background: transparent;
-  border: none;
-}
-
-@keyframes bossBarShake {
-  from { transform: translateY(0); }
-  to { transform: translateY(-1px); }
+.boss-bar-panel {
+  position: relative;
 }
 
 .boss-bar-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 3px;
+  gap: 4px;
+  margin-bottom: 2px;
 }
 
-.boss-phase-badge {
-  flex: 0 0 auto;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 9.5px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-}
-
-.boss-phase-badge.phase-1 {
-  background: linear-gradient(180deg, #ffe270, #f2a91d);
-  color: #3f2102;
-}
-
-.boss-phase-badge.phase-2 {
-  background: linear-gradient(180deg, #ff4d6d, #c9184a);
-  color: #ffffff;
+/* 保留游戏动态更新的阶段与怒气说明，供读屏读取。 */
+.boss-phase-badge,
+.boss-rage-label,
+.mid-boss-meta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .boss-name {
@@ -663,7 +661,6 @@ body {
   font-size: 11.5px;
   font-weight: 800;
   color: #fff7e6;
-  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -674,16 +671,26 @@ body {
   font-size: 11px;
   font-weight: 800;
   color: #fecaca;
+  white-space: nowrap;
+}
+
+.boss-hp-track,
+.boss-chip-track,
+.boss-rage-track,
+.mini-brother-track {
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(13, 22, 16, 0.24);
 }
 
 .boss-hp-track {
   position: relative;
-  width: 100%;
+}
+
+.boss-hp-track,
+.boss-chip-track {
   height: 8px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.54);
-  border: 1px solid rgba(0, 0, 0, 0.78);
 }
 
 .boss-hp-delayed,
@@ -719,20 +726,11 @@ body {
 }
 
 .boss-rage-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-top: 2px;
 }
 
 .boss-rage-track {
-  position: relative;
-  flex: 1;
   height: 2.5px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(15, 23, 42, 0.68);
-  border: 1px solid rgba(0, 0, 0, 0.65);
 }
 
 .boss-rage-wrap.locked .boss-rage-track {
@@ -751,26 +749,10 @@ body {
   background: linear-gradient(90deg, #ef4444 0%, #fde047 50%, #ff2a5f 100%);
 }
 
-.boss-rage-label {
-  flex: 0 0 auto;
-  font-size: 9.5px;
-  font-weight: 800;
-  color: #fed7aa;
-  letter-spacing: 0.01em;
-}
-
-.boss-rage-wrap.locked .boss-rage-label {
-  color: #94a3b8;
-}
-
-.boss-rage-wrap.crazy .boss-rage-label {
-  color: #fde047;
-}
-
 /* 终极三兄弟并排等宽迷你副血条 */
 .tri-brother-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   margin-top: 4px;
 }
@@ -803,12 +785,7 @@ body {
 }
 
 .mini-brother-track {
-  width: 100%;
   height: 5px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.56);
-  border: 1px solid rgba(0, 0, 0, 0.75);
 }
 
 .mini-brother-fill {
@@ -828,28 +805,14 @@ body {
 /* 活跃生肖/彩蛋 Boss 紧凑芯片栏 */
 .boss-chips-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px;
-  max-width: min(500px, 86vw);
+  flex-direction: column;
+  gap: 4px;
 }
 
 .boss-chip {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 96px;
-  max-width: 128px;
-  padding: 4px 8px 5px;
-  border-radius: 10px;
-  background: rgba(34, 18, 16, 0.8);
-  border: 1px solid rgba(255, 118, 96, 0.55);
-  backdrop-filter: blur(6px);
-}
-
-.boss-chip.easter {
-  background: rgba(46, 34, 10, 0.84);
-  border-color: rgba(255, 224, 102, 0.78);
+  gap: 2px;
 }
 
 .boss-chip-head {
@@ -860,14 +823,13 @@ body {
   font-size: 10px;
   font-weight: 800;
   color: #fff6d6;
+  white-space: nowrap;
 }
 
-.boss-chip-track {
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
+.boss-chip-head > :first-child {
+  min-width: 0;
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.5);
+  text-overflow: ellipsis;
 }
 
 .boss-chip-fill {
@@ -882,6 +844,7 @@ body {
 /* ---------- 右上角：功能按钮 + 半透明圆角小地图 ---------- */
 
 .hud-right {
+  grid-area: 1 / 4;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -924,8 +887,8 @@ body {
 .minimap-wrap {
   pointer-events: auto;
   position: relative;
-  width: 118px;
-  height: 118px;
+  width: var(--hud-map-size);
+  height: var(--hud-map-size);
   border-radius: 14px;
   overflow: hidden;
   background: rgba(14, 26, 16, 0.54);
@@ -1680,24 +1643,23 @@ body {
    ========================================================================== */
 
 @media (max-width: 768px) {
-  .exp-bar-wrap {
-    height: 14px;
+  .game-shell {
+    --hud-exp-height: 14px;
+    --hud-top: 20px;
+    --hud-gutter: 8px;
+    --hud-bottom: 8px;
+    --hud-left-min: 220px;
+    --hud-map-size: 90px;
   }
 
   .exp-bar-label {
     font-size: 9.5px;
   }
 
-  /* 手机竖屏：无框极简计时浮于经验条下方，最小化视觉占用 */
   .timer-capsule {
-    top: calc(var(--safe-top) + 14px);
     flex-direction: column;
-    gap: 0;
-    padding: 1px 6px;
-    border-radius: 0;
-    background: transparent;
-    border: none;
-    max-width: 132px;
+    align-items: flex-start;
+    gap: 1px;
   }
 
   .timer-digits {
@@ -1710,41 +1672,20 @@ body {
   }
 
   .wave-label {
+    max-width: 100%;
     border-left: none;
     padding-left: 0;
     font-size: 9px;
     line-height: 1.15;
-    max-width: 114px;
     opacity: 0.82;
   }
 
-  .hud-layer {
-    top: calc(var(--safe-top) + 14px);
-    padding: 5px 8px 8px;
-  }
-
-  .hud-top {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "left right"
-      "center center";
-    gap: 4px 6px;
-  }
-
   .hud-left {
-    grid-area: left;
     gap: 4px;
   }
 
   .hud-right {
-    grid-area: right;
     gap: 5px;
-  }
-
-  .hud-center {
-    grid-area: center;
-    padding-top: 0;
-    gap: 4px;
   }
 
   .hud-left-row {
@@ -1817,11 +1758,9 @@ body {
     height: 12px;
     font-size: 8px;
     line-height: 10px;
-    right: -2px;
-    bottom: -3px;
   }
 
-  /* 右上角小按钮 + 90x90 手机竖屏半透明小地图 */
+  /* 右上角小按钮与小地图 */
   .hud-right-actions {
     gap: 5px;
   }
@@ -1834,18 +1773,7 @@ body {
   }
 
   .minimap-wrap {
-    width: 90px;
-    height: 90px;
     border-radius: 12px;
-  }
-
-  .boss-bar-panel {
-    width: min(320px, 92vw);
-    padding: 3px 7px;
-  }
-
-  .boss-hp-track {
-    height: 8px;
   }
 
   .boss-name {
@@ -1854,20 +1782,6 @@ body {
 
   .boss-hp-num {
     font-size: 10px;
-  }
-
-  .mini-brother-track {
-    height: 6px;
-  }
-
-  .boss-chips-row {
-    max-width: 96vw;
-    gap: 4px;
-  }
-
-  .boss-chip {
-    min-width: 78px;
-    padding: 2px 6px 3px;
   }
 
   .alert-banner {
@@ -1980,28 +1894,147 @@ body {
   }
 }
 
-/* 超窄竖屏手机（<= 380px）防碰撞微调 */
-@media (max-width: 380px) {
+/* 窄屏时为计时器和左右两侧控件保留空间。 */
+@media (max-width: 580px) {
+  .game-shell {
+    --hud-left-min: 212px;
+    --hud-map-size: 74px;
+  }
+}
+
+@media (max-width: 520px) {
+  .game-shell {
+    --hud-gap: 10px;
+    --hud-left-min: 148px;
+    --hud-clock-min: 66px;
+    --hud-map-size: 58px;
+  }
+
+  .hud-left-row,
+  .mini-stat-pill {
+    gap: 1px;
+  }
+
+  .back-hall-btn,
+  .mini-stat-pill {
+    padding: 2px 1px;
+    font-size: 9px;
+  }
+
+  .mini-icon {
+    font-size: 8px;
+  }
+
+  .hp-header {
+    flex-wrap: wrap;
+    gap: 1px 3px;
+  }
+
+  .skill-slot-row {
+    gap: 2px;
+  }
+
+  .skill-slot {
+    width: clamp(20px, 4.8vw, 24px);
+    height: clamp(20px, 4.8vw, 24px);
+    border-radius: 5px;
+    font-size: 11px;
+  }
+
+  .skill-lv-tag {
+    min-width: 10px;
+    height: 10px;
+    padding: 0;
+    font-size: 6.5px;
+    line-height: 8px;
+    letter-spacing: -0.04em;
+  }
+
   .timer-capsule {
-    max-width: 104px;
-    padding: 1px 7px 2px;
+    margin-left: 2px;
+  }
+
+  .timer-main {
+    gap: 2px;
+  }
+
+  .timer-digits {
+    font-size: 11px;
+    letter-spacing: 0;
   }
 
   .timer-target {
-    display: none;
+    font-size: 8px;
   }
 
-  .wave-label {
-    max-width: 90px;
+  .hud-right-actions {
+    gap: 4px;
   }
 
-  .player-status-card {
-    width: 158px;
+  .hud-icon-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
   }
 
-  .minimap-wrap {
-    width: 84px;
-    height: 84px;
+  /* 窄屏优先显示文字末尾的 Boss 本名。 */
+  .boss-name {
+    display: flex;
+    flex: 0 1 auto;
+    justify-content: flex-end;
+    margin-right: auto;
+    font-size: 9px;
+  }
+
+  .boss-hp-num {
+    font-size: 9px;
+  }
+
+  .mini-brother-head {
+    flex-wrap: wrap;
+    font-size: 9px;
+  }
+
+  .mini-brother-head > :first-child {
+    overflow-wrap: anywhere;
+  }
+
+  .mini-brother-head > :last-child {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 380px) {
+  .game-shell {
+    --hud-clock-min: 37px;
+  }
+
+  .timer-main {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .game-shell {
+    --hud-left-min: 132px;
+    --hud-map-size: 56px;
+  }
+
+  .back-hall-btn,
+  .mini-stat-pill {
+    padding-inline: 1px;
+    font-size: 8px;
+  }
+
+  .skill-lv-tag {
+    font-size: 6px;
+    letter-spacing: -0.08em;
+  }
+
+  .mini-brother-head > :last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -2036,10 +2069,21 @@ body {
   }
 }
 
+@media (max-width: 900px) and (orientation: landscape),
+       (max-height: 540px) and (orientation: landscape) {
+  .wave-label {
+    display: none;
+  }
+}
+
 /* 手机横屏（高度极矮）紧凑优化：压低顶部 HUD 高度，与左侧虚拟摇杆留足安全间距 */
 @media (max-height: 540px) and (orientation: landscape) {
-  .exp-bar-wrap {
-    height: 12px;
+  .game-shell {
+    --hud-exp-height: 12px;
+    --hud-top: 20px;
+    --hud-gutter: 10px;
+    --hud-bottom: 5px;
+    --hud-map-size: 80px;
   }
 
   .exp-bar-label {
@@ -2047,47 +2091,11 @@ body {
   }
 
   .timer-capsule {
-    top: calc(var(--safe-top) + 13px);
-    left: 26%;
-    transform: translateX(-50%);
     flex-direction: row;
-    gap: 5px;
-    padding: 0 4px;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    max-width: 195px;
-    pointer-events: none;
   }
 
   .timer-digits {
     font-size: 12.5px;
-  }
-
-  .wave-label {
-    border-left: 1px solid rgba(255, 226, 118, 0.28);
-    padding-left: 5px;
-    font-size: 9px;
-    max-width: 112px;
-  }
-
-  .hud-layer {
-    top: calc(var(--safe-top) + 12px);
-    padding: 3px 10px 5px;
-  }
-
-  .hud-top {
-    grid-template-columns: minmax(170px, 1fr) auto minmax(88px, 1fr);
-    grid-template-areas: none;
-    gap: 4px 8px;
-  }
-
-  .hud-left,
-  .hud-center,
-  .hud-right {
-    grid-area: auto;
   }
 
   .hud-left {
@@ -2115,26 +2123,7 @@ body {
   }
 
   .hud-center {
-    position: fixed;
-    top: calc(var(--safe-top) + 13px);
-    left: 44%;
-    right: 118px;
-    padding-top: 0;
-    gap: 2px;
-    align-items: flex-end;
-    pointer-events: none;
-    z-index: 22;
-  }
-
-  .boss-bar-panel {
-    width: min(305px, 100%);
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    gap: 3px;
   }
 
   .boss-bar-top {
@@ -2150,31 +2139,14 @@ body {
     font-size: 10px;
   }
 
-  .boss-hp-track {
+  .boss-hp-track,
+  .boss-chip-track {
     height: 7px;
-  }
-
-  .boss-rage-track {
-    height: 2.5px;
   }
 
   .tri-brother-row {
     margin-top: 2px;
     gap: 5px;
-  }
-
-  .mini-brother-track {
-    height: 5px;
-  }
-
-  .mid-boss-meta {
-    margin-top: 1px;
-    font-size: 9.5px;
-  }
-
-  .boss-chip {
-    min-width: 78px;
-    padding: 2px 6px 3px;
   }
 
   .player-status-card {
@@ -2235,10 +2207,9 @@ body {
   .skill-lv-tag {
     min-width: 12px;
     height: 11px;
+    padding: 0;
     font-size: 7.5px;
     line-height: 9px;
-    right: -2px;
-    bottom: -3px;
   }
 
   .hud-right {
@@ -2253,8 +2224,6 @@ body {
   }
 
   .minimap-wrap {
-    width: 80px;
-    height: 80px;
     border-radius: 10px;
   }
 
@@ -2638,32 +2607,10 @@ body {
 
 
 /* 中期大 Boss「奶鸽」无框圣羽双段独立血条 */
-.boss-bar-panel.naige-bar {
-  border: none;
-  background: transparent;
-}
-
 .boss-bar-panel.naige-bar .boss-hp-fill {
   background: linear-gradient(90deg, #f59e0b 0%, #fde047 55%, #fffbeb 100%);
 }
 
-.boss-bar-panel.naige-bar.phase-2 {
-  border-color: rgba(125, 211, 252, 0.68);
-}
-
 .boss-bar-panel.naige-bar.phase-2 .boss-hp-fill {
   background: linear-gradient(90deg, #0ea5e9 0%, #bae6fd 50%, #fef08a 100%);
-}
-
-.boss-bar-panel.naige-bar.phase-2 .boss-phase-badge {
-  background: linear-gradient(135deg, #0284c7, #38bdf8);
-  color: #ffffff;
-}
-
-.mid-boss-meta {
-  margin-top: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #fef08a;
-  text-align: center;
 }
