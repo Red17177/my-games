@@ -840,16 +840,17 @@
       projectileSpeed: 305,
       medkitDrops: 2,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 12,
+      rewardGoldOrbs: 14,
       rewardPurpleOrbs: 10,
-      alertSub: '中立彩蛋「豆奶」降临西北草坡！不主动进攻，击杀必得【全伤害 +15%】与免费升级！',
+      alertSub: '一档彩蛋「豆奶」降临西北草坡！击败必得【全伤害 +16% & 冷却 -8%】+ 2 大血包 + 免费升级！',
       relic: {
         id: 'relic_dounai',
         name: '豆奶圣杯',
         icon: '🥛',
-        desc: '【豆奶永久神装】全攻击伤害 +15%',
-        badgeText: '🥛 伤害+15%',
-        effects: { damageMultAdd: 0.15 }
+        desc: '【豆奶永久祝福】全伤害 +16%，技能冷却 -8%',
+        badgeText: '🥛 伤害+16%/冷却-8%',
+        bannerSummary: '全伤害+16% / 冷却-8%',
+        effects: { damageMultAdd: 0.16, cooldownReduceAdd: 0.08 }
       }
     },
     {
@@ -878,18 +879,19 @@
       chargeWindup: 0.74,
       chargeDuration: 0.76,
       ringRadius: 180,
-      medkitDrops: 2,
+      medkitDrops: 3,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 14,
+      rewardGoldOrbs: 18,
       rewardPurpleOrbs: 12,
-      alertSub: '中立彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +25%】+ 2 大血包 + 免费升级！',
+      alertSub: '二档高坦彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +30% & 常驻减伤 12%】+ 3 大血包 + 免费升级！',
       relic: {
         id: 'relic_naidan',
         name: '不碎奶蛋壳',
         icon: '🥚',
-        desc: '【奶蛋永久神装】最大生命值 +25%（按比例同步抬高当前血量）',
-        badgeText: '🥚 生命+25%',
-        effects: { maxHpMultAdd: 0.25 }
+        desc: '【奶蛋永久祝福】最大生命值 +30%，常驻受到伤害降低 12%',
+        badgeText: '🥚 生命+30%/减伤12%',
+        bannerSummary: '最大生命+30% / 常驻减伤12%',
+        effects: { maxHpMultAdd: 0.30, damageReduceAdd: 0.12 }
       }
     },
     {
@@ -919,16 +921,17 @@
       acidPoolDuration: 4.8,
       medkitDrops: 3,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 16,
-      rewardPurpleOrbs: 12,
-      alertSub: '中立彩蛋「奶茶」降临正南草坪！击败必得【冷却缩减 -12%】+ 3 大血包 + 免费升级！',
+      rewardGoldOrbs: 22,
+      rewardPurpleOrbs: 14,
+      alertSub: '二档灵动彩蛋「奶茶」降临正南草坪！击败必得【冷却 -15% & 移速 +14% & 回血40%】+ 3 大血包 + 免费升级！',
       relic: {
         id: 'relic_naicha',
         name: '满杯珍珠奶茶',
         icon: '🧋',
-        desc: '【奶茶永久神装】全技能冷却缩减 -12%，并立刻回复 35% 生命',
-        badgeText: '🧋 冷却-12%',
-        effects: { cooldownReduceAdd: 0.12, instantHealPct: 0.35 }
+        desc: '【奶茶永久祝福】全技能冷却缩减 -15%，移速 +14%，立刻回复 40% 生命',
+        badgeText: '🧋 冷却-15%/移速+14%',
+        bannerSummary: '冷却-15% / 移速+14% / 回血40%',
+        effects: { cooldownReduceAdd: 0.15, speedMultAdd: 0.14, instantHealPct: 0.40 }
       }
     },
     {
@@ -958,17 +961,19 @@
       chargeDuration: 0.64,
       ringRadius: 205,
       medkitDrops: 3,
+      bonusGoldChest: 1,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 18,
-      rewardPurpleOrbs: 14,
-      alertSub: '猛男彩蛋「西格玛奶」降临东南岩台！击败必得【暴击 +15% & 范围 +15%】+ 免费升级！',
+      rewardGoldOrbs: 28,
+      rewardPurpleOrbs: 16,
+      alertSub: '顶级强敌彩蛋「西格玛奶」降临东南岩台！击败必得【暴击+20% & 暴伤+35% & 范围+20%】+ 金箱 + 免费升级！',
       relic: {
         id: 'relic_sigmanai',
         name: '西格玛秘籍',
         icon: '🗿',
-        desc: '【西格玛奶永久神装】暴击率 +15%，全技能范围 +15%',
-        badgeText: '🗿 暴击范围+15%',
-        effects: { critChanceAdd: 0.15, areaMultAdd: 0.15 }
+        desc: '【西格玛奶顶级祝福】暴击率 +20%，暴击伤害 +35%，全技能范围 +20%',
+        badgeText: '🗿 暴击+20%/暴伤+35%/范围+20%',
+        bannerSummary: '暴击+20% / 暴伤+35% / 技能范围+20%',
+        effects: { critChanceAdd: 0.20, critDamageAdd: 0.35, areaMultAdd: 0.20 }
       }
     },
     {
@@ -998,17 +1003,19 @@
       ringRadius: 225,
       acidPoolDuration: 5.5,
       medkitDrops: 3,
+      bonusGoldChest: 1,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 20,
-      rewardPurpleOrbs: 16,
-      alertSub: '终极彩蛋「奶屎」降临正西蘑菇林！击败必得【移速 +12% & 拾取 +30%】+ 免费升级！',
+      rewardGoldOrbs: 34,
+      rewardPurpleOrbs: 18,
+      alertSub: '终极彩蛋强敌「奶屎」降临正西蘑菇林！击败必得【全伤害+22% & 移速+16% & 拾取+45% & 毒抗+25%】+ 金箱 + 免费升级！',
       relic: {
         id: 'relic_naishi',
         name: '黄金奶屎冠',
         icon: '💩',
-        desc: '【奶屎永久神装】移动速度 +12%，拾取吸附范围 +30%',
-        badgeText: '💩 移速+12%/拾取+30%',
-        effects: { speedMultAdd: 0.12, pickupMultAdd: 0.30 }
+        desc: '【奶屎巅峰祝福】全伤害 +22%，移速 +16%，拾取范围 +45%，毒伤减免 +25%',
+        badgeText: '💩 伤+22%/速+16%/吸+45%',
+        bannerSummary: '全伤害+22% / 移速+16% / 拾取+45% / 毒抗+25%',
+        effects: { damageMultAdd: 0.22, speedMultAdd: 0.16, pickupMultAdd: 0.45, poisonResistAdd: 0.25 }
       }
     }
   ];
@@ -1099,6 +1106,21 @@
       purpleOrbs: 14,
       medkitDrops: 3,
       freeUpgradeChoices: 1
+    },
+    relic: {
+      id: 'relic_naige_blessing',
+      name: '圣羽庇护',
+      icon: '🪽',
+      desc: '【奶鸽专属被动】最大生命 +18%（立即回复等量生命），每 7 秒自身漾开圣羽治疗光环回复 3.8% 最大生命',
+      badgeText: '🪽 生命+18%/7s圣疗',
+      bannerSummary: '最大生命+18% / 每7秒圣羽治疗3.8%',
+      effects: {
+        maxHpMultAdd: 0.18,
+        holyFeatherHalo: true,
+        holyFeatherInterval: 7.0,
+        holyFeatherHealPct: 0.038,
+        holyFeatherRadius: 90
+      }
     }
   };
 
@@ -1210,7 +1232,28 @@
       palmDashSpeed: 490,
       palmDashDamage: 54,
       laughBarrageCooldown: 3.4
+    },
+    counterItem: {
+      intervalMin: 12,
+      intervalMax: 16,
+      phase3IntervalMin: 15,
+      phase3IntervalMax: 19,
+      maxActive: 2,
+      minDist: 180,
+      maxDist: 420,
+      dmgMultMin: 2.2,
+      dmgMultMax: 3.0,
+      missileSpeed: 780
     }
+  };
+
+  var DYNAMIC_PACING = {
+    minGapToCompress: 15,
+    compressedGap: 14,
+    bonusChestThresholdSec: 25,
+    finalPrepDuration: 25,
+    finalPrepElites: 6,
+    finalPrepMedkits: 2
   };
 
   /* ------------------------------------------------------------------------
@@ -1677,6 +1720,7 @@
     MID_BOSS_NAIGE: MID_BOSS_NAIGE,
     FINAL_BOSS: FINAL_BOSS,
     BROTHER_BOSSES: BROTHER_BOSSES,
+    DYNAMIC_PACING: DYNAMIC_PACING,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     PASSIVE_SKILLS: PASSIVE_SKILLS,
     ACTIVE_SKILL_MAP: ACTIVE_SKILL_MAP,

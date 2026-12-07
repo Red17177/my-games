@@ -3,238 +3,388 @@
 
   var Cfg = global.NaiwaShooterConfig;
 
-  var MAX_PLAYER_BULLETS = 220;
-  var MAX_ENEMY_BULLETS = 320;
-  var MAX_PARTICLES = 160;
-
-  function BulletPool() {
-    this.pBullets = [];
-    this.eBullets = [];
+  function BulletManager() {
+    this.playerBullets = [];
+    this.enemyBullets = [];
+    this.enemyLasers = [];
+    this.pickups = [];
     this.particles = [];
+    this.floatTexts = [];
     this.laughWaves = [];
-    this.initPools();
   }
 
-  BulletPool.prototype.initPools = function () {
-    var i;
-    for (i = 0; i < MAX_PLAYER_BULLETS; i++) {
-      this.pBullets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, dmg: 10, r: 5, kind: 'bubble', color: '#7dd3fc', pierce: 0, homing: false, life: 0 });
-    }
-    for (i = 0; i < MAX_ENEMY_BULLETS; i++) {
-      this.eBullets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, r: 5, color: '#fb7185', core: '#fff1f2', splitTimer: 0, life: 0 });
-    }
-    for (i = 0; i < MAX_PARTICLES; i++) {
-      this.particles.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, r: 3, color: '#ffe045', life: 0, maxLife: 0.4 });
-    }
-  };
-
-  BulletPool.prototype.clearAll = function () {
-    var i;
-    for (i = 0; i < this.pBullets.length; i++) this.pBullets[i].active = false;
-    for (i = 0; i < this.eBullets.length; i++) this.eBullets[i].active = false;
-    for (i = 0; i < this.particles.length; i++) this.particles[i].active = false;
+  BulletManager.prototype.reset = function () {
+    this.playerBullets.length = 0;
+    this.enemyBullets.length = 0;
+    this.enemyLasers.length = 0;
+    this.pickups.length = 0;
+    this.particles.length = 0;
+    this.floatTexts.length = 0;
     this.laughWaves.length = 0;
   };
 
-  BulletPool.prototype.clearEnemyBullets = function () {
-    for (var i = 0; i < this.eBullets.length; i++) {
-      if (this.eBullets[i].active) {
-        this.spawnParticle(this.eBullets[i].x, this.eBullets[i].y, '#ffe045', 1);
-        this.eBullets[i].active = false;
+  BulletManager.prototype.spawnPlayer = function (b) {
+    if (this.playerBullets.length >= 280) this.playerBullets.shift();
+    this.playerBullets.push({
+      x: b.x,
+      y: b.y,
+      vx: b.vx || 0,
+      vy: b.vy || -680,
+      dmg: b.dmg || 14,
+      r: b.r || 6,
+      kind: b.kind || 'bubble',
+      color: b.color || '#7dd3fc',
+      homing: !!b.homing,
+      pierce: b.pierce || 0,
+      hitIds: null
+    });
+  };
+
+  BulletManager.prototype.spawnEnemy = function (b) {
+    if (this.enemyBullets.length >= 420) this.enemyBullets.shift();
+    this.enemyBullets.push({
+      x: b.x,
+      y: b.y,
+      vx: b.vx || 0,
+      vy: b.vy || 180,
+      ax: b.ax || 0,
+      ay: b.ay || 0,
+      r: b.r || 5.5,
+      shape: b.shape || 'orb',
+      color: b.color || '#ff5e8e',
+      rot: Math.atan2(b.vy || 180, b.vx || 0),
+      grazed: false,
+      life: b.life || 7.5
+    });
+  };
+
+  BulletManager.prototype.spawnEnemyLaser = function (x, width, warnDur, activeDur, color) {
+    this.enemyLasers.push({
+      x: x,
+      w: width || 34,
+      warnTimer: warnDur || 0.95,
+      warnTotal: warnDur || 0.95,
+      activeTimer: activeDur || 0.72,
+      color: color || '#ffe045',
+      hitCooldown: 0
+    });
+  };
+
+  BulletManager.prototype.spawnPickup = function (x, y, kind) {
+    if (this.pickups.length >= 80) this.pickups.shift();
+    this.pickups.push({
+      x: x,
+      y: y,
+      vx: (Math.random() - 0.5) * 46,
+      vy: -85,
+      kind: kind || 'coin', // coin | star | power | wingman | shield | bomb | hp | overdrive
+      r: kind === 'star' ? 9 : 13
+    });
+  };
+
+  BulletManager.prototype.clearEnemyBulletsToCoins = function (scoreReward) {
+    var count = this.enemyBullets.length;
+    for (var i = 0; i < count; i++) {
+      var b = this.enemyBullets[i];
+      if (i % 2 === 0 && this.pickups.length < 75) {
+        this.pickups.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 30, vy: -40, kind: 'star', r: 9 });
       }
+      this.spawnParticles(b.x, b.y, '#ffe045', 2, 95);
+    }
+    this.enemyBullets.length = 0;
+    this.enemyLasers.length = 0;
+    if (count > 0 && scoreReward) {
+      this.addFloatText(Cfg.LOGICAL_W * 0.5, 210, '💥 消弹 +' + count + ' (+' + (count * scoreReward) + ')', '#ffe045');
+    }
+    return count;
+  };
+
+  BulletManager.prototype.spawnParticles = function (x, y, color, count, speed) {
+    var sp = speed || 180;
+    for (var i = 0; i < count; i++) {
+      if (this.particles.length >= 160) this.particles.shift();
+      var ang = Math.random() * Math.PI * 2;
+      var spd = sp * (0.35 + Math.random() * 0.8);
+      this.particles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        size: 2.5 + Math.random() * 3.5,
+        color: color || '#ffe045',
+        life: 0.25 + Math.random() * 0.22,
+        maxLife: 0.47
+      });
     }
   };
 
-  BulletPool.prototype.spawnPlayerBullet = function (opts) {
-    for (var i = 0; i < this.pBullets.length; i++) {
-      var b = this.pBullets[i];
-      if (!b.active) {
-        b.active = true;
-        b.x = opts.x;
-        b.y = opts.y;
-        b.vx = opts.vx || 0;
-        b.vy = opts.vy || -680;
-        b.dmg = opts.dmg || 14;
-        b.r = opts.r || 6;
-        b.kind = opts.kind || 'bubble';
-        b.color = opts.color || '#7dd3fc';
-        b.pierce = opts.pierce || 0;
-        b.homing = !!opts.homing;
-        b.life = 2.6;
-        return b;
-      }
-    }
-    return null;
+  BulletManager.prototype.addFloatText = function (x, y, text, color) {
+    if (this.floatTexts.length >= 28) this.floatTexts.shift();
+    this.floatTexts.push({ x: x, y: y, vy: -44, text: text, color: color || '#ffffff', life: 0.7, maxLife: 0.7 });
   };
 
-  BulletPool.prototype.spawnEnemyBullet = function (opts) {
-    for (var i = 0; i < this.eBullets.length; i++) {
-      var b = this.eBullets[i];
-      if (!b.active) {
-        b.active = true;
-        b.x = opts.x;
-        b.y = opts.y;
-        b.vx = opts.vx || 0;
-        b.vy = opts.vy || 220;
-        b.r = opts.r || 6;
-        b.color = opts.color || '#f43f5e';
-        b.core = opts.core || '#fff1f2';
-        b.splitTimer = opts.splitTimer || 0;
-        b.life = 7.0;
-        return b;
-      }
-    }
-    return null;
-  };
-
-  BulletPool.prototype.spawnParticle = function (x, y, color, count) {
-    var n = count || 6;
-    for (var k = 0; k < n; k++) {
-      for (var i = 0; i < this.particles.length; i++) {
-        var p = this.particles[i];
-        if (!p.active) {
-          var a = Math.random() * Math.PI * 2;
-          var sp = 45 + Math.random() * 140;
-          p.active = true;
-          p.x = x;
-          p.y = y;
-          p.vx = Math.cos(a) * sp;
-          p.vy = Math.sin(a) * sp;
-          p.r = 2 + Math.random() * 3;
-          p.color = color || '#ffe045';
-          p.maxLife = 0.25 + Math.random() * 0.25;
-          p.life = p.maxLife;
-          break;
+  BulletManager.prototype.update = function (dt, enemies, player, callbacks) {
+    // 1. 玩家弹幕更新（含跟踪蛋导弹与穿透笑声波）
+    for (var i = this.playerBullets.length - 1; i >= 0; i--) {
+      var pb = this.playerBullets[i];
+      if (pb.homing && enemies && enemies.length > 0) {
+        var best = null;
+        var bestD = 999999;
+        for (var e = 0; e < enemies.length; e++) {
+          var cand = enemies[e];
+          if (cand.dead || cand.y < -10) continue;
+          var d = Math.hypot(cand.x - pb.x, cand.y - pb.y);
+          if (d < bestD) { bestD = d; best = cand; }
+        }
+        if (best) {
+          var desired = Math.atan2(best.y - pb.y, best.x - pb.x);
+          var cur = Math.atan2(pb.vy, pb.vx);
+          var diff = Math.atan2(Math.sin(desired - cur), Math.cos(desired - cur));
+          var nextA = cur + Math.max(-5.2 * dt, Math.min(5.2 * dt, diff));
+          var spd = Math.hypot(pb.vx, pb.vy);
+          pb.vx = Math.cos(nextA) * spd;
+          pb.vy = Math.sin(nextA) * spd;
         }
       }
-    }
-  };
-
-  BulletPool.prototype.addLaughWave = function (x, y, maxR, text) {
-    this.laughWaves.push({ x: x, y: y, r: 24, maxR: maxR || 560, alpha: 1, text: text || '哈哈哈!!' });
-  };
-
-  BulletPool.prototype.update = function (dt, enemies, boss) {
-    var W = Cfg.LOGICAL_W;
-    var H = Cfg.LOGICAL_H;
-
-    for (var i = 0; i < this.pBullets.length; i++) {
-      var b = this.pBullets[i];
-      if (!b.active) continue;
-      b.life -= dt;
-      if (b.homing) {
-        var target = null;
-        var bestD2 = Infinity;
-        for (var ei = 0; ei < enemies.length; ei++) {
-          var en = enemies[ei];
-          if (!en.alive) continue;
-          var d2 = (en.x - b.x) * (en.x - b.x) + (en.y - b.y) * (en.y - b.y);
-          if (d2 < bestD2) { bestD2 = d2; target = en; }
-        }
-        if (!target && boss && boss.alive) target = boss;
-        if (target) {
-          var ang = Math.atan2(target.y - b.y, target.x - b.x);
-          var sp = Math.hypot(b.vx, b.vy) || 520;
-          b.vx += (Math.cos(ang) * sp - b.vx) * Math.min(1, dt * 8);
-          b.vy += (Math.sin(ang) * sp - b.vy) * Math.min(1, dt * 8);
-        }
-      }
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      if (b.life <= 0 || b.x < -30 || b.x > W + 30 || b.y < -40 || b.y > H + 40) {
-        b.active = false;
+      pb.x += pb.vx * dt;
+      pb.y += pb.vy * dt;
+      if (pb.y < -40 || pb.y > Cfg.LOGICAL_H + 40 || pb.x < -40 || pb.x > Cfg.LOGICAL_W + 40) {
+        this.playerBullets.splice(i, 1);
       }
     }
 
-    for (var j = 0; j < this.eBullets.length; j++) {
-      var eb = this.eBullets[j];
-      if (!eb.active) continue;
-      eb.life -= dt;
-      if (eb.splitTimer > 0) {
-        eb.splitTimer -= dt;
-        if (eb.splitTimer <= 0) {
-          eb.active = false;
-          for (var a = 0; a < 6; a++) {
-            var rad = (a / 6) * Math.PI * 2;
-            this.spawnEnemyBullet({
-              x: eb.x, y: eb.y,
-              vx: Math.cos(rad) * 165, vy: Math.sin(rad) * 165,
-              r: 5, color: '#fbbf24', core: '#fef9c3'
-            });
-          }
-          continue;
-        }
-      }
+    // 2. 敌方弹幕更新 + 5.5px 核心判定 & 22px 擦弹判定
+    var coreR = Cfg.PLAYER_CORE_RADIUS;
+    var grazeR = Cfg.GRAZE_RADIUS;
+    for (var j = this.enemyBullets.length - 1; j >= 0; j--) {
+      var eb = this.enemyBullets[j];
+      eb.vx += eb.ax * dt;
+      eb.vy += eb.ay * dt;
       eb.x += eb.vx * dt;
       eb.y += eb.vy * dt;
-      if (eb.life <= 0 || eb.x < -30 || eb.x > W + 30 || eb.y < -30 || eb.y > H + 30) {
-        eb.active = false;
+      eb.life -= dt;
+      if (eb.shape === 'needle' || eb.shape === 'petal') {
+        eb.rot = Math.atan2(eb.vy, eb.vx);
+      }
+
+      if (eb.life <= 0 || eb.y < -60 || eb.y > Cfg.LOGICAL_H + 60 || eb.x < -60 || eb.x > Cfg.LOGICAL_W + 60) {
+        this.enemyBullets.splice(j, 1);
+        continue;
+      }
+
+      if (player && player.hp > 0) {
+        var dist = Math.hypot(eb.x - player.x, eb.y - player.y);
+        if (dist <= coreR + eb.r * 0.72) {
+          this.enemyBullets.splice(j, 1);
+          if (callbacks && callbacks.onPlayerHit) callbacks.onPlayerHit(1);
+          continue;
+        }
+        if (!eb.grazed && dist <= grazeR + eb.r) {
+          eb.grazed = true;
+          this.spawnParticles((player.x + eb.x) * 0.5, (player.y + eb.y) * 0.5, '#f472b6', 3, 140);
+          if (callbacks && callbacks.onGraze) callbacks.onGraze(eb);
+        }
       }
     }
 
-    for (var k = 0; k < this.particles.length; k++) {
-      var p = this.particles[k];
-      if (!p.active) continue;
-      p.life -= dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      if (p.life <= 0) p.active = false;
+    // 3. Boss 预警激光柱更新
+    for (var l = this.enemyLasers.length - 1; l >= 0; l--) {
+      var lz = this.enemyLasers[l];
+      if (lz.warnTimer > 0) {
+        lz.warnTimer -= dt;
+      } else {
+        lz.activeTimer -= dt;
+        if (lz.hitCooldown > 0) lz.hitCooldown = Math.max(0, lz.hitCooldown - dt);
+        if (player && player.hp > 0 && lz.hitCooldown <= 0 && Math.abs(player.x - lz.x) <= lz.w * 0.45 + coreR) {
+          lz.hitCooldown = 0.55;
+          if (callbacks && callbacks.onPlayerHit) callbacks.onPlayerHit(1);
+        }
+        if (lz.activeTimer <= 0) this.enemyLasers.splice(l, 1);
+      }
     }
 
-    for (var w = this.laughWaves.length - 1; w >= 0; w--) {
-      var lw = this.laughWaves[w];
-      lw.r += dt * 780;
-      lw.alpha = Math.max(0, 1 - lw.r / lw.maxR);
-      if (lw.r >= lw.maxR) this.laughWaves.splice(w, 1);
+    // 4. 补给品 & 自动吸金
+    var magnetR = player ? player.magnetRadius : 110;
+    for (var p = this.pickups.length - 1; p >= 0; p--) {
+      var pk = this.pickups[p];
+      pk.vy = Math.min(185, pk.vy + 220 * dt);
+      if (player && (pk.kind === 'coin' || pk.kind === 'star' || pk.y > Cfg.LOGICAL_H * 0.65)) {
+        var dx = player.x - pk.x;
+        var dy = player.y - pk.y;
+        var d2 = Math.hypot(dx, dy);
+        if (d2 < (pk.kind === 'star' ? 280 : magnetR) || player.y < 230) {
+          var pull = pk.kind === 'star' ? 460 : 380;
+          pk.x += (dx / Math.max(1, d2)) * pull * dt;
+          pk.y += (dy / Math.max(1, d2)) * pull * dt;
+        }
+      }
+      pk.x += pk.vx * dt;
+      pk.y += pk.vy * dt;
+      pk.vx *= Math.pow(0.15, dt);
+
+      if (player && Math.hypot(player.x - pk.x, player.y - pk.y) <= 24 + pk.r) {
+        if (callbacks && callbacks.onPickup) callbacks.onPickup(pk);
+        this.pickups.splice(p, 1);
+        continue;
+      }
+      if (pk.y > Cfg.LOGICAL_H + 30) this.pickups.splice(p, 1);
+    }
+
+    // 5. 粒子 & 笑声核弹波 & 飘字
+    for (var pt = this.particles.length - 1; pt >= 0; pt--) {
+      var part = this.particles[pt];
+      part.x += part.vx * dt;
+      part.y += part.vy * dt;
+      part.life -= dt;
+      if (part.life <= 0) this.particles.splice(pt, 1);
+    }
+    for (var lw = this.laughWaves.length - 1; lw >= 0; lw--) {
+      var wave = this.laughWaves[lw];
+      wave.r += 480 * dt;
+      wave.alpha -= dt * 1.15;
+      if (wave.alpha <= 0) this.laughWaves.splice(lw, 1);
+    }
+    for (var ft = this.floatTexts.length - 1; ft >= 0; ft--) {
+      var ftxt = this.floatTexts[ft];
+      ftxt.y += ftxt.vy * dt;
+      ftxt.life -= dt;
+      if (ftxt.life <= 0) this.floatTexts.splice(ft, 1);
     }
   };
 
-  BulletPool.prototype.draw = function (ctx) {
-    var i;
-    for (i = 0; i < this.pBullets.length; i++) {
-      var b = this.pBullets[i];
-      if (!b.active) continue;
-      ctx.fillStyle = b.color;
-      if (b.kind === 'laser') {
-        ctx.fillRect(b.x - b.r * 0.5, b.y - 16, b.r, 32);
-      } else {
+  BulletManager.prototype.draw = function (ctx) {
+    var Sprites = global.NaiwaSprites;
+
+    // 预警激光柱
+    for (var l = 0; l < this.enemyLasers.length; l++) {
+      var lz = this.enemyLasers[l];
+      if (lz.warnTimer > 0) {
+        var wp = 1 - lz.warnTimer / lz.warnTotal;
+        ctx.fillStyle = 'rgba(255, 58, 88, ' + (0.12 + wp * 0.25).toFixed(2) + ')';
+        ctx.fillRect(lz.x - lz.w * 0.5, 0, lz.w, Cfg.LOGICAL_H);
+        ctx.strokeStyle = '#ff4d6d';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 8]);
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.moveTo(lz.x, 0); ctx.lineTo(lz.x, Cfg.LOGICAL_H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = lz.color;
+        ctx.fillRect(lz.x - lz.w * 0.5, 0, lz.w, Cfg.LOGICAL_H);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lz.x - lz.w * 0.22, 0, lz.w * 0.44, Cfg.LOGICAL_H);
+      }
+    }
+
+    // 玩家弹幕（零 shadowBlur）
+    for (var i = 0; i < this.playerBullets.length; i++) {
+      var pb = this.playerBullets[i];
+      if (pb.kind === 'laser') {
+        ctx.fillStyle = pb.color;
+        ctx.fillRect(pb.x - pb.r * 0.55, pb.y - 18, pb.r * 1.1, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(pb.x - 1.5, pb.y - 16, 3, 30);
+      } else if (pb.kind === 'egg') {
+        ctx.fillStyle = '#fce7f3';
+        ctx.beginPath();
+        ctx.ellipse(pb.x, pb.y, pb.r * 0.9, pb.r * 1.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.arc(pb.x, pb.y + 1, pb.r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = pb.color;
+        ctx.beginPath();
+        ctx.arc(pb.x, pb.y, pb.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(pb.x - pb.r * 0.28, pb.y - pb.r * 0.28, pb.r * 0.36, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    for (i = 0; i < this.eBullets.length; i++) {
-      var eb = this.eBullets[i];
-      if (!eb.active) continue;
-      ctx.fillStyle = eb.color;
+    // 补给品
+    var pickupLabel = { coin: '🪙', star: '✦', power: 'P', wingman: 'W', shield: '🛡', bomb: '😂', hp: '♥', overdrive: '⚡' };
+    var pickupColor = { coin: '#facc15', star: '#fde047', power: '#f97316', wingman: '#38bdf8', shield: '#60a5fa', bomb: '#fb7185', hp: '#4ade80', overdrive: '#ffe045' };
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (var p = 0; p < this.pickups.length; p++) {
+      var pk = this.pickups[p];
+      if (pk.kind === 'star') {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(pk.x, pk.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      ctx.fillStyle = pickupColor[pk.kind] || '#ffe045';
       ctx.beginPath();
-      ctx.arc(eb.x, eb.y, eb.r + 2, 0, Math.PI * 2);
+      ctx.arc(pk.x, pk.y, pk.r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = eb.core;
-      ctx.beginPath();
-      ctx.arc(eb.x, eb.y, eb.r * 0.55, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 12px sans-serif';
+      ctx.fillText(pickupLabel[pk.kind] || '+', pk.x, pk.y + 1);
     }
 
-    for (i = 0; i < this.particles.length; i++) {
-      var p = this.particles[i];
-      if (!p.active) continue;
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
+    // 敌方高频弹幕（高亮发光双层芯）
+    for (var j = 0; j < this.enemyBullets.length; j++) {
+      var eb = this.enemyBullets[j];
+      ctx.fillStyle = eb.color;
+      if (eb.shape === 'needle' || eb.shape === 'petal') {
+        ctx.save();
+        ctx.translate(eb.x, eb.y);
+        ctx.rotate(eb.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, eb.r * 1.55, eb.r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, eb.r * 0.85, eb.r * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.r * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 粒子
+    for (var pt = 0; pt < this.particles.length; pt++) {
+      var part = this.particles[pt];
+      ctx.globalAlpha = Math.max(0, part.life / part.maxLife);
+      ctx.fillStyle = part.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.arc(part.x, part.y, part.size, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    if (global.NaiwaSprites) {
-      for (var w = 0; w < this.laughWaves.length; w++) {
-        var lw = this.laughWaves[w];
-        global.NaiwaSprites.drawLaughWave(ctx, lw.x, lw.y, lw.r, lw.alpha, lw.text);
+    // 笑声清屏波纹
+    if (Sprites) {
+      for (var lw = 0; lw < this.laughWaves.length; lw++) {
+        var w = this.laughWaves[lw];
+        Sprites.drawLaughWave(ctx, w.x, w.y, w.r, w.alpha, w.text);
       }
     }
+
+    // 飘字
+    ctx.font = '900 13px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    for (var ft = 0; ft < this.floatTexts.length; ft++) {
+      var ftxt = this.floatTexts[ft];
+      ctx.globalAlpha = Math.min(1, ftxt.life / ftxt.maxLife);
+      ctx.fillStyle = ftxt.color;
+      ctx.fillText(ftxt.text, ftxt.x, ftxt.y);
+    }
+    ctx.globalAlpha = 1;
   };
 
-  global.NaiwaShooterBullets = BulletPool;
+  global.NaiwaShooterBullets = BulletManager;
 })(window);

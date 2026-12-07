@@ -44,6 +44,7 @@
 
   // 运行时状态与统计
   var grassRespawnTimer = 0;
+  var grassShatteredMode = false;
   var globalMagnetTimer = 0;
   var medkitSpawnTimer = 24;
   var chestSpawnTimer = 22;
@@ -382,6 +383,7 @@
     var cCfg = cfg.CHESTS || wCfg.chests || {};
     var medSettings = getMedkitSpawnSettings();
     grassRespawnTimer = 0;
+    grassShatteredMode = false;
     globalMagnetTimer = 0;
     wasFinalBossActive = false;
     medkitSpawnTimer = randRange(medSettings.intervalMin, medSettings.intervalMax);
@@ -616,6 +618,7 @@
      4. 高草丛减速检测与割草掉落逻辑
      ======================================================================== */
   function getPlayerSlowFactor(x, y, playerRadius) {
+    if (grassShatteredMode) return 1.0;
     var pr = (playerRadius || 15) * 0.72;
     var c0 = clamp(Math.floor((x - pr - 36) / CELL_SIZE), 0, gridCols - 1);
     var c1 = clamp(Math.floor((x + pr + 36) / CELL_SIZE), 0, gridCols - 1);
@@ -1170,9 +1173,6 @@
             stats.medkitsSpawned++;
           }
         }
-        if (bossCfg.relic) {
-          spawnPickup('relic', x, y, { relic: bossCfg.relic, icon: bossCfg.relic.icon });
-        }
       }
       return;
     }
@@ -1315,6 +1315,52 @@
   /* ========================================================================
      7. 每帧更新（草丛再生、道具磁吸拾取、粒子与飘字动画）
      ======================================================================== */
+  function shatterAllGrass(originX, originY) {
+    if (grassShatteredMode) return 0;
+    grassShatteredMode = true;
+    var ox = originX != null ? originX : worldWidth * 0.5;
+    var oy = originY != null ? originY : worldHeight * 0.5;
+    var maxFly = 110;
+    var spawned = 0;
+    var cutCount = 0;
+    for (var i = 0; i < grassList.length; i++) {
+      var g = grassList[i];
+      if (!g.cut) cutCount++;
+      g.cut = true;
+      g.respawnAt = Infinity;
+      if (spawned < maxFly) {
+        var dx = g.x - ox;
+        var dy = g.y - oy;
+        var d2 = dx * dx + dy * dy;
+        if (d2 <= 940 * 940) {
+          var d = Math.sqrt(d2) || 1;
+          var spd = randRange(240, 520);
+          spawnParticle({
+            kind: 'leaf',
+            x: g.x,
+            y: g.y,
+            vx: (dx / d) * spd + randRange(-70, 70),
+            vy: (dy / d) * spd - randRange(50, 140),
+            drag: 0.94,
+            size: randRange(4.5, 7.5),
+            rot: Math.random() * TWO_PI,
+            vrot: randRange(-12, 12),
+            color: (i % 3 === 0) ? '#A3E635' : ((i % 3 === 1) ? '#65C449' : '#D9F99D'),
+            life: randRange(0.55, 0.80)
+          });
+          spawned++;
+        }
+      }
+    }
+    spawnRing(ox, oy, 540, '#FACC15', 10, 0.65);
+    spawnRing(ox, oy, 380, '#FF2A5F', 8, 0.52);
+    return cutCount;
+  }
+
+  function isGrassShattered() {
+    return grassShatteredMode;
+  }
+
   function update(dt, player, elapsedSec, callbacks) {
     var cb = callbacks || {};
     var cfg = getCfg();
@@ -1324,23 +1370,25 @@
       globalMagnetTimer = Math.max(0, globalMagnetTimer - dt);
     }
 
-    // 1) 被割除的高草丛分批缓慢再生（避开玩家脚下与奶蛙领地）
-    grassRespawnTimer += dt;
-    var respawnInterval = wCfg.grassRespawnInterval || 2.6;
-    if (grassRespawnTimer >= respawnInterval) {
-      grassRespawnTimer = 0;
-      var regrown = 0;
-      for (var gi = 0; gi < grassList.length && regrown < 6; gi++) {
-        var g = grassList[gi];
-        if (!g.cut || (elapsedSec || 0) < g.respawnAt) continue;
-        if (isInsideBossTerritory(g.x, g.y, 60)) continue;
-        if (player) {
-          var gdx = g.x - player.x;
-          var gdy = g.y - player.y;
-          if (gdx * gdx + gdy * gdy < 260 * 260) continue;
+    // 1) 被割除的高草丛分批缓慢再生（三阶段全图碎草后彻底停止刷新）
+    if (!grassShatteredMode) {
+      grassRespawnTimer += dt;
+      var respawnInterval = wCfg.grassRespawnInterval || 2.6;
+      if (grassRespawnTimer >= respawnInterval) {
+        grassRespawnTimer = 0;
+        var regrown = 0;
+        for (var gi = 0; gi < grassList.length && regrown < 6; gi++) {
+          var g = grassList[gi];
+          if (!g.cut || (elapsedSec || 0) < g.respawnAt) continue;
+          if (isInsideBossTerritory(g.x, g.y, 60)) continue;
+          if (player) {
+            var gdx = g.x - player.x;
+            var gdy = g.y - player.y;
+            if (gdx * gdx + gdy * gdy < 260 * 260) continue;
+          }
+          g.cut = false;
+          regrown++;
         }
-        g.cut = false;
-        regrown++;
       }
     }
 
@@ -1635,7 +1683,7 @@
   function renderBackground(ctx, camX, camY, viewW, viewH, time) {
     var R = global.NaiwaRenderer;
     if (R && R.drawBackground) {
-      R.drawBackground(ctx, camX, camY, viewW, viewH, worldWidth, worldHeight, time);
+      R.drawBackground(ctx, camX, camY, viewW, viewH, worldWidth, worldHeight, time, grassShatteredMode);
     }
     if (R && R.drawBossTerritory && bossTerritory) {
       R.drawBossTerritory(ctx, bossTerritory, camX, camY, viewW, viewH, time, isFinalBossSleeping());
@@ -1650,34 +1698,35 @@
     var minY = camY - pad;
     var maxY = camY + viewH + pad;
 
-    // 1) 仅遍历视口覆盖的网格绘制未割高草丛
-    var c0 = clamp(Math.floor(minX / CELL_SIZE), 0, gridCols - 1);
-    var c1 = clamp(Math.floor(maxX / CELL_SIZE), 0, gridCols - 1);
-    var r0 = clamp(Math.floor(minY / CELL_SIZE), 0, gridRows - 1);
-    var r1 = clamp(Math.floor(maxY / CELL_SIZE), 0, gridRows - 1);
+    // 1) 三阶段全图碎草后彻底跳过地图高草丛遍历与绘制，最大化 60 帧性能
+    if (!grassShatteredMode) {
+      var c0 = clamp(Math.floor(minX / CELL_SIZE), 0, gridCols - 1);
+      var c1 = clamp(Math.floor(maxX / CELL_SIZE), 0, gridCols - 1);
+      var r0 = clamp(Math.floor(minY / CELL_SIZE), 0, gridRows - 1);
+      var r1 = clamp(Math.floor(maxY / CELL_SIZE), 0, gridRows - 1);
 
-    var drawnGrassIds = {};
-    for (var row = r0; row <= r1; row++) {
-      for (var col = c0; col <= c1; col++) {
-        var bucket = grassGrid[cellIndex(col, row)];
-        for (var i = 0; i < bucket.length; i++) {
-          var g = bucket[i];
-          if (g.cut || drawnGrassIds[g.id]) continue;
-          drawnGrassIds[g.id] = true;
-          if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
+      var drawnGrassIds = {};
+      for (var row = r0; row <= r1; row++) {
+        for (var col = c0; col <= c1; col++) {
+          var bucket = grassGrid[cellIndex(col, row)];
+          for (var i = 0; i < bucket.length; i++) {
+            var g = bucket[i];
+            if (g.cut || drawnGrassIds[g.id]) continue;
+            drawnGrassIds[g.id] = true;
+            if (g.x < minX || g.x > maxX || g.y < minY || g.y > maxY) continue;
 
-          if (R && R.drawTallGrass) {
-            R.drawTallGrass(ctx, g, time);
-          }
-          // 大草丛顶部点缀一朵淡淡发光奶黄草花，提示玩家有概率爆磁铁/炸弹
-          if (g.isLarge) {
-            var pulse = 0.65 + Math.sin(time * 4 + g.phase) * 0.3;
-            ctx.save();
-            ctx.fillStyle = 'rgba(255, 240, 140, ' + pulse + ')';
-            ctx.beginPath();
-            ctx.arc(g.x, g.y - g.radius * 0.92, 3.8, 0, TWO_PI);
-            ctx.fill();
-            ctx.restore();
+            if (R && R.drawTallGrass) {
+              R.drawTallGrass(ctx, g, time);
+            }
+            if (g.isLarge) {
+              var pulse = 0.65 + Math.sin(time * 4 + g.phase) * 0.3;
+              ctx.save();
+              ctx.fillStyle = 'rgba(255, 240, 140, ' + pulse + ')';
+              ctx.beginPath();
+              ctx.arc(g.x, g.y - g.radius * 0.92, 3.8, 0, TWO_PI);
+              ctx.fill();
+              ctx.restore();
+            }
           }
         }
       }
@@ -1840,6 +1889,8 @@
     findSafeSpawnPos: findSafeSpawnPos,
     getPlayerSlowFactor: getPlayerSlowFactor,
     cutGrassInCircle: cutGrassInCircle,
+    shatterAllGrass: shatterAllGrass,
+    isGrassShattered: isGrassShattered,
     spawnExpOrb: spawnExpOrb,
     spawnPickup: spawnPickup,
     spawnEnemyDrops: spawnEnemyDrops,

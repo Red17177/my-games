@@ -442,7 +442,7 @@
     }
     alertTimer = styleType === 'countdown'
       ? 1.8
-      : (styleType === 'fake_win' ? 10.5 : 2.4);
+      : (styleType === 'fake_win' ? 10.5 : 2.5);
   }
 
   function hideAllModals() {
@@ -855,12 +855,12 @@
     // 1) 更新主角移动 + 6 大自动技能（含自动割草、打破宝箱与敌人伤害触发）
     if (S) {
       S.update(dt, skillTargets, viewRect, elapsedSec, {
-        onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio) {
+        onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
           if (enemy && enemy.isChest) {
             if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
             return;
           }
-          if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec);
+          if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
         }
       });
     }
@@ -1221,6 +1221,16 @@
       minimapCtx.stroke();
     }
 
+    // 3.5) 终极 Boss 二/三阶段战术反击道具：金星标记
+    var cItems = (E && E.getCounterItems) ? E.getCounterItems() : [];
+    for (var cik = 0; cik < cItems.length; cik++) {
+      var cit = cItems[cik];
+      var cix = clamp((cit.x / worldW) * mw, 3, mw - 3);
+      var ciy = clamp((cit.y / worldH) * mh, 3, mh - 3);
+      minimapCtx.fillStyle = '#FACC15';
+      minimapCtx.fillRect(cix - 2.4, ciy - 2.4, 4.8, 4.8);
+    }
+
     // 4) 主角：亮绿点（置顶绘制确保始终清晰可见）
     var player = S ? S.getPlayer() : null;
     if (player && !player.dead) {
@@ -1306,6 +1316,16 @@
         var ab = allActiveBosses[ib];
         if (ab.bossCategory === 'easter' && ab.peaceful) continue;
         indicatorBosses.push(ab);
+      }
+      var cItemsInd = E.getCounterItems ? E.getCounterItems() : [];
+      for (var ciInd = 0; ciInd < cItemsInd.length; ciInd++) {
+        indicatorBosses.push({
+          x: cItemsInd[ciInd].x,
+          y: cItemsInd[ciInd].y,
+          bossCategory: 'counter',
+          shortName: '⭐反击',
+          dead: false
+        });
       }
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
     }

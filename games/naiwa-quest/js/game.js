@@ -360,7 +360,6 @@
       u: !!(k.KeyU || t.skillU),
       i: !!(k.KeyI || t.skillI),
       o: !!(k.KeyO || t.skillO),
-      l: !!(k.KeyL || t.skillL),
       h: !!(k.KeyH || t.musou),
       f: !!(k.KeyF || t.treasure)
     };
@@ -372,7 +371,6 @@
       skillU: cur.u && !this.prevKeys.u,
       skillI: cur.i && !this.prevKeys.i,
       skillO: cur.o && !this.prevKeys.o,
-      skillL: cur.l && !this.prevKeys.l,
       musou: cur.h && !this.prevKeys.h,
       treasure: cur.f && !this.prevKeys.f
     };
@@ -383,12 +381,18 @@
   NaiwaQuestGame.prototype.step = function (dt) {
     this.timeSec += dt;
     if (this.state === 'map') {
-      // 大地图海报背景实时演示：主角在南天门前巡逻欢呼
+      // 大地图海报背景实时演示：主角高台跃击、捧腹高歌与关卡互动景物
       if (this.player) {
-        this.player.x = 240 + Math.sin(this.timeSec * 0.9) * 65;
-        this.player.facing = Math.cos(this.timeSec * 0.9) >= 0 ? 1 : -1;
-        this.player.vx = this.player.facing * 50;
+        this.player.x = 560 + Math.sin(this.timeSec * 0.85) * 140;
+        this.player.facing = Math.cos(this.timeSec * 0.85) >= 0 ? 1 : -1;
+        this.player.vx = this.player.facing * 58;
+        this.player.y = 445 - Math.abs(Math.sin(this.timeSec * 2.1)) * 78;
         this.player.laughTimer = (Math.floor(this.timeSec * 0.6) % 2 === 0) ? 0.5 : 0;
+        this.player.singPoseTimer = (Math.floor(this.timeSec * 0.6) % 2 === 0) ? 0.5 : 0;
+      }
+      if (this.level) {
+        this.level.timeSec = this.timeSec;
+        this.level.cameraX = 240;
       }
       return;
     }

@@ -4,6 +4,8 @@
   var LOGICAL_W = 960;
   var LOGICAL_H = 540;
   var GROUND_Y = 445;
+  var STAGE_WIDTH = 3400;
+  var GRAVITY = 1500;
 
   var SKILLS = [
     { key: 'U', id: 'u', name: '【唱】声波狂想曲', mp: 16, cd: 3.8, desc: '仰头高歌扩散金色音符声波，中大范围AOE并震晕打断Boss施法' },
@@ -89,6 +91,8 @@
     LOGICAL_W: LOGICAL_W,
     LOGICAL_H: LOGICAL_H,
     GROUND_Y: GROUND_Y,
+    STAGE_WIDTH: STAGE_WIDTH,
+    GRAVITY: GRAVITY,
     SKILLS: SKILLS,
     STAGES: STAGES,
     SAVE_KEY: 'naiwa_quest_save_v1'

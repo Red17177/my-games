@@ -53,7 +53,7 @@ html, body {
   right: 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   z-index: 10;
   pointer-events: none;
 }
@@ -72,7 +72,7 @@ html, body {
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba(8, 15, 34, 0.8);
+  background: rgba(8, 15, 34, 0.82);
   border: 1px solid rgba(125, 211, 252, 0.3);
   color: #e6f2ff;
   font-size: 11px;
@@ -85,22 +85,22 @@ html, body {
 .icon-btn { margin-left: auto; }
 .hud-row .icon-btn + .icon-btn { margin-left: 0; }
 
-.sub-row { justify-content: space-between; }
+.sub-row { justify-content: flex-start; gap: 5px; }
 
 .hp-bar-wrap {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(8, 15, 34, 0.8);
+  gap: 5px;
+  background: rgba(8, 15, 34, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  padding: 3px 9px;
+  padding: 3px 8px;
   font-size: 11px;
   font-weight: 700;
 }
 
 .hp-track {
-  width: 78px;
+  width: 68px;
   height: 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
@@ -113,14 +113,21 @@ html, body {
   transition: width 0.15s ease;
 }
 
-.power-chip, .shield-chip {
-  padding: 3px 8px;
+.power-chip, .shield-chip, .graze-chip {
+  padding: 3px 7px;
   border-radius: 999px;
   background: rgba(255, 224, 69, 0.16);
   border: 1px solid rgba(255, 224, 69, 0.45);
   color: #ffe875;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
+}
+
+.graze-chip {
+  background: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.5);
+  color: #fbcfe8;
+  font-family: "Consolas", monospace;
 }
 
 .shield-chip {
@@ -130,7 +137,7 @@ html, body {
 }
 
 .boss-hud {
-  background: rgba(30, 8, 16, 0.82);
+  background: rgba(30, 8, 16, 0.84);
   border: 1px solid rgba(248, 113, 113, 0.55);
   border-radius: 10px;
   padding: 5px 10px;
@@ -138,16 +145,29 @@ html, body {
 
 .boss-head {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-weight: 800;
   color: #fecaca;
   margin-bottom: 4px;
 }
 
+.boss-head #bossHpPct { margin-left: auto; font-family: "Consolas", monospace; }
+
+.boss-phase-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.2);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fde047;
+  font-size: 10px;
+  font-weight: 900;
+}
+
 .boss-track {
   width: 100%;
-  height: 8px;
+  height: 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.15);
   overflow: hidden;
@@ -165,7 +185,7 @@ html, body {
   top: 24%;
   padding: 10px;
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.06em;
   z-index: 12;
@@ -173,22 +193,24 @@ html, body {
 }
 
 .warning-banner {
-  background: rgba(220, 38, 38, 0.82);
+  background: rgba(220, 38, 38, 0.85);
   color: #fff;
   border-top: 2px solid #fca5a5;
   border-bottom: 2px solid #fca5a5;
 }
 
 .overdrive-banner {
-  top: 15%;
-  background: rgba(234, 179, 8, 0.25);
+  top: 16%;
+  background: rgba(234, 179, 8, 0.28);
   color: #fef08a;
+  border-top: 1px solid rgba(254, 240, 138, 0.45);
+  border-bottom: 1px solid rgba(254, 240, 138, 0.45);
 }
 
 .bomb-btn {
   position: absolute;
   right: 12px;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(20px, env(safe-area-inset-bottom));
   width: 72px;
   height: 72px;
   border-radius: 50%;
@@ -243,23 +265,43 @@ html, body {
 
 .modal-card h1, .modal-card h2 {
   margin: 8px 0 6px;
-  font-size: 24px;
+  font-size: 22px;
   color: #fff;
 }
 
 .desc {
   margin: 0 0 12px;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
   color: #b7c8e6;
 }
 
-.section-label {
-  font-size: 12px;
-  font-weight: 800;
-  color: #7dd3fc;
-  margin-bottom: 8px;
+.difficulty-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
+
+.diff-btn {
+  padding: 6px 6px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dbeafe;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.diff-btn strong { font-size: 11px; color: #f8fafc; }
+.diff-btn span { font-size: 9.5px; color: #94a3b8; }
+.diff-btn.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.2); }
+.diff-btn.active strong { color: #7dd3fc; }
 
 .weapon-grid {
   display: flex;
@@ -269,7 +311,7 @@ html, body {
 }
 
 .weapon-btn {
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: 10px;
   border: 1.5px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.04);
@@ -282,19 +324,18 @@ html, body {
   gap: 2px;
 }
 
-.weapon-btn strong { font-size: 13.5px; color: #ffe875; }
-.weapon-btn span { font-size: 11px; color: #9db2d9; }
-.weapon-btn.active { border-color: #ffe045; background: rgba(255, 224, 69, 0.14); }
+.weapon-btn strong { font-size: 12.5px; color: #ffe875; }
+.weapon-btn span { font-size: 10.5px; color: #9db2d9; }
+.weapon-btn.active { border-color: #ffe045; background: rgba(255, 224, 69, 0.15); }
 
 .hangar-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.05);
-  font-size: 12px;
-  margin-bottom: 10px;
+  font-size: 11.5px;
 }
 
 .hangar-bar strong { color: #ffe045; }
@@ -320,12 +361,6 @@ html, body {
 .hangar-item b { font-size: 13px; color: #fff; display: block; }
 .hangar-item span { font-size: 11px; color: #9db2d9; }
 
-.controls-tip {
-  font-size: 11px;
-  color: #8ba3cc;
-  margin-bottom: 14px;
-}
-
 .metrics-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -343,7 +378,7 @@ html, body {
 }
 
 .metric span { font-size: 11px; color: #98b0d8; }
-.metric strong { font-size: 17px; color: #ffe045; }
+.metric strong { font-size: 16px; color: #ffe045; }
 
 .modal-actions {
   display: flex;
@@ -353,17 +388,17 @@ html, body {
 }
 
 .btn-primary, .btn-secondary, .btn-ghost {
-  padding: 9px 16px;
+  padding: 9px 14px;
   border-radius: 10px;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   text-decoration: none;
   cursor: pointer;
   border: none;
 }
 
-.btn-sm { padding: 6px 10px; font-size: 11.5px; }
+.btn-sm { padding: 5px 10px; font-size: 11px; }
 .btn-primary { background: linear-gradient(135deg, #ffe45e, #f29d18); color: #211503; }
 .btn-secondary { background: rgba(125, 211, 252, 0.18); border: 1px solid rgba(125, 211, 252, 0.45); color: #e0f2fe; }
 .btn-ghost { background: rgba(255, 255, 255, 0.08); color: #dce7fa; }
@@ -377,71 +412,60 @@ html, body {
   }
 }
 
-
-/* ==================== 无遮挡动态实景海报布局（不挡中景画面） ==================== */
+/* 无遮挡动态实景海报布局（留出中间空战画面） */
 .modal-backdrop.poster-modal {
   background: linear-gradient(
     180deg,
-    rgba(9, 14, 28, 0.76) 0%,
-    rgba(9, 14, 28, 0.04) 25%,
-    rgba(9, 14, 28, 0.04) 66%,
-    rgba(9, 14, 28, 0.86) 100%
+    rgba(9, 14, 28, 0.72) 0%,
+    rgba(9, 14, 28, 0.03) 23%,
+    rgba(9, 14, 28, 0.03) 58%,
+    rgba(9, 14, 28, 0.88) 100%
   );
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
   z-index: 30;
 }
 
 .poster-top-bar {
-  width: min(760px, 100%);
+  width: 100%;
   text-align: center;
-  padding: 8px 14px;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.72);
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.74);
   border: 1px solid rgba(255, 224, 69, 0.25);
 }
 
-.poster-top-bar h1 { margin: 4px 0 2px; font-size: clamp(20px, 3.6vw, 32px); line-height: 1.15; color: #fff; }
-.poster-top-bar .desc { margin: 2px auto 0; font-size: clamp(11px, 1.8vw, 13px); line-height: 1.35; color: #e2e8f0; max-width: 600px; }
-.poster-stage-window { flex: 1 1 auto; min-height: 26vh; width: 100%; pointer-events: none; }
+.poster-top-bar h1 { margin: 3px 0 2px; font-size: clamp(20px, 4.5vw, 28px); line-height: 1.12; color: #fff; }
+.poster-top-bar .desc { margin: 2px auto 0; font-size: 11px; line-height: 1.35; color: #e2e8f0; }
+.poster-stage-window { flex: 1 1 auto; min-height: 16vh; width: 100%; pointer-events: none; }
 
 .poster-bottom-dock {
-  width: min(820px, 100%);
-  background: rgba(15, 23, 42, 0.80);
-  border: 1px solid rgba(255, 224, 69, 0.32);
-  border-radius: 16px;
-  padding: 10px 14px;
+  width: 100%;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(255, 224, 69, 0.34);
+  border-radius: 14px;
+  padding: 9px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .poster-bottom-dock .weapon-grid {
   width: 100%;
   display: flex;
+  flex-direction: row;
   flex-wrap: nowrap;
   overflow-x: auto;
-  gap: 7px;
+  gap: 6px;
   margin: 0;
-  justify-content: safe center;
 }
 
-.poster-bottom-dock .weapon-btn { flex: 1 0 140px; padding: 7px 10px; }
-.poster-bottom-dock .hangar-bar {
-  width: 100%;
-  margin: 0;
-  padding: 2px 6px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-}
-.poster-inline-tip { font-size: 11px; color: #cbd5e1; }
-.poster-bottom-dock .modal-actions { margin: 0; gap: 8px; }
+.poster-bottom-dock .weapon-btn { flex: 1 0 116px; padding: 6px 8px; }
+.poster-bottom-dock .hangar-bar { width: 100%; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.poster-inline-tip { font-size: 10.5px; color: #cbd5e1; }
+.poster-bottom-dock .modal-actions { margin: 0; gap: 7px; }

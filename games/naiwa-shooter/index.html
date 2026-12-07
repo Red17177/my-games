@@ -10,7 +10,7 @@
 <body>
   <div id="app" class="arcade-shell">
     <div class="arcade-frame" id="arcadeFrame">
-      <canvas id="gameCanvas" width="480" height="800" aria-label="战斗的奶蛙竖屏街机"></canvas>
+      <canvas id="gameCanvas" width="480" height="800" aria-label="战斗的奶蛙竖屏弹幕街机"></canvas>
 
       <!-- 顶部战斗 HUD -->
       <header class="top-hud">
@@ -30,13 +30,15 @@
             <strong id="hudHpText">5/5</strong>
           </div>
           <div class="power-chip" id="hudPower">Lv.1 奶泡炮</div>
+          <div class="graze-chip" id="hudGraze">⚡擦弹 0</div>
           <div class="shield-chip hidden" id="hudShield">🍼 护盾</div>
         </div>
 
-        <!-- Boss 多段血条 -->
+        <!-- Boss 多阶段紧凑血条 -->
         <div class="boss-hud hidden" id="bossHud">
           <div class="boss-head">
-            <span id="bossName">BOSS · 奶鸡</span>
+            <span id="bossName">BOSS · 巨型奶鸡</span>
+            <span class="boss-phase-pill" id="bossPhaseBadge">P1</span>
             <span id="bossHpPct">100%</span>
           </div>
           <div class="boss-track">
@@ -49,23 +51,38 @@
       <div class="warning-banner hidden" id="warningBanner">⚠️ WARNING · 巨型生肖 BOSS 来袭 ⚠️</div>
       <div class="overdrive-banner hidden" id="overdriveBanner">😂 狂笑暴走 OVERDRIVE!</div>
 
-      <!-- 右侧清屏必杀大按钮 -->
-      <button type="button" class="bomb-btn hidden" id="btnBomb" title="释放捧腹清屏必杀 (Space)">
-        <span class="bomb-ico">💥</span>
+      <!-- 右下角大笑清屏必杀大按钮 -->
+      <button type="button" class="bomb-btn hidden" id="btnBomb" title="释放捧腹清屏必杀 (Space / B)">
+        <span class="bomb-ico">😂</span>
         <span class="bomb-txt">必杀 <strong id="hudBombs">2</strong></span>
       </button>
 
-      <!-- 开局/机库封面弹窗 -->
+      <!-- 开局/机库封面弹窗（无遮挡动态实景海报） -->
       <div class="modal-backdrop poster-modal" id="startModal">
         <div class="poster-top-bar">
-          <div class="badge">VERTICAL ARCADE SHOOTER</div>
+          <div class="badge">HARDCORE DANMAKU ARCADE</div>
           <h1>战斗的奶蛙</h1>
-          <p class="desc">驾驭喷射奶蛙！吃 P 核触发 8 秒狂笑暴走，释放「捧腹清屏必杀」迎战生肖巨型 Boss！</p>
+          <p class="desc">5.5px 核心判定 + 22px 擦弹涨分！吃 P 核升 Lv.4 触发 8 秒狂笑暴走，释放「捧腹清屏必杀」迎战多阶段生肖 Boss！</p>
         </div>
 
         <div class="poster-stage-window" aria-hidden="true"></div>
 
         <div class="poster-bottom-dock">
+          <div class="difficulty-row" id="difficultyPicker">
+            <button type="button" class="diff-btn" data-diff="easy">
+              <strong>🌱 休闲畅玩</strong>
+              <span>弹速慢 · 容错高</span>
+            </button>
+            <button type="button" class="diff-btn active" data-diff="arcade">
+              <strong>🔥 标准·硬核街机</strong>
+              <span>推荐 · 纯正弹幕体感</span>
+            </button>
+            <button type="button" class="diff-btn" data-diff="hell">
+              <strong>💀 地狱弹幕</strong>
+              <span>高密度弹幕 · 1.4x分</span>
+            </button>
+          </div>
+
           <div class="weapon-grid" id="weaponPicker">
             <button type="button" class="weapon-btn active" data-weapon="bubble_spread">
               <strong>🫧 奶泡散射炮</strong>
@@ -77,14 +94,14 @@
             </button>
             <button type="button" class="weapon-btn" data-weapon="egg_homing">
               <strong>🥚 追踪奶蛋导弹</strong>
-              <span>自动锁敌省心走位</span>
+              <span>自动锁敌专注擦弹</span>
             </button>
           </div>
 
           <div class="hangar-bar">
             <span>机库金币：<strong id="hangarCoins">0</strong> 🪙</span>
             <button type="button" class="btn-secondary btn-sm" id="btnOpenHangar">🔧 机库强化</button>
-            <span class="poster-inline-tip">拖拽/WASD+Space必杀</span>
+            <span class="poster-inline-tip">拖拽/WASD · Shift减速 · Space必杀</span>
           </div>
 
           <div class="modal-actions">
@@ -130,7 +147,7 @@
           <div class="metrics-grid">
             <div class="metric"><span>总得分</span><strong id="endScore">0</strong></div>
             <div class="metric"><span>到达关卡</span><strong id="endStage">1关</strong></div>
-            <div class="metric"><span>击落敌机</span><strong id="endKills">0</strong></div>
+            <div class="metric"><span>击落敌机 / 擦弹</span><strong id="endKills">0</strong></div>
             <div class="metric"><span>收获金币</span><strong id="endCoins">0</strong></div>
           </div>
           <div class="modal-actions">

@@ -209,8 +209,8 @@
   /* ========================================================================
      1. 草地世界背景与边界栅栏
      ======================================================================== */
-  function drawBackground(ctx, camX, camY, viewW, viewH, worldW, worldH, time) {
-    ctx.fillStyle = '#538C3D';
+  function drawBackground(ctx, camX, camY, viewW, viewH, worldW, worldH, time, scorchedMode) {
+    ctx.fillStyle = scorchedMode ? '#4A2C1D' : '#538C3D';
     ctx.fillRect(0, 0, viewW, viewH);
 
     var tile = 160;
@@ -226,51 +226,65 @@
         var sx = wx - camX;
         var sy = wy - camY;
 
-        // 确定性哈希，制造自然草坪色块与小草细节
         var h = Math.abs((col * 73856093) ^ (row * 19349663)) % 1000;
 
         if ((row + col) % 2 === 0) {
-          ctx.fillStyle = 'rgba(98, 162, 68, 0.24)';
+          ctx.fillStyle = scorchedMode ? 'rgba(92, 52, 26, 0.28)' : 'rgba(98, 162, 68, 0.24)';
           ctx.fillRect(sx, sy, tile, tile);
         }
 
-        if (h < 360) {
-          ctx.fillStyle = 'rgba(62, 114, 44, 0.25)';
-          ctx.beginPath();
-          ctx.ellipse(
-            sx + (h % 90) + 35,
-            sy + ((h * 7) % 90) + 35,
-            26 + (h % 18),
-            16 + (h % 12),
-            (h % 6) * 0.4,
-            0,
-            TWO_PI
-          );
-          ctx.fill();
-        }
+        if (scorchedMode) {
+          // 三阶段焦土裂纹终极擂台（跳过全部细碎草叶与花朵绘制，拉满气场并大幅省帧）
+          if (h < 420) {
+            ctx.strokeStyle = h % 3 === 0 ? 'rgba(250, 204, 21, 0.20)' : 'rgba(28, 14, 10, 0.42)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            var cx0 = sx + (h % 95) + 25;
+            var cy0 = sy + ((h * 7) % 95) + 25;
+            ctx.moveTo(cx0, cy0);
+            ctx.lineTo(cx0 + 26, cy0 + ((h % 2 === 0) ? 14 : -14));
+            ctx.lineTo(cx0 + 48, cy0 + 4);
+            ctx.stroke();
+          }
+        } else {
+          if (h < 360) {
+            ctx.fillStyle = 'rgba(62, 114, 44, 0.25)';
+            ctx.beginPath();
+            ctx.ellipse(
+              sx + (h % 90) + 35,
+              sy + ((h * 7) % 90) + 35,
+              26 + (h % 18),
+              16 + (h % 12),
+              (h % 6) * 0.4,
+              0,
+              TWO_PI
+            );
+            ctx.fill();
+          }
 
-        // 细碎贴地小草叶
-        var gx = sx + ((h * 13) % 120) + 20;
-        var gy = sy + ((h * 29) % 120) + 20;
-        var sway = Math.sin(time * 2.1 + col * 0.7 + row * 0.5) * 2.2;
-        ctx.strokeStyle = 'rgba(34, 72, 26, 0.45)';
-        ctx.lineWidth = 1.6;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(gx, gy);
-        ctx.lineTo(gx - 4 + sway, gy - 7);
-        ctx.moveTo(gx + 3, gy);
-        ctx.lineTo(gx + 6 + sway, gy - 8);
-        ctx.stroke();
-
-        // 偶尔点缀一朵迷你奶黄小花
-        if (h % 19 === 0) {
-          var fx = sx + ((h * 37) % 110) + 25;
-          var fy = sy + ((h * 43) % 110) + 25;
-          ctx.fillStyle = h % 38 === 0 ? '#FFF3A1' : '#FFFFFF';
+          // 细碎贴地小草叶
+          var gx = sx + ((h * 13) % 120) + 20;
+          var gy = sy + ((h * 29) % 120) + 20;
+          var sway = Math.sin(time * 2.1 + col * 0.7 + row * 0.5) * 2.2;
+          ctx.strokeStyle = 'rgba(34, 72, 26, 0.45)';
+          ctx.lineWidth = 1.6;
+          ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(fx, fy, 2.6, 0, TWO_PI);
-          ctx.fill();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(gx - 4 + sway, gy - 7);
+          ctx.moveTo(gx + 3, gy);
+          ctx.lineTo(gx + 6 + sway, gy - 8);
+          ctx.stroke();
+
+          // 偶尔点缀一朵迷你奶黄小花
+          if (h % 19 === 0) {
+            var fx = sx + ((h * 37) % 110) + 25;
+            var fy = sy + ((h * 43) % 110) + 25;
+            ctx.fillStyle = h % 38 === 0 ? '#FFF3A1' : '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 2.6, 0, TWO_PI);
+            ctx.fill();
+          }
         }
       }
     }
@@ -916,6 +930,42 @@
 
     ctx.save();
     ctx.translate(x, y);
+
+    // 奶鸽专属「圣羽庇护」每 7 秒柔和金白圣羽治疗光环
+    if ((player.holyFeatherWaveTimer || 0) > 0) {
+      var hfMax = player.holyFeatherWaveMax || 0.72;
+      var hfProg = 1 - Math.max(0, Math.min(1, player.holyFeatherWaveTimer / hfMax));
+      var hfRad = 18 + ((player.holyFeatherRadius || 90) - 18) * hfProg;
+      ctx.save();
+      ctx.globalAlpha = (1 - hfProg) * 0.78;
+      ctx.strokeStyle = '#FEF9C3';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, hfRad, 0, TWO_PI);
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      for (var hfi = 0; hfi < 6; hfi++) {
+        var hfa = time * 2.4 + (TWO_PI / 6) * hfi;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(hfa) * hfRad * 0.85, Math.sin(hfa) * hfRad * 0.85, 5, 2.4, hfa, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 彩蛋 / 奶鸽祝福小徽记环绕微光点（绝不挡视野）
+    if (player.relics && player.relics.length > 0) {
+      ctx.save();
+      var rDots = Math.min(6, player.relics.length);
+      for (var rdi = 0; rdi < rDots; rdi++) {
+        var rda = time * 2.2 + (TWO_PI / rDots) * rdi;
+        ctx.fillStyle = rdi % 2 === 0 ? 'rgba(250, 204, 21, 0.82)' : 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(rda) * 20, 12 + Math.sin(rda) * 7, 2.4, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // 无敌帧半透明微闪
     if (invuln > 0 && Math.floor(time * 20) % 2 === 0 && hitFlash <= 0 && !player.victoryLaugh) {
@@ -5536,6 +5586,7 @@
       var isEaster = (b.bossCategory === 'easter');
       var isFinal = (b.bossCategory === 'final');
       var isBrother = (b.bossCategory === 'brother');
+      var isCounter = (b.bossCategory === 'counter');
       var pulse = 1 + Math.sin(time * (isFinal || isBrother ? 10 : 6)) * 0.08;
       var distM = Math.round(Math.hypot(dx, dy) / 28);
 
@@ -5543,13 +5594,13 @@
       ctx.translate(ix, iy);
 
       // 小巧半透明脉冲方向胶囊提示（绝不遮挡主视野）
-      var labelPrefix = isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4);
-      var pillW = isBrother ? 72 : 52;
+      var labelPrefix = isCounter ? '⭐反击' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4));
+      var pillW = isBrother ? 72 : (isCounter ? 56 : 52);
       var pillH = 22;
 
-      ctx.fillStyle = isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)');
-      ctx.strokeStyle = isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171'));
-      ctx.lineWidth = isFinal || isBrother ? 2 : 1.5;
+      ctx.fillStyle = isCounter ? 'rgba(66, 32, 6, 0.82)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)'));
+      ctx.strokeStyle = isCounter ? '#FDE047' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171')));
+      ctx.lineWidth = isFinal || isBrother || isCounter ? 2 : 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
       else ctx.rect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
@@ -5559,7 +5610,7 @@
       // 外侧指向箭头
       ctx.save();
       ctx.rotate(angle);
-      ctx.fillStyle = isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171'));
+      ctx.fillStyle = isCounter ? '#FDE047' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171')));
       ctx.beginPath();
       ctx.moveTo((pillW * 0.5 + 9) * pulse, 0);
       ctx.lineTo((pillW * 0.5 + 1) * pulse, -5.5);
@@ -5571,7 +5622,7 @@
       ctx.font = '800 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
+      ctx.fillStyle = isCounter || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
       ctx.fillText(labelPrefix + ' ' + distM + 'm', 0, 0.5);
 
       ctx.restore();

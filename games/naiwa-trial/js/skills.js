@@ -324,6 +324,19 @@
       expMult: 1.0,
       critChance: 0.08,
       critMult: 1.8,
+      poisonResist: 0,
+      holyFeatherHalo: false,
+      holyFeatherInterval: 7.0,
+      holyFeatherHealPct: 0.038,
+      holyFeatherRadius: 90,
+      holyFeatherTimer: 7.0,
+      holyFeatherWaveTimer: 0,
+      holyFeatherWaveMax: 0.72,
+      pigFartStacks: 0,
+      pigFartTickTimer: 0,
+      pigFartDecayTimer: 0,
+      slowPitTimer: 0,
+      slowPitFactor: 1.0,
 
       // 技能释放动作联动计时器
       attackAnim: null,
@@ -367,6 +380,12 @@
     var expMultAdd = 0;
     var damageReduce = 0;
     var critChanceAdd = 0;
+    var critDamageAdd = 0;
+    var poisonResistAdd = 0;
+    var holyFeatherHalo = false;
+    var holyFeatherInterval = 7.0;
+    var holyFeatherHealPct = 0.038;
+    var holyFeatherRadius = 90;
     var areaMultAdd = player.overflowBonus.areaMultAdd;
     var shieldInterval = 0;
 
@@ -408,7 +427,15 @@
       if (fx.pickupMultAdd) pickupMultAdd += fx.pickupMultAdd;
       if (fx.expMultAdd) expMultAdd += fx.expMultAdd;
       if (fx.critChanceAdd) critChanceAdd += fx.critChanceAdd;
+      if (fx.critDamageAdd) critDamageAdd += fx.critDamageAdd;
+      if (fx.poisonResistAdd) poisonResistAdd += fx.poisonResistAdd;
       if (fx.areaMultAdd) areaMultAdd += fx.areaMultAdd;
+      if (fx.holyFeatherHalo) {
+        holyFeatherHalo = true;
+        if (fx.holyFeatherInterval) holyFeatherInterval = fx.holyFeatherInterval;
+        if (fx.holyFeatherHealPct) holyFeatherHealPct = fx.holyFeatherHealPct;
+        if (fx.holyFeatherRadius) holyFeatherRadius = fx.holyFeatherRadius;
+      }
       if (fx.shieldInterval) {
         shieldInterval = shieldInterval > 0 ? Math.min(shieldInterval, fx.shieldInterval) : fx.shieldInterval;
       }
@@ -430,6 +457,12 @@
     player.expMult = 1 + expMultAdd;
     player.damageReduce = Math.min(0.65, damageReduce);
     player.critChance = Math.min(0.80, 0.08 + critChanceAdd);
+    player.critMult = 1.8 + critDamageAdd;
+    player.poisonResist = Math.min(0.60, poisonResistAdd);
+    player.holyFeatherHalo = holyFeatherHalo;
+    player.holyFeatherInterval = holyFeatherInterval;
+    player.holyFeatherHealPct = holyFeatherHealPct;
+    player.holyFeatherRadius = holyFeatherRadius;
     player.shieldInterval = shieldInterval;
     if (shieldInterval > 0 && !player.hasShield && player.shieldCooldown <= 0) {
       player.hasShield = true;
@@ -997,7 +1030,9 @@
     }
 
     if (callbacks && callbacks.onDamageEnemy) {
-      callbacks.onDamageEnemy(enemy, dmg, isCrit, kbX, kbY, opts && opts.slow ? opts.slow : 0);
+      var srcX = (opts && opts.originX != null) ? opts.originX : player.x;
+      var srcY = (opts && opts.originY != null) ? opts.originY : player.y;
+      callbacks.onDamageEnemy(enemy, dmg, isCrit, kbX, kbY, opts && opts.slow ? opts.slow : 0, srcX, srcY);
     }
   }
 
@@ -1175,7 +1210,11 @@
 
     var W = global.NaiwaWorld;
     var grassSlow = (W && W.getPlayerSlowFactor) ? W.getPlayerSlowFactor(player.x, player.y, player.radius) : 1.0;
-    var spd = player.moveSpeed * grassSlow;
+    if (player.slowPitTimer > 0) {
+      player.slowPitTimer = Math.max(0, player.slowPitTimer - dt);
+    }
+    var pitSlow = player.slowPitTimer > 0 ? (player.slowPitFactor || 0.65) : 1.0;
+    var spd = player.moveSpeed * grassSlow * pitSlow;
 
     player.vx = mx * spd;
     player.vy = my * spd;
@@ -1214,9 +1253,26 @@
       }
     }
 
-    // 自然回血与周期免伤护盾充能
+    // 自然回血、奶鸽「圣羽庇护」每 7 秒自动治疗光环与周期免伤护盾充能
     if (player.hp > 0 && player.hp < player.maxHp) {
       player.hp = Math.min(player.maxHp, player.hp + player.hpRegen * dt);
+    }
+    if (player.holyFeatherWaveTimer > 0) {
+      player.holyFeatherWaveTimer = Math.max(0, player.holyFeatherWaveTimer - dt);
+    }
+    if (player.holyFeatherHalo && player.hp > 0) {
+      player.holyFeatherTimer -= dt;
+      if (player.holyFeatherTimer <= 0) {
+        player.holyFeatherTimer = player.holyFeatherInterval || 7.0;
+        player.holyFeatherWaveMax = 0.72;
+        player.holyFeatherWaveTimer = 0.72;
+        var healAmt = Math.max(1, Math.round(player.maxHp * (player.holyFeatherHealPct || 0.038)));
+        healPlayer(healAmt);
+        if (W) {
+          W.spawnRing(player.x, player.y, player.holyFeatherRadius || 90, '#FEF08A', 4, 0.48);
+          W.spawnFloatingText(player.x, player.y - 26, '+' + healAmt + ' HP', '#4ADE80', false);
+        }
+      }
     }
     if (player.shieldInterval > 0 && !player.hasShield) {
       player.shieldCooldown -= dt;
@@ -1952,11 +2008,28 @@
     return levelUpState.open;
   }
 
+  function getAverageWeaponHitDamage() {
+    if (!player) return 45;
+    var total = 0;
+    var count = 0;
+    for (var i = 0; i < player.activeOrder.length; i++) {
+      var sid = player.activeOrder[i];
+      var lvCfg = getActiveLvCfg(sid);
+      if (!lvCfg) continue;
+      var baseD = lvCfg.orbDamage || lvCfg.damage || 30;
+      total += baseD * (player.damageMult || 1);
+      count++;
+    }
+    if (count === 0) return Math.round(45 * (player.damageMult || 1));
+    return Math.max(30, Math.round(total / count));
+  }
+
   global.NaiwaSkills = {
     reset: reset,
     getPlayer: getPlayer,
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
+    getAverageWeaponHitDamage: getAverageWeaponHitDamage,
     healPlayer: healPlayer,
     damagePlayer: damagePlayer,
     applyRelic: applyRelic,

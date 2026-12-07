@@ -3,33 +3,40 @@
 
   var Cfg = global.NaiwaShooterConfig;
   var Audio = global.NaiwaShooterAudio;
-  var BulletPool = global.NaiwaShooterBullets;
-  var EnemySystem = global.NaiwaShooterEnemies;
+  var Bullets = global.NaiwaShooterBullets;
+  var Enemies = global.NaiwaShooterEnemies;
   var Player = global.NaiwaShooterPlayer;
 
   var FIXED_DT = 1 / 60;
   var MIN_RENDER_INTERVAL_MS = 15.5;
 
   function loadHangar() {
-    var def = { coins: 0, atk: 0, hp: 0, overdrive: 0, magnet: 0 };
+    var base = { coins: 0, atk: 0, hp: 0, overdrive: 0, magnet: 0 };
     try {
-      var raw = global.localStorage.getItem(Cfg.HANGAR_KEY);
-      if (!raw) return def;
-      var p = JSON.parse(raw);
-      return {
-        coins: Math.max(0, Math.floor(Number(p.coins) || 0)),
-        atk: Math.min(5, Math.max(0, Math.floor(Number(p.atk) || 0))),
-        hp: Math.min(5, Math.max(0, Math.floor(Number(p.hp) || 0))),
-        overdrive: Math.min(5, Math.max(0, Math.floor(Number(p.overdrive) || 0))),
-        magnet: Math.min(5, Math.max(0, Math.floor(Number(p.magnet) || 0)))
-      };
-    } catch (e) {
-      return def;
-    }
+      var raw = global.localStorage && global.localStorage.getItem(Cfg.HANGAR_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        for (var k in base) {
+          if (typeof parsed[k] === 'number' && parsed[k] >= 0) base[k] = parsed[k];
+        }
+      }
+    } catch (e) {}
+    return base;
   }
 
   function saveHangar(h) {
-    try { global.localStorage.setItem(Cfg.HANGAR_KEY, JSON.stringify(h)); } catch (e) {}
+    try {
+      if (global.localStorage) global.localStorage.setItem(Cfg.HANGAR_KEY, JSON.stringify(h));
+    } catch (e) {}
+  }
+
+  function buildDemoPoster() {
+    var dots = [];
+    for (var i = 0; i < 18; i++) {
+      var ang = (i / 18) * Math.PI * 2;
+      dots.push({ ang: ang, r: 90 + (i % 3) * 42, spd: (i % 2 === 0 ? 1 : -1) * 1.1, col: i % 2 === 0 ? '#f472b6' : '#38bdf8' });
+    }
+    return { bullets: dots, px: Cfg.LOGICAL_W * 0.5, py: 420 };
   }
 
   function NaiwaShooterGame() {
@@ -39,25 +46,28 @@
 
     this.state = 'menu'; // menu | playing | paused | ended
     this.selectedWeapon = 'bubble_spread';
+    this.selectedDiff = 'arcade';
+    this.stageIdx = 0;
     this.score = 0;
     this.runCoins = 0;
     this.kills = 0;
-    this.stageIdx = 0;
-    this.loopCount = 0;
-    this.timeSec = 0;
-    this.scrollY = 0;
-    this.hudTimer = 0;
-    this.dpr = 1;
 
-    this.pool = new BulletPool();
-    this.enemies = new EnemySystem();
-    this.player = new Player(this.hangar);
+    this.player = new Player(this.selectedWeapon, this.hangar);
+    this.bullets = new Bullets();
+    this.waves = new Enemies(0, Cfg.DIFFICULTIES.arcade);
+    this.demo = buildDemoPoster();
 
     this.keys = Object.create(null);
-    this.dragActive = false;
-    this.lastDragX = 0;
-    this.lastDragY = 0;
+    this.pointerActive = false;
+    this.pointerX = Cfg.LOGICAL_W * 0.5;
+    this.pointerY = Cfg.LOGICAL_H - 125;
 
+    this.scrollY = 0;
+    this.timeSec = 0;
+    this.hudTimer = 0;
+    this.stageBannerTimer = 0;
+    this.warningBannerTimer = 0;
+    this.dpr = 1;
     this.rafId = 0;
     this.lastFrameMs = 0;
     this.lastRenderMs = 0;
@@ -69,6 +79,7 @@
     this.bindEvents();
     this.resize();
     this.refreshHangarUi();
+    this.syncModals();
     this.rafId = requestAnimationFrame(this._boundLoop);
   }
 
@@ -81,18 +92,22 @@
       hudHpFill: $('hudHpFill'),
       hudHpText: $('hudHpText'),
       hudPower: $('hudPower'),
+      hudGraze: $('hudGraze'),
       hudShield: $('hudShield'),
-      hudBombs: $('hudBombs'),
       bossHud: $('bossHud'),
       bossName: $('bossName'),
+      bossPhaseBadge: $('bossPhaseBadge'),
       bossHpPct: $('bossHpPct'),
       bossHpFill: $('bossHpFill'),
       warningBanner: $('warningBanner'),
       overdriveBanner: $('overdriveBanner'),
       btnBomb: $('btnBomb'),
+      hudBombs: $('hudBombs'),
       btnMute: $('btnMute'),
       btnPause: $('btnPause'),
       startModal: $('startModal'),
+      difficultyPicker: $('difficultyPicker'),
+      weaponPicker: $('weaponPicker'),
       hangarCoins: $('hangarCoins'),
       btnOpenHangar: $('btnOpenHangar'),
       btnStart: $('btnStart'),
@@ -120,7 +135,7 @@
   };
 
   NaiwaShooterGame.prototype.resize = function () {
-    if (!this.canvas || !this.ctx) return;
+    if (!this.canvas) return;
     var w = global.innerWidth || 480;
     var h = global.innerHeight || 800;
     var ua = (global.navigator && global.navigator.userAgent) || '';
@@ -130,141 +145,109 @@
     this.canvas.height = Math.round(Cfg.LOGICAL_H * this.dpr);
   };
 
-  NaiwaShooterGame.prototype.startRun = function () {
-    this.score = 0;
-    this.runCoins = 0;
-    this.kills = 0;
-    this.stageIdx = 0;
-    this.loopCount = 0;
-    this.pool.clearAll();
-    this.player.reset(this.selectedWeapon, this.hangar);
-    this.enemies.resetStage(0, 0);
-    this.state = 'playing';
-    this.syncModals();
-    this.updateHud();
-    if (Audio) Audio.ensure();
-  };
-
-  NaiwaShooterGame.prototype.triggerBomb = function () {
-    if (this.state !== 'playing' || this.player.bombs <= 0) return;
-    this.player.bombs -= 1;
-    this.player.invulnTimer = Math.max(this.player.invulnTimer, 2.2);
-    this.player.overdriveTimer = Math.max(this.player.overdriveTimer, 2.6);
-    this.pool.clearEnemyBullets();
-    this.pool.addLaughWave(this.player.x, this.player.y, 620, '捧腹爆笑震天波!!');
-
-    // 对全屏敌机与 Boss 造成巨额伤害
-    var bombDmg = Math.round(320 * this.player.atkMul);
-    for (var i = this.enemies.enemies.length - 1; i >= 0; i--) {
-      var e = this.enemies.enemies[i];
-      e.hp -= bombDmg;
-      if (e.hp <= 0) {
-        this.onMobKilled(e);
-      }
-    }
-    if (this.enemies.boss && this.enemies.boss.alive) {
-      this.enemies.boss.hp -= bombDmg;
-      this.enemies.boss.flash = 0.25;
-      if (this.enemies.boss.hp <= 0) this.onBossKilled();
-    }
-
-    if (Audio) Audio.playBomb();
-    this.updateHud();
-  };
-
-  NaiwaShooterGame.prototype.onMobKilled = function (e) {
-    if (!e.alive) return;
-    e.alive = false;
-    this.kills += 1;
-    this.score += e.score * (1 + this.loopCount);
-    this.pool.spawnParticle(e.x, e.y, '#ffe045', 8);
-    this.enemies.spawnDrop(e.x, e.y);
-    if (Audio) Audio.playExplosion(false);
-  };
-
-  NaiwaShooterGame.prototype.onBossKilled = function () {
-    var b = this.enemies.boss;
-    if (!b || !b.alive) return;
-    b.alive = false;
-    this.kills += 1;
-    this.score += 1800 * (this.stageIdx + 1) * (1 + this.loopCount);
-    this.pool.clearEnemyBullets();
-    this.pool.spawnParticle(b.x, b.y, '#ffe045', 28);
-    this.enemies.spawnDrop(b.x - 24, b.y, 'power');
-    this.enemies.spawnDrop(b.x + 24, b.y, 'naidan');
-    for (var c = 0; c < 6; c++) {
-      this.enemies.spawnDrop(b.x + (Math.random() - 0.5) * 60, b.y + (Math.random() - 0.5) * 30, 'coin');
-    }
-    if (Audio) Audio.playExplosion(true);
-
-    // 进入下一关或无尽循环
-    this.stageIdx += 1;
-    if (this.stageIdx >= Cfg.STAGES.length) {
-      this.stageIdx = 0;
-      this.loopCount += 1;
-      this.player.bombs = Math.min(5, this.player.bombs + 1);
-    }
-    this.enemies.resetStage(this.stageIdx, this.loopCount);
-  };
-
   NaiwaShooterGame.prototype.refreshHangarUi = function () {
+    var self = this;
     if (this.dom.hangarCoins) this.dom.hangarCoins.textContent = String(this.hangar.coins);
     if (this.dom.hangarModalCoins) this.dom.hangarModalCoins.textContent = String(this.hangar.coins);
     if (!this.dom.hangarList) return;
-    var self = this;
+
     var html = '';
     for (var i = 0; i < Cfg.HANGAR_DEFS.length; i++) {
       var def = Cfg.HANGAR_DEFS[i];
       var lv = this.hangar[def.key] || 0;
-      var isMax = lv >= def.max;
       var cost = def.baseCost + lv * def.stepCost;
-      html += '<div class="hangar-item"><div><b>' + def.name + ' (Lv.' + lv + '/' + def.max + ')</b><span>' + def.desc + '</span></div>' +
-        '<button type="button" class="btn-primary btn-sm" data-hkey="' + def.key + '" ' + (isMax || this.hangar.coins < cost ? 'disabled style="opacity:0.5"' : '') + '>' +
-        (isMax ? '已满级' : cost + ' 🪙') + '</button></div>';
+      var maxed = lv >= def.max;
+      html += '<div class="hangar-item">' +
+        '<div><b>' + def.name + ' Lv.' + lv + '/' + def.max + '</b><span>' + def.desc + '</span></div>' +
+        '<button type="button" class="btn-primary btn-sm" data-upgrade="' + def.key + '"' + (maxed || this.hangar.coins < cost ? ' disabled' : '') + '>' +
+        (maxed ? '已满级' : ('升级 ' + cost + '🪙')) + '</button></div>';
     }
     this.dom.hangarList.innerHTML = html;
-    var btns = this.dom.hangarList.querySelectorAll('button[data-hkey]');
+
+    var btns = this.dom.hangarList.querySelectorAll('button[data-upgrade]');
     for (var j = 0; j < btns.length; j++) {
       btns[j].addEventListener('click', function () {
-        self.upgradeHangar(this.getAttribute('data-hkey'));
+        var key = this.getAttribute('data-upgrade');
+        var d = null;
+        for (var k = 0; k < Cfg.HANGAR_DEFS.length; k++) {
+          if (Cfg.HANGAR_DEFS[k].key === key) { d = Cfg.HANGAR_DEFS[k]; break; }
+        }
+        if (!d) return;
+        var curLv = self.hangar[key] || 0;
+        var price = d.baseCost + curLv * d.stepCost;
+        if (curLv < d.max && self.hangar.coins >= price) {
+          self.hangar.coins -= price;
+          self.hangar[key] = curLv + 1;
+          saveHangar(self.hangar);
+          if (Audio) Audio.playPowerup();
+          self.refreshHangarUi();
+        }
       });
     }
   };
 
-  NaiwaShooterGame.prototype.upgradeHangar = function (key) {
-    var def = null;
-    for (var i = 0; i < Cfg.HANGAR_DEFS.length; i++) {
-      if (Cfg.HANGAR_DEFS[i].key === key) { def = Cfg.HANGAR_DEFS[i]; break; }
+  NaiwaShooterGame.prototype.startRun = function () {
+    if (Audio) {
+      Audio.ensure();
+      Audio.unlockLaughMp3();
+      Audio.stopLaughMp3();
     }
-    if (!def) return;
-    var lv = this.hangar[key] || 0;
-    if (lv >= def.max) return;
-    var cost = def.baseCost + lv * def.stepCost;
-    if (this.hangar.coins < cost) return;
-    this.hangar.coins -= cost;
-    this.hangar[key] = lv + 1;
-    saveHangar(this.hangar);
-    this.refreshHangarUi();
-    if (Audio) Audio.playPowerup();
+    var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
+    this.stageIdx = 0;
+    this.score = 0;
+    this.runCoins = 0;
+    this.kills = 0;
+    this.warningBannerTimer = 0;
+    this.stageBannerTimer = 2.0;
+
+    this.player = new Player(this.selectedWeapon, this.hangar);
+    this.player.bombs = diff.startBombs;
+    this.bullets.reset();
+    this.waves = new Enemies(0, diff);
+    this.state = 'playing';
+    this.syncModals();
+    this.updateHud();
+  };
+
+  NaiwaShooterGame.prototype.triggerBombAction = function () {
+    if (this.state !== 'playing' || !this.player || this.player.bombs <= 0) return;
+    if (Audio) Audio.unlockLaughMp3();
+    var cleared = this.player.triggerBomb(this.bullets, this.waves.enemies, Audio);
+    this.score += Math.round(cleared * 25 * (Cfg.DIFFICULTIES[this.selectedDiff].scoreMul || 1));
+    this.updateHud();
   };
 
   NaiwaShooterGame.prototype.bindEvents = function () {
     var self = this;
-    var wBtns = document.querySelectorAll('#weaponPicker .weapon-btn');
-    for (var i = 0; i < wBtns.length; i++) {
-      wBtns[i].addEventListener('click', function () {
-        for (var j = 0; j < wBtns.length; j++) wBtns[j].classList.remove('active');
-        this.classList.add('active');
-        self.selectedWeapon = this.getAttribute('data-weapon') || 'bubble_spread';
-      });
+    var unlockOnce = function () { if (Audio) Audio.unlockLaughMp3(); };
+
+    if (this.dom.difficultyPicker) {
+      var dBtns = this.dom.difficultyPicker.querySelectorAll('button[data-diff]');
+      for (var d = 0; d < dBtns.length; d++) {
+        dBtns[d].addEventListener('click', function () {
+          unlockOnce();
+          for (var x = 0; x < dBtns.length; x++) dBtns[x].classList.remove('active');
+          this.classList.add('active');
+          self.selectedDiff = this.getAttribute('data-diff') || 'arcade';
+        });
+      }
+    }
+
+    if (this.dom.weaponPicker) {
+      var wBtns = this.dom.weaponPicker.querySelectorAll('button[data-weapon]');
+      for (var w = 0; w < wBtns.length; w++) {
+        wBtns[w].addEventListener('click', function () {
+          unlockOnce();
+          for (var x = 0; x < wBtns.length; x++) wBtns[x].classList.remove('active');
+          this.classList.add('active');
+          self.selectedWeapon = this.getAttribute('data-weapon') || 'bubble_spread';
+        });
+      }
     }
 
     if (this.dom.btnStart) this.dom.btnStart.addEventListener('click', function () { self.startRun(); });
     if (this.dom.btnRetry) this.dom.btnRetry.addEventListener('click', function () { self.startRun(); });
     if (this.dom.btnPauseRestart) this.dom.btnPauseRestart.addEventListener('click', function () { self.startRun(); });
-    if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', function () { self.togglePause(false); });
-    if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', function () { self.togglePause(); });
-    if (this.dom.btnBomb) this.dom.btnBomb.addEventListener('click', function () { self.triggerBomb(); });
 
     if (this.dom.btnOpenHangar) {
       this.dom.btnOpenHangar.addEventListener('click', function () {
@@ -278,19 +261,23 @@
       });
     }
 
-    var goMenu = function () {
+    var toMenu = function () {
+      if (Audio) Audio.stopLaughMp3();
       self.state = 'menu';
       self.refreshHangarUi();
       self.syncModals();
     };
-    if (this.dom.btnPauseMenu) this.dom.btnPauseMenu.addEventListener('click', goMenu);
-    if (this.dom.btnEndMenu) this.dom.btnEndMenu.addEventListener('click', goMenu);
+    if (this.dom.btnPauseMenu) this.dom.btnPauseMenu.addEventListener('click', toMenu);
+    if (this.dom.btnEndMenu) this.dom.btnEndMenu.addEventListener('click', toMenu);
+    if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', function () { self.togglePause(false); });
+    if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', function () { self.togglePause(); });
+    if (this.dom.btnBomb) this.dom.btnBomb.addEventListener('click', function () { self.triggerBombAction(); });
 
     if (this.dom.btnMute) {
       this.dom.btnMute.addEventListener('click', function () {
         if (!Audio) return;
         var m = Audio.setMuted(!Audio.getMuted());
-        self.dom.btnMute.textContent = m ? '🔇' : '🔊';
+        this.textContent = m ? '🔇' : '🔊';
       });
     }
 
@@ -300,53 +287,52 @@
     if (this.dom.btnBoardStart) this.dom.btnBoardStart.addEventListener('click', openBoard);
     if (this.dom.btnBoardEnd) this.dom.btnBoardEnd.addEventListener('click', openBoard);
 
-    global.addEventListener('keydown', function (e) {
-      self.keys[e.code] = true;
-      if (e.code === 'Space' && self.state === 'playing') { e.preventDefault(); self.triggerBomb(); }
-      if (e.code === 'Escape' && (self.state === 'playing' || self.state === 'paused')) self.togglePause();
-    });
-    global.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
-
+    // Canvas 触控/鼠标拖拽（移动端自动略微上浮 28px 防止手指遮挡判定点）
     if (this.canvas) {
-      var toLogicalDelta = function (dx, dy) {
-        var rect = self.canvas.getBoundingClientRect();
-        var sx = Cfg.LOGICAL_W / Math.max(1, rect.width);
-        var sy = Cfg.LOGICAL_H / Math.max(1, rect.height);
-        return { dx: dx * sx, dy: dy * sy };
+      var mapPointer = function (clientX, clientY, isTouch) {
+        var rect = self.canvas.getBoundingClientRect ? self.canvas.getBoundingClientRect() : { left: 0, top: 0, width: Cfg.LOGICAL_W, height: Cfg.LOGICAL_H };
+        self.pointerX = ((clientX - rect.left) / Math.max(1, rect.width)) * Cfg.LOGICAL_W;
+        self.pointerY = ((clientY - rect.top) / Math.max(1, rect.height)) * Cfg.LOGICAL_H - (isTouch ? 28 : 0);
       };
+      this.canvas.addEventListener('touchstart', function (e) {
+        if (self.state !== 'playing') return;
+        unlockOnce();
+        if (e.touches && e.touches[0]) {
+          self.pointerActive = true;
+          mapPointer(e.touches[0].clientX, e.touches[0].clientY, true);
+        }
+      }, { passive: true });
+      this.canvas.addEventListener('touchmove', function (e) {
+        if (self.state !== 'playing') return;
+        e.preventDefault();
+        if (e.touches && e.touches[0]) mapPointer(e.touches[0].clientX, e.touches[0].clientY, true);
+      }, { passive: false });
+      this.canvas.addEventListener('touchend', function () { self.pointerActive = false; });
+      this.canvas.addEventListener('touchcancel', function () { self.pointerActive = false; });
+
       this.canvas.addEventListener('mousedown', function (e) {
-        self.dragActive = true;
-        self.lastDragX = e.clientX;
-        self.lastDragY = e.clientY;
+        if (self.state !== 'playing') return;
+        unlockOnce();
+        self.pointerActive = true;
+        mapPointer(e.clientX, e.clientY, false);
       });
       global.addEventListener('mousemove', function (e) {
-        if (!self.dragActive || self.state !== 'playing') return;
-        var d = toLogicalDelta(e.clientX - self.lastDragX, e.clientY - self.lastDragY);
-        self.lastDragX = e.clientX;
-        self.lastDragY = e.clientY;
-        self.player.x += d.dx;
-        self.player.y += d.dy;
+        if (self.pointerActive && self.state === 'playing') mapPointer(e.clientX, e.clientY, false);
       });
-      global.addEventListener('mouseup', function () { self.dragActive = false; });
-
-      this.canvas.addEventListener('touchstart', function (e) {
-        if (!e.touches.length) return;
-        if (self.state === 'playing') e.preventDefault();
-        self.dragActive = true;
-        self.lastDragX = e.touches[0].clientX;
-        self.lastDragY = e.touches[0].clientY;
-      }, { passive: false });
-      this.canvas.addEventListener('touchmove', function (e) {
-        if (!self.dragActive || !e.touches.length || self.state !== 'playing') return;
-        e.preventDefault();
-        var d = toLogicalDelta(e.touches[0].clientX - self.lastDragX, e.touches[0].clientY - self.lastDragY);
-        self.lastDragX = e.touches[0].clientX;
-        self.lastDragY = e.touches[0].clientY;
-        self.player.x += d.dx;
-        self.player.y += d.dy;
-      }, { passive: false });
-      this.canvas.addEventListener('touchend', function () { self.dragActive = false; });
+      global.addEventListener('mouseup', function () { self.pointerActive = false; });
     }
+
+    global.addEventListener('keydown', function (e) {
+      unlockOnce();
+      self.keys[e.code] = true;
+      if ((e.code === 'Space' || e.code === 'KeyB' || e.code === 'KeyX') && self.state === 'playing') {
+        e.preventDefault();
+        self.triggerBombAction();
+      } else if (e.code === 'Escape' && (self.state === 'playing' || self.state === 'paused')) {
+        self.togglePause();
+      }
+    });
+    global.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
 
     global.addEventListener('resize', function () { self.resize(); });
     if (typeof document !== 'undefined') {
@@ -357,7 +343,7 @@
           self.accumulator = 0;
           self.lastRenderMs = 0;
           self.keys = Object.create(null);
-          self.dragActive = false;
+          self.pointerActive = false;
           if (Audio && Audio.suspend) Audio.suspend();
         } else {
           self.pagePaused = false;
@@ -374,6 +360,7 @@
     if (this.state !== 'playing' && this.state !== 'paused') return;
     var next = typeof force === 'boolean' ? force : this.state === 'playing';
     this.state = next ? 'paused' : 'playing';
+    if (next && Audio) Audio.stopLaughMp3();
     this.syncModals();
   };
 
@@ -384,229 +371,281 @@
     if (this.dom.btnBomb) this.dom.btnBomb.classList.toggle('hidden', this.state !== 'playing');
   };
 
-  NaiwaShooterGame.prototype.damagePlayer = function () {
-    if (this.player.invulnTimer > 0) return;
-    if (this.player.shield) {
-      this.player.shield = false;
-      this.player.invulnTimer = 1.6;
-      this.pool.clearEnemyBullets();
-      if (Audio) Audio.playPowerup();
+  NaiwaShooterGame.prototype.handlePickup = function (pk) {
+    var p = this.player;
+    var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
+    if (Audio && pk.kind !== 'star') Audio.playPowerup();
+
+    if (pk.kind === 'coin' || pk.kind === 'star') {
+      var val = pk.kind === 'star' ? 1 : 3;
+      this.runCoins += val;
+      this.score += Math.round((pk.kind === 'star' ? 18 : 35) * diff.scoreMul);
+    } else if (pk.kind === 'power') {
+      if (p.powerLv < 4) {
+        p.powerLv += 1;
+        this.bullets.addFloatText(p.x, p.y - 36, '🔥 火力升至 Lv.' + p.powerLv, '#ffe045');
+      } else {
+        this.score += Math.round(150 * diff.scoreMul);
+        p.addOverdriveCharge(35, this.bullets, Audio);
+      }
+    } else if (pk.kind === 'overdrive') {
+      p.addOverdriveCharge(100, this.bullets, Audio);
+    } else if (pk.kind === 'wingman') {
+      p.wingmen = Math.min(2, p.wingmen + 1);
+      this.bullets.addFloatText(p.x, p.y - 36, '🛸 奶娃僚机出动！', '#38bdf8');
+    } else if (pk.kind === 'shield') {
+      p.shield = true;
+      this.bullets.addFloatText(p.x, p.y - 36, '🛡 奶泡护盾开启', '#60a5fa');
+    } else if (pk.kind === 'bomb') {
+      p.bombs = Math.min(5, p.bombs + 1);
+      this.bullets.addFloatText(p.x, p.y - 36, '😂 必杀 +1', '#fb7185');
+    } else if (pk.kind === 'hp') {
+      p.hp = Math.min(p.maxHp, p.hp + 1);
+    }
+  };
+
+  NaiwaShooterGame.prototype.handlePlayerHit = function () {
+    var p = this.player;
+    if (!p || p.invulnTimer > 0 || this.state !== 'playing') return;
+    if (p.shield) {
+      p.shield = false;
+      p.invulnTimer = 1.6;
+      this.bullets.clearEnemyBulletsToCoins(10);
+      this.bullets.addFloatText(p.x, p.y - 32, '🛡 护盾碎裂消弹！', '#7dd3fc');
+      if (Audio) Audio.playExplosion(false);
       return;
     }
-    this.player.hp -= 1;
-    this.player.invulnTimer = 1.5;
-    if (Audio) Audio.playHurt();
-    if (this.player.hp <= 0) {
-      this.finishRun();
+    p.hp -= 1;
+    p.invulnTimer = 1.9;
+    p.powerLv = Math.max(1, p.powerLv - 1);
+    this.bullets.spawnParticles(p.x, p.y, '#ff4d6d', 16, 220);
+    if (Audio) Audio.playExplosion(true);
+    if (p.hp <= 0) {
+      p.hp = 0;
+      this.finishRun(false);
     }
   };
 
   NaiwaShooterGame.prototype.step = function (dt) {
     this.timeSec += dt;
-    this.scrollY = (this.scrollY + dt * 95) % 800;
+    this.scrollY += (this.state === 'playing' ? 120 : 65) * dt;
 
     if (this.state === 'menu') {
-      // 动态街机海报演示：奶蛙战机在画面中央穿梭扫射
-      if (this.player) {
-        this.player.x = Cfg.LOGICAL_W * 0.5 + Math.sin(this.timeSec * 1.45) * 95;
-        this.player.y = Cfg.LOGICAL_H * 0.56 + Math.cos(this.timeSec * 2.1) * 16;
-        this.player.powerLevel = 3;
+      // 动态实景封面：主角自动走位擦弹并散发金色波纹
+      this.demo.px = Cfg.LOGICAL_W * 0.5 + Math.sin(this.timeSec * 1.4) * 115;
+      this.demo.py = 385 + Math.cos(this.timeSec * 2.1) * 32;
+      for (var i = 0; i < this.demo.bullets.length; i++) {
+        this.demo.bullets[i].ang += this.demo.bullets[i].spd * dt;
       }
       return;
     }
-
     if (this.state !== 'playing') return;
 
-    // 键盘位移
-    var kx = (this.keys.KeyD || this.keys.ArrowRight ? 1 : 0) - (this.keys.KeyA || this.keys.ArrowLeft ? 1 : 0);
-    var ky = (this.keys.KeyS || this.keys.ArrowDown ? 1 : 0) - (this.keys.KeyW || this.keys.ArrowUp ? 1 : 0);
-    if (kx !== 0 || ky !== 0) {
-      var len = Math.hypot(kx, ky) || 1;
-      this.player.x += (kx / len) * 340 * dt;
-      this.player.y += (ky / len) * 340 * dt;
-    }
+    if (this.stageBannerTimer > 0) this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
+    if (this.warningBannerTimer > 0) this.warningBannerTimer = Math.max(0, this.warningBannerTimer - dt);
+
+    var input = {
+      left: !!(this.keys.KeyA || this.keys.ArrowLeft),
+      right: !!(this.keys.KeyD || this.keys.ArrowRight),
+      up: !!(this.keys.KeyW || this.keys.ArrowUp),
+      down: !!(this.keys.KeyS || this.keys.ArrowDown),
+      focus: !!(this.keys.ShiftLeft || this.keys.ShiftRight),
+      pointerActive: this.pointerActive,
+      pointerX: this.pointerX,
+      pointerY: this.pointerY
+    };
 
     var self = this;
-    this.player.update(dt, this.pool, Audio);
-    this.enemies.update(dt, this.pool, this.player, {
-      onBossWarning: function () { if (Audio) Audio.playWarning(); },
-      onBossPhase2: function () { if (Audio) Audio.playWarning(); }
+    var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
+    this.player.update(dt, input, this.bullets, Audio, this.timeSec);
+
+    this.bullets.update(dt, this.waves.enemies, this.player, {
+      onPlayerHit: function () { self.handlePlayerHit(); },
+      onGraze: function () {
+        self.player.grazes += 1;
+        self.score += Math.round(30 * diff.scoreMul);
+        self.player.addOverdriveCharge(4.5, self.bullets, Audio);
+        if (Audio && Audio.playGraze) Audio.playGraze();
+      },
+      onPickup: function (pk) { self.handlePickup(pk); }
     });
-    this.pool.update(dt, this.enemies.enemies, this.enemies.boss);
 
-    // 我方子弹命中检测
-    for (var bi = 0; bi < this.pool.pBullets.length; bi++) {
-      var b = this.pool.pBullets[bi];
-      if (!b.active) continue;
-      for (var ei = 0; ei < this.enemies.enemies.length; ei++) {
-        var e = this.enemies.enemies[ei];
-        if (!e.alive) continue;
-        if (Math.hypot(b.x - e.x, b.y - e.y) <= b.r + e.r) {
-          e.hp -= b.dmg;
-          e.flash = 0.08;
-          if (b.pierce > 0) b.pierce--;
-          else b.active = false;
-          if (e.hp <= 0) this.onMobKilled(e);
-          if (!b.active) break;
-        }
-      }
-      if (b.active && this.enemies.boss && this.enemies.boss.alive) {
-        var boss = this.enemies.boss;
-        if (Math.hypot(b.x - boss.x, b.y - boss.y) <= b.r + boss.r) {
-          boss.hp -= b.dmg;
-          boss.flash = 0.06;
-          b.active = false;
-          this.score += 10;
-          if (boss.hp <= 0) this.onBossKilled();
-        }
-      }
-    }
+    this.waves.update(dt, this.bullets, this.player, {
+      onWarning: function () {
+        self.warningBannerTimer = 2.4;
+        if (Audio) Audio.playWarning();
+      },
+      onBossPhase: function () {
+        if (Audio) Audio.playOverdrive();
+      },
+      onKill: function (e) {
+        self.kills += 1;
+        var base = e.isBoss ? 1800 : (e.elite ? 260 : 80);
+        self.score += Math.round(base * diff.scoreMul);
+        if (Audio) Audio.playExplosion(!!e.isBoss);
+      },
+      onPlayerHit: function () { self.handlePlayerHit(); }
+    });
 
-    // 敌弹与激光命中主角判定核
-    for (var eb = 0; eb < this.pool.eBullets.length; eb++) {
-      var eBul = this.pool.eBullets[eb];
-      if (!eBul.active) continue;
-      if (Math.hypot(eBul.x - this.player.x, eBul.y - (this.player.y + 4)) <= eBul.r + this.player.hitboxR) {
-        eBul.active = false;
-        this.damagePlayer();
-      }
-    }
-    for (var li = 0; li < this.enemies.lasers.length; li++) {
-      var l = this.enemies.lasers[li];
-      if (l.phase === 'fire' && Math.abs(this.player.x - l.x) <= l.w * 0.5 + this.player.hitboxR) {
-        this.damagePlayer();
-      }
-    }
-
-    // 拾取掉落物
-    for (var di = this.enemies.drops.length - 1; di >= 0; di--) {
-      var d = this.enemies.drops[di];
-      if (Math.hypot(d.x - this.player.x, d.y - this.player.y) <= d.r + this.player.pickupR) {
-        this.enemies.drops.splice(di, 1);
-        if (d.kind === 'power') {
-          var triggered = this.player.collectPowerCore();
-          if (triggered && Audio) Audio.playOverdrive();
-          else if (Audio) Audio.playPowerup();
-        } else if (d.kind === 'naiping') {
-          this.player.shield = true;
-          if (Audio) Audio.playPowerup();
-        } else if (d.kind === 'naidan') {
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
-          if (Audio) Audio.playPowerup();
-        } else if (d.kind === 'weapon' && d.weaponKind) {
-          this.player.weapon = d.weaponKind;
-          if (Audio) Audio.playPowerup();
-        } else {
-          this.runCoins += 2;
-          this.score += 50;
-        }
+    if (this.waves.stageCleared) {
+      if (this.stageIdx + 1 < Cfg.STAGES.length) {
+        this.stageIdx += 1;
+        this.waves = new Enemies(this.stageIdx, diff);
+        this.stageBannerTimer = 2.0;
+        this.bullets.addFloatText(Cfg.LOGICAL_W * 0.5, 250, '🚀 进入 ' + Cfg.STAGES[this.stageIdx].name, '#7dd3fc');
+      } else {
+        this.finishRun(true);
       }
     }
 
     this.hudTimer += dt;
-    if (this.hudTimer >= 0.12) {
+    if (this.hudTimer >= 0.08) {
       this.hudTimer = 0;
       this.updateHud();
     }
   };
 
   NaiwaShooterGame.prototype.updateHud = function () {
-    var st = this.enemies.getStageMeta();
-    var waveTxt = this.loopCount > 0 ? ('无尽+' + this.loopCount + ' ' + st.name) : st.name;
-    if (this.dom.hudStage) this.dom.hudStage.textContent = waveTxt;
-    if (this.dom.hudScore) this.dom.hudScore.textContent = String(Math.floor(this.score));
+    var p = this.player;
+    var st = Cfg.STAGES[this.stageIdx] || Cfg.STAGES[0];
+    var wpn = Cfg.WEAPONS[this.selectedWeapon] || Cfg.WEAPONS.bubble_spread;
+    if (this.dom.hudStage) this.dom.hudStage.textContent = st.name;
+    if (this.dom.hudScore) this.dom.hudScore.textContent = String(this.score);
     if (this.dom.hudCoins) this.dom.hudCoins.textContent = String(this.runCoins);
-    if (this.dom.hudHpFill) this.dom.hudHpFill.style.width = Math.max(0, (this.player.hp / this.player.maxHp) * 100) + '%';
-    if (this.dom.hudHpText) this.dom.hudHpText.textContent = Math.max(0, this.player.hp) + '/' + this.player.maxHp;
-    if (this.dom.hudPower) {
-      var wName = Cfg.WEAPONS[this.player.weapon].name;
-      this.dom.hudPower.textContent = this.player.overdriveTimer > 0
-        ? ('😂 暴走 ' + this.player.overdriveTimer.toFixed(1) + 's')
-        : ('Lv.' + this.player.powerLevel + ' ' + wName);
-    }
-    if (this.dom.hudShield) this.dom.hudShield.classList.toggle('hidden', !this.player.shield);
-    if (this.dom.hudBombs) this.dom.hudBombs.textContent = String(this.player.bombs);
+    if (this.dom.hudHpFill) this.dom.hudHpFill.style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
+    if (this.dom.hudHpText) this.dom.hudHpText.textContent = p.hp + '/' + p.maxHp;
+    if (this.dom.hudPower) this.dom.hudPower.textContent = 'Lv.' + p.powerLv + ' ' + wpn.name.slice(0, 4);
+    if (this.dom.hudGraze) this.dom.hudGraze.textContent = '⚡擦弹 ' + p.grazes;
+    if (this.dom.hudShield) this.dom.hudShield.classList.toggle('hidden', !p.shield);
+    if (this.dom.hudBombs) this.dom.hudBombs.textContent = String(p.bombs);
+    if (this.dom.warningBanner) this.dom.warningBanner.classList.toggle('hidden', this.warningBannerTimer <= 0);
+    if (this.dom.overdriveBanner) this.dom.overdriveBanner.classList.toggle('hidden', p.overdriveTimer <= 0);
 
+    var boss = this.waves.boss;
     if (this.dom.bossHud) {
-      var b = this.enemies.boss;
-      var showBoss = !!(b && b.alive);
-      this.dom.bossHud.classList.toggle('hidden', !showBoss);
-      if (showBoss) {
-        var pct = Math.max(0, Math.round((b.hp / b.maxHp) * 100));
-        if (this.dom.bossName) this.dom.bossName.textContent = 'BOSS · ' + b.name;
+      this.dom.bossHud.classList.toggle('hidden', !(boss && !boss.dead));
+      if (boss && !boss.dead) {
+        var pct = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
+        if (this.dom.bossName) this.dom.bossName.textContent = 'BOSS · ' + boss.name;
+        if (this.dom.bossPhaseBadge) this.dom.bossPhaseBadge.textContent = 'P' + boss.phase + '/' + boss.totalPhases;
         if (this.dom.bossHpPct) this.dom.bossHpPct.textContent = pct + '%';
         if (this.dom.bossHpFill) this.dom.bossHpFill.style.width = pct + '%';
       }
     }
-    if (this.dom.warningBanner) this.dom.warningBanner.classList.toggle('hidden', this.enemies.warningTimer <= 0);
-    if (this.dom.overdriveBanner) this.dom.overdriveBanner.classList.toggle('hidden', this.player.overdriveTimer <= 0);
   };
 
-  NaiwaShooterGame.prototype.finishRun = function () {
+  NaiwaShooterGame.prototype.finishRun = function (win) {
     if (this.state === 'ended') return;
     this.state = 'ended';
+    if (Audio && !win) Audio.stopLaughMp3();
+
     this.hangar.coins += this.runCoins;
     saveHangar(this.hangar);
 
-    var stageLabel = (this.loopCount > 0 ? ('无尽' + this.loopCount + '周目 ') : '') + (this.stageIdx + 1) + '关';
-    if (this.dom.endScore) this.dom.endScore.textContent = String(Math.floor(this.score));
-    if (this.dom.endStage) this.dom.endStage.textContent = stageLabel;
-    if (this.dom.endKills) this.dom.endKills.textContent = String(this.kills);
-    if (this.dom.endCoins) this.dom.endCoins.textContent = '+' + this.runCoins;
+    var st = Cfg.STAGES[this.stageIdx] || Cfg.STAGES[0];
+    var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
+    if (win) this.score += Math.round(3500 * diff.scoreMul);
+
+    if (this.dom.endBadge) this.dom.endBadge.textContent = win ? '★ ALL CLEAR ★' : 'MISSION OVER';
+    if (this.dom.endTitle) this.dom.endTitle.textContent = win ? '全关制霸 · 空战神话！' : '战机坠落…';
+    if (this.dom.endSub) this.dom.endSub.textContent = '难度「' + diff.name + '」 · 擦弹 ' + this.player.grazes + ' 次';
+    if (this.dom.endScore) this.dom.endScore.textContent = String(this.score);
+    if (this.dom.endStage) this.dom.endStage.textContent = st.name;
+    if (this.dom.endKills) this.dom.endKills.textContent = this.kills + ' / ⚡' + this.player.grazes;
+    if (this.dom.endCoins) this.dom.endCoins.textContent = '+' + this.runCoins + ' 🪙';
 
     if (global.PlayroomStore && global.PlayroomStore.submitScore) {
-      global.PlayroomStore.submitScore('naiwa-shooter', Math.floor(this.score), {
-        stage: stageLabel,
+      global.PlayroomStore.submitScore('naiwa-shooter', this.score, {
+        stage: st.name,
         kills: this.kills
       });
     }
     this.syncModals();
   };
 
+  NaiwaShooterGame.prototype.drawStageBackground = function (ctx) {
+    var st = Cfg.STAGES[this.stageIdx] || Cfg.STAGES[0];
+    var g = ctx.createLinearGradient(0, 0, 0, Cfg.LOGICAL_H);
+    g.addColorStop(0, st.bgTop);
+    g.addColorStop(1, st.bgBottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, Cfg.LOGICAL_W, Cfg.LOGICAL_H);
+
+    // 双层视差星云/云海/霓虹网格（零 shadowBlur）
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    for (var s = 0; s < 26; s++) {
+      var sx = (s * 83 + 29) % Cfg.LOGICAL_W;
+      var sy = ((s * 67 + this.scrollY * (s % 2 === 0 ? 0.55 : 1.05)) % (Cfg.LOGICAL_H + 30)) - 15;
+      ctx.fillRect(sx, sy, (s % 3) + 1.5, 4 + (s % 3) * 3);
+    }
+
+    if (this.stageIdx === 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+      for (var c = 0; c < 5; c++) {
+        var cx = ((c * 130 + 40) % Cfg.LOGICAL_W);
+        var cy = ((c * 190 + this.scrollY * 0.4) % (Cfg.LOGICAL_H + 120)) - 60;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 56, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (this.stageIdx === 2) {
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.14)';
+      ctx.lineWidth = 1;
+      for (var gx = 0; gx <= Cfg.LOGICAL_W; gx += 48) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, Cfg.LOGICAL_H); ctx.stroke();
+      }
+      var gyOff = (this.scrollY * 0.9) % 48;
+      for (var gy = gyOff; gy < Cfg.LOGICAL_H; gy += 48) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(Cfg.LOGICAL_W, gy); ctx.stroke();
+      }
+    }
+  };
+
   NaiwaShooterGame.prototype.render = function () {
     if (!this.ctx) return;
     var ctx = this.ctx;
-    var st = this.enemies.getStageMeta();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.drawStageBackground(ctx);
 
-    var bg = ctx.createLinearGradient(0, 0, 0, Cfg.LOGICAL_H);
-    bg.addColorStop(0, st.bgTop);
-    bg.addColorStop(1, st.bgBottom);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, Cfg.LOGICAL_W, Cfg.LOGICAL_H);
-
-    // 滚动云/星点视差
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-    for (var i = 0; i < 18; i++) {
-      var sx = (i * 97 + 40) % Cfg.LOGICAL_W;
-      var sy = ((i * 131 + this.scrollY * (1 + (i % 3) * 0.4)) % Cfg.LOGICAL_H);
-      ctx.fillRect(sx, sy, 2 + (i % 3), 8);
-    }
-
-    if (this.state === 'playing' || this.state === 'paused') {
-      this.enemies.draw(ctx, this.timeSec);
-      this.pool.draw(ctx);
-      this.player.draw(ctx, this.timeSec);
-    } else {
-      // 动态海报演示敌机编队与炫彩弹流
-      if (global.NaiwaSprites) {
-        var demoIds = ['zodiac_tiger', 'zodiac_dragon', 'zodiac_monkey'];
-        for (var di = 0; di < demoIds.length; di++) {
-          var ex = Cfg.LOGICAL_W * (0.28 + di * 0.22) + Math.sin(this.timeSec * 1.5 + di) * 22;
-          var ey = Cfg.LOGICAL_H * 0.34 + Math.cos(this.timeSec * 1.9 + di) * 14;
-          global.NaiwaSprites.drawUnit(ctx, demoIds[di], ex, ey, di === 1 ? 64 : 48, { walkBob: 0 });
-        }
-      }
-      ctx.fillStyle = '#fde047';
-      for (var bi = 0; bi < 5; bi++) {
-        var bx = this.player.x + (bi - 2) * 18;
-        var by = this.player.y - 45 - ((this.timeSec * 360 + bi * 58) % 210);
+    if (this.state === 'menu') {
+      // 动态实景封面空战秀
+      var Sprites = global.NaiwaSprites;
+      var px = this.demo.px;
+      var py = this.demo.py;
+      for (var i = 0; i < this.demo.bullets.length; i++) {
+        var db = this.demo.bullets[i];
+        var bx = Cfg.LOGICAL_W * 0.5 + Math.cos(db.ang) * db.r;
+        var by = 320 + Math.sin(db.ang) * (db.r * 0.72);
+        ctx.fillStyle = db.col;
         ctx.beginPath();
-        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.arc(bx, by, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bx, by, 3, 0, Math.PI * 2);
         ctx.fill();
       }
-      this.player.draw(ctx, this.timeSec);
+      if (Sprites) {
+        Sprites.drawUnit(ctx, 'zodiac_dragon', Cfg.LOGICAL_W * 0.5, 255 + Math.sin(this.timeSec * 2) * 8, 92, { shadow: false });
+        Sprites.drawUnit(ctx, 'mini_naiwa', px - 36, py + 6, 26, { shadow: false });
+        Sprites.drawUnit(ctx, 'mini_naiwa', px + 36, py + 6, 26, { shadow: false });
+        Sprites.drawProtagonist(ctx, px, py, 50, 'laugh_back', this.timeSec, 1);
+      }
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, Cfg.GRAZE_RADIUS, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ff3b7f';
+      ctx.beginPath();
+      ctx.arc(px, py, Cfg.PLAYER_CORE_RADIUS + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
     }
+
+    this.bullets.draw(ctx);
+    this.waves.draw(ctx, this.timeSec);
+    if (this.player) this.player.draw(ctx, this.timeSec);
   };
 
   NaiwaShooterGame.prototype.loop = function (now) {

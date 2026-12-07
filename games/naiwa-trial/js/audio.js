@@ -272,8 +272,14 @@
     clearFallbackLoopTimer();
 
     if (muted) {
+      finalePlaying = true;
       var ma = ensureFinaleAudio();
-      if (ma) { ma.loop = shouldLoop; ma.muted = true; }
+      if (ma) {
+        ma.loop = shouldLoop;
+        ma.muted = true;
+      } else {
+        finaleUsingFallback = true;
+      }
       return false;
     }
     unlock();
@@ -340,7 +346,7 @@
   }
 
   function isFinaleLaughPlaying() {
-    if (!finalePlaying || finalePausedByGame || finalePausedBySuspend) return false;
+    if (muted || !finalePlaying || finalePausedByGame || finalePausedBySuspend) return false;
     if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) return true;
     if (finaleUsingFallback && nowMs() < finaleFallbackUntil) return true;
     return finalePlaying && !!finaleAudio && finaleAudio.loop;
@@ -396,10 +402,13 @@
 
   function suspend() {
     stopNaigeJi();
+    if (finalePlaying) {
+      finalePausedBySuspend = true;
+      clearFallbackLoopTimer();
+    }
     if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) {
       try {
         finaleAudio.pause();
-        finalePausedBySuspend = true;
       } catch (e) {}
     }
     if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
@@ -411,12 +420,18 @@
   }
 
   function resume() {
-    if (!muted && finalePausedBySuspend && finaleAudio) {
+    if (!muted && finalePlaying && !finalePausedByGame && (finalePausedBySuspend || (finaleAudio && finaleAudio.paused))) {
       finalePausedBySuspend = false;
-      try {
-        var fp = finaleAudio.play();
-        if (fp && typeof fp.catch === 'function') fp.catch(function () {});
-      } catch (e) {}
+      if (finaleUsingFallback) {
+        startFallbackLaughLoop(finaleLoopDesired);
+      } else if (finaleAudio) {
+        try {
+          finaleAudio.loop = finaleLoopDesired;
+          finaleAudio.muted = false;
+          var fp = finaleAudio.play();
+          if (fp && typeof fp.catch === 'function') fp.catch(function () {});
+        } catch (e) {}
+      }
     }
     if (!muted && ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try {
@@ -537,7 +552,23 @@
     }
     if (finaleAudio) {
       finaleAudio.muted = muted;
+      if (muted && !finaleAudio.paused) {
+        try { finaleAudio.pause(); } catch (e) {}
+      } else if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+        if (finaleUsingFallback) {
+          startFallbackLaughLoop(finaleLoopDesired);
+        } else {
+          try {
+            finaleAudio.loop = finaleLoopDesired;
+            var rp = finaleAudio.play();
+            if (rp && typeof rp.catch === 'function') rp.catch(function () { startFallbackLaughLoop(finaleLoopDesired); });
+          } catch (e2) {}
+        }
+      }
+    } else if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend && finaleUsingFallback) {
+      startFallbackLaughLoop(finaleLoopDesired);
     }
+    if (muted) clearFallbackLoopTimer();
     if (jiAudio) {
       jiAudio.muted = muted;
       if (muted) stopNaigeJi();
@@ -1225,6 +1256,25 @@
     o.stop(t + 0.28);
   }
 
+  function playCounterLaunch() {
+    if (!canPlay('counter_launch', 120)) return;
+    var t = ctx.currentTime;
+    var o = ctx.createOscillator();
+    var og = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(340, t);
+    o.frequency.exponentialRampToValueAtTime(1080, t + 0.14);
+    o.frequency.exponentialRampToValueAtTime(720, t + 0.28);
+    og.gain.setValueAtTime(0.001, t);
+    og.gain.linearRampToValueAtTime(0.28, t + 0.025);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+    o.connect(og);
+    og.connect(compressor);
+    bindAutoDisconnect(o, [og]);
+    o.start(t);
+    o.stop(t + 0.32);
+  }
+
   function playResult(isWin) {
     if (!canPlay('result', 300)) return;
     var t = ctx.currentTime;
@@ -1287,6 +1337,7 @@
     playMartialWhoosh: playMartialWhoosh,
     playBullRoar: playBullRoar,
     playBoingJump: playBoingJump,
+    playCounterLaunch: playCounterLaunch,
     playResult: playResult
   };
 })(window);

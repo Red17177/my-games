@@ -270,26 +270,26 @@ body {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
 }
 
-/* 紧贴经验条下方的极简半透明计时小胶囊 */
+/* 紧贴经验条下方的无框悬浮极简计时器（彻底去掉底框遮挡） */
 .timer-capsule {
   position: fixed;
   top: calc(var(--safe-top) + 16px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 23;
-  pointer-events: auto;
+  pointer-events: none;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 12px 3px;
-  border-radius: 0 0 12px 12px;
-  background: rgba(14, 24, 16, 0.5);
-  border: 1px solid rgba(255, 226, 118, 0.22);
-  border-top: none;
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  padding: 2px 8px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
   max-width: min(360px, 56vw);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.85);
 }
 
 .timer-main {
@@ -600,28 +600,29 @@ body {
   padding-top: 22px;
 }
 
-/* 顶部贴边超薄半透明 Boss 血条（绝不遮挡战斗视野） */
+/* 顶部无框悬浮裸条 Boss 血条（严禁深色大底框或模糊卡片阻挡视野） */
 .boss-bar-panel {
   pointer-events: none;
-  width: min(390px, 76vw);
-  padding: 4px 8px;
-  border-radius: 10px;
-  background: rgba(15, 15, 25, 0.52);
-  border: 1px solid rgba(255, 212, 71, 0.36);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  width: min(380px, 74vw);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 0.9);
 }
 
 .boss-bar-panel.phase-2 {
-  background: rgba(34, 10, 20, 0.62);
-  border-color: rgba(255, 42, 95, 0.72);
+  background: transparent;
+  border: none;
   animation: bossBarShake 0.45s ease-in-out infinite alternate;
 }
 
 .boss-bar-panel.phase-3 {
-  background: rgba(28, 12, 16, 0.62);
-  border-color: rgba(250, 204, 21, 0.68);
+  background: transparent;
+  border: none;
 }
 
 @keyframes bossBarShake {
@@ -678,11 +679,11 @@ body {
 .boss-hp-track {
   position: relative;
   width: 100%;
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.54);
+  border: 1px solid rgba(0, 0, 0, 0.78);
 }
 
 .boss-hp-delayed,
@@ -727,10 +728,11 @@ body {
 .boss-rage-track {
   position: relative;
   flex: 1;
-  height: 3px;
+  height: 2.5px;
   border-radius: 999px;
   overflow: hidden;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(0, 0, 0, 0.65);
 }
 
 .boss-rage-wrap.locked .boss-rage-track {
@@ -802,11 +804,11 @@ body {
 
 .mini-brother-track {
   width: 100%;
-  height: 7px;
+  height: 5px;
   border-radius: 999px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(0, 0, 0, 0.75);
 }
 
 .mini-brother-fill {
@@ -1686,14 +1688,15 @@ body {
     font-size: 9.5px;
   }
 
-  /* 手机竖屏：极简半透明小胶囊紧贴经验条下方，最小化视觉占用 */
+  /* 手机竖屏：无框极简计时浮于经验条下方，最小化视觉占用 */
   .timer-capsule {
     top: calc(var(--safe-top) + 14px);
     flex-direction: column;
     gap: 0;
-    padding: 1px 9px 2px;
-    border-radius: 0 0 10px 10px;
-    background: rgba(12, 22, 14, 0.44);
+    padding: 1px 6px;
+    border-radius: 0;
+    background: transparent;
+    border: none;
     max-width: 132px;
   }
 
@@ -2044,22 +2047,30 @@ body {
   }
 
   .timer-capsule {
-    top: calc(var(--safe-top) + 12px);
+    top: calc(var(--safe-top) + 13px);
+    left: 26%;
+    transform: translateX(-50%);
     flex-direction: row;
-    gap: 6px;
-    padding: 1px 9px 2px;
-    max-width: 280px;
+    gap: 5px;
+    padding: 0 4px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    max-width: 195px;
+    pointer-events: none;
   }
 
   .timer-digits {
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   .wave-label {
-    border-left: 1px solid rgba(255, 226, 118, 0.22);
-    padding-left: 6px;
+    border-left: 1px solid rgba(255, 226, 118, 0.28);
+    padding-left: 5px;
     font-size: 9px;
-    max-width: 150px;
+    max-width: 112px;
   }
 
   .hud-layer {
@@ -2104,23 +2115,35 @@ body {
   }
 
   .hud-center {
-    padding-top: 18px;
-    gap: 3px;
+    position: fixed;
+    top: calc(var(--safe-top) + 13px);
+    left: 44%;
+    right: 118px;
+    padding-top: 0;
+    gap: 2px;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 22;
   }
 
   .boss-bar-panel {
-    width: min(310px, 46vw);
-    padding: 3px 7px;
-    border-radius: 9px;
+    width: min(305px, 100%);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .boss-bar-top {
-    margin-bottom: 2px;
-    gap: 5px;
+    margin-bottom: 1px;
+    gap: 4px;
   }
 
   .boss-name {
-    font-size: 10.5px;
+    font-size: 10px;
   }
 
   .boss-hp-num {
@@ -2128,7 +2151,25 @@ body {
   }
 
   .boss-hp-track {
-    height: 8px;
+    height: 7px;
+  }
+
+  .boss-rage-track {
+    height: 2.5px;
+  }
+
+  .tri-brother-row {
+    margin-top: 2px;
+    gap: 5px;
+  }
+
+  .mini-brother-track {
+    height: 5px;
+  }
+
+  .mid-boss-meta {
+    margin-top: 1px;
+    font-size: 9.5px;
   }
 
   .boss-chip {
@@ -2596,10 +2637,10 @@ body {
 }
 
 
-/* 中期大 Boss「奶鸽」圣羽双段独立血条 */
+/* 中期大 Boss「奶鸽」无框圣羽双段独立血条 */
 .boss-bar-panel.naige-bar {
-  border-color: rgba(254, 240, 138, 0.52);
-  background: rgba(24, 31, 52, 0.88);
+  border: none;
+  background: transparent;
 }
 
 .boss-bar-panel.naige-bar .boss-hp-fill {
