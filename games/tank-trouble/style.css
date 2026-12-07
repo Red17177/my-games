@@ -1310,21 +1310,6 @@ body.touch-enabled .minimap-panel {
   }
 }
 
-/* Portrait phone: reserve lower area slightly so canvas sits nicely above thumbs */
-@media (orientation: portrait) and (max-width: 768px) {
-  body.touch-enabled .arena-wrap {
-    align-items: flex-start;
-    padding-top: 12px;
-    padding-bottom: 150px;
-  }
-
-  body.touch-enabled #gameCanvas {
-    max-height: calc(100dvh - 216px);
-  }
-}
-
-
-
 /* ==================== 合作打 Boss 模式专属顶部 HUD 血条 ==================== */
 .boss-hud-bar {
   position: absolute;
@@ -1441,4 +1426,155 @@ body.touch-enabled .minimap-panel {
 
 .boss-hud-bar.phase-2 .boss-hp-fill {
   background: linear-gradient(90deg, #e11d48, #ff2e63 45%, #f59e0b);
+}
+
+/* Portrait / narrow phone: place actions & compact single-row scoreboard directly above canvas without occlusion or clipping */
+@media (max-width: 768px) and (orientation: portrait), (max-width: 560px) {
+  .top-hud {
+    height: auto;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .brand {
+    display: none;
+  }
+
+  .hud-actions {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .hud-actions .hud-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 5px;
+    font-size: 11px;
+    white-space: nowrap;
+    text-align: center;
+  }
+
+  .scoreboard {
+    order: 2;
+    flex: 0 0 100%;
+    width: 100%;
+    justify-content: stretch;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .scoreboard::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scoreboard:empty {
+    display: none;
+  }
+
+  .score-pill {
+    flex: 1 1 0;
+    min-width: 70px;
+    padding: 3px 6px;
+    gap: 5px;
+    border-radius: 6px;
+  }
+
+  .score-swatch {
+    width: 4px;
+    height: 18px;
+    border-radius: 2px;
+  }
+
+  .score-meta {
+    gap: 0;
+    min-width: 0;
+  }
+
+  .score-name {
+    font-size: 10px;
+    letter-spacing: 0.2px;
+  }
+
+  .score-weapon {
+    font-size: 8.5px;
+  }
+
+  .score-val {
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .arena-wrap {
+    align-items: flex-start;
+    padding: 6px 6px 8px;
+  }
+
+  .canvas-stage {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .boss-hud-bar {
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    width: 100%;
+    padding: 6px 10px 7px;
+    border-radius: 9px;
+    flex-shrink: 0;
+  }
+
+  .boss-hud-top {
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .boss-phase-badge {
+    padding: 1px 5px;
+    font-size: 9px;
+  }
+
+  .boss-hud-name {
+    font-size: 10.5px;
+  }
+
+  .boss-skill-tag {
+    padding: 1px 6px;
+    font-size: 9px;
+  }
+
+  .boss-hp-text {
+    font-size: 10.5px;
+  }
+
+  .boss-hp-track {
+    height: 8px;
+  }
+
+  #gameCanvas {
+    max-width: 100%;
+    max-height: calc(100dvh - 108px);
+    flex-shrink: 1;
+    min-height: 0;
+  }
+
+  body.touch-enabled .arena-wrap {
+    align-items: flex-start;
+    padding-top: 6px;
+    padding-bottom: 136px;
+  }
+
+  body.touch-enabled #gameCanvas {
+    max-height: calc(100dvh - 244px);
+  }
 }

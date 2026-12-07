@@ -53,14 +53,16 @@
   var skillState = {
     orbitAngle: 0,
     orbitBlades: [],
-    projectiles: [],      // 追踪飞镖(dart) & 回旋大镰刀/战斧(boomerang)
+    slashArcs: [],        // 狂风斩击近战弧形刀光特效
+    slashQueue: [],       // 狂风斩击多段连斩队列
+    projectiles: [],      // 回旋大镰刀/战斧(boomerang)
     blizzards: [],        // 极寒暴风雪漩涡
     thunderBolts: [],     // 天罚雷霆落雷视觉柱
     flameTrails: [],      // 烈焰路径余烬
     sonicOrbs: [],        // 声波反弹球（视野内弹射割草）
     flameRing: { active: false, radius: 0 },
     timers: {
-      dart: 0.4,
+      galeSlash: 0.25,
       flameTick: 0,
       flameTrailDrop: 0,
       blizzard: 1.2,
@@ -273,6 +275,7 @@
       vy: 0,
       radius: pCfg.radius || 15,
       facing: 1,
+      aimAngle: 0,
       isMoving: false,
       walkPhase: 0,
 
@@ -429,6 +432,8 @@
     player = createFreshPlayer();
     skillState.orbitAngle = 0;
     skillState.orbitBlades = [];
+    skillState.slashArcs = [];
+    skillState.slashQueue = [];
     skillState.projectiles = [];
     skillState.blizzards = [];
     skillState.thunderBolts = [];
@@ -436,7 +441,7 @@
     skillState.sonicOrbs = [];
     skillState.flameRing = { active: false, radius: 0 };
     skillState.timers = {
-      dart: 0.35,
+      galeSlash: 0.25,
       flameTick: 0,
       flameTrailDrop: 0,
       blizzard: 1.0,
@@ -559,6 +564,26 @@
     }
 
     if (leveled > 0) {
+      // 升级自动回复配置比例的最大生命值（默认 14%）并飘出醒目绿色 +HP 数字
+      var lvHealPct = (cfg.PLAYER && cfg.PLAYER.levelUpHealPct != null) ? cfg.PLAYER.levelUpHealPct : 0.14;
+      var rawLvHeal = Math.max(1, Math.round(player.maxHp * lvHealPct * leveled));
+      var hpBefore = player.hp;
+      healPlayer(rawLvHeal);
+      var actualLvHeal = Math.max(0, Math.round(player.hp - hpBefore));
+      var displayHeal = actualLvHeal > 0 ? actualLvHeal : rawLvHeal;
+      var W = global.NaiwaWorld;
+      if (W) {
+        W.spawnRing(player.x, player.y, 96, '#4ADE80', 4, 0.36);
+        W.spawnBurst(player.x, player.y, 8, '#86EFAC', 120, 'dot');
+        W.spawnFloatingText(
+          player.x,
+          player.y - 34,
+          '+' + displayHeal + ' HP',
+          '#4ADE80',
+          true
+        );
+      }
+
       levelUpState.pendingCount += leveled;
       if (!levelUpState.open) {
         openLevelUpModal();
@@ -882,6 +907,7 @@
   function findNearestEnemy(enemies, x, y, maxDist, excludeSet) {
     var best = null;
     var bestD2 = (maxDist || 900) * (maxDist || 900);
+    var peacefulMaxD2 = 220 * 220; // 未惊扰的沉睡终极 Boss 与和平驻守彩蛋仅在极近距离才允许自动锁敌，防止屏幕外误开怪
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
       if (!e || e.dead) continue;
@@ -889,6 +915,9 @@
       var dx = e.x - x;
       var dy = e.y - y;
       var d2 = dx * dx + dy * dy;
+      if ((e.isSleepingFinal || (e.bossCategory === 'easter' && e.peaceful)) && d2 > peacefulMaxD2) {
+        continue;
+      }
       if (d2 < bestD2) {
         bestD2 = d2;
         best = e;
@@ -945,7 +974,13 @@
     return def.levels[Math.min(lv, def.levels.length) - 1];
   }
 
-  function triggerAttackAnim(type, duration, angle, color, priority) {
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= TWO_PI;
+    while (a < -Math.PI) a += TWO_PI;
+    return a;
+  }
+
+  function triggerAttackAnim(type, duration, angle, color, priority, sweepDir) {
     if (!player) return;
     var dur = duration || 0.24;
     var prio = priority || 1;
@@ -957,8 +992,124 @@
       duration: dur,
       angle: typeof angle === 'number' ? angle : (player.facing < 0 ? Math.PI : 0),
       color: color || '#38BDF8',
-      priority: prio
+      priority: prio,
+      sweepDir: sweepDir === -1 ? -1 : 1
     };
+  }
+
+  /* ------------------------------------------------------------------------
+     主动技能 2 核心执行器：狂风斩击 (gale_slash) 单段挥砍
+     - 扇形/半圆近战大范围刀光 + 强力击退 + 自动割草 + 宝箱破坏钩子 + 火柴人挥砍联动
+     ------------------------------------------------------------------------ */
+  function executeGaleSlash(spec, enemies, elapsedSec, callbacks) {
+    if (!player || player.dead) return;
+    var W = global.NaiwaWorld;
+    var A = global.NaiwaAudio;
+    var area = player.areaMult;
+
+    var range = spec.range * area;
+    var arcRad = (spec.arcDeg * Math.PI) / 180;
+    var halfArc = arcRad * 0.5;
+    var angle = spec.angle;
+    var sweepDir = spec.sweepDir || 1;
+    var isFinisher = !!spec.isFinisher;
+    var arcDuration = isFinisher ? 0.28 : 0.23;
+
+    // 同步驱动火柴人挥砍联动动作
+    triggerAttackAnim(
+      'slash',
+      Math.max(0.20, arcDuration * 0.95),
+      angle,
+      isFinisher ? '#FACC15' : '#F43F5E',
+      3,
+      sweepDir
+    );
+
+    // 播放凌厉挥砍破风音效
+    if (A) {
+      if (A.playSlash) A.playSlash(isFinisher);
+      else if (A.playGrassCut) A.playGrassCut();
+    }
+
+    // 推入可视化刀光特效
+    skillState.slashArcs.push({
+      x: player.x,
+      y: player.y,
+      angle: angle,
+      arcRad: arcRad,
+      range: range,
+      sweepDir: sweepDir,
+      timer: arcDuration,
+      maxTimer: arcDuration,
+      comboIndex: spec.comboIndex || 0,
+      isFinisher: isFinisher,
+      color: isFinisher ? '#F59E0B' : '#F43F5E',
+      edgeColor: isFinisher ? '#FEF08A' : '#FDA4AF',
+      coreColor: '#FFFFFF'
+    });
+    if (skillState.slashArcs.length > 10) {
+      skillState.slashArcs.shift();
+    }
+
+    // 扇形区域自动割草（沿刀光弧面多点采样，一刀割倒整片高草）
+    if (W && spec.cutGrass !== false) {
+      var sampleSteps = Math.max(4, Math.ceil(spec.arcDeg / 38));
+      var cutR = Math.max(30, range * 0.34);
+      W.cutGrassInCircle(
+        player.x + Math.cos(angle) * (range * 0.36),
+        player.y + Math.sin(angle) * (range * 0.36),
+        cutR,
+        elapsedSec
+      );
+      for (var gs = 0; gs <= sampleSteps; gs++) {
+        var frac = sampleSteps > 0 ? (gs / sampleSteps) : 0.5;
+        var ga = angle - halfArc + frac * arcRad;
+        W.cutGrassInCircle(
+          player.x + Math.cos(ga) * (range * 0.68),
+          player.y + Math.sin(ga) * (range * 0.68),
+          cutR * 0.95,
+          elapsedSec
+        );
+      }
+
+      // 预留宝箱近战扇形破坏接口（下一轮 world.js 实装宝箱时无缝联动）
+      if (W.damageChestsInArc) {
+        var chestDmg = Math.max(1, Math.round(spec.damage * player.damageMult));
+        W.damageChestsInArc(player.x, player.y, range, angle, halfArc, chestDmg);
+      }
+    }
+
+    // 扇形范围内敌人群体命中判定 + 强力击退 + 刀花溅射
+    var hitCount = 0;
+    for (var ei = 0; ei < enemies.length; ei++) {
+      var en = enemies[ei];
+      if (!en || en.dead) continue;
+      var er = en.radius || 14;
+      var dx = en.x - player.x;
+      var dy = en.y - player.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist > range + er) continue;
+
+      var inArc = (dist <= er + 26); // 贴脸必中，杜绝零距离漏刀
+      if (!inArc) {
+        var angDiff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - angle));
+        var angularPad = Math.asin(Math.min(1, er / Math.max(1, dist)));
+        inArc = angDiff <= (halfArc + angularPad);
+      }
+      if (!inArc) continue;
+
+      hitCount++;
+      dealDamage(en, spec.damage, {
+        color: isFinisher ? '#FDE047' : '#FDA4AF',
+        knockback: en.isBoss ? Math.round(spec.knockback * 0.14) : spec.knockback,
+        originX: player.x,
+        originY: player.y
+      }, callbacks);
+
+      if (W && hitCount <= 6) {
+        W.spawnBurst(en.x, en.y, 4, isFinisher ? '#FEF08A' : '#FDA4AF', 165, 'dot');
+      }
+    }
   }
 
   /* ========================================================================
@@ -997,6 +1148,9 @@
 
     var moving = Math.hypot(player.vx, player.vy) > 4;
     player.isMoving = moving;
+    if (moving) {
+      player.aimAngle = Math.atan2(player.vy, player.vx);
+    }
     if (Math.abs(mx) > 0.08) {
       player.facing = mx < 0 ? -1 : 1;
     }
@@ -1104,39 +1258,86 @@
     }
 
     /* ----------------------------------------------------------------------
-       主动技能 2：追踪飞镖 (homing_dart) — 锁敌连射 + 穿透 + 顺便割草
+       主动技能 2：狂风斩击 (gale_slash) — 大范围近战扇形/半圆连斩 + 强力击退 + 割草
        ---------------------------------------------------------------------- */
-    var dartCfg = getActiveLvCfg('homing_dart');
-    if (dartCfg) {
-      skillState.timers.dart -= dt;
-      if (skillState.timers.dart <= 0) {
-        var firstTarget = findNearestEnemy(enemies, player.x, player.y, 760);
-        if (firstTarget) {
-          skillState.timers.dart = dartCfg.cooldown * cdMult;
-          var baseAngle = Math.atan2(firstTarget.y - player.y, firstTarget.x - player.x);
-          triggerAttackAnim('throw', 0.22, baseAngle, '#F87171', 2);
-          var spread = dartCfg.count > 1 ? 0.16 : 0;
-          for (var di = 0; di < dartCfg.count; di++) {
-            var offset = (di - (dartCfg.count - 1) * 0.5) * spread;
-            var a = baseAngle + offset;
-            skillState.projectiles.push({
-              kind: 'dart',
-              x: player.x,
-              y: player.y,
-              vx: Math.cos(a) * dartCfg.speed,
-              vy: Math.sin(a) * dartCfg.speed,
-              angle: a,
-              speed: dartCfg.speed,
-              damage: dartCfg.damage,
-              pierce: dartCfg.pierce,
-              size: 11 * area,
-              life: 1.75,
-              hitMap: {}
-            });
+    var galeCfg = getActiveLvCfg('gale_slash');
+    if (galeCfg) {
+      skillState.timers.galeSlash -= dt;
+      if (skillState.timers.galeSlash <= 0) {
+        skillState.timers.galeSlash = Math.max(0.28, galeCfg.cooldown * cdMult);
+
+        // 优先沿主角面朝方向挥砍；静止时若近身存在目标则自动顺势朝向最近目标
+        var slashBaseAngle = typeof player.aimAngle === 'number'
+          ? player.aimAngle
+          : (player.facing < 0 ? Math.PI : 0);
+        if (!player.isMoving) {
+          var nearTarget = findNearestEnemy(enemies, player.x, player.y, (galeCfg.range || 120) * area * 1.45);
+          if (nearTarget) {
+            slashBaseAngle = Math.atan2(nearTarget.y - player.y, nearTarget.x - player.x);
           }
-        } else {
-          skillState.timers.dart = 0.2;
         }
+
+        var totalSlashes = galeCfg.slashes || 1;
+        var interval = (galeCfg.slashInterval || 0.12) * Math.max(0.65, cdMult);
+
+        for (var si = 0; si < totalSlashes; si++) {
+          var segAngle = slashBaseAngle;
+          var segSweep = (si % 2 === 0) ? 1 : -1;
+          var rangeScale = 1.0;
+          var dmgScale = 1.0;
+          var isFinisher = (totalSlashes >= 3 && si === totalSlashes - 1);
+
+          if (totalSlashes === 3) {
+            // 3 连斩：正面顺斩 -> 背后反斩 -> 正面强化重斩
+            if (si === 1) segAngle = slashBaseAngle + Math.PI;
+            if (si === 2) { rangeScale = 1.10; dmgScale = 1.15; }
+          } else if (totalSlashes >= 4) {
+            // 4 连斩（满级）：正面 -> 背后 -> 正面重斩 -> 背后终结巨斩，前后 360° 无死角横扫
+            if (si === 1) segAngle = slashBaseAngle + Math.PI;
+            if (si === 2) { rangeScale = 1.08; dmgScale = 1.10; }
+            if (si === 3) { segAngle = slashBaseAngle + Math.PI; rangeScale = 1.16; dmgScale = 1.22; }
+          }
+
+          var slashSpec = {
+            delay: si * interval,
+            angle: segAngle,
+            sweepDir: segSweep,
+            range: galeCfg.range * rangeScale,
+            arcDeg: isFinisher ? Math.min(260, galeCfg.arcDeg + 24) : galeCfg.arcDeg,
+            damage: galeCfg.damage * dmgScale,
+            knockback: isFinisher ? galeCfg.knockback * 1.18 : galeCfg.knockback,
+            cutGrass: galeCfg.cutGrass !== false,
+            comboIndex: si,
+            isFinisher: isFinisher
+          };
+
+          if (si === 0) {
+            executeGaleSlash(slashSpec, enemies, elapsedSec, callbacks);
+          } else {
+            skillState.slashQueue.push(slashSpec);
+          }
+        }
+      }
+    }
+
+    // 处理多段连斩延迟队列（保持紧随主角当前位置挥出）
+    for (var sqi = skillState.slashQueue.length - 1; sqi >= 0; sqi--) {
+      var queued = skillState.slashQueue[sqi];
+      queued.delay -= dt;
+      if (queued.delay <= 0) {
+        skillState.slashQueue.splice(sqi, 1);
+        executeGaleSlash(queued, enemies, elapsedSec, callbacks);
+      }
+    }
+
+    // 更新近战刀光特效生命周期（微微跟随主角位移保持一体感）
+    for (var sai = skillState.slashArcs.length - 1; sai >= 0; sai--) {
+      var sa = skillState.slashArcs[sai];
+      sa.timer -= dt;
+      sa.x = player.x;
+      sa.y = player.y;
+      if (sa.timer <= 0) {
+        skillState.slashArcs.splice(sai, 1);
       }
     }
 
@@ -1260,6 +1461,7 @@
             timer: blizCfg.duration,
             tickTimer: 0.08
           });
+          if (skillState.blizzards.length > 12) skillState.blizzards.shift();
         }
         triggerAttackAnim('cast', 0.30, blizCastAngle, '#60A5FA', 2);
       }
@@ -1289,6 +1491,7 @@
             bounces: 5,
             hitCd: {}
           });
+          if (skillState.sonicOrbs.length > 12) skillState.sonicOrbs.shift();
         }
       }
     }
@@ -1499,7 +1702,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       更新飞行投射物（追踪飞镖 + 回旋大镰刀/战斧）
+       更新飞行投射物（回旋大镰刀/战斧）
        ---------------------------------------------------------------------- */
     for (var pi = skillState.projectiles.length - 1; pi >= 0; pi--) {
       var pr = skillState.projectiles[pi];
@@ -1509,52 +1712,7 @@
         continue;
       }
 
-      if (pr.kind === 'dart') {
-        // 轻微追踪最近未命中目标
-        var lock = findNearestEnemy(enemies, pr.x, pr.y, 340, pr.hitMap);
-        if (lock) {
-          var desired = Math.atan2(lock.y - pr.y, lock.x - pr.x);
-          var diff = desired - pr.angle;
-          while (diff > Math.PI) diff -= TWO_PI;
-          while (diff < -Math.PI) diff += TWO_PI;
-          var maxTurn = 4.6 * dt;
-          pr.angle += clamp(diff, -maxTurn, maxTurn);
-          pr.vx = Math.cos(pr.angle) * pr.speed;
-          pr.vy = Math.sin(pr.angle) * pr.speed;
-        }
-        pr.x += pr.vx * dt;
-        pr.y += pr.vy * dt;
-
-        // 飞镖掠过也顺便割草
-        if (W) W.cutGrassInCircle(pr.x, pr.y, pr.size * 0.9, elapsedSec);
-
-        var consumed = false;
-        for (var dei = 0; dei < enemies.length; dei++) {
-          var den = enemies[dei];
-          if (!den || den.dead || pr.hitMap[den.uid]) continue;
-          var drr = pr.size + (den.radius || 14);
-          var ddx = den.x - pr.x;
-          var ddy = den.y - pr.y;
-          if (ddx * ddx + ddy * ddy <= drr * drr) {
-            pr.hitMap[den.uid] = true;
-            dealDamage(den, pr.damage, {
-              color: '#FCA5A5',
-              knockback: den.isBoss ? 3 : 16,
-              originX: pr.x - pr.vx * 0.05,
-              originY: pr.y - pr.vy * 0.05
-            }, callbacks);
-            pr.pierce--;
-            if (pr.pierce <= 0) {
-              consumed = true;
-              break;
-            }
-          }
-        }
-        if (consumed) {
-          skillState.projectiles.splice(pi, 1);
-        }
-
-      } else if (pr.kind === 'boomerang') {
+      if (pr.kind === 'boomerang') {
         if (!pr.returning) {
           var step = pr.speed * dt;
           pr.x += pr.vx * dt;
@@ -1603,41 +1761,88 @@
   }
 
   /* ========================================================================
-     8. 补充技能特效渲染（烈焰路径余烬 & 声波反弹球）
+     8. 补充技能特效渲染（离屏贴图缓存：烈焰路径余烬 & 声波反弹球）
      ======================================================================== */
+  var flameTrailSprite = null;
+  var sonicOrbSprite = null;
+
+  function getFlameTrailSprite() {
+    if (flameTrailSprite) return flameTrailSprite;
+    if (typeof document === 'undefined') return null;
+    var c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    var gctx = c.getContext('2d');
+    if (!gctx) return null;
+    var g = gctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+    g.addColorStop(0.5, 'rgba(249, 115, 22, 0.52)');
+    g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    gctx.fillStyle = g;
+    gctx.beginPath();
+    gctx.arc(32, 32, 30, 0, TWO_PI);
+    gctx.fill();
+    flameTrailSprite = c;
+    return c;
+  }
+
+  function getSonicOrbSprite() {
+    if (sonicOrbSprite) return sonicOrbSprite;
+    if (typeof document === 'undefined') return null;
+    var c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    var gctx = c.getContext('2d');
+    if (!gctx) return null;
+    var og = gctx.createRadialGradient(26, 26, 3, 32, 32, 30);
+    og.addColorStop(0, '#FFFFFF');
+    og.addColorStop(0.45, '#7DD3FC');
+    og.addColorStop(0.82, 'rgba(56, 189, 248, 0.65)');
+    og.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    gctx.fillStyle = og;
+    gctx.beginPath();
+    gctx.arc(32, 32, 30, 0, TWO_PI);
+    gctx.fill();
+    sonicOrbSprite = c;
+    return c;
+  }
+
   function renderExtraEffects(ctx, time) {
-    // 烈焰路径余烬
+    // 烈焰路径余烬（复用离屏贴图）
+    var flameSpr = getFlameTrailSprite();
     for (var i = 0; i < skillState.flameTrails.length; i++) {
       var tr = skillState.flameTrails[i];
       var alpha = Math.min(1, tr.timer / 0.55);
       var flicker = 0.88 + Math.sin(time * 18 + i * 2.1) * 0.12;
+      var rad = tr.radius * flicker;
       ctx.save();
       ctx.globalAlpha = alpha * 0.85;
-      var g = ctx.createRadialGradient(tr.x, tr.y, 2, tr.x, tr.y, tr.radius * flicker);
-      g.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
-      g.addColorStop(0.5, 'rgba(249, 115, 22, 0.52)');
-      g.addColorStop(1, 'rgba(220, 38, 38, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(tr.x, tr.y, tr.radius * flicker, 0, TWO_PI);
-      ctx.fill();
+      if (flameSpr) {
+        ctx.drawImage(flameSpr, tr.x - rad, tr.y - rad, rad * 2, rad * 2);
+      } else {
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, rad, 0, TWO_PI);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
-    // 声波反弹球
+    // 声波反弹球（复用离屏贴图）
+    var orbSpr = getSonicOrbSprite();
     for (var j = 0; j < skillState.sonicOrbs.length; j++) {
       var orb = skillState.sonicOrbs[j];
+      var orbDrawR = orb.radius * 1.45;
       ctx.save();
       ctx.translate(orb.x, orb.y);
-      var og = ctx.createRadialGradient(-3, -3, 2, 0, 0, orb.radius * 1.45);
-      og.addColorStop(0, '#FFFFFF');
-      og.addColorStop(0.45, '#7DD3FC');
-      og.addColorStop(0.82, 'rgba(56, 189, 248, 0.65)');
-      og.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = og;
-      ctx.beginPath();
-      ctx.arc(0, 0, orb.radius * 1.45, 0, TWO_PI);
-      ctx.fill();
+      if (orbSpr) {
+        ctx.drawImage(orbSpr, -orbDrawR, -orbDrawR, orbDrawR * 2, orbDrawR * 2);
+      } else {
+        ctx.fillStyle = '#7DD3FC';
+        ctx.beginPath();
+        ctx.arc(0, 0, orbDrawR, 0, TWO_PI);
+        ctx.fill();
+      }
 
       ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
       ctx.lineWidth = 2;

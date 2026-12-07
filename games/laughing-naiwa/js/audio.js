@@ -337,6 +337,33 @@
     return true;
   }
 
+  function suspend() {
+    stopCurrentLaugh();
+    if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+      ctx.suspend().catch(function () {});
+    }
+  }
+
+  function resume() {
+    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      ctx.resume().catch(function () {});
+    }
+  }
+
+  function bindAutoDisconnect(srcNode, nodes) {
+    if (!srcNode) return;
+    srcNode.onended = function () {
+      try { srcNode.disconnect(); } catch (e) {}
+      if (Array.isArray(nodes)) {
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i] && typeof nodes[i].disconnect === 'function') {
+            try { nodes[i].disconnect(); } catch (e2) {}
+          }
+        }
+      }
+    };
+  }
+
   function updateReverbMix(extraReverb) {
     if (!ctx || !wetGain || !dryGain) return;
     var extra = typeof extraReverb === 'number' ? extraReverb : 0;
@@ -559,6 +586,7 @@
     src.connect(bp);
     bp.connect(g);
     g.connect(voiceWarmFilter || voiceBus);
+    bindAutoDisconnect(src, [bp, g]);
     src.start(start, Math.random() * 0.9, d + 0.02);
     trackNode(src, start + d + 0.03);
   }
@@ -655,6 +683,7 @@
       vib.connect(vibGain);
       vibGain.connect(osc.frequency);
       vibGain.connect(subOsc.frequency);
+      bindAutoDisconnect(vib, [vibGain]);
       vib.start(start);
       vib.stop(start + dur + 0.03);
       trackNode(vib, start + dur + 0.03);
@@ -674,6 +703,7 @@
       ringGain.connect(ringAmp.gain);
       envGain.connect(ringAmp);
       voiceOutNode = ringAmp;
+      bindAutoDisconnect(ringCarrier, [ringGain, ringAmp]);
       ringCarrier.start(start);
       ringCarrier.stop(start + dur + 0.03);
       trackNode(ringCarrier, start + dur + 0.03);
@@ -709,12 +739,15 @@
       nSrc.connect(nFilter);
       nFilter.connect(nGain);
       nGain.connect(dest);
+      bindAutoDisconnect(nSrc, [nFilter, nGain]);
       nSrc.start(start, Math.random() * 1.1, dur + 0.02);
       trackNode(nSrc, start + dur + 0.03);
     }
 
     voiceOutNode.connect(dest);
 
+    bindAutoDisconnect(osc, [oscGain, glottalLp, f1, f2, f1Gain, f2Gain, envGain]);
+    bindAutoDisconnect(subOsc, [subGain]);
     osc.start(start);
     subOsc.start(start);
     osc.stop(start + dur + 0.03);
@@ -759,6 +792,8 @@
     raspGain.connect(bp);
     bp.connect(g);
     g.connect(dest);
+    bindAutoDisconnect(osc, [bp, g]);
+    bindAutoDisconnect(rasp, [raspGain]);
     osc.start(start);
     rasp.start(start);
     osc.stop(start + dur + 0.02);
@@ -780,6 +815,7 @@
       ns.connect(nf);
       nf.connect(ng);
       ng.connect(dest);
+      bindAutoDisconnect(ns, [nf, ng]);
       ns.start(start, Math.random(), dur + 0.02);
       trackNode(ns, start + dur + 0.03);
     }
@@ -820,6 +856,8 @@
     osc.connect(bp);
     bp.connect(g);
     g.connect(dest);
+    bindAutoDisconnect(osc, [bp, g]);
+    bindAutoDisconnect(vib, [vibG]);
     osc.start(start);
     vib.start(start);
     osc.stop(start + d + 0.025);
@@ -1092,6 +1130,7 @@
     g.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
     osc.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(osc, [g]);
     osc.start(start);
     osc.stop(start + 0.1);
   }
@@ -1120,6 +1159,7 @@
 
     osc.connect(bodyGain);
     bodyGain.connect(sfxBus);
+    bindAutoDisconnect(osc, [bodyGain]);
     osc.start(now);
     osc.stop(now + 0.22);
 
@@ -1140,6 +1180,7 @@
       n.connect(f);
       f.connect(ng);
       ng.connect(sfxBus);
+      bindAutoDisconnect(n, [f, ng]);
       n.start(now, Math.random(), 0.06);
     }
   }
@@ -1171,6 +1212,7 @@
       ns.connect(hp);
       hp.connect(ng);
       ng.connect(sfxBus);
+      bindAutoDisconnect(ns, [hp, ng]);
       ns.start(now, Math.random(), dur + 0.02);
       return;
     }
@@ -1203,6 +1245,8 @@
     osc.connect(lp);
     lp.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(osc, [lp, g]);
+    bindAutoDisconnect(flutter, [flGain]);
     osc.start(now);
     flutter.start(now);
     osc.stop(now + fDur + 0.02);
@@ -1247,6 +1291,8 @@
     osc.connect(nasal);
     nasal.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(osc, [nasal, g]);
+    bindAutoDisconnect(vib, [vibG]);
 
     osc.start(now);
     vib.start(now);
@@ -1276,6 +1322,7 @@
     ns.connect(bp);
     bp.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(ns, [bp, g]);
     ns.start(now, Math.random(), 0.085);
   }
 
@@ -1297,6 +1344,7 @@
 
     osc.connect(g);
     g.connect(voiceBus); // 走 voiceBus 以享受混响
+    bindAutoDisconnect(osc, [g]);
     osc.start(now);
     osc.stop(now + 0.23);
   }
@@ -1319,6 +1367,7 @@
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     osc.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(osc, [g]);
     osc.start(now);
     osc.stop(now + 0.19);
 
@@ -1336,6 +1385,7 @@
       ns.connect(hp);
       hp.connect(ng);
       ng.connect(sfxBus);
+      bindAutoDisconnect(ns, [hp, ng]);
       ns.start(now + 0.12, Math.random(), 0.26);
     }
   }
@@ -1357,6 +1407,7 @@
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
     osc.connect(g);
     g.connect(sfxBus);
+    bindAutoDisconnect(osc, [g]);
     osc.start(now);
     osc.stop(now + 0.1);
   }
@@ -1379,6 +1430,7 @@
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
       osc.connect(g);
       g.connect(sfxBus);
+      bindAutoDisconnect(osc, [g]);
       osc.start(t);
       osc.stop(t + 0.3);
     }
@@ -1651,6 +1703,8 @@
   global.LaughAudio = {
     init: init,
     ensureRunning: ensureRunning,
+    suspend: suspend,
+    resume: resume,
     playLaugh: playLaugh,
     stopCurrentLaugh: stopCurrentLaugh,
     playBellySlap: playBellySlap,

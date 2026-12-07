@@ -40,10 +40,30 @@
       this.coopEndTimer = 0;
     }
 
+    clearTransientState() {
+      if (this.boss && typeof this.boss.resetTransientState === 'function') {
+        this.boss.resetTransientState();
+      }
+      this.projectiles = [];
+      this.pickups = [];
+      if (this.effects && typeof this.effects.reset === 'function') {
+        this.effects.reset();
+      }
+      this.roundEnding = false;
+      this.roundEndTimer = 0;
+      this.roundResolved = false;
+      this.coopResult = null;
+      this.coopEndTimer = 0;
+    }
+
     initRound(roster, mazeSizeKey, roundNumber, seed, roundOpts) {
       const opts = roundOpts || {};
       this.mode = opts.mode || 'solo';
       this.coopDifficulty = opts.difficulty || 'normal';
+
+      this.clearTransientState();
+      this.boss = null;
+      this.coopStats = null;
 
       if (this.mode === 'coopBoss' && TT.BossArenaMap) {
         const mapPreset = Object.assign(
@@ -60,21 +80,12 @@
         this.maze = new TT.Maze(preset);
       }
 
-      this.projectiles = [];
-      this.pickups = [];
-      this.effects.reset();
       this.inputSources = Object.create(null);
 
       this.tick = 0;
+      this.elapsed = 0;
       this.roundNumber = roundNumber || 1;
       this.pickupTimer = TT.Config.ROUND.pickupInitialDelay;
-      this.roundEnding = false;
-      this.roundEndTimer = 0;
-      this.roundResolved = false;
-      this.boss = null;
-      this.coopStats = null;
-      this.coopResult = null;
-      this.coopEndTimer = 0;
 
       const isCoop = this.mode === 'coopBoss';
       const coopCfg = (TT.Config && TT.Config.COOP_BOSS) || {};
@@ -184,6 +195,39 @@
       return this.tanks.filter(function (t) {
         return t.alive;
       });
+    }
+
+    damageTank(tank, amount, killerId, weaponId) {
+      if (!tank || !tank.alive) return;
+
+      // 经典模式保持 1 击必杀原样，仅合作打 Boss 模式走多点扣血与短暂无敌帧
+      if (this.mode !== 'coopBoss') {
+        this.destroyTank(tank, killerId, weaponId);
+        return;
+      }
+
+      if (tank.invulnTimer > 0) return;
+
+      const dmg = Math.max(1, Math.round(Number.isFinite(amount) ? amount : 1));
+      const curHp = tank.hp != null ? tank.hp : 1;
+      const nextHp = curHp - dmg;
+
+      if (nextHp > 0) {
+        const coopCfg = (TT.Config && TT.Config.COOP_BOSS) || {};
+        tank.hp = nextHp;
+        tank.invulnTimer = coopCfg.INVULN_DURATION || 0.9;
+        if (this.effects) {
+          this.effects.spawnWallSpark(tank.x, tank.y, 0, -1, '#ff4d6d');
+          this.effects.spawnPickupEffect(tank.x, tank.y - 16, '#ff4d6d', '-' + dmg + ' HP');
+          this.effects.addShake(dmg >= 2 ? 7 : 4.5);
+        }
+        if (TT.Audio) TT.Audio.playBounce();
+        return;
+      }
+
+      // 伤害致命：直接归零并走阵亡爆炸流程
+      tank.hp = 0;
+      this.destroyTank(tank, killerId, weaponId);
     }
 
     destroyTank(tank, killerId, weaponId) {
@@ -439,6 +483,8 @@
       this.lastFrameTime = performance.now();
       this.accumulator = 0;
       this.hudRefreshAccum = 0;
+      this.rafId = null;
+      this._boundLoop = this._loop.bind(this);
 
       this._initTouchControls();
       this._bindLobbyUI();
@@ -447,7 +493,7 @@
 
       // 在背景绘制一张待机演示迷宫，让大厅更有沉浸感
       this._renderPreviewBackdrop();
-      requestAnimationFrame(this._loop.bind(this));
+      this._restartLoop();
     }
 
     _cacheDom() {
@@ -1019,10 +1065,25 @@
       this.startRound();
     }
 
+    _restartLoop() {
+      if (this.rafId != null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.lastFrameTime = performance.now();
+      this.accumulator = 0;
+      this.hudRefreshAccum = 0;
+      this.rafId = requestAnimationFrame(this._boundLoop);
+    }
+
     startRound() {
       this._hideBanner();
       this.dom.pauseOverlay.classList.add('hidden');
       this.dom.matchOverOverlay.classList.add('hidden');
+      this.dom.btnPause.textContent = '⏸ 暂停';
+      this.betweenRoundsTimer = 0;
+      this.accumulator = 0;
+      this.hudRefreshAccum = 0;
 
       this.world.initRound(this.roster, this.mazeSizeKey, this.roundNumber, null, {
         mode: this.settings.mode,
@@ -1043,6 +1104,7 @@
       this._renderScoreboard();
       this._updateBossHud();
       this._syncTouchUI();
+      this._restartLoop();
 
       if (this.settings.mode === 'online' && this.netAdapter) {
         this.netAdapter.sendEvent('round_start', {
@@ -1063,6 +1125,10 @@
 
     returnToLobby() {
       this.state = 'lobby';
+      this.betweenRoundsTimer = 0;
+      this.accumulator = 0;
+      this.world.clearTransientState();
+      this.world.boss = null;
       this._hideBanner();
       this.dom.pauseOverlay.classList.add('hidden');
       this.dom.matchOverOverlay.classList.add('hidden');
@@ -1070,6 +1136,7 @@
       this.dom.btnPause.textContent = '⏸ 暂停';
       if (this.dom.bossHudBar) this.dom.bossHudBar.classList.add('hidden');
       this._syncTouchUI();
+      this._restartLoop();
     }
 
     _updateBossHud() {
@@ -1361,42 +1428,58 @@
     }
 
     _loop(now) {
+      this.rafId = null;
       const rawDt = (now - this.lastFrameTime) / 1000;
       this.lastFrameTime = now;
       const frameDt = Math.min(TT.Config.MAX_FRAME_DT, Math.max(0, rawDt));
 
-      if (this.state === 'playing') {
-        this.accumulator += frameDt;
-        const fixedDt = TT.Config.FIXED_DT;
-        while (this.accumulator >= fixedDt) {
-          this._stepSimulation(fixedDt);
-          this.accumulator -= fixedDt;
-          if (this.state !== 'playing') {
-            this.accumulator = 0;
-            break;
+      try {
+        if (this.state === 'playing') {
+          this.accumulator += frameDt;
+          const fixedDt = TT.Config.FIXED_DT;
+          let steps = 0;
+          while (this.accumulator >= fixedDt && steps < 8) {
+            steps++;
+            this._stepSimulation(fixedDt);
+            this.accumulator -= fixedDt;
+            if (this.state !== 'playing') {
+              this.accumulator = 0;
+              break;
+            }
           }
+          if (steps >= 8) {
+            this.accumulator = 0;
+          }
+
+          // 定期刷新顶部武器弹药状态与合作 Boss 血条
+          this.hudRefreshAccum += frameDt;
+          if (this.hudRefreshAccum >= 0.1) {
+            this.hudRefreshAccum = 0;
+            this._renderScoreboard();
+            this._updateBossHud();
+          }
+        } else if (this.state === 'betweenRounds') {
+          // 残局公告展示期间仍继续更新粒子爆炸余韵
+          this.world.effects.update(frameDt);
+          this.betweenRoundsTimer -= frameDt;
+          if (this.betweenRoundsTimer <= 0) {
+            this.startRound();
+          }
+        } else if (this.state === 'matchOver') {
+          this.world.effects.update(frameDt);
         }
 
-        // 定期刷新顶部武器弹药状态与合作 Boss 血条
-        this.hudRefreshAccum += frameDt;
-        if (this.hudRefreshAccum >= 0.1) {
-          this.hudRefreshAccum = 0;
-          this._renderScoreboard();
-          this._updateBossHud();
+        this.renderer.render(this.world, now / 1000);
+      } catch (err) {
+        if (typeof console !== 'undefined' && console.error) {
+          console.error('[TankTrouble] main loop error:', err);
         }
-      } else if (this.state === 'betweenRounds') {
-        // 残局公告展示期间仍继续更新粒子爆炸余韵
-        this.world.effects.update(frameDt);
-        this.betweenRoundsTimer -= frameDt;
-        if (this.betweenRoundsTimer <= 0) {
-          this.startRound();
-        }
-      } else if (this.state === 'matchOver') {
-        this.world.effects.update(frameDt);
+        this.accumulator = 0;
       }
 
-      this.renderer.render(this.world, now / 1000);
-      requestAnimationFrame(this._loop.bind(this));
+      if (this.rafId == null) {
+        this.rafId = requestAnimationFrame(this._boundLoop);
+      }
     }
   }
 

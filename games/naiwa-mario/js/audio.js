@@ -46,6 +46,32 @@
     return this.muted;
   };
 
+  SoundEngine.prototype.suspend = function () {
+    if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+      this.ctx.suspend().catch(function () {});
+    }
+  };
+
+  SoundEngine.prototype.resume = function () {
+    if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().catch(function () {});
+    }
+  };
+
+  SoundEngine.prototype._bindCleanup = function (srcNode, nodes) {
+    if (!srcNode) return;
+    srcNode.onended = function () {
+      try { srcNode.disconnect(); } catch (e) {}
+      if (Array.isArray(nodes)) {
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i] && typeof nodes[i].disconnect === 'function') {
+            try { nodes[i].disconnect(); } catch (e2) {}
+          }
+        }
+      }
+    };
+  };
+
   SoundEngine.prototype._tone = function (type, fStart, fEnd, startOffset, duration, vol) {
     var ctx = this.ensure();
     if (!ctx) return;
@@ -62,6 +88,7 @@
     gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
     osc.connect(gain);
     gain.connect(this.master);
+    this._bindCleanup(osc, [gain]);
     osc.start(t0);
     osc.stop(t0 + duration + 0.02);
   };
@@ -111,6 +138,8 @@
     osc.connect(gain);
     gain.connect(this.master);
 
+    this._bindCleanup(osc, [gain]);
+    this._bindCleanup(lfo, [lfoGain]);
     osc.start(now);
     lfo.start(now);
     osc.stop(now + 0.4);
@@ -142,6 +171,7 @@
     src.connect(filter);
     filter.connect(g);
     g.connect(this.master);
+    this._bindCleanup(src, [filter, g]);
     src.start(now);
     src.stop(now + 0.2);
   };
@@ -172,6 +202,7 @@
     src.connect(filter);
     filter.connect(g);
     g.connect(this.master);
+    this._bindCleanup(src, [filter, g]);
     src.start(now);
     src.stop(now + 0.25);
   };
@@ -192,6 +223,7 @@
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
     osc.connect(gain);
     gain.connect(this.master);
+    this._bindCleanup(osc, [gain]);
     osc.start(now);
     osc.stop(now + 0.44);
 
@@ -208,6 +240,7 @@
     src.connect(filter);
     filter.connect(ng);
     ng.connect(this.master);
+    this._bindCleanup(src, [filter, ng]);
     src.start(now);
     src.stop(now + 0.38);
 

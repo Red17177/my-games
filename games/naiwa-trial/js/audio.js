@@ -25,6 +25,40 @@
     return (global.performance && performance.now) ? performance.now() : Date.now();
   }
 
+  // 单次音频节点播放完毕后自动断开连接，防止移动端 Web Audio 节点图内存泄漏
+  function bindAutoDisconnect(sourceNode, nodes) {
+    if (!sourceNode) return;
+    sourceNode.onended = function () {
+      try { sourceNode.disconnect(); } catch (e) {}
+      if (nodes) {
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i]) {
+            try { nodes[i].disconnect(); } catch (e2) {}
+          }
+        }
+      }
+      sourceNode.onended = null;
+    };
+  }
+
+  function suspend() {
+    if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
+      try {
+        var p = ctx.suspend();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      } catch (e) {}
+    }
+  }
+
+  function resume() {
+    if (!muted && ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      try {
+        var p = ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      } catch (e) {}
+    }
+  }
+
   function initContext() {
     if (!AudioCtx) return null;
     if (!ctx) {
@@ -177,6 +211,7 @@
     bp.connect(gain);
     gain.connect(compressor);
 
+    bindAutoDisconnect(src, [bp, gain]);
     src.start(t, offset, 0.11);
   }
 
@@ -214,6 +249,7 @@
 
     osc.connect(gain);
     gain.connect(compressor);
+    bindAutoDisconnect(osc, [gain]);
     osc.start(t);
     osc.stop(t + 0.21);
 
@@ -228,6 +264,7 @@
       sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       spark.connect(sGain);
       sGain.connect(compressor);
+      bindAutoDisconnect(spark, [sGain]);
       spark.start(t + 0.03);
       spark.stop(t + 0.26);
     }
@@ -261,6 +298,8 @@
       osc2.connect(gain);
       gain.connect(compressor);
 
+      bindAutoDisconnect(osc, [osc2, gain]);
+      bindAutoDisconnect(osc2);
       osc.start(start);
       osc2.start(start);
       osc.stop(start + dur + 0.02);
@@ -294,6 +333,7 @@
     osc.connect(lp);
     lp.connect(gain);
     gain.connect(compressor);
+    bindAutoDisconnect(osc, [lp, gain]);
     osc.start(t);
     osc.stop(t + 0.22);
 
@@ -305,6 +345,7 @@
     nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
     nSrc.connect(nGain);
     nGain.connect(compressor);
+    bindAutoDisconnect(nSrc, [nGain]);
     nSrc.start(t, 0.1, 0.1);
   }
 
@@ -324,6 +365,7 @@
 
     osc.connect(gain);
     gain.connect(compressor);
+    bindAutoDisconnect(osc, [gain]);
     osc.start(t);
     osc.stop(t + 0.065);
   }
@@ -345,6 +387,7 @@
     pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.10);
     punch.connect(pGain);
     pGain.connect(compressor);
+    bindAutoDisconnect(punch, [pGain]);
     punch.start(t);
     punch.stop(t + 0.11);
 
@@ -358,6 +401,7 @@
     dGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
     ding.connect(dGain);
     dGain.connect(compressor);
+    bindAutoDisconnect(ding, [dGain]);
     ding.start(t);
     ding.stop(t + 0.16);
   }

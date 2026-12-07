@@ -95,6 +95,16 @@
   // 射线与 AABB 求交（Slab 法），返回 { t, nx, ny } 或 null
   // dir (dx, dy) 必须为单位向量
   function raycastAABB(ox, oy, dx, dy, maxDist, minX, minY, maxX, maxY) {
+    if (
+      !Number.isFinite(ox) ||
+      !Number.isFinite(oy) ||
+      !Number.isFinite(dx) ||
+      !Number.isFinite(dy) ||
+      !Number.isFinite(maxDist) ||
+      maxDist <= 0
+    ) {
+      return null;
+    }
     let tmin = -Infinity;
     let tmax = Infinity;
     let hitNx = 0;
@@ -159,6 +169,18 @@
 
   // 线段与圆求交，返回最近交点参数 t in [0, 1] 或 null
   function segmentCircleIntersect(x1, y1, x2, y2, cx, cy, r) {
+    if (
+      !Number.isFinite(x1) ||
+      !Number.isFinite(y1) ||
+      !Number.isFinite(x2) ||
+      !Number.isFinite(y2) ||
+      !Number.isFinite(cx) ||
+      !Number.isFinite(cy) ||
+      !Number.isFinite(r) ||
+      r < 0
+    ) {
+      return null;
+    }
     const dx = x2 - x1;
     const dy = y2 - y1;
     const fx = x1 - cx;
@@ -339,6 +361,28 @@
     const stopOnTank = opts.stopOnTank !== false;
     const rayPad = opts.rayPad != null ? opts.rayPad : 0.6;
 
+    if (
+      !maze ||
+      !maze.walls ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y) ||
+      !Number.isFinite(angle) ||
+      !Number.isFinite(maxLength) ||
+      maxLength <= 0
+    ) {
+      const safeX = Number.isFinite(x) ? x : 0;
+      const safeY = Number.isFinite(y) ? y : 0;
+      return {
+        points: [{ x: safeX, y: safeY }],
+        bounces: [],
+        hitTank: null,
+        hitAtBounce: 0
+      };
+    }
+
+    const safeMaxBounces = Number.isFinite(maxBounces)
+      ? Math.max(0, Math.min(32, Math.floor(maxBounces)))
+      : 0;
     const points = [{ x: x, y: y }];
     const bouncePoints = [];
     let curX = x;
@@ -347,11 +391,14 @@
     let dy = Math.sin(angle);
     let remaining = maxLength;
     let bounceCount = 0;
+    let guard = 0;
+    const maxSteps = safeMaxBounces + 6;
     let hitTank = null;
     let hitAtBounce = 0;
     const walls = maze.walls;
 
-    while (remaining > 1 && bounceCount <= maxBounces) {
+    while (remaining > 1 && bounceCount <= safeMaxBounces && guard < maxSteps) {
+      guard++;
       // 1. 先求射线与最近墙面的交点
       let bestWall = null;
       for (let i = 0; i < walls.length; i++) {
@@ -373,8 +420,10 @@
       }
 
       const segLen = bestWall ? bestWall.t : remaining;
+      if (!Number.isFinite(segLen) || segLen < 0) break;
       const endX = curX + dx * segLen;
       const endY = curY + dy * segLen;
+      if (!Number.isFinite(endX) || !Number.isFinite(endY)) break;
 
       // 2. 检测本段射线是否先命中坦克
       if (tanks && tanks.length > 0 && stopOnTank) {
@@ -393,7 +442,9 @@
         if (bestTank) {
           const hx = curX + (endX - curX) * bestTankT;
           const hy = curY + (endY - curY) * bestTankT;
-          points.push({ x: hx, y: hy });
+          if (Number.isFinite(hx) && Number.isFinite(hy)) {
+            points.push({ x: hx, y: hy });
+          }
           hitTank = bestTank;
           hitAtBounce = bounceCount;
           break;
@@ -405,19 +456,22 @@
       if (!bestWall) break;
 
       bouncePoints.push({ x: endX, y: endY, nx: bestWall.nx, ny: bestWall.ny });
-      remaining -= bestWall.t;
+      remaining -= Math.max(bestWall.t, 0.25);
       bounceCount++;
 
-      // 反射方向并微离墙面
+      // 反射方向并微离墙面（防止退化法线导致除零产生 NaN）
       const dot = dx * bestWall.nx + dy * bestWall.ny;
       dx -= 2 * dot * bestWall.nx;
       dy -= 2 * dot * bestWall.ny;
-      const invLen = 1 / Math.hypot(dx, dy);
+      const dirLen = Math.hypot(dx, dy);
+      if (!Number.isFinite(dirLen) || dirLen < 1e-8) break;
+      const invLen = 1 / dirLen;
       dx *= invLen;
       dy *= invLen;
 
       curX = endX + bestWall.nx * 0.4;
       curY = endY + bestWall.ny * 0.4;
+      if (!Number.isFinite(curX) || !Number.isFinite(curY)) break;
     }
 
     return {

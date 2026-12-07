@@ -24,23 +24,37 @@
 
   // 对单条直线射线求与墙体的最近交点（用于 Boss 蓄力毁灭激光，掩体可完全格挡）
   function raycastWallsFirst(ox, oy, angle, maxLen, maze) {
+    const safeOx = Number.isFinite(ox) ? ox : 0;
+    const safeOy = Number.isFinite(oy) ? oy : 0;
+    const safeAngle = Number.isFinite(angle) ? angle : Math.PI;
+    const safeMaxLen = Number.isFinite(maxLen) && maxLen > 0 ? maxLen : 1500;
+    const dx = Math.cos(safeAngle);
+    const dy = Math.sin(safeAngle);
+
+    if (!maze || !maze.walls || !TT.Physics) {
+      return {
+        x: safeOx + dx * safeMaxLen,
+        y: safeOy + dy * safeMaxLen,
+        dist: safeMaxLen,
+        hitWall: false
+      };
+    }
+
     const P = TT.Physics;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
-    let bestT = maxLen;
+    let bestT = safeMaxLen;
     let hitWall = false;
     const walls = maze.walls;
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
-      const hit = P.raycastAABB(ox, oy, dx, dy, bestT, w.x, w.y, w.x + w.w, w.y + w.h);
-      if (hit && hit.t < bestT) {
+      const hit = P.raycastAABB(safeOx, safeOy, dx, dy, bestT, w.x, w.y, w.x + w.w, w.y + w.h);
+      if (hit && Number.isFinite(hit.t) && hit.t >= 0 && hit.t < bestT) {
         bestT = hit.t;
         hitWall = true;
       }
     }
     return {
-      x: ox + dx * bestT,
-      y: oy + dy * bestT,
+      x: safeOx + dx * bestT,
+      y: safeOy + dy * bestT,
       dist: bestT,
       hitWall: hitWall
     };
@@ -106,6 +120,17 @@
       ];
       this.patrolIdx = 0;
       this.patrolWait = 0.6;
+    }
+
+    resetTransientState() {
+      this.activeSkill = null;
+      this.skillBanner = null;
+      this.summonPortals = [];
+      this.dyingTimer = 0;
+      this.deathBurstTimer = 0;
+      this.hitFlash = 0;
+      this.recoil = 0;
+      this.sideRecoil = 0;
     }
 
     getAlliedTargets(world) {
@@ -455,14 +480,16 @@
           sk.nextVolleyAt += 0.42;
         }
       } else if (sk.type === 'laser') {
-        if (sk.timer < sk.lockTime) {
+        if (sk.timer < sk.lockTime && Number.isFinite(this.turretAngle)) {
           sk.aimAngle = this.turretAngle;
         }
-        const muzzleX = this.x + Math.cos(sk.aimAngle) * (this.barrelLength + 4);
-        const muzzleY = this.y + Math.sin(sk.aimAngle) * (this.barrelLength + 4);
+        const aimAngle = Number.isFinite(sk.aimAngle) ? sk.aimAngle : this.turretAngle || Math.PI;
+        sk.aimAngle = aimAngle;
+        const muzzleX = this.x + Math.cos(aimAngle) * (this.barrelLength + 4);
+        const muzzleY = this.y + Math.sin(aimAngle) * (this.barrelLength + 4);
         sk.muzzleX = muzzleX;
         sk.muzzleY = muzzleY;
-        sk.beamEnd = raycastWallsFirst(muzzleX, muzzleY, sk.aimAngle, 1500, world.maze);
+        sk.beamEnd = raycastWallsFirst(muzzleX, muzzleY, aimAngle, 1500, world.maze);
 
         if (!sk.fired && sk.timer >= sk.fireTime) {
           sk.fired = true;
@@ -531,11 +558,24 @@
     }
 
     _fireBossLaser(world, sk) {
+      if (!world || !sk) return;
       const P = TT.Physics;
-      const sx = sk.muzzleX;
-      const sy = sk.muzzleY;
-      const ex = sk.beamEnd.x;
-      const ey = sk.beamEnd.y;
+      const aimAngle = Number.isFinite(sk.aimAngle) ? sk.aimAngle : this.turretAngle || Math.PI;
+      const sx = Number.isFinite(sk.muzzleX)
+        ? sk.muzzleX
+        : this.x + Math.cos(aimAngle) * (this.barrelLength + 4);
+      const sy = Number.isFinite(sk.muzzleY)
+        ? sk.muzzleY
+        : this.y + Math.sin(aimAngle) * (this.barrelLength + 4);
+      const beamEnd =
+        sk.beamEnd && Number.isFinite(sk.beamEnd.x) && Number.isFinite(sk.beamEnd.y)
+          ? sk.beamEnd
+          : raycastWallsFirst(sx, sy, aimAngle, 1500, world.maze);
+      const ex = beamEnd.x;
+      const ey = beamEnd.y;
+      if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(ex) || !Number.isFinite(ey)) {
+        return;
+      }
 
       if (world.effects) {
         world.effects.beams.push({
@@ -548,8 +588,8 @@
           maxLife: 0.46,
           widthScale: 2.35
         });
-        world.effects.spawnMuzzleFlash(sx, sy, sk.aimAngle, '#ff2e63');
-        world.effects.spawnBounceSparks(ex, ey, -Math.cos(sk.aimAngle), -Math.sin(sk.aimAngle), '#ff7096');
+        world.effects.spawnMuzzleFlash(sx, sy, aimAngle, '#ff2e63');
+        world.effects.spawnBounceSparks(ex, ey, -Math.cos(aimAngle), -Math.sin(aimAngle), '#ff7096');
         world.effects.addShake(10);
       }
       if (TT.Audio) TT.Audio.playShoot('laser');
@@ -562,7 +602,11 @@
         if (!tk.alive || tk.team !== 'allies') continue;
         const tHit = P.segmentCircleIntersect(sx, sy, ex, ey, tk.x, tk.y, hitR);
         if (tHit !== null) {
-          world.damageTank(tk, 2, this.id, 'boss_laser');
+          if (typeof world.damageTank === 'function') {
+            world.damageTank(tk, 2, this.id, 'boss_laser');
+          } else {
+            world.destroyTank(tk, this.id, 'boss_laser');
+          }
         }
       }
     }
@@ -839,23 +883,25 @@
         const ay = sk.muzzleY;
         const bx = sk.beamEnd.x;
         const by = sk.beamEnd.y;
-        const dx = bx - ax;
-        const dy = by - ay;
-        const len = Math.hypot(dx, dy);
-        if (len > 10) {
-          const t = P.clamp(((tank.x - ax) * dx + (tank.y - ay) * dy) / (len * len), 0, 1);
-          const cx = ax + dx * t;
-          const cy = ay + dy * t;
-          const perp = Math.hypot(tank.x - cx, tank.y - cy);
-          if (perp < tankR + 36) {
-            const ux = dx / len;
-            const uy = dy / len;
-            const nx1 = -uy;
-            const ny1 = ux;
-            const c1 = this._clearanceInDir(tank.x, tank.y, nx1, ny1, world.maze, 65);
-            const c2 = this._clearanceInDir(tank.x, tank.y, -nx1, -ny1, world.maze, 65);
-            const dir = c1 >= c2 ? 1 : -1;
-            return { urgency: 3.0, escapeX: nx1 * dir * 3, escapeY: ny1 * dir * 3 };
+        if (Number.isFinite(ax) && Number.isFinite(ay) && Number.isFinite(bx) && Number.isFinite(by)) {
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len = Math.hypot(dx, dy);
+          if (len > 10) {
+            const t = P.clamp(((tank.x - ax) * dx + (tank.y - ay) * dy) / (len * len), 0, 1);
+            const cx = ax + dx * t;
+            const cy = ay + dy * t;
+            const perp = Math.hypot(tank.x - cx, tank.y - cy);
+            if (perp < tankR + 36) {
+              const ux = dx / len;
+              const uy = dy / len;
+              const nx1 = -uy;
+              const ny1 = ux;
+              const c1 = this._clearanceInDir(tank.x, tank.y, nx1, ny1, world.maze, 65);
+              const c2 = this._clearanceInDir(tank.x, tank.y, -nx1, -ny1, world.maze, 65);
+              const dir = c1 >= c2 ? 1 : -1;
+              return { urgency: 3.0, escapeX: nx1 * dir * 3, escapeY: ny1 * dir * 3 };
+            }
           }
         }
       }

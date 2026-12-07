@@ -46,7 +46,7 @@
       autoSlashRange: 108,
       slashCooldown: 0.24,
       canDestroyTraps: true,
-      canCrushVehicles: false,
+      canCrushVehicles: true,
       invincible: false
     },
     giant: {
@@ -1190,13 +1190,17 @@
           var veh = worldApi.vehicles[v];
           if (!veh || veh.flipped || veh.destroyed) continue;
           if (boxesOverlap(beam, veh)) {
-            veh.flipped = true;
-            veh.destroyed = true;
             var vx = veh.x + veh.w * 0.5;
             var vy = veh.y + veh.h * 0.5;
-            if (worldApi.spawnPearlsAt) worldApi.spawnPearlsAt(vx, vy, 5);
-            if (NR.Audio && NR.Audio.playFlipVehicle) NR.Audio.playFlipVehicle(veh.tier || 1);
-            if (cb.onLaserConvert) cb.onLaserConvert(veh, vx, vy);
+            if (cb.onTransformDestroyVehicle) {
+              cb.onTransformDestroyVehicle(veh, 'giant', vx, vy);
+            } else {
+              veh.flipped = true;
+              veh.destroyed = true;
+              if (worldApi.spawnPearlsAt) worldApi.spawnPearlsAt(vx, vy, 5);
+              if (NR.Audio && NR.Audio.playFlipVehicle) NR.Audio.playFlipVehicle(veh.tier || 1);
+              if (cb.onLaserConvert) cb.onLaserConvert(veh, vx, vy);
+            }
           }
         }
       }
@@ -1232,30 +1236,55 @@
     }
   };
 
-  // 【忍者奶蛙】接近障碍时自动挥出荷叶斩击劈碎陷阱
+  // 【忍者奶蛙】接近障碍或载具时自动挥出荷叶斩击劈碎陷阱/劈开载具
   Swarm.prototype._updateNinjaAutoSlash = function (dt, worldApi, cb) {
     if (this.ninjaSlashTimer > 0) {
       this.ninjaSlashTimer = Math.max(0, this.ninjaSlashTimer - dt);
     }
-    if (!worldApi || !worldApi.traps || this.ninjaSlashTimer > 0) return;
+    if (!worldApi || this.ninjaSlashTimer > 0) return;
 
     var slashBox = this.getNinjaSlashRect();
     if (!slashBox) return;
 
-    for (var i = 0; i < worldApi.traps.length; i++) {
-      var tr = worldApi.traps[i];
-      if (!tr || tr.removed || tr.destroyed) continue;
-      if (boxesOverlap(slashBox, tr)) {
-        tr.destroyed = true;
-        tr.removed = true;
-        this.ninjaSlashTimer = SWARM_TRANSFORMS.ninja.slashCooldown;
-        var sx = tr.x + tr.w * 0.5;
-        var sy = tr.y + tr.h * 0.5;
-        this.triggerNinjaSlashEffect(sx, sy);
-        if (worldApi.spawnPearlsAt) worldApi.spawnPearlsAt(sx, sy, 2);
-        if (NR.Audio && NR.Audio.playCrushTrap) NR.Audio.playCrushTrap();
-        if (cb.onNinjaSlash) cb.onNinjaSlash(tr, sx, sy);
-        break;
+    if (worldApi.traps) {
+      for (var i = 0; i < worldApi.traps.length; i++) {
+        var tr = worldApi.traps[i];
+        if (!tr || tr.removed || tr.destroyed) continue;
+        if (boxesOverlap(slashBox, tr)) {
+          tr.destroyed = true;
+          tr.removed = true;
+          this.ninjaSlashTimer = SWARM_TRANSFORMS.ninja.slashCooldown;
+          var sx = tr.x + tr.w * 0.5;
+          var sy = tr.y + tr.h * 0.5;
+          this.triggerNinjaSlashEffect(sx, sy);
+          if (worldApi.spawnPearlsAt) worldApi.spawnPearlsAt(sx, sy, 2);
+          if (NR.Audio && NR.Audio.playCrushTrap) NR.Audio.playCrushTrap();
+          if (cb.onNinjaSlash) cb.onNinjaSlash(tr, sx, sy);
+          return;
+        }
+      }
+    }
+
+    if (worldApi.vehicles) {
+      for (var v = 0; v < worldApi.vehicles.length; v++) {
+        var veh = worldApi.vehicles[v];
+        if (!veh || veh.flipped || veh.destroyed) continue;
+        if (boxesOverlap(slashBox, veh)) {
+          this.ninjaSlashTimer = SWARM_TRANSFORMS.ninja.slashCooldown;
+          var vx = veh.x + veh.w * 0.5;
+          var vy = veh.y + veh.h * 0.5;
+          if (cb.onTransformDestroyVehicle) {
+            cb.onTransformDestroyVehicle(veh, 'ninja', vx, vy);
+          } else {
+            veh.flipped = true;
+            veh.destroyed = true;
+            this.triggerNinjaSlashEffect(vx, vy);
+            if (worldApi.spawnPearlsAt) worldApi.spawnPearlsAt(vx, vy, 4);
+            if (NR.Audio && NR.Audio.playFlipVehicle) NR.Audio.playFlipVehicle(veh.tier || 1);
+            if (cb.onNinjaSlash) cb.onNinjaSlash(veh, vx, vy);
+          }
+          return;
+        }
       }
     }
   };

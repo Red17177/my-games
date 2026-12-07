@@ -443,19 +443,24 @@
     var amp = st.audioAmp;
     var lvl = st.level;
 
-    var bend = isStartScreen ? 0.06 : clamp(sp.bodyBend.value, 0, 1);
-    var pitch = isStartScreen ? 0.86 : clamp(sp.headPitch.value, -0.5, 1.15);
+    var bend = isStartScreen ? 0.02 : clamp(sp.bodyBend.value, 0, 1.2);
+    var leanBack = isStartScreen ? 0.36 : clamp(sp.leanBack ? sp.leanBack.value : 0, 0, 1.25);
+    var pitch = isStartScreen ? 0.96 : clamp(sp.headPitch.value, -0.5, 1.32);
     var tilt = clamp(sp.headTilt.value, -0.55, 0.55);
-    var squash = clamp(sp.bodySquash.value, -0.32, 0.32);
+    var squash = clamp(sp.bodySquash.value, -0.35, 0.35);
     var sit = clamp(sp.sitProgress.value, 0, 1);
-    var collapse = clamp(sp.collapseProgress.value, 0, 1);
+    var isClimax = !isStartScreen && (st.hypoxiaActive || lvl >= 4);
+    var climax = isClimax ? clamp(sp.collapseProgress.value, 0, 1) : 0;
+    var collapse = climax;
     var fSquash = clamp(sp.faceSquash.value, 0, 1);
 
-    // 肚皮果冻弹性形变
-    var bScaleX = clamp(sp.bellyScaleX.value, 0.80, 1.22);
-    var bScaleY = clamp(sp.bellyScaleY.value, 0.80, 1.22);
-    var bDx = clamp(sp.bellyX.value, -1.2, 1.2) * u * 0.065;
-    var bDy = clamp(sp.bellyY.value, -1.2, 1.2) * u * 0.065;
+    // 肚皮果冻弹性形变（Lv.4 叠加高频果冻波浪晃动）
+    var jellyWaveX = climax > 0.05 ? Math.sin(t * 28) * (0.045 + amp * 0.085) * climax : 0;
+    var jellyWaveY = climax > 0.05 ? Math.cos(t * 24) * (0.032 + amp * 0.068) * climax : 0;
+    var bScaleX = clamp(sp.bellyScaleX.value + jellyWaveX, 0.76, 1.32);
+    var bScaleY = clamp(sp.bellyScaleY.value - jellyWaveX * 0.82, 0.76, 1.32);
+    var bDx = clamp(sp.bellyX.value, -1.35, 1.35) * u * 0.068;
+    var bDy = clamp(sp.bellyY.value, -1.35, 1.35) * u * 0.068 + jellyWaveY * u;
     var dent = clamp(sp.bellyDent.value, 0, 1.2);
 
     // 脸颊被捏拉长量（柔和融入一体化头部轮廓）
@@ -464,33 +469,35 @@
     var cRX = clamp(sp.cheekRX.value, -0.32, 0.32) * u;
     var cRY = clamp(sp.cheekRY.value, -0.22, 0.22) * u;
 
-    // 头部中心与倾角（从同一骨架推算，轮廓与五官共用）
-    var laughHeadBob = (lvl >= 2 || isStartScreen) ? Math.sin(t * (isStartScreen ? 11.5 : 22)) * u * (0.012 + amp * 0.025) : 0;
-    var headX = (isStartScreen ? u * 0.03 : 0) - bend * u * 0.30 + tilt * u * 0.12 + bDx * 0.22;
-    var headY = -u * (0.76 - bend * 0.31 + Math.max(0, pitch) * 0.03) + bDy * 0.14 + laughHeadBob;
-    var headRot = tilt * 0.68 - bend * 0.44 + (isStartScreen ? 0.04 : 0);
+    // 头部中心与倾角（严格联动仰天捧腹 leanBack 与弯腰捧腹 bend，轮廓与五官共用零脱节）
+    var laughHeadBob = (lvl >= 2 || isStartScreen)
+      ? Math.sin(t * (isStartScreen ? 11.5 : (isClimax ? 30 : 22))) * u * (0.012 + amp * (isClimax ? 0.038 : 0.025))
+      : 0;
+    var climaxHeadJitterX = climax > 0.05 ? Math.sin(t * 44) * u * (0.008 + amp * 0.018) * climax : 0;
+    var headX = (isStartScreen ? u * 0.05 : 0) - bend * u * 0.33 + leanBack * u * 0.21 + tilt * u * 0.12 + bDx * 0.22 + climaxHeadJitterX;
+    var headY = -u * (0.76 - bend * 0.33 - leanBack * 0.02 + Math.max(0, pitch) * 0.025) + bDy * 0.14 + laughHeadBob;
+    var headRot = tilt * 0.62 - bend * 0.46 + leanBack * 0.28 + (isStartScreen ? 0.06 : 0);
 
     var headRx = u * 0.252 * (1 + fSquash * 0.08);
     var headRy = u * 0.232 * (1 - fSquash * 0.09);
 
-    // 梨形大肚皮主体锚点
-    var bellyShiftX = bDx * 0.55 - bend * u * 0.05;
-    var bellyW = u * (isStartScreen ? 0.61 : 0.59) * bScaleX;
-    var bellyCy = u * (isStartScreen ? 0.10 : (0.12 + bend * 0.07)) + bDy * 0.65;
-    var bellyCx = bellyShiftX - bend * u * 0.07 + bDx * 0.38;
-    var bellyRx = u * (isStartScreen ? 0.47 : 0.455) * bScaleX;
-    var bellyRy = u * (isStartScreen ? 0.43 : 0.41) * bScaleY;
+    // 梨形大肚皮主体锚点（仰天时肚皮骄傲挺出，弯腰时大肚皮被双手死死捧住）
+    var bellyShiftX = bDx * 0.55 - bend * u * 0.05 - leanBack * u * 0.04;
+    var bellyW = u * (isStartScreen ? 0.61 : (0.59 + leanBack * 0.025)) * bScaleX;
+    var bellyCy = u * (isStartScreen ? 0.10 : (0.12 + bend * 0.075 - leanBack * 0.032)) + bDy * 0.65;
+    var bellyCx = bellyShiftX - bend * u * 0.07 - leanBack * u * 0.04 + bDx * 0.38;
+    var bellyRx = u * (isStartScreen ? 0.47 : (0.455 + leanBack * 0.022)) * bScaleX;
+    var bellyRy = u * (isStartScreen ? 0.43 : (0.41 + leanBack * 0.018)) * bScaleY;
 
-    // 双腿脚踝锚点（从躯干下缘连续延伸，绝不分离）
-    var dodgeL = clamp(sp.footDodgeL.value, 0, 1);
-    var dodgeR = clamp(sp.footDodgeR.value, 0, 1);
-    var kickL = collapse > 0.3 ? Math.sin(t * 18) * u * 0.07 : 0;
-    var kickR = collapse > 0.3 ? Math.cos(t * 18) * u * 0.07 : 0;
+    // 双腿脚踝锚点（Lv.4 双脚微微外八稳稳蹬地，绝不悬空乱踢）
+    var dodgeL = isClimax ? 0 : clamp(sp.footDodgeL.value, 0, 1);
+    var dodgeR = isClimax ? 0 : clamp(sp.footDodgeR.value, 0, 1);
+    var stanceSpread = climax * 0.075 + leanBack * 0.025;
 
-    var ankleLx = -u * (0.30 + sit * 0.14) + kickL * 0.5;
-    var ankleLy = u * (0.89 - dodgeL * 0.23 - sit * 0.07) + kickL;
-    var ankleRx = u * (0.30 + sit * 0.14) + kickR * 0.5;
-    var ankleRy = u * (0.89 - dodgeR * 0.23 - sit * 0.07) + kickR;
+    var ankleLx = -u * (0.30 + sit * 0.12 + stanceSpread);
+    var ankleLy = u * (0.89 - dodgeL * 0.23 - sit * 0.05);
+    var ankleRx = u * (0.30 + sit * 0.12 + stanceSpread);
+    var ankleRy = u * (0.89 - dodgeR * 0.23 - sit * 0.05);
 
     var hipY = u * (0.46 + sit * 0.05) + bDy * 0.22;
     var crotchY = u * (0.55 + sit * 0.06) + bDy * 0.25;
@@ -510,22 +517,42 @@
       var held = wardrobe.held || 'none';
       var hasHeldItem = (side === 1 && held !== 'none');
 
-      // 肩根紧贴颈肩连线内侧（随弯腰与肚子联动）
-      var shX = lerp(headX, bellyShiftX, 0.45) + side * u * (0.31 - bend * 0.03 + (bend > 0.2 && side > 0 ? bend * 0.10 : 0));
-      var shY = lerp(headY, bellyCy, 0.42) - u * (0.04 - bend * 0.06);
+      // 肩根紧贴颈肩连线内侧（同时联动弯腰 bend 与后仰 leanBack）
+      var shX = lerp(headX, bellyShiftX, 0.48) + side * u * (
+        0.31
+        - bend * 0.03
+        + (bend > 0.2 && side > 0 ? bend * 0.10 : 0)
+        + (leanBack > 0.15 && side < 0 ? leanBack * 0.04 : 0)
+        - (leanBack > 0.15 && side > 0 ? leanBack * 0.03 : 0)
+      );
+      var shY = lerp(headY, bellyCy, 0.43) - u * (0.04 - bend * 0.06 + leanBack * 0.02);
 
       var elX, elY, wrX, wrY, haX, haY, handAngle, onBelly;
+      var slapPress = 0;
 
-      if (pose === 'collapse') {
-        var wave = Math.sin(t * 20 + side * 1.4) * u * 0.14;
-        elX = shX + side * u * 0.34;
-        elY = shY + u * 0.04 + wave * 0.45;
-        haX = shX + side * u * 0.48;
-        haY = shY - u * 0.24 + wave;
-        wrX = lerp(elX, haX, 0.82);
-        wrY = lerp(elY, haY, 0.82);
-        handAngle = Math.atan2(haY - elY, haX - elX);
-        onBelly = 0;
+      if (pose === 'climax') {
+        // Lv.4 经典捧腹大笑：双手死死锁在奶白大肚皮正前方/两侧，随 audioAmp 高频上下拍打与揉按肚皮
+        var slapFreq = 28;
+        var slapAmp = u * (0.022 + amp * 0.060);
+        var slapY = Math.sin(t * slapFreq + side * 0.85) * slapAmp;
+        var kneadX = Math.cos(t * 14 + side * 1.1) * u * (0.012 + amp * 0.026);
+        var slapRot = Math.sin(t * slapFreq + side * 0.85) * (0.06 + amp * 0.12);
+        slapPress = Math.max(0, Math.sin(t * slapFreq + side * 0.85)) * (0.45 + amp * 0.55);
+
+        // 手掌锚点直接绑定 bellyCx / bellyCy / bellyRx，无论仰天还是弯腰都牢牢贴合肚皮
+        var handSpread = clamp(bellyRx * 0.44 - bend * u * 0.045, u * 0.13, bellyRx * 0.56);
+        haX = bellyCx + side * handSpread + kneadX;
+        haY = bellyCy + u * (0.045 + bend * 0.085 - leanBack * 0.02) + slapY;
+
+        elX = bellyCx + side * (bellyRx * 1.24 + u * 0.06) + bend * u * 0.04 - leanBack * u * 0.02;
+        elY = bellyCy - u * (0.02 - bend * 0.12 + leanBack * 0.03) + slapY * 0.35;
+        wrX = lerp(elX, haX, 0.76);
+        wrY = lerp(elY, haY, 0.76);
+        // 左手朝右内扣、右手朝左内扣，大拇指朝上紧扣大肚皮
+        handAngle = side < 0
+          ? (0.12 + bend * 0.16 - leanBack * 0.05 + slapRot)
+          : (Math.PI - 0.12 - bend * 0.16 + leanBack * 0.05 - slapRot);
+        onBelly = 1;
       } else if (pose === 'start_laugh') {
         var startBob = Math.sin(t * 11.5) * u * 0.022;
         elX = bellyShiftX + side * u * 0.65;
@@ -537,8 +564,9 @@
         handAngle = side < 0 ? 0.12 : (Math.PI - 0.12);
         onBelly = 1;
       } else if (lvl >= 2 || bend > 0.32) {
-        // 参考图 4 / 5：双手稳稳捂在奶油大肚皮两侧，随笑声振幅高频轻拍肚皮
+        // Lv.2 / Lv.3：双手稳稳捂在奶油大肚皮两侧，随笑声振幅高频轻拍肚皮
         var slapBounce = Math.sin(t * (20 + lvl * 5) + side * 0.55) * u * (0.018 + amp * 0.042);
+        slapPress = Math.max(0, Math.sin(t * (20 + lvl * 5) + side * 0.55)) * (0.30 + amp * 0.40);
         elX = bellyShiftX + side * u * (0.64 - bend * 0.03) + (bend * u * 0.06);
         elY = u * (0.05 + bend * 0.15) + slapBounce * 0.35;
         haX = bellyCx + side * u * (0.21 - bend * 0.055);
@@ -572,7 +600,7 @@
         handAngle = Math.PI * 0.72;
         onBelly = 0.15;
       } else {
-        // 参考图 1 / 3：自然柔和垂在大肚皮与臀部外侧，手掌微向内收
+        // 自然柔和垂在大肚皮与臀部外侧，手掌微向内收
         var idleSway = Math.sin(t * 1.9 + side) * u * 0.012;
         elX = bellyShiftX + side * u * 0.59;
         elY = u * 0.08;
@@ -592,6 +620,7 @@
         haX: haX, haY: haY,
         handAngle: handAngle,
         onBelly: onBelly,
+        slapPress: slapPress,
         hasHeldItem: hasHeldItem,
         held: held
       };
@@ -600,10 +629,12 @@
     return {
       u: u,
       bend: bend,
+      leanBack: leanBack,
       pitch: pitch,
       tilt: tilt,
       squash: squash,
       sit: sit,
+      climax: climax,
       collapse: collapse,
       fSquash: fSquash,
       bScaleX: bScaleX,
@@ -655,12 +686,12 @@
   function drawFloorShadow(ctx, layout, st) {
     var u = layout.unit;
     var sp = st.springs;
-    var collapse = clamp(sp.collapseProgress.value, 0, 1);
+    var climax = (st.hypoxiaActive || st.level >= 4) ? clamp(sp.collapseProgress.value, 0, 1) : 0;
     var sit = clamp(sp.sitProgress.value, 0, 1);
     var bounce = sp.bodyBounceY.value;
 
-    var rx = u * (0.60 + collapse * 0.34 + sit * 0.14 - bounce * 0.08);
-    var ry = u * (0.135 + collapse * 0.05);
+    var rx = u * (0.60 + climax * 0.11 + sit * 0.10 - bounce * 0.08);
+    var ry = u * (0.135 + climax * 0.015);
     var sx = layout.cx + sp.bodyOffsetX.value * u * 0.22;
     var sy = layout.floorY + u * 0.02;
 
@@ -688,6 +719,7 @@
     var hRx = rig.headRx;
     var hRy = rig.headRy;
     var bend = rig.bend;
+    var leanBack = rig.leanBack || 0;
     var sit = rig.sit;
 
     // 头部柔和圆顶与两侧脸颊关键点（包含捏脸形变）
@@ -703,14 +735,14 @@
     var pCheekLCtrlUp = rotPt(hx, hy, hRot, -hRx * 1.04 + rig.cLX * 0.45, -hRy * 0.48 + rig.cLY * 0.2);
     var pCheekLCtrlDn = rotPt(hx, hy, hRot, -hRx * 1.04 + rig.cLX * 0.35, hRy * 0.92 + rig.cLY * 0.2);
 
-    // 丰满梨形大肚皮两侧最宽点（弯腰时右侧隆起饱满拱背）
+    // 丰满梨形大肚皮两侧最宽点（弯腰时右侧隆起饱满拱背；仰天时左侧胸腹圆润挺出）
     var pBellyR = {
-      x: rig.bellyShiftX + rig.bellyW + bend * u * 0.14,
-      y: u * (0.14 + bend * 0.04) + rig.bDy * 0.45
+      x: rig.bellyShiftX + rig.bellyW + bend * u * 0.16 + leanBack * u * 0.04,
+      y: u * (0.14 + bend * 0.04 - leanBack * 0.02) + rig.bDy * 0.45
     };
     var pBellyL = {
-      x: rig.bellyShiftX - rig.bellyW + bend * u * 0.05,
-      y: u * (0.14 + bend * 0.08) + rig.bDy * 0.45
+      x: rig.bellyShiftX - rig.bellyW + bend * u * 0.05 - leanBack * u * 0.06,
+      y: u * (0.14 + bend * 0.08 - leanBack * 0.035) + rig.bDy * 0.45
     };
 
     // 大肚皮下缘平滑过渡到左右大腿外侧（无任何腰胯断层线）
@@ -745,8 +777,8 @@
 
     // 2. 右脸颊 -> 右溜肩/拱背 -> 右大肚皮最宽处
     ctx.bezierCurveTo(
-      pCheekRCtrlDn.x + bend * u * 0.16, pCheekRCtrlDn.y - bend * u * 0.10,
-      pBellyR.x + u * (0.04 + bend * 0.09), lerp(pCheekR.y, pBellyR.y, 0.52) - bend * u * 0.24,
+      pCheekRCtrlDn.x + bend * u * 0.18 - leanBack * u * 0.03, pCheekRCtrlDn.y - bend * u * 0.10 + leanBack * u * 0.06,
+      pBellyR.x + u * (0.04 + bend * 0.11 - leanBack * 0.03), lerp(pCheekR.y, pBellyR.y, 0.52) - bend * u * 0.26 + leanBack * u * 0.05,
       pBellyR.x, pBellyR.y
     );
 
@@ -798,10 +830,10 @@
       pBellyL.x, pBellyL.y
     );
 
-    // 11. 左大肚皮 -> 左溜肩颈线 -> 左脸颊
+    // 11. 左大肚皮 -> 左溜肩颈线 -> 左脸颊（仰天捧腹时胸腹线条饱满外挺）
     ctx.bezierCurveTo(
-      pBellyL.x - u * 0.03, lerp(pCheekL.y, pBellyL.y, 0.54) + bend * u * 0.08,
-      pCheekLCtrlDn.x - bend * u * 0.04, pCheekLCtrlDn.y,
+      pBellyL.x - u * (0.03 + leanBack * 0.06), lerp(pCheekL.y, pBellyL.y, 0.54) + bend * u * 0.08 - leanBack * u * 0.08,
+      pCheekLCtrlDn.x - bend * u * 0.04 - leanBack * u * 0.04, pCheekLCtrlDn.y + leanBack * u * 0.04,
       pCheekL.x, pCheekL.y
     );
 
@@ -823,11 +855,18 @@
     var ax = side < 0 ? rig.ankleLx : rig.ankleRx;
     var ay = side < 0 ? rig.ankleLy : rig.ankleRy;
     var dodge = side < 0 ? rig.dodgeL : rig.dodgeR;
-    var footWiggle = (st.level >= 3 ? Math.sin(st.time * 28 + side) * 0.07 : 0) + dodge * side * 0.24;
+    var climax = rig.climax || 0;
+    // Lv.4 双脚外八稳稳扎地，伴随细微发力颤抖；Lv.3 保留轻快抖脚
+    var climaxBrace = climax * side * 0.045 + (climax > 0.1 ? Math.sin(st.time * 44 + side) * 0.020 * (0.45 + st.audioAmp) : 0);
+    var footWiggle = (st.level === 3 ? Math.sin(st.time * 28 + side) * 0.065 : 0) + climaxBrace + dodge * side * 0.24;
 
     ctx.save();
     ctx.translate(ax, ay);
     ctx.rotate(footWiggle);
+    if (climax > 0.05) {
+      // Lv.4 外八发力稳重心，脚掌微微外展压实地面
+      ctx.scale(1 + climax * 0.10, 1 - climax * 0.04);
+    }
 
     // 宽扁圆润一体蹼状脚掌曲线（无生硬拼接椭圆）
     var dir = side;
@@ -1717,25 +1756,45 @@
         ctx.lineTo(-side * u * 0.05, u * 0.036);
         ctx.stroke();
 
-      } else if (lvl === 4) {
-        var r4 = u * 0.068;
-        var eg4 = ctx.createRadialGradient(0, 0, 2, 0, 0, r4);
-        eg4.addColorStop(0, '#C5F0CF');
-        eg4.addColorStop(1, P.eyeScleraShade);
-        ctx.fillStyle = eg4;
+      } else if (lvl >= 2) {
+        // Lv.2 ~ Lv.4 眯成向上弯的月牙笑眼 + 笑纹（Lv.4 死死眯紧更显捧腹狂笑张力）
+        var squeeze = lvl >= 4 ? 1.16 : 1.0;
+        ctx.strokeStyle = '#2B1B11';
+        ctx.lineWidth = Math.max(2.8, u * (0.026 + (lvl >= 3 ? 0.006 : 0)));
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.ellipse(0, 0, r4, r4 * 0.82, side * 0.15, 0, Math.PI * 2);
-        ctx.fill();
+        if (pitch > 0.45) {
+          ctx.moveTo(-u * 0.064 * squeeze, u * 0.014);
+          ctx.quadraticCurveTo(0, -u * 0.050 * squeeze, u * 0.064 * squeeze, u * 0.006);
+        } else {
+          ctx.moveTo(-u * 0.068 * squeeze, u * 0.018);
+          ctx.quadraticCurveTo(0, -u * 0.048 * squeeze, u * 0.068 * squeeze, u * 0.014);
+        }
+        ctx.stroke();
 
-        ctx.fillStyle = P.pupil;
+        ctx.strokeStyle = lvl >= 4 ? 'rgba(155, 86, 14, 0.48)' : 'rgba(180, 108, 18, 0.34)';
+        ctx.lineWidth = Math.max(1.5, u * 0.014);
         ctx.beginPath();
-        ctx.arc(Math.sin(t * 25) * u * 0.012, -r4 * 0.44, r4 * 0.34, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(-u * 0.054, u * 0.044);
+        ctx.quadraticCurveTo(0, u * 0.022, u * 0.054, u * 0.044);
+        ctx.stroke();
 
-        ctx.fillStyle = P.tear;
-        ctx.beginPath();
-        ctx.ellipse(side * r4 * 1.05, r4 * 0.42, u * 0.032, u * 0.02, side * 0.5, 0, Math.PI * 2);
-        ctx.fill();
+        if (lvl >= 4) {
+          // 眼角笑出鱼尾笑纹
+          ctx.beginPath();
+          ctx.moveTo(side * u * 0.072, u * 0.004);
+          ctx.lineTo(side * u * 0.098, -u * 0.014);
+          ctx.moveTo(side * u * 0.074, u * 0.022);
+          ctx.lineTo(side * u * 0.098, u * 0.026);
+          ctx.stroke();
+        }
+
+        if (lvl >= 3 && !isStartScreen) {
+          ctx.fillStyle = 'rgba(116, 210, 255, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(side * u * 0.072, u * 0.028, u * 0.024, u * 0.014, side * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
       } else if (exhausted) {
         ctx.strokeStyle = '#3A2918';
@@ -1745,34 +1804,6 @@
         ctx.moveTo(-u * 0.058, 0);
         ctx.quadraticCurveTo(0, u * 0.028, u * 0.058, 0);
         ctx.stroke();
-
-      } else if (lvl >= 2) {
-        ctx.strokeStyle = '#2B1B11';
-        ctx.lineWidth = Math.max(2.8, u * (0.026 + (lvl === 3 ? 0.005 : 0)));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        if (pitch > 0.45) {
-          ctx.moveTo(-u * 0.064, u * 0.014);
-          ctx.quadraticCurveTo(0, -u * 0.048, u * 0.064, u * 0.006);
-        } else {
-          ctx.moveTo(-u * 0.068, u * 0.018);
-          ctx.quadraticCurveTo(0, -u * 0.046, u * 0.068, u * 0.014);
-        }
-        ctx.stroke();
-
-        ctx.strokeStyle = 'rgba(180, 108, 18, 0.34)';
-        ctx.lineWidth = Math.max(1.5, u * 0.013);
-        ctx.beginPath();
-        ctx.moveTo(-u * 0.052, u * 0.044);
-        ctx.quadraticCurveTo(0, u * 0.022, u * 0.052, u * 0.044);
-        ctx.stroke();
-
-        if (lvl >= 3 && !isStartScreen) {
-          ctx.fillStyle = 'rgba(116, 210, 255, 0.85)';
-          ctx.beginPath();
-          ctx.ellipse(side * u * 0.072, u * 0.028, u * 0.024, u * 0.014, side * 0.45, 0, Math.PI * 2);
-          ctx.fill();
-        }
 
       } else if (isStudioDeadpan) {
         var sr = u * 0.066;
@@ -1946,8 +1977,10 @@
 
     } else {
       // 弯腰/仰天极度张大嘴 + 写实上下排白牙 + 深红口腔
-      var levelOpen = lvl === 2 ? 0.58 : (lvl === 3 ? 0.90 : 1.06);
-      var openAmt = clamp(levelOpen * 0.58 + amp * 0.72 + Math.sin(t * 24) * 0.06, 0.36, 1.25);
+      var levelOpen = lvl === 2 ? 0.58 : (lvl === 3 ? 0.90 : 1.12);
+      var openAmt = lvl >= 4
+        ? clamp(levelOpen * 0.65 + amp * 0.72 + Math.sin(t * 24) * 0.06, 0.58, 1.28)
+        : clamp(levelOpen * 0.58 + amp * 0.72 + Math.sin(t * 24) * 0.06, 0.36, 1.25);
 
       var mw2 = u * (0.145 + openAmt * 0.042);
       var mh2 = u * (0.095 + openAmt * 0.125);
@@ -2526,30 +2559,38 @@
       : ((viewConfig && viewConfig.wardrobe) || { head: 'none', belly: 'none', doodle: 'none', held: 'none' });
     var sceneId = (viewConfig && viewConfig.sceneId) || 'white_studio';
 
-    var collapse = clamp(sp.collapseProgress.value, 0, 1);
+    var isClimax = !isStartScreen && (st.hypoxiaActive || st.level >= 4);
+    var climax = isClimax ? clamp(sp.collapseProgress.value, 0, 1) : 0;
     var sit = clamp(sp.sitProgress.value, 0, 1);
-    var pose = isStartScreen ? 'start_laugh' : (collapse > 0.45 ? 'collapse' : (st.level >= 2 ? 'laugh' : 'idle'));
+    var pose = isStartScreen ? 'start_laugh' : (isClimax ? 'climax' : (st.level >= 2 ? 'laugh' : 'idle'));
 
     var rig = computeCharacterRig(u, st, pose, wardrobe, isStartScreen);
 
+    // Lv.4 高潮期全身高频抽搐抖动（双脚稳稳蹬地，不再侧翻倒地）
+    var tremorAmp = climax * (0.45 + st.audioAmp * 0.95);
+    var tremorX = climax > 0.02 ? Math.sin(st.time * 52) * u * 0.016 * tremorAmp : 0;
+    var tremorY = climax > 0.02 ? Math.cos(st.time * 44) * u * 0.012 * tremorAmp : 0;
+
     ctx.save();
     ctx.translate(
-      layout.cx + sp.bodyOffsetX.value * u * 0.22,
-      layout.cy + sp.bodyBounceY.value * u * 0.15 + sit * u * 0.12 + collapse * u * 0.26
+      layout.cx + sp.bodyOffsetX.value * u * 0.22 + tremorX,
+      layout.cy + sp.bodyBounceY.value * u * 0.15 + sit * u * 0.10 + tremorY
     );
 
-    // 整体以脚底为支点施加统一挤压拉伸，确保头、身、四肢 100% 同步形变绝不脱节
-    if (Math.abs(rig.squash) > 0.002) {
-      var groundY = u * 0.94;
+    // 整体以脚底为支点施加统一挤压拉伸与仰天/弯腰整体微倾，确保头、身、四肢 100% 同步形变绝不脱节
+    var groundY = u * 0.94;
+    var bodyPivotRot = climax > 0.02
+      ? (rig.leanBack * 0.12 - rig.bend * 0.08 + Math.sin(st.time * 38) * 0.024 * tremorAmp)
+      : (rig.leanBack * 0.08);
+    if (Math.abs(rig.squash) > 0.002 || Math.abs(bodyPivotRot) > 0.002) {
       ctx.translate(0, groundY);
-      ctx.scale(1 - rig.squash * 0.18, 1 + rig.squash * 0.20);
+      if (Math.abs(bodyPivotRot) > 0.002) {
+        ctx.rotate(bodyPivotRot);
+      }
+      if (Math.abs(rig.squash) > 0.002) {
+        ctx.scale(1 - rig.squash * 0.18, 1 + rig.squash * 0.20);
+      }
       ctx.translate(0, -groundY);
-    }
-
-    // Lv.4 笑到缺氧仰倒打滚（整体顺势侧倾）
-    if (collapse > 0.02) {
-      var rollShake = st.hypoxiaActive ? Math.sin(st.time * 24) * 0.12 : 0;
-      ctx.rotate(collapse * -1.32 + rollShake);
     }
 
     // 1. 一体化无缝头-颈-肩-大肚皮-双腿 + 蹼状脚掌 + 羽化奶油肚皮 + 涂鸦/服装 + 手掌投影

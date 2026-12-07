@@ -75,6 +75,10 @@
     hypoxiaActive: false,
     hypoxiaTimer: 0,
     hypoxiaTotal: 6.0,
+    lv4Timer: 0,
+    lv4ModeTimer: 0,
+    lv4Mode: 'arch', // 'arch' 仰天捧腹 | 'hunch' 弯腰捧腹
+    prevAudioAmp: 0,
     exhaustedTimer: 0,
     dizzyTimer: 0,
     sourSpicyTimer: 0,
@@ -106,15 +110,16 @@
       cheekRY: createSpring(220, 10, 0),
       mouthPull: createSpring(210, 12, 0),
       headTilt: createSpring(140, 9.5, 0),       // 左右歪头弧度
-      headPitch: createSpring(130, 10, 0),       // 仰头(>0)/低头(<0)
-      bodyBend: createSpring(110, 10, 0),        // 弯腰捂肚程度 (0~1)
+      headPitch: createSpring(150, 10.5, 0),     // 仰头(>0)/低头(<0)
+      bodyBend: createSpring(145, 10.5, 0),      // 弯腰驼背捧腹程度 (0~1.1)
+      leanBack: createSpring(135, 10.0, 0),      // 仰天大幅度后仰程度 (0~1.1)
       bodySquash: createSpring(200, 10, 0),      // 整体挤压(-)/拉伸(+)
       bodyBounceY: createSpring(170, 9.5, 0),    // 上下弹跳位移
       bodyOffsetX: createSpring(140, 10, 0),     // 左右晃动位移
       footDodgeL: createSpring(220, 11, 0),      // 左脚躲避抬起
       footDodgeR: createSpring(220, 11, 0),      // 右脚躲避抬起
-      sitProgress: createSpring(95, 10, 0),      // 坐地狂笑进度
-      collapseProgress: createSpring(85, 9, 0),  // Lv.4 倒地进度
+      sitProgress: createSpring(95, 10, 0),      // 坐地/扎马步重心下沉进度
+      collapseProgress: createSpring(110, 10, 0), // Lv.4 捧腹狂笑高潮强度 (0~1)
       sunglassesSlip: createSpring(160, 10, 0),  // 墨镜滑落程度
       faceSquash: createSpring(210, 12, 0),      // 酸辣皱脸收缩程度
       fanFlutter: createSpring(260, 14, 0)       // 电风扇强风力
@@ -240,14 +245,14 @@
    * 优先级：嘴巴 -> 脸颊 -> 脑袋 -> 脚底板 -> 腋下腰侧 -> 大肚皮
    */
   function hitTestZone(lx, ly) {
-    var bend = state.springs.bodyBend.value;
+    var bend = Math.max(0, state.springs.bodyBend.value);
+    var leanBack = state.springs.leanBack ? Math.max(0, state.springs.leanBack.value) : 0;
     var sit = state.springs.sitProgress.value;
-    var collapse = state.springs.collapseProgress.value;
 
-    // 根据弯腰/坐地/倒地稍微修正头部和身体热区中心
-    var headOffsetY = bend * 0.28 + sit * 0.16 + collapse * 0.35;
-    var headOffsetX = -bend * 0.24 + state.springs.headTilt.value * 0.16;
-    var bodyOffsetY = sit * 0.18 + collapse * 0.24;
+    // 根据弯腰/后仰/下蹲修正头部和身体热区中心
+    var headOffsetY = bend * 0.28 + leanBack * 0.04 + sit * 0.14;
+    var headOffsetX = -bend * 0.26 + leanBack * 0.20 + state.springs.headTilt.value * 0.16;
+    var bodyOffsetY = sit * 0.14;
 
     // 1. 嘴巴（优先级最高，方便扒拉掰嘴）
     if (insideEllipse(lx, ly, headOffsetX, -0.66 + headOffsetY, 0.17, 0.12)) {
@@ -442,6 +447,15 @@
     state.heat = clamp(val, 0, 100);
     state.hypoxiaActive = false;
     state.exhaustedTimer = 0;
+    state.lv4Timer = 0;
+    state.lv4ModeTimer = 0;
+    state.lv4Mode = 'arch';
+    state.prevAudioAmp = 0;
+    if (state.springs.leanBack) {
+      state.springs.leanBack.target = 0;
+      state.springs.leanBack.value = 0;
+      state.springs.leanBack.velocity = 0;
+    }
     updateEmotionLevel({ silent: true });
   }
 
@@ -450,9 +464,26 @@
     state.hypoxiaActive = true;
     state.hypoxiaTotal = randRange(sm.hypoxiaDurationMin || 5.0, sm.hypoxiaDurationMax || 8.0);
     state.hypoxiaTimer = state.hypoxiaTotal;
+    state.lv4Timer = 0;
+    state.lv4ModeTimer = 0;
+    state.lv4Mode = 'arch';
     state.heat = 100;
     state.level = 4;
-    state.cameraShake = Math.max(state.cameraShake, 0.75);
+    state.cameraShake = Math.max(state.cameraShake, 0.72);
+
+    // 进入 Lv.4 瞬间：先猛地大幅度仰头后仰张嘴猛笑（经典仰天捧腹起手势）
+    if (state.springs.leanBack) {
+      state.springs.leanBack.target = 1.05;
+      impulseSpring(state.springs.leanBack, 5.8);
+    }
+    state.springs.bodyBend.target = 0;
+    impulseSpring(state.springs.headPitch, 4.8);
+    impulseSpring(state.springs.bellyScaleX, 3.2);
+    impulseSpring(state.springs.bellyScaleY, -2.8);
+    impulseSpring(state.springs.bellyDent, 3.2);
+    impulseSpring(state.springs.bodySquash, 1.9);
+    addBellyRipple(-0.18, 0.06, 1.15);
+    addBellyRipple(0.18, 0.06, 1.15);
 
     // 缺氧大笑时如果穿着紧绷西装或假发，立刻崩飞
     popSuitButtons();
@@ -1202,6 +1233,9 @@
       }
       if (state.hypoxiaTimer <= 0) {
         state.hypoxiaActive = false;
+        state.lv4Timer = 0;
+        state.lv4ModeTimer = 0;
+        state.lv4Mode = 'arch';
         state.exhaustedTimer = sm.exhaustedDuration || 3.0;
         state.heat = 0;
         updateEmotionLevel({});
@@ -1223,44 +1257,105 @@
     // 墨镜滑落逻辑（Lv.2 以上逐渐下滑）
     state.springs.sunglassesSlip.target = state.level >= 3 ? 1.0 : (state.level === 2 ? 0.45 : 0);
 
-    // ===== 姿态弹簧目标（严格对应参考图 5 大形态） =====
-    // Lv.0 死鱼眼直立 | Lv.1 憋笑微缩 | Lv.2 弯腰捂肚 | Lv.3 仰天大笑 | Lv.4 倒地打滚
+    // ===== 姿态弹簧目标（严格对应经典奶蛙五阶形态） =====
+    // Lv.0 死鱼眼直立 | Lv.1 憋笑微缩 | Lv.2 弯腰捂肚 | Lv.3 仰天大笑 | Lv.4 仰天捧腹 <-> 弯腰驼背捧腹 随笑声节奏剧烈交替狂笑
     var sp = state.springs;
+    var amp = state.audioAmp;
     if (state.hypoxiaActive) {
+      // 随笑声节奏在“大幅度仰头后仰猛笑(arch)”与“笑到直不起腰、前倾弯腰驼背狂笑(hunch)”之间剧烈交替联动
+      var beatRate = 1 + amp * 0.65;
+      state.lv4Timer += dt * beatRate;
+      state.lv4ModeTimer += dt * beatRate;
+
+      var strongLaughBeat = amp > 0.54 && state.prevAudioAmp <= 0.54;
+      var shouldSwitch = state.lv4ModeTimer >= 0.98 || (state.lv4ModeTimer >= 0.58 && strongLaughBeat);
+      if (shouldSwitch) {
+        state.lv4ModeTimer = 0;
+        state.lv4Mode = state.lv4Mode === 'arch' ? 'hunch' : 'arch';
+        if (state.lv4Mode === 'arch') {
+          impulseSpring(sp.leanBack, 5.8);
+          impulseSpring(sp.headPitch, 4.6);
+          impulseSpring(sp.bellyScaleX, 3.0);
+          impulseSpring(sp.bellyScaleY, -2.6);
+          impulseSpring(sp.bellyDent, 2.8);
+          impulseSpring(sp.bodySquash, 1.6);
+        } else {
+          impulseSpring(sp.bodyBend, 6.2);
+          impulseSpring(sp.headPitch, -3.8);
+          impulseSpring(sp.bellyScaleX, -2.8);
+          impulseSpring(sp.bellyScaleY, 3.0);
+          impulseSpring(sp.bellyDent, 3.8);
+          impulseSpring(sp.bodySquash, -2.2);
+        }
+        addBellyRipple(-0.18, 0.06, 1.15);
+        addBellyRipple(0.18, 0.06, 1.15);
+      }
+
       sp.collapseProgress.target = 1.0;
-      sp.bodyBend.target = 0.45;
-      sp.headPitch.target = 0.65;
-      sp.sitProgress.target = 0.9;
+      if (state.lv4Mode === 'arch') {
+        // 仰天捧腹：大幅度仰头后仰张嘴猛笑，挺出大肚皮，双脚外八稳住重心
+        sp.leanBack.target = 1.02 + amp * 0.24;
+        sp.bodyBend.target = 0;
+        sp.headPitch.target = 1.12 + amp * 0.22;
+        sp.sitProgress.target = 0.14;
+      } else {
+        // 弯腰捧腹：笑到直不起腰，前倾弯腰驼背双手死死捧住大肚皮狂笑
+        sp.leanBack.target = 0;
+        sp.bodyBend.target = 1.06 + amp * 0.16;
+        sp.headPitch.target = -0.24 + amp * 0.14;
+        sp.sitProgress.target = 0.28;
+      }
     } else if (state.exhaustedTimer > 0) {
-      sp.collapseProgress.target = 0.65;
-      sp.bodyBend.target = 0.35;
+      sp.collapseProgress.target = 0;
+      sp.leanBack.target = 0;
+      sp.bodyBend.target = 0.42;
       sp.headPitch.target = -0.35;
-      sp.sitProgress.target = 0.8;
+      sp.sitProgress.target = 0.24;
     } else {
       sp.collapseProgress.target = 0;
       sp.sitProgress.target = state.footSitTimer > 0.4 ? 0.85 : 0;
 
       if (state.level === 0) {
+        sp.leanBack.target = 0;
         sp.bodyBend.target = 0;
         sp.headPitch.target = 0;
       } else if (state.level === 1) {
+        sp.leanBack.target = 0;
         sp.bodyBend.target = 0.16;
         sp.headPitch.target = -0.06;
       } else if (state.level === 2) {
-        // 参考图4：弯腰捂肚狂笑态
+        // 弯腰捂肚狂笑态
+        sp.leanBack.target = 0;
         sp.bodyBend.target = 0.82;
         sp.headPitch.target = -0.18;
       } else if (state.level === 3) {
-        // 参考图5：仰天张大嘴露白牙狂笑态
-        sp.bodyBend.target = 0.18;
+        // 仰天张大嘴露白牙狂笑态
+        sp.leanBack.target = 0.34;
+        sp.bodyBend.target = 0.08;
         sp.headPitch.target = 0.88;
       }
     }
 
     // 音频包络驱动肚皮与身体高频果冻颤动（音画同步核心！）
-    var amp = state.audioAmp;
     var jiggle = (levelCfg.jiggleAmp || 0.2) * (0.25 + amp * 1.45);
-    if (amp > 0.06) {
+    if (state.hypoxiaActive) {
+      // Lv.4 捧腹狂笑高潮期：双手高频拍打揉按大肚皮 -> 剧烈果冻晃动 + 全身高频抖动
+      var effAmp = Math.max(amp, 0.28 + Math.abs(Math.sin(state.time * 20)) * 0.24);
+      var hf4 = Math.sin(state.time * 48);
+      var hf4b = Math.cos(state.time * 36);
+      var slapWave = Math.sin(state.time * 30);
+      impulseSpring(sp.bellyScaleX, hf4 * effAmp * 30 * dt);
+      impulseSpring(sp.bellyScaleY, -hf4 * effAmp * 28 * dt);
+      impulseSpring(sp.bellyX, hf4b * effAmp * 18 * dt);
+      impulseSpring(sp.bellyY, hf4 * effAmp * 20 * dt);
+      impulseSpring(sp.bellyDent, Math.max(0, slapWave) * effAmp * 14 * dt);
+      impulseSpring(sp.bodyBounceY, -Math.abs(hf4) * effAmp * 10.5 * dt);
+      impulseSpring(sp.bodySquash, -hf4 * effAmp * 5.8 * dt);
+      if (effAmp > 0.24 && Math.random() < 0.28 * effAmp) {
+        var palmSide = Math.random() > 0.5 ? 1 : -1;
+        addBellyRipple(palmSide * randRange(0.12, 0.24), randRange(-0.04, 0.14), 0.95 + effAmp * 0.75);
+      }
+    } else if (amp > 0.06) {
       var hf = Math.sin(state.time * 42);
       var hf2 = Math.cos(state.time * 34);
       impulseSpring(sp.bellyScaleX, hf * amp * 16 * dt);
@@ -1279,19 +1374,27 @@
       }
     }
 
+    state.prevAudioAmp = amp;
+
     // 憋笑 Lv.1 时肩部和肚皮微弱抽搐
     if (state.level === 1 && !state.pointer.isDown) {
       var twitch = Math.sin(state.time * 26) * 0.04;
       sp.bellyScaleX.target = 1 + twitch;
       sp.bellyScaleY.target = 1 - twitch;
+    } else if (state.hypoxiaActive) {
+      var wave = Math.sin(state.time * 22) * (0.065 + amp * 0.06);
+      sp.bellyScaleX.target = 1 + wave;
+      sp.bellyScaleY.target = 1 - wave * 0.9;
     } else {
       sp.bellyScaleX.target = 1 + Math.sin(state.time * (levelCfg.breathSpeed || 2)) * 0.025 * (1 + jiggle);
       sp.bellyScaleY.target = 1 - Math.sin(state.time * (levelCfg.breathSpeed || 2)) * 0.02 * (1 + jiggle);
     }
 
-    // 晕笑摇晃晃头
+    // 晕笑摇晃晃头 / Lv.4 高潮轻微晃头抽搐
     if (state.dizzyTimer > 0) {
       sp.headTilt.target = Math.sin(state.time * 6.5) * 0.34;
+    } else if (state.hypoxiaActive) {
+      sp.headTilt.target = Math.sin(state.time * 14.5) * (0.12 + amp * 0.08);
     } else if (!state.pointer.isDown) {
       sp.headTilt.target = state.headQuestionTimer > 0 ? 0.26 : 0;
     }

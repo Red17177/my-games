@@ -301,21 +301,37 @@
     ctx.restore();
 
     // 中心石台（奶蛙王座底座）
-    var throneG = ctx.createRadialGradient(0, -56, 14, 0, -56, 155);
-    throneG.addColorStop(0, 'rgba(250, 204, 21, 0.26)');
+    var throneX = territory.bossSpawnOffsetX || 0;
+    var throneY = territory.bossSpawnOffsetY != null ? territory.bossSpawnOffsetY : -60;
+    var trigR = territory.triggerRadius || 165;
+    var throneG = ctx.createRadialGradient(throneX, throneY, 14, throneX, throneY, Math.max(155, trigR));
+    throneG.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
     throneG.addColorStop(0.55, 'rgba(180, 120, 20, 0.18)');
     throneG.addColorStop(1, 'rgba(40, 24, 10, 0)');
     ctx.fillStyle = throneG;
     ctx.beginPath();
-    ctx.arc(0, -56, 155, 0, TWO_PI);
+    ctx.arc(throneX, throneY, Math.max(155, trigR), 0, TWO_PI);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([]);
     ctx.beginPath();
-    ctx.arc(0, -56, 134, 0, TWO_PI);
+    ctx.arc(throneX, throneY, 126, 0, TWO_PI);
     ctx.stroke();
+
+    // 沉睡时在王座四周画出精确的近身唤醒警戒圈（对应 triggerRadius ≈ 165px）
+    if (isSleeping) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(248, 113, 113, ' + (0.45 + pulse * 0.35) + ')';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 10]);
+      ctx.lineDashOffset = -time * 24;
+      ctx.beginPath();
+      ctx.arc(throneX, throneY, trigR, 0, TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
 
     // 4) 领地外沿：醒目的暗金/黑红警示斜纹环带
@@ -350,7 +366,7 @@
 
     // 5) 领地边缘地面警示文字（西南面向出生点主门 + 正南缘双处清晰可见）
     var labelText = isSleeping ? '⚠️ 奶蛙禁地 · 勿扰' : '☠️ 奶蛙领地 · 终极决战';
-    var subText = isSleeping ? '踏入禁区将提前唤醒终极 Boss' : '退无可退 · 唯有死战';
+    var subText = isSleeping ? '贴近或惊扰沉睡奶蛙将提前开战' : '退无可退 · 唯有死战';
     var signs = [
       { ang: Math.PI * 0.75, dist: r - 56, rot: -Math.PI * 0.25 }, // 西南正门（朝向出生点）
       { ang: Math.PI * 0.50, dist: r - 52, rot: 0 }                // 正南边缘
@@ -615,8 +631,203 @@
   }
 
   /* ========================================================================
+     2.5 固定探索宝箱（青铜 / 白银 / 黄金三种光泽区分 + 受击晃动 + 血条）
+     ======================================================================== */
+  var CHEST_PALETTES = {
+    bronze: {
+      name: '青铜宝箱',
+      woodTop: '#A16207',
+      woodMid: '#78350F',
+      woodDark: '#451A03',
+      metalHi: '#FDBA74',
+      metalMid: '#CD7F32',
+      metalDark: '#7C2D12',
+      aura: 'rgba(205, 127, 50, 0.32)',
+      sparkle: '#FDE68A',
+      barFill: '#F59E0B'
+    },
+    silver: {
+      name: '白银宝箱',
+      woodTop: '#64748B',
+      woodMid: '#475569',
+      woodDark: '#1E293B',
+      metalHi: '#F8FAFC',
+      metalMid: '#CBD5E1',
+      metalDark: '#64748B',
+      aura: 'rgba(186, 230, 253, 0.38)',
+      sparkle: '#E0F2FE',
+      barFill: '#38BDF8'
+    },
+    gold: {
+      name: '黄金宝箱',
+      woodTop: '#D97706',
+      woodMid: '#B45309',
+      woodDark: '#713F12',
+      metalHi: '#FEF9C3',
+      metalMid: '#FACC15',
+      metalDark: '#CA8A04',
+      aura: 'rgba(250, 204, 21, 0.46)',
+      sparkle: '#FEF08A',
+      barFill: '#FACC15'
+    }
+  };
+
+  function drawChest(ctx, chest, time) {
+    if (!chest || chest.opened || chest.dead || chest.active === false) return;
+    var tierKey = chest.tierId || (typeof chest.tier === 'string' ? chest.tier : (chest.tier && chest.tier.id)) || 'bronze';
+    var pal = CHEST_PALETTES[tierKey] || CHEST_PALETTES.bronze;
+    var r = chest.radius || 22;
+    var halfW = r * 1.05;
+    var boxH = r * 1.18;
+
+    // 受击高频左右晃动与微幅弹跳
+    var hitShake = chest.shakeTimer > 0 ? chest.shakeTimer : (chest.hitFlash > 0 ? chest.hitFlash : 0);
+    var shakeAmt = Math.min(1, hitShake / 0.16);
+    var shakeX = shakeAmt > 0 ? Math.sin(time * 72 + (chest.id || 0)) * 5.2 * shakeAmt : 0;
+    var shakeRot = shakeAmt > 0 ? Math.sin(time * 68 + (chest.id || 0)) * 0.14 * shakeAmt : 0;
+    var breath = Math.sin(time * 3.0 + (chest.phase || chest.x * 0.01));
+
+    ctx.save();
+    ctx.translate(chest.x + shakeX, chest.y);
+
+    // 柔和底层品级光晕
+    var auraR = r * (1.58 + breath * 0.10);
+    var ag = ctx.createRadialGradient(0, 2, r * 0.25, 0, 2, auraR);
+    ag.addColorStop(0, pal.aura);
+    ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.arc(0, 2, auraR, 0, TWO_PI);
+    ctx.fill();
+
+    // 地面柔和投影
+    drawGroundShadow(ctx, 0, r * 0.56, halfW * 1.12, r * 0.48, 0.38);
+
+    ctx.save();
+    ctx.rotate(shakeRot);
+    var squash = 1 + shakeAmt * 0.08;
+    ctx.scale(squash, 1 / squash);
+
+    // 1) 箱体底座（带立体垂直渐变，无黑描边）
+    var bodyTop = -boxH * 0.18;
+    var bodyH = boxH * 0.72;
+    var bodyG = ctx.createLinearGradient(0, bodyTop, 0, bodyTop + bodyH);
+    bodyG.addColorStop(0, pal.woodTop);
+    bodyG.addColorStop(0.55, pal.woodMid);
+    bodyG.addColorStop(1, pal.woodDark);
+    ctx.fillStyle = bodyG;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-halfW, bodyTop, halfW * 2, bodyH, [3, 3, 7, 7]);
+    else ctx.rect(-halfW, bodyTop, halfW * 2, bodyH);
+    ctx.fill();
+
+    // 2) 圆拱箱盖（上沿高光饱满）
+    var lidTop = -boxH * 0.68;
+    var lidH = boxH * 0.56;
+    var lidG = ctx.createLinearGradient(0, lidTop, 0, lidTop + lidH);
+    lidG.addColorStop(0, pal.metalHi);
+    lidG.addColorStop(0.24, pal.woodTop);
+    lidG.addColorStop(0.82, pal.woodMid);
+    lidG.addColorStop(1, pal.woodDark);
+    ctx.fillStyle = lidG;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-halfW * 1.04, lidTop, halfW * 2.08, lidH, [10, 10, 4, 4]);
+    else ctx.rect(-halfW * 1.04, lidTop, halfW * 2.08, lidH);
+    ctx.fill();
+
+    // 3) 金属纵横包边条（区分铜/银/金质感核心）
+    var metalG = ctx.createLinearGradient(-halfW, lidTop, halfW, bodyTop + bodyH);
+    metalG.addColorStop(0, pal.metalHi);
+    metalG.addColorStop(0.48, pal.metalMid);
+    metalG.addColorStop(1, pal.metalDark);
+    ctx.fillStyle = metalG;
+
+    // 两侧竖向金属束带
+    var bandW = Math.max(4.5, r * 0.22);
+    ctx.fillRect(-halfW * 0.72, lidTop + 1, bandW, boxH * 1.18);
+    ctx.fillRect(halfW * 0.72 - bandW, lidTop + 1, bandW, boxH * 1.18);
+
+    // 中缝横向金属压条
+    ctx.fillRect(-halfW * 1.04, bodyTop - 3, halfW * 2.08, 5.5);
+
+    // 4) 中心金属锁扣与钥匙孔
+    ctx.fillStyle = pal.metalHi;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-5.8, bodyTop - 6.5, 11.6, 14.5, 3.5);
+    else ctx.rect(-5.8, bodyTop - 6.5, 11.6, 14.5);
+    ctx.fill();
+
+    ctx.fillStyle = pal.metalDark;
+    ctx.beginPath();
+    ctx.arc(0, bodyTop - 0.5, 2.3, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillRect(-1.1, bodyTop + 0.5, 2.2, 4.2);
+
+    // 5) 顶部柔和哑光光泽 + 银/金宝箱动态流光星芒
+    drawClayGloss(ctx, -halfW * 0.28, lidTop + lidH * 0.28, halfW * 0.42, lidH * 0.16, -0.06, tierKey === 'gold' ? 0.55 : 0.36);
+
+    if (tierKey === 'gold' || tierKey === 'silver') {
+      var spAlpha = Math.max(0, Math.sin(time * (tierKey === 'gold' ? 5.2 : 3.6) + chest.x * 0.03));
+      if (spAlpha > 0.15) {
+        var sx = halfW * 0.52;
+        var sy = lidTop + 2;
+        var spR = (tierKey === 'gold' ? 7.5 : 5.5) * spAlpha;
+        ctx.save();
+        ctx.globalAlpha = spAlpha * 0.92;
+        ctx.fillStyle = pal.sparkle;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - spR);
+        ctx.lineTo(sx + spR * 0.28, sy - spR * 0.28);
+        ctx.lineTo(sx + spR, sy);
+        ctx.lineTo(sx + spR * 0.28, sy + spR * 0.28);
+        ctx.lineTo(sx, sy + spR);
+        ctx.lineTo(sx - spR * 0.28, sy + spR * 0.28);
+        ctx.lineTo(sx - spR, sy);
+        ctx.lineTo(sx - spR * 0.28, sy - spR * 0.28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 受击纯白高光闪烁
+    if (chest.hitFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.68, chest.hitFlash * 4.5) + ')';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-halfW * 1.04, lidTop, halfW * 2.08, boxH * 1.24, 8);
+      else ctx.rect(-halfW * 1.04, lidTop, halfW * 2.08, boxH * 1.24);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 6) 头顶品级标签与血条
+    var maxHp = Math.max(1, chest.maxHp || 100);
+    var curHp = Math.max(0, chest.hp != null ? chest.hp : maxHp);
+    var hpRatio = Math.min(1, curHp / maxHp);
+    var barW = Math.max(42, r * 2.1);
+    var barH = 5.5;
+    var barY = -boxH * 0.98;
+
+    // 标签（金/银始终微显，或受击/掉血时高亮）
+    ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10, 14, 10, 0.82)';
+    ctx.fillText(chest.name || pal.name, 1, barY - 4);
+    ctx.fillStyle = pal.metalHi;
+    ctx.fillText(chest.name || pal.name, 0, barY - 5);
+
+    // 血条底框与进度
+    ctx.fillStyle = 'rgba(10, 14, 12, 0.82)';
+    ctx.fillRect(-barW * 0.5 - 1, barY - 1, barW + 2, barH + 2);
+    ctx.fillStyle = hpRatio > 0.35 ? pal.barFill : '#EF4444';
+    ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
      3. 极简黑色线条火柴人主角（缩小约 28% 更利落 + attackAnim 技能动作联动）
-        支持 player.attackAnim = { type: 'slash'|'throw'|'cast'|'spin', timer, duration, angle, color }
+        支持 player.attackAnim = { type: 'slash'|'throw'|'cast'|'spin', timer, duration, angle, color, sweepDir }
      ======================================================================== */
   function drawPlayer(ctx, player, time) {
     var x = player.x;
@@ -764,15 +975,18 @@
         swordTipX = frontHandX + actionFacing * 4;
         swordTipY = frontHandY - 12;
       } else {
-        // slash / spin：挥剑斩击（高举到斜劈的大弧度挥砍）
-        var swingArc = -1.35 + atkProgress * 2.75; // 从上往下劈砍
+        // slash / spin：挥剑斩击（支持正反手大弧度连斩动作联动）
+        var sweepDir = (atk && atk.sweepDir === -1) ? -1 : 1;
+        var swingArc = sweepDir > 0
+          ? (-1.45 + atkProgress * 2.95)   // 正手：高举斜劈
+          : (1.45 - atkProgress * 2.95);   // 反手：低位上撩横扫
         var worldAng = actionFacing > 0 ? swingArc : (Math.PI - swingArc);
-        frontHandX = Math.cos(worldAng) * 12;
-        frontHandY = shoulderY + Math.sin(worldAng) * 11;
-        backHandX = -actionFacing * 9;
-        backHandY = shoulderY + 5;
-        swordTipX = frontHandX + Math.cos(worldAng) * 13.5;
-        swordTipY = frontHandY + Math.sin(worldAng) * 13.5;
+        frontHandX = Math.cos(worldAng) * 13;
+        frontHandY = shoulderY + Math.sin(worldAng) * 11.5;
+        backHandX = -actionFacing * 9.5;
+        backHandY = shoulderY + (sweepDir > 0 ? 5 : 2);
+        swordTipX = frontHandX + Math.cos(worldAng) * 15.5;
+        swordTipY = frontHandY + Math.sin(worldAng) * 15.5;
       }
     }
 
@@ -787,7 +1001,7 @@
     // 极简青光手剑（挥砍时带瞬时斩击弧光）
     ctx.save();
     ctx.strokeStyle = hitFlash > 0 ? '#FFFFFF' : (atkActive && atkType !== 'throw' ? atkColor : '#38BDF8');
-    ctx.lineWidth = atkActive ? 3.0 : 2.6;
+    ctx.lineWidth = atkActive ? 3.2 : 2.6;
     ctx.beginPath();
     ctx.moveTo(frontHandX, frontHandY);
     ctx.lineTo(swordTipX, swordTipY);
@@ -804,13 +1018,22 @@
     if (atkActive) {
       ctx.globalAlpha = Math.max(0, (1 - atkProgress * 0.85) * 0.9);
       if (atkType === 'slash' || atkType === 'spin') {
+        var sDir = (atk && atk.sweepDir === -1) ? -1 : 1;
         ctx.strokeStyle = atkColor;
-        ctx.lineWidth = 4.2 * (1 - atkProgress * 0.45);
+        ctx.lineWidth = 4.5 * (1 - atkProgress * 0.45);
         ctx.beginPath();
         if (actionFacing > 0) {
-          ctx.arc(0, shoulderY, 24, -1.45 + atkProgress * 1.1, -0.35 + atkProgress * 2.2);
+          if (sDir > 0) {
+            ctx.arc(0, shoulderY, 26, -1.5 + atkProgress * 1.15, -0.35 + atkProgress * 2.25);
+          } else {
+            ctx.arc(0, shoulderY, 26, 0.35 - atkProgress * 2.25, 1.5 - atkProgress * 1.15);
+          }
         } else {
-          ctx.arc(0, shoulderY, 24, Math.PI + 0.35 - atkProgress * 2.2, Math.PI + 1.45 - atkProgress * 1.1);
+          if (sDir > 0) {
+            ctx.arc(0, shoulderY, 26, Math.PI + 0.35 - atkProgress * 2.25, Math.PI + 1.5 - atkProgress * 1.15);
+          } else {
+            ctx.arc(0, shoulderY, 26, Math.PI - 1.5 + atkProgress * 1.15, Math.PI - 0.35 + atkProgress * 2.25);
+          }
         }
         ctx.stroke();
       } else if (atkType === 'throw') {
@@ -2175,7 +2398,7 @@
   }
 
   /* ========================================================================
-     7.5 10:00 之前领地中央坐镇的「沉睡 / 死鱼眼大笑奶蛙」
+     7.5 05:00 之前领地中央坐镇的「沉睡 / 死鱼眼大笑奶蛙」
      ======================================================================== */
   function drawSleepingFinalBoss(ctx, territory, time) {
     if (!territory) return;
@@ -2323,32 +2546,50 @@
 
     ctx.restore();
 
-    // 缓缓向上飘散的 Zzz 沉睡字样
+    // 缓缓向上飘散的 Zzz 沉睡气泡（半透明气泡壳 + 醒目 Zzz 字样）
     if (!isPeeking) {
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      var zLabels = ['z', 'Z', 'Zzz'];
       for (var zi = 0; zi < 3; zi++) {
-        var zt = (time * 0.42 + zi * 0.33) % 1;
-        var zx = r * 0.48 + zt * 36 + Math.sin(zt * 5 + zi) * 6;
-        var zy = -r * 0.86 - zt * 58;
-        var za = Math.sin(zt * Math.PI) * 0.85;
+        var zt = (time * 0.40 + zi * 0.33) % 1;
+        var zx = r * 0.46 + zt * 44 + Math.sin(zt * 5.2 + zi) * 7;
+        var zy = -r * 0.84 - zt * 68;
+        var za = Math.sin(zt * Math.PI) * 0.92;
+        var bubRad = 11 + zt * 10;
         ctx.globalAlpha = za;
-        ctx.font = '900 ' + Math.round(13 + zt * 9) + 'px "PingFang SC", sans-serif';
+
+        // 柔和气泡底
+        ctx.fillStyle = 'rgba(20, 18, 12, 0.52)';
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(zx, zy, bubRad, 0, TWO_PI);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '900 ' + Math.round(11 + zt * 7) + 'px "PingFang SC", sans-serif';
         ctx.fillStyle = '#FEF08A';
-        ctx.fillText('Z', zx, zy);
+        ctx.fillText(zLabels[zi], zx, zy + 0.5);
       }
       ctx.restore();
     }
 
-    // 头顶低调警示标签
+    // 头顶醒目警示标签（带半透明暗底牌，在大地图一眼可见）
     var tagY = -r * 1.18;
+    var tagText = isPeeking ? '大笑奶蛙正在冷冷盯着你...' : '沉睡的大笑奶蛙 · 贴近或攻击将唤醒';
     ctx.font = '800 13px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(12, 10, 8, 0.82)';
-    ctx.fillText('沉睡的大笑奶蛙 · 勿扰', 1, tagY + 1);
+    ctx.textBaseline = 'middle';
+    var tw = Math.max(180, ctx.measureText(tagText).width + 22);
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.72)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-tw * 0.5, tagY - 12, tw, 24, 12);
+    else ctx.rect(-tw * 0.5, tagY - 12, tw, 24);
+    ctx.fill();
     ctx.fillStyle = isPeeking ? '#FCA5A5' : '#FDE047';
-    ctx.fillText(isPeeking ? '大笑奶蛙正在冷冷盯着你...' : '沉睡的大笑奶蛙 · 勿扰', 0, tagY);
+    ctx.fillText(tagText, 0, tagY);
 
     ctx.restore();
   }
@@ -2357,6 +2598,14 @@
      统一 Boss 绘制入口（生肖 Boss / 彩蛋 Boss / 终极奶蛙 + 头顶名字与血条）
      ======================================================================== */
   function drawBoss(ctx, boss, time) {
+    if (boss.isSleepingFinal || boss.bossCategory === 'sleeping_final') {
+      drawSleepingFinalBoss(ctx, {
+        bossX: boss.x,
+        bossY: boss.y,
+        bossRadius: boss.radius || 96
+      }, time);
+      return;
+    }
     if (boss.bossCategory === 'final' || boss.typeId === 'naiwa') {
       drawFinalBoss(ctx, boss, time);
       return;
@@ -2789,52 +3038,127 @@
       ctx.restore();
     }
 
-    // 4) 追踪飞镖 & 回旋战斧
+    // 3.5) 狂风斩击 (gale_slash) — 凌厉三层弧形月牙刀光 + 狂风气浪残影
+    var slashArcs = skillState.slashArcs || [];
+    for (var si = 0; si < slashArcs.length; si++) {
+      var sa = slashArcs[si];
+      var maxT = Math.max(0.05, sa.maxTimer || 0.24);
+      var prog = Math.max(0, Math.min(1, 1 - (sa.timer / maxT)));
+      var fade = Math.pow(1 - prog, 1.35);
+      var range = sa.range || 120;
+      var arcRad = sa.arcRad || (Math.PI * 0.78);
+      var halfArc = arcRad * 0.5;
+      var sweepDir = sa.sweepDir === -1 ? -1 : 1;
+
+      // 刀锋前缘随进度高速扫过扇形，尾迹自然拉长并渐隐
+      var leadFrac = Math.min(1, prog * 2.15);
+      var trailFrac = Math.max(0, prog * 1.15 - 0.15);
+      var aStart, aEnd;
+      if (sweepDir > 0) {
+        aStart = sa.angle - halfArc + trailFrac * arcRad;
+        aEnd = sa.angle - halfArc + leadFrac * arcRad;
+      } else {
+        aEnd = sa.angle + halfArc - trailFrac * arcRad;
+        aStart = sa.angle + halfArc - leadFrac * arcRad;
+      }
+      if (aEnd <= aStart + 0.02) continue;
+
+      var innerR = range * (0.34 + prog * 0.18);
+      var outerR = range * (0.94 + prog * 0.10);
+      var midR = (innerR + outerR) * 0.52;
+
+      ctx.save();
+      ctx.translate(sa.x, sa.y);
+
+      // (a) 外层半透明狂风气浪扇面
+      ctx.globalAlpha = fade * 0.42;
+      var sg = ctx.createRadialGradient(0, 0, innerR * 0.85, 0, 0, outerR * 1.04);
+      sg.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      sg.addColorStop(0.55, sa.color || '#F43F5E');
+      sg.addColorStop(0.92, sa.edgeColor || '#FDA4AF');
+      sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, aStart, aEnd, false);
+      ctx.arc(0, 0, innerR, aEnd, aStart, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // (b) 中层凌厉月牙斩击主体刃（两头尖锐收束、中段饱满厚实）
+      var bladeSteps = 12;
+      ctx.globalAlpha = fade * 0.92;
+      ctx.fillStyle = sa.edgeColor || '#FDA4AF';
+      ctx.beginPath();
+      for (var bs = 0; bs <= bladeSteps; bs++) {
+        var f = bs / bladeSteps;
+        var ang = aStart + (aEnd - aStart) * f;
+        var taper = Math.sin(f * Math.PI);
+        var radOut = outerR - (1 - taper) * (outerR - innerR) * 0.22;
+        var ox = Math.cos(ang) * radOut;
+        var oy = Math.sin(ang) * radOut;
+        if (bs === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+      }
+      for (var bs2 = bladeSteps; bs2 >= 0; bs2--) {
+        var f2 = bs2 / bladeSteps;
+        var ang2 = aStart + (aEnd - aStart) * f2;
+        var taper2 = Math.sin(f2 * Math.PI);
+        var thick = (outerR - innerR) * (sa.isFinisher ? 0.50 : 0.40) * Math.pow(taper2, 0.72);
+        var radIn = Math.max(innerR * 0.7, outerR - thick);
+        ctx.lineTo(Math.cos(ang2) * radIn, Math.sin(ang2) * radIn);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // (c) 内核炽白高光剑锋弧 + 外缘破风疾线
+      ctx.globalAlpha = fade * 0.96;
+      ctx.strokeStyle = sa.coreColor || '#FFFFFF';
+      ctx.lineWidth = (sa.isFinisher ? 5.2 : 3.8) * (1 - prog * 0.45);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR * 0.94, aStart + (aEnd - aStart) * 0.10, aEnd - (aEnd - aStart) * 0.04);
+      ctx.stroke();
+
+      ctx.globalAlpha = fade * 0.62;
+      ctx.strokeStyle = sa.color || '#F43F5E';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, midR * 0.96, aStart, aEnd - (aEnd - aStart) * 0.18);
+      ctx.stroke();
+
+      // (d) 刀锋前缘破风亮星
+      var tipAng = sweepDir > 0 ? aEnd : aStart;
+      var tipX = Math.cos(tipAng) * (outerR * 0.95);
+      var tipY = Math.sin(tipAng) * (outerR * 0.95);
+      ctx.globalAlpha = fade * 0.95;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, (sa.isFinisher ? 6.5 : 4.5) * (1 - prog * 0.5), 0, TWO_PI);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 4) 回旋战斧
     var projs = skillState.projectiles || [];
     for (var pi = 0; pi < projs.length; pi++) {
       var p = projs[pi];
+      if (p.kind !== 'boomerang') continue;
       ctx.save();
       ctx.translate(p.x, p.y);
-      if (p.kind === 'boomerang') {
-        ctx.rotate(time * 16 + pi);
-        var s = p.size || 22;
-        ctx.strokeStyle = '#65A30D';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.55, 0);
-        ctx.lineTo(s * 0.55, 0);
-        ctx.stroke();
-        ctx.fillStyle = '#D9F99D';
-        ctx.beginPath();
-        ctx.arc(s * 0.42, 0, s * 0.38, -Math.PI * 0.55, Math.PI * 0.55);
-        ctx.arc(-s * 0.42, 0, s * 0.38, Math.PI * 0.45, Math.PI * 1.55);
-        ctx.fill();
-      } else {
-        // 绯红追踪飞镖（呼应概念图红色飞镖）
-        ctx.rotate(p.angle || Math.atan2(p.vy, p.vx));
-        ctx.strokeStyle = 'rgba(248, 113, 113, 0.48)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-18, 0);
-        ctx.lineTo(-4, 0);
-        ctx.stroke();
-
-        ctx.fillStyle = '#EF4444';
-        ctx.beginPath();
-        ctx.moveTo(11, 0);
-        ctx.lineTo(-7, -5.5);
-        ctx.lineTo(-3, 0);
-        ctx.lineTo(-7, 5.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#FEE2E2';
-        ctx.beginPath();
-        ctx.moveTo(9, 0);
-        ctx.lineTo(-2, -2);
-        ctx.lineTo(-2, 2);
-        ctx.closePath();
-        ctx.fill();
-      }
+      ctx.rotate(time * 16 + pi);
+      var s = p.size || 22;
+      ctx.strokeStyle = '#65A30D';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.55, 0);
+      ctx.lineTo(s * 0.55, 0);
+      ctx.stroke();
+      ctx.fillStyle = '#D9F99D';
+      ctx.beginPath();
+      ctx.arc(s * 0.42, 0, s * 0.38, -Math.PI * 0.55, Math.PI * 0.55);
+      ctx.arc(-s * 0.42, 0, s * 0.38, Math.PI * 0.45, Math.PI * 1.55);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -3011,6 +3335,44 @@
       mCtx.fillRect(mx - 3.2, my - 1.0, 6.4, 2.0);
       mCtx.restore();
     }
+
+    // 3) 标出未开启的铜/银/金宝箱：醒目带框宝箱小方块图标
+    var chests = W.getActiveChests ? W.getActiveChests() : (W.getChests ? W.getChests() : []);
+    for (var ci = 0; ci < chests.length; ci++) {
+      var ch = chests[ci];
+      if (!ch || ch.opened || ch.dead || ch.active === false) continue;
+      var cx = Math.max(5, Math.min(mw - 5, (ch.x / worldW) * mw));
+      var cy = Math.max(5, Math.min(mh - 5, (ch.y / worldH) * mh));
+      var cTier = ch.tierId || (typeof ch.tier === 'string' ? ch.tier : (ch.tier && ch.tier.id)) || 'bronze';
+      var fillC = cTier === 'gold' ? '#FACC15' : (cTier === 'silver' ? '#E2E8F0' : '#D97706');
+      var strokeC = cTier === 'gold' ? '#713F12' : (cTier === 'silver' ? '#1E293B' : '#451A03');
+      var haloC = cTier === 'gold'
+        ? 'rgba(250, 204, 21, ' + (0.28 + pulse * 0.24) + ')'
+        : (cTier === 'silver'
+          ? 'rgba(226, 232, 240, ' + (0.24 + pulse * 0.20) + ')'
+          : 'rgba(217, 119, 6, ' + (0.24 + pulse * 0.18) + ')');
+
+      mCtx.save();
+      // 底层微光晕便于扫图发现
+      mCtx.fillStyle = haloC;
+      mCtx.beginPath();
+      mCtx.arc(cx, cy, 5.2, 0, TWO_PI);
+      mCtx.fill();
+
+      // 宝箱小方块本体
+      mCtx.fillStyle = fillC;
+      mCtx.strokeStyle = strokeC;
+      mCtx.lineWidth = 1.15;
+      mCtx.fillRect(cx - 3.3, cy - 2.6, 6.6, 5.2);
+      mCtx.strokeRect(cx - 3.3, cy - 2.6, 6.6, 5.2);
+
+      // 宝箱盖中缝线与中心亮扣
+      mCtx.fillStyle = strokeC;
+      mCtx.fillRect(cx - 3.0, cy - 0.5, 6.0, 1.0);
+      mCtx.fillStyle = '#FFFFFF';
+      mCtx.fillRect(cx - 0.9, cy - 1.1, 1.8, 2.2);
+      mCtx.restore();
+    }
   }
 
   function scheduleMinimapOverlay(time) {
@@ -3118,13 +3480,17 @@
 
   global.NaiwaRenderer = {
     drawBackground: drawBackground,
+    drawBossTerritory: drawBossTerritory,
     drawTallGrass: drawTallGrass,
     drawTree: drawTree,
     drawRock: drawRock,
+    drawMonolith: drawMonolith,
+    drawChest: drawChest,
     drawPlayer: drawPlayer,
     drawMinion: drawMinion,
     drawBoss: drawBoss,
     drawFinalBoss: drawFinalBoss,
+    drawSleepingFinalBoss: drawSleepingFinalBoss,
     drawPickup: drawPickup,
     drawSonicWave: drawSonicWave,
     drawTelegraph: drawTelegraph,

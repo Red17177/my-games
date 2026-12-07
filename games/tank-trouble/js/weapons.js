@@ -169,11 +169,23 @@
         }
       }
 
-      world.effects.spawnLaserBeam(ray.points, spec.color);
+      const validPoints =
+        ray && Array.isArray(ray.points)
+          ? ray.points.filter(function (pt) {
+              return pt && Number.isFinite(pt.x) && Number.isFinite(pt.y);
+            })
+          : [];
+
+      if (validPoints.length >= 2) {
+        world.effects.spawnLaserBeam(validPoints, spec.color);
+      }
       world.effects.spawnMuzzleFlash(muzzle.x, muzzle.y, tank.angle, spec.color);
-      for (let i = 0; i < ray.bounces.length; i++) {
-        const bp = ray.bounces[i];
-        world.effects.spawnBounceSparks(bp.x, bp.y, bp.nx, bp.ny, spec.accent);
+      if (ray && Array.isArray(ray.bounces)) {
+        for (let i = 0; i < ray.bounces.length; i++) {
+          const bp = ray.bounces[i];
+          if (!bp || !Number.isFinite(bp.x) || !Number.isFinite(bp.y)) continue;
+          world.effects.spawnBounceSparks(bp.x, bp.y, bp.nx, bp.ny, spec.accent);
+        }
       }
 
       TT.Audio.playShoot('laser');

@@ -652,6 +652,14 @@
       const sk = boss.activeSkill;
 
       if (sk.type === 'laser' && !sk.fired && sk.beamEnd) {
+        if (
+          !Number.isFinite(sk.muzzleX) ||
+          !Number.isFinite(sk.muzzleY) ||
+          !Number.isFinite(sk.beamEnd.x) ||
+          !Number.isFinite(sk.beamEnd.y)
+        ) {
+          return;
+        }
         const locked = sk.timer >= sk.lockTime;
         const pulse = 0.5 + 0.5 * Math.sin(t * (locked ? 36 : 16));
         ctx.save();
@@ -891,16 +899,30 @@
     _drawBeams(ctx, beams) {
       for (let i = 0; i < beams.length; i++) {
         const b = beams[i];
-        if (b.points.length < 2) continue;
+        if (!b || !b.points || b.points.length < 2 || !b.maxLife) continue;
         const alpha = Math.max(0, b.life / b.maxLife);
+        const wScale = b.widthScale || 1;
 
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(b.points[0].x, b.points[0].y);
+        const p0 = b.points[0];
+        if (!p0 || !Number.isFinite(p0.x) || !Number.isFinite(p0.y)) {
+          ctx.restore();
+          continue;
+        }
+        ctx.moveTo(p0.x, p0.y);
+        let validSegs = 0;
         for (let k = 1; k < b.points.length; k++) {
-          ctx.lineTo(b.points[k].x, b.points[k].y);
+          const pk = b.points[k];
+          if (!pk || !Number.isFinite(pk.x) || !Number.isFinite(pk.y)) continue;
+          ctx.lineTo(pk.x, pk.y);
+          validSegs++;
+        }
+        if (validSegs === 0) {
+          ctx.restore();
+          continue;
         }
 
         // 外层霓虹光晕
@@ -908,14 +930,14 @@
         ctx.shadowBlur = 22;
         ctx.strokeStyle = b.color;
         ctx.globalAlpha = alpha * 0.85;
-        ctx.lineWidth = 9 * alpha + 2;
+        ctx.lineWidth = (9 * alpha + 2) * wScale;
         ctx.stroke();
 
         // 核心白炽激光束
         ctx.shadowBlur = 0;
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = alpha;
-        ctx.lineWidth = 3.2 * alpha + 0.8;
+        ctx.lineWidth = (3.2 * alpha + 0.8) * wScale;
         ctx.stroke();
         ctx.restore();
       }

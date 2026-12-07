@@ -84,14 +84,74 @@
         </div>
       </div>
 
-      <!-- 开始游戏弹窗 -->
-      <div id="startModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
-        <div class="modal-card start-card">
-          <div class="modal-header">
-            <div class="brand-badge">NAIGUA FAMILY · TSUNAMI RUNNER</div>
-            <h1 id="startGameTitle" class="game-title">奶蛙快跑</h1>
-            <div class="game-title-en">Naigua Run!</div>
-            <p class="game-subtitle">带领圆滚滚的奶黄家族开启甜点大暴走！同化路人、推翻载具、喝下魔法奶茶变身冲刺！</p>
+      <!-- 全屏动态街机封面（开始界面） -->
+      <div id="startModal" class="start-screen-overlay" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
+        <canvas id="startCoverCanvas" class="start-cover-canvas" aria-label="奶蛙快跑动态封面"></canvas>
+
+        <div class="start-ui-layer">
+          <!-- 顶部区：四角清爽辅助按钮 + 3D 弹跳艺术字标题 + 紧凑成绩胶囊 -->
+          <div class="cover-top-zone">
+            <div class="cover-corner-bar">
+              <a class="cover-pill-btn cover-back-btn" href="../../index.html" title="返回游戏合集大厅">← 返回大厅</a>
+              <div class="cover-corner-right">
+                <a class="cover-icon-btn" href="../../index.html#leaderboard" title="查看排行榜" aria-label="查看排行榜">🏆</a>
+                <button type="button" id="btnOpenGuide" class="cover-icon-btn" title="玩法说明与彩蛋图鉴" aria-label="玩法说明">📖</button>
+                <button type="button" id="btnStartMute" class="cover-icon-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+              </div>
+            </div>
+
+            <div class="cover-title-block">
+              <div class="cover-kicker">NAIGUA RUN! · 甜点公路狂奔</div>
+              <h1 id="startGameTitle" class="cover-title" aria-label="奶蛙快跑">
+                <span class="title-char" style="--i:0" data-text="奶">奶</span><span class="title-char" style="--i:1" data-text="蛙">蛙</span><span class="title-char" style="--i:2" data-text="快">快</span><span class="title-char" style="--i:3" data-text="跑">跑</span>
+              </h1>
+
+              <div class="cover-records-capsule" aria-label="历史最佳成绩">
+                <div class="cover-rec-item">
+                  <span class="cover-rec-icon" aria-hidden="true">🏃</span>
+                  <span class="cover-rec-label">最远</span>
+                  <strong id="bestDistanceVal">0m</strong>
+                </div>
+                <span class="cover-rec-sep" aria-hidden="true"></span>
+                <div class="cover-rec-item">
+                  <span class="cover-rec-icon" aria-hidden="true">🧋</span>
+                  <span class="cover-rec-label">珍珠</span>
+                  <strong id="totalPearlsVal">0</strong>
+                </div>
+                <span class="cover-rec-sep" aria-hidden="true"></span>
+                <div class="cover-rec-item">
+                  <span class="cover-rec-icon" aria-hidden="true">🐸</span>
+                  <span class="cover-rec-label">最大阵容</span>
+                  <strong id="bestSwarmVal">1 只</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 中部展示舞台：100% 留白无遮挡，突出 C 位奔跑奶蛙 -->
+          <div class="cover-middle-stage" aria-hidden="true"></div>
+
+          <!-- 底部操作区：超大果冻按压主按钮 + 精简提示胶囊 -->
+          <div class="cover-bottom-zone">
+            <button type="button" id="btnStartGame" class="btn-jelly-start">
+              <span class="jelly-shine" aria-hidden="true"></span>
+              <span class="jelly-icon" aria-hidden="true">⚡</span>
+              <span class="jelly-label">开始狂奔！</span>
+            </button>
+
+            <div class="cover-bottom-meta">
+              <span class="cover-hint-pill">点按小跳 · 长按大跳/滑翔 · 撞翻载具招伙伴</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 轻量玩法说明 / 稀有彩蛋 / UID 抽屉弹窗（点击右上角 📖 展开） -->
+      <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+        <div class="modal-card guide-modal-card">
+          <div class="modal-header guide-modal-header">
+            <div class="brand-badge">HOW TO PLAY · 玩法指南</div>
+            <h2 id="guideTitle" class="modal-title">奶蛙快跑玩法说明</h2>
           </div>
 
           <div class="modal-scroll-body">
@@ -101,22 +161,7 @@
               <a class="uid-board-link" href="../../index.html#leaderboard">🏆 查看排行榜 ↗</a>
             </div>
 
-            <div class="record-strip">
-              <div class="record-item">
-                <span class="record-label">最远纪录</span>
-                <strong id="bestDistanceVal">0m</strong>
-              </div>
-              <div class="record-item">
-                <span class="record-label">累计珍珠</span>
-                <strong id="totalPearlsVal">0</strong>
-              </div>
-              <div class="record-item">
-                <span class="record-label">最大阵容</span>
-                <strong id="bestSwarmVal">1 只</strong>
-              </div>
-            </div>
-
-            <!-- 稀有彩蛋角色展示：疾速摆臂奔跑奶蛙（Canvas 实时播放摆臂奔跑动画） -->
+            <!-- 稀有彩蛋角色展示：疾速摆臂奔跑奶蛙 -->
             <div class="easter-egg-banner" aria-label="稀有彩蛋角色介绍">
               <div class="egg-canvas-box">
                 <canvas id="runnerShowcaseCanvas" width="96" height="96" aria-label="奔跑奶蛙摆臂动画预览"></canvas>
@@ -166,7 +211,7 @@
           </div>
 
           <div class="modal-actions">
-            <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始狂奔！</button>
+            <button type="button" id="btnCloseGuide" class="btn-primary">知道了！</button>
             <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
           </div>
         </div>
@@ -237,6 +282,7 @@
   <script src="js/audio.js"></script>
   <script src="js/swarm.js"></script>
   <script src="js/world.js"></script>
+  <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

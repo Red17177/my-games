@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#102516" />
+  <title>贪吃的奶蛙 · Naiwa Snake</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <canvas id="gameCanvas" aria-label="贪吃的奶蛙竞技场"></canvas>
+
+    <!-- 顶部左侧状态栏 -->
+    <header class="hud-top-left">
+      <a class="hud-btn back-btn" href="../../index.html">← 大厅</a>
+      <div class="stat-pill">
+        <span>长度</span>
+        <strong id="hudLength">12</strong>
+      </div>
+      <div class="stat-pill">
+        <span>得分</span>
+        <strong id="hudScore">0</strong>
+      </div>
+      <div class="stat-pill">
+        <span>击杀</span>
+        <strong id="hudKills">0</strong>
+      </div>
+      <div class="stat-pill timer-pill" id="timerPill">
+        <span id="hudModeLabel">3分钟争霸</span>
+        <strong id="hudTimer">03:00</strong>
+      </div>
+    </header>
+
+    <!-- 顶部 Buff 提示栏 -->
+    <div class="hud-buffs" id="hudBuffs">
+      <span class="buff-tag hidden" id="buffMagnet">🧋 吸金磁铁 6.0s</span>
+      <span class="buff-tag hidden" id="buffShield">🍼 奶瓶反杀盾 ×1</span>
+      <span class="buff-tag hidden" id="buffNaishi">💩 喷射狂笑无敌 4.0s</span>
+    </div>
+
+    <!-- 右上角前5排行榜 + 快捷控制 -->
+    <aside class="hud-top-right">
+      <div class="quick-btns">
+        <button type="button" class="hud-btn" id="btnMute" title="静音">🔊</button>
+        <button type="button" class="hud-btn" id="btnPause" title="暂停">⏸</button>
+      </div>
+      <div class="mini-board" id="liveBoard">
+        <div class="board-title">👑 实时长度榜 TOP 5</div>
+        <ol id="liveBoardList"></ol>
+      </div>
+    </aside>
+
+    <!-- 右下/左下雷达小地图 -->
+    <div class="minimap-box" id="minimapBox">
+      <canvas id="minimapCanvas" width="128" height="128"></canvas>
+    </div>
+
+    <!-- 移动端虚拟摇杆 + 狂笑加速键 -->
+    <div id="touchLayer" class="touch-layer hidden">
+      <div class="joystick-zone" id="joystickZone">
+        <div class="joystick-base" id="joystickBase">
+          <div class="joystick-knob" id="joystickKnob"></div>
+        </div>
+      </div>
+      <button type="button" class="boost-touch-btn" id="btnTouchBoost">
+        <span class="boost-ico">😂</span>
+        <span class="boost-txt">狂笑加速</span>
+      </button>
+    </div>
+
+    <!-- 开局封面弹窗 -->
+    <div class="modal-backdrop" id="startModal">
+      <div class="modal-card start-card">
+        <div class="hero-tag">NAIWA SNAKE ARENA</div>
+        <h1>贪吃的奶蛙</h1>
+        <p class="subtitle">带领小奶蛙队列在 2400×2400 草原大乱斗！撞倒对手爆出满地奶蛋，喝奶茶狂吸、吃奶屎暴走喷射！</p>
+
+        <div class="mode-grid">
+          <button type="button" class="mode-btn active" data-mode="timed_3m">
+            <strong>⏱ 3 分钟争霸赛</strong>
+            <span>限时冲榜，拼手速与绕前拦截</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="endless">
+            <strong>♾ 无尽吞噬</strong>
+            <span>无限成长，制霸全图做最长的蛙</span>
+          </button>
+        </div>
+
+        <div class="item-guide">
+          <span>🟡 奶豆 +10</span>
+          <span>🥚 奶蛋 +40</span>
+          <span>🧋 奶茶 6s磁铁</span>
+          <span>🍼 奶瓶 防撞反杀盾</span>
+          <span>💩 奶屎 4s无敌臭气冲</span>
+        </div>
+
+        <div class="controls-note">
+          桌面：鼠标 / WASD 引导方向，左键或空格加速 · 手机：左下摇杆 + 右下狂笑加速
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnStart">开始狂吃！</button>
+          <button type="button" class="btn-secondary" id="btnOpenBoardStart">🏆 排行榜</button>
+          <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div class="modal-backdrop hidden" id="pauseModal">
+      <div class="modal-card compact-card">
+        <h2>休息一下</h2>
+        <p class="subtitle">奶蛙队列正在原地喘气…</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnResume">继续比赛</button>
+          <button type="button" class="btn-secondary" id="btnPauseRestart">重新开局</button>
+          <button type="button" class="btn-ghost" id="btnPauseMenu">返回封面</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div class="modal-backdrop hidden" id="endModal">
+      <div class="modal-card compact-card">
+        <div class="hero-tag" id="endBadge">TIME UP!</div>
+        <h2 id="endTitle">3 分钟争霸赛结束！</h2>
+        <p class="subtitle" id="endSub">表现不错，奶蛙队列大丰收！</p>
+        <div class="result-metrics">
+          <div class="metric-item"><span>最终得分</span><strong id="endScore">0</strong></div>
+          <div class="metric-item"><span>最大长度</span><strong id="endMaxLen">12</strong></div>
+          <div class="metric-item"><span>击杀敌蛇</span><strong id="endKills">0</strong></div>
+          <div class="metric-item"><span>排名</span><strong id="endRank">-</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary" id="btnRetry">再来一局</button>
+          <button type="button" class="btn-secondary" id="btnOpenBoardEnd">🏆 排行榜</button>
+          <button type="button" class="btn-ghost" id="btnEndMenu">选模式</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 纯原生相对路径顺序脚本 -->
+  <script src="../../shared/naiwa-sprites.js"></script>
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/snake.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -16,11 +16,14 @@
 
   var COYOTE_TIME = 0.14;
   var JUMP_BUFFER_TIME = 0.14;
-  var DASH_SPEED = 560;
-  var DASH_DURATION = 0.25;
+  var DASH_SPEED = 490;
+  var DASH_UP_SPEED = 420;
+  var DASH_DURATION = 0.24;
   var DASH_COOLDOWN = 0.56;
+  var DASH_GRAVITY_SCALE = 0.42;
   var SLAM_WINDUP = 0.09;
   var SLAM_SPEED = 960;
+  var SLAM_COOLDOWN = 2.2;
 
   function clamp(v, min, max) {
     return v < min ? min : v > max ? max : v;
@@ -28,6 +31,21 @@
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
+  }
+
+  function traceRoundRect(ctx, x, y, w, h, r) {
+    var rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
   }
 
   function Player(x, y) {
@@ -53,10 +71,15 @@
     this.dashTimer = 0;
     this.dashCooldown = 0;
     this.dashDir = 1;
+    this.airDashUsed = false;
+    this.allowJumpCut = false;
     this.dashAfterimages = [];
 
     this.slamState = 'none'; // 'none' | 'windup' | 'diving'
     this.slamTimer = 0;
+    this.slamCooldown = 0;
+    this.slamBlockedFlash = 0;
+    this.slamReadyFlash = 0;
 
     // 状态控制
     this.invulnTimer = 0;
@@ -105,9 +128,14 @@
 
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.airDashUsed = false;
+    this.allowJumpCut = false;
     this.dashAfterimages = [];
     this.slamState = 'none';
     this.slamTimer = 0;
+    this.slamCooldown = 0;
+    this.slamBlockedFlash = 0;
+    this.slamReadyFlash = 0;
 
     this.invulnTimer = 1.2;
     this.dead = false;
@@ -133,6 +161,19 @@
 
   Player.prototype.isSlamming = function () {
     return this.slamState === 'diving';
+  };
+
+  Player.prototype.getSlamCooldown = function () {
+    return this.slamCooldown;
+  };
+
+  Player.prototype.getSlamCooldownMax = function () {
+    return SLAM_COOLDOWN;
+  };
+
+  Player.prototype.getSlamCooldownProgress = function () {
+    if (this.slamCooldown <= 0) return 1;
+    return clamp(1 - this.slamCooldown / SLAM_COOLDOWN, 0, 1);
   };
 
   Player.prototype.triggerSquash = function (sx, sy, wobbleKick) {
@@ -164,6 +205,8 @@
     this.coyoteTimer = 0;
     this.slamState = 'none';
     this.airJumpUsed = false;
+    this.airDashUsed = false;
+    this.allowJumpCut = false;
     this.triggerSquash(0.75, 1.32, 26);
     if (NM.Audio) NM.Audio.playDuang(pitchScale || 1.0);
   };
@@ -177,6 +220,7 @@
       this.invulnTimer = 1.65;
       this.dashTimer = 0;
       this.slamState = 'none';
+      this.allowJumpCut = false;
       this.isJumpLaughing = false;
       this.vx = (knockDir || -this.facing) * 240;
       this.vy = -360;
@@ -191,6 +235,7 @@
     this.dead = true;
     this.dashTimer = 0;
     this.slamState = 'none';
+    this.allowJumpCut = false;
     this.isJumpLaughing = false;
     this.vx = (knockDir || -this.facing) * 140;
     this.vy = -520;
@@ -226,6 +271,14 @@
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.slamBlockedFlash > 0) this.slamBlockedFlash = Math.max(0, this.slamBlockedFlash - dt);
+    if (this.slamReadyFlash > 0) this.slamReadyFlash = Math.max(0, this.slamReadyFlash - dt);
+    if (this.slamCooldown > 0 && this.slamState === 'none') {
+      this.slamCooldown = Math.max(0, this.slamCooldown - dt);
+      if (this.slamCooldown === 0) {
+        this.slamReadyFlash = 0.55;
+      }
+    }
 
     // 站立在移动平台上时跟随平台位移
     if (this.onGround && this.standingPlatform) {
@@ -237,6 +290,8 @@
     if (this.onGround) {
       this.coyoteTimer = COYOTE_TIME;
       this.airJumpUsed = false;
+      this.airDashUsed = false;
+      this.allowJumpCut = false;
       this.isJumpLaughing = false;
     } else {
       this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
@@ -252,30 +307,46 @@
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     }
 
-    // 2. 空中 S/↓ 触发肚皮千斤坠
+    // 2. 空中 S/↓ 触发肚皮千斤坠（带 2.2 秒冷却时间）
     if (!this.onGround && this.slamState === 'none' && input.downPressed) {
-      this.slamState = 'windup';
-      this.slamTimer = SLAM_WINDUP;
-      this.dashTimer = 0;
-      this.isJumpLaughing = false;
-      this.vx *= 0.25;
-      this.vy = -90;
-      this.triggerSquash(1.28, 0.76, 26);
-      this.expression = 'slam';
-      this.exprTimer = 0.55;
-      if (NM.Audio) NM.Audio.playDuang(1.35);
+      if (this.slamCooldown <= 0) {
+        this.slamState = 'windup';
+        this.slamTimer = SLAM_WINDUP;
+        this.slamCooldown = SLAM_COOLDOWN;
+        this.slamReadyFlash = 0;
+        this.dashTimer = 0;
+        this.isJumpLaughing = false;
+        this.allowJumpCut = false;
+        this.vx *= 0.25;
+        this.vy = -90;
+        this.triggerSquash(1.28, 0.76, 26);
+        this.expression = 'slam';
+        this.exprTimer = 0.55;
+        if (NM.Audio) NM.Audio.playDuang(1.35);
+      } else {
+        this.slamBlockedFlash = 0.28;
+        if (cb.onSlamBlocked) {
+          cb.onSlamBlocked(this.x + this.w * 0.5, this.y - 8, this.slamCooldown);
+        }
+      }
     }
 
-    // 3. J / Shift 触发大肚冲撞
-    if (input.dashPressed && this.dashCooldown <= 0 && this.slamState === 'none') {
+    // 3. J / Shift 触发斜上方大肚冲撞（向前冲刺 + 向上初速度）
+    if (input.dashPressed && this.dashCooldown <= 0 && !this.airDashUsed && this.slamState === 'none') {
       var dir = input.left ? -1 : input.right ? 1 : this.facing;
       this.facing = dir;
       this.dashDir = dir;
       this.dashTimer = DASH_DURATION;
       this.dashCooldown = DASH_COOLDOWN;
+      this.onGround = false;
+      this.standingPlatform = null;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
+      this.airDashUsed = true;
+      this.allowJumpCut = false;
       this.vx = dir * DASH_SPEED;
-      this.vy = Math.min(this.vy, 0) * 0.2;
-      this.triggerSquash(1.32, 0.78, dir * 34);
+      this.vy = -DASH_UP_SPEED;
+      this.triggerSquash(1.26, 0.82, dir * 34);
       if (NM.Audio) NM.Audio.playDash();
       if (cb.onDashStart) cb.onDashStart(this.x + this.w * 0.5, this.y + this.h * 0.55, dir);
     }
@@ -297,10 +368,11 @@
     } else if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       this.vx = this.dashDir * DASH_SPEED;
-      this.vy = Math.min(this.vy + GRAVITY * 0.14 * dt, 150);
+      this.vy = Math.min(MAX_FALL_SPEED, this.vy + GRAVITY * DASH_GRAVITY_SCALE * dt);
       this._recordAfterimage();
       if (this.dashTimer <= 0) {
-        this.vx *= 0.55;
+        this.dashTimer = 0;
+        this.vx = this.dashDir * Math.min(Math.abs(this.vx) * 0.62, MAX_RUN_SPEED);
       }
     } else {
       var moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -329,6 +401,7 @@
           this.standingPlatform = null;
           this.coyoteTimer = 0;
           this.jumpBufferTimer = 0;
+          this.allowJumpCut = true;
           this.isJumpLaughing = true;
           this.triggerSquash(0.76, 1.3, 22);
           if (NM.Audio) NM.Audio.playJump();
@@ -337,6 +410,7 @@
           this.vy = -DOUBLE_JUMP_SPEED;
           this.airJumpUsed = true;
           this.jumpBufferTimer = 0;
+          this.allowJumpCut = true;
           this.isJumpLaughing = true;
           this.triggerSquash(0.75, 1.32, 26);
           if (NM.Audio) NM.Audio.playBubbleJump();
@@ -344,9 +418,12 @@
         }
       }
 
-      // 6. 长短跳控制
-      if (!input.jumpHeld && this.vy < -190) {
+      // 6. 长短跳控制（仅作用于主动跳跃，不截断斜上方冲撞后的平滑抛物线）
+      if (this.allowJumpCut && !input.jumpHeld && this.vy < -190) {
         this.vy *= Math.pow(0.24, dt * 7.5);
+      }
+      if (this.vy >= 0) {
+        this.allowJumpCut = false;
       }
 
       var gravScale = this.vy > 0 ? 1.12 : 0.96;
@@ -364,6 +441,7 @@
     // 落地瞬间恢复常态（结束跳跃捧腹大笑）、果冻压扁与千斤坠震地
     if (!wasOnGround && this.onGround) {
       this.isJumpLaughing = false;
+      this.allowJumpCut = false;
       if (this.slamState === 'diving') {
         this.slamState = 'none';
         this.triggerSquash(1.5, 0.56, 38);
@@ -377,6 +455,8 @@
             this.getSlamVertRange()
           );
         }
+      } else if (this.slamState === 'windup') {
+        this.slamState = 'none';
       } else if (preLandVy > 220) {
         var impact = clamp(preLandVy / 660, 0.35, 1.0);
         this.triggerSquash(1 + 0.28 * impact, 1 - 0.26 * impact, 20 * impact);
@@ -498,6 +578,7 @@
         if (this.isDashing()) {
           this.dashTimer = 0;
           this.vx = -120;
+          if (this.vy < -140) this.vy = -140;
           this.triggerSquash(0.76, 1.24, -26);
           if (NM.Audio) NM.Audio.playDuang(0.95);
         } else {
@@ -527,6 +608,7 @@
         if (this.isDashing()) {
           this.dashTimer = 0;
           this.vx = 120;
+          if (this.vy < -140) this.vy = -140;
           this.triggerSquash(0.76, 1.24, 26);
           if (NM.Audio) NM.Audio.playDuang(0.95);
         } else {
@@ -754,6 +836,11 @@
     if (this.hasShield && !this.dead) {
       this._drawShieldBubble(ctx, cx, footY - 28, timeSec);
     }
+
+    // 角色头顶简洁千斤坠冷却进度提示
+    if (!this.dead && !this.winLock && this.slamState === 'none' && (this.slamCooldown > 0 || this.slamReadyFlash > 0)) {
+      this._drawSlamCooldownBadge(ctx, cx, footY - 66, timeSec);
+    }
   };
 
   // 构建流线型梨形躯干路径（头肩一体、无明显脖子、下腹圆滚微垂）
@@ -825,7 +912,7 @@
 
     var bodyTilt = 0;
     if (this.isDashing()) {
-      bodyTilt = 0.2;
+      bodyTilt = clamp(0.16 + this.vy * 0.00025, 0.04, 0.24);
     } else if (this.slamState === 'diving') {
       bodyTilt = 0.05;
     } else if (isLaughing) {
@@ -1523,6 +1610,71 @@
       ctx.arc(bx, by, r, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  };
+
+  // 角色头顶千斤坠冷却进度微胶囊（冷却中显示进度弧+剩余秒数，转好时短暂闪烁提示）
+  Player.prototype._drawSlamCooldownBadge = function (ctx, cx, y, timeSec) {
+    ctx.save();
+
+    if (this.slamCooldown > 0) {
+      var progress = this.getSlamCooldownProgress();
+      var shakeX = this.slamBlockedFlash > 0 ? Math.sin(timeSec * 58) * 2.4 : 0;
+      var bw = 46;
+      var bh = 16;
+      var bx = cx - bw * 0.5 + shakeX;
+      var by = y - bh * 0.5;
+
+      traceRoundRect(ctx, bx, by, bw, bh, 8);
+      ctx.fillStyle = this.slamBlockedFlash > 0 ? 'rgba(92, 26, 20, 0.84)' : 'rgba(18, 30, 52, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = this.slamBlockedFlash > 0 ? 'rgba(255, 118, 92, 0.92)' : 'rgba(255, 176, 84, 0.55)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // 左侧微型环形进度条
+      var rx = bx + 9;
+      var ry = y;
+      var rr = 4.6;
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(rx, ry, rr, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * progress);
+      ctx.strokeStyle = this.slamBlockedFlash > 0 ? '#ff7b5c' : '#ff9f43';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // 右侧剩余冷却秒数
+      ctx.fillStyle = this.slamBlockedFlash > 0 ? '#ffd3c4' : '#fff7e6';
+      ctx.font = 'bold 9.5px "Segoe UI", "PingFang SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.slamCooldown.toFixed(1) + 's', bx + 17, y + 0.5);
+    } else if (this.slamReadyFlash > 0) {
+      var alpha = clamp(this.slamReadyFlash / 0.55, 0, 1);
+      var lift = (1 - alpha) * 8;
+      ctx.globalAlpha = alpha;
+      var rw = 44;
+      var rh = 15;
+      traceRoundRect(ctx, cx - rw * 0.5, y - lift - rh * 0.5, rw, rh, 7.5);
+      ctx.fillStyle = 'rgba(22, 68, 48, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.85)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#dcfce7';
+      ctx.font = 'bold 9px "Segoe UI", "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('坠 就绪', cx, y - lift + 0.5);
+    }
+
     ctx.restore();
   };
 

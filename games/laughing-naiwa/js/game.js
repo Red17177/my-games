@@ -15,13 +15,16 @@
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.1;
   var MAX_STEPS_PER_FRAME = 5;
+  var MIN_RENDER_INTERVAL_MS = 15.5;
 
   var canvas = null;
   var ctx = null;
   var dpr = 1;
   var rafId = null;
   var lastTimeMs = 0;
+  var lastRenderMs = 0;
   var accumulator = 0;
+  var isPagePaused = false;
   var activePointerId = null;
   var hasInteracted = false;
   var isStartScreen = true;
@@ -43,7 +46,9 @@
     if (!canvas || !ctx) return;
     var w = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 800);
     var h = Math.max(320, global.innerHeight || document.documentElement.clientHeight || 600);
-    dpr = Math.min(global.devicePixelRatio || 1, 2);
+    var ua = (global.navigator && global.navigator.userAgent) || '';
+    var isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua) || ((global.navigator && global.navigator.maxTouchPoints > 0) && Math.min(w, h) <= 900);
+    dpr = Math.min(global.devicePixelRatio || 1, isMobile ? 1.5 : 2);
 
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -403,6 +408,7 @@
         headTilt: { value: 0.10 + slow * 0.045 },
         headPitch: { value: 0.98 + bounce * 0.055 },
         bodyBend: { value: 0.06 },
+        leanBack: { value: 0.36 },
         bodySquash: { value: bounce * 0.055 },
         bodyBounceY: { value: -Math.abs(slow) * 0.065 },
         bodyOffsetX: { value: Math.sin(t * 2.8) * 0.028 },
@@ -463,7 +469,7 @@
           var zeroSprings = [
             'bellyX', 'bellyY', 'bellyDent',
             'cheekLX', 'cheekLY', 'cheekRX', 'cheekRY',
-            'mouthPull', 'headTilt', 'headPitch', 'bodyBend',
+            'mouthPull', 'headTilt', 'headPitch', 'bodyBend', 'leanBack',
             'bodyBounceY', 'bodyOffsetX', 'footDodgeL', 'footDodgeR',
             'sitProgress', 'collapseProgress', 'sunglassesSlip', 'faceSquash', 'fanFlutter'
           ];
@@ -586,19 +592,48 @@
       setTimeout(resizeCanvas, 120);
     });
 
-    // 页面切后台时清理指针状态，防止粘连
+    // 页面切后台时自动暂停渲染与音频并清理指针状态，防止发烫与粘连
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && activePointerId !== null) {
-        Physics.handlePointerUp(0, 0);
-        activePointerId = null;
+      if (document.hidden) {
+        isPagePaused = true;
+        if (rafId !== null) {
+          global.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        lastTimeMs = 0;
+        lastRenderMs = 0;
+        accumulator = 0;
+        if (activePointerId !== null) {
+          Physics.handlePointerUp(0, 0);
+          activePointerId = null;
+        }
+        if (Audio && Audio.suspend) Audio.suspend();
+      } else {
+        isPagePaused = false;
+        lastTimeMs = 0;
+        lastRenderMs = 0;
+        accumulator = 0;
+        if (Audio && Audio.resume) Audio.resume();
+        if (rafId === null) {
+          rafId = global.requestAnimationFrame(tick);
+        }
       }
     });
   }
 
-  // ==================== 5. 固定步长主循环 ====================
+  // ==================== 5. 固定步长主循环（锁帧 60 FPS 防发烫） ====================
 
   function tick(nowMs) {
+    if (isPagePaused || document.hidden) {
+      rafId = null;
+      return;
+    }
     rafId = global.requestAnimationFrame(tick);
+
+    if (lastRenderMs && (nowMs - lastRenderMs) < MIN_RENDER_INTERVAL_MS) {
+      return;
+    }
+    lastRenderMs = nowMs;
 
     if (!lastTimeMs) lastTimeMs = nowMs;
     var frameDt = Math.min(MAX_FRAME_DT, Math.max(0, (nowMs - lastTimeMs) / 1000));

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#224c2b"/>
+      <stop offset="100%" stop-color="#112718"/>
+    </linearGradient>
+    <radialGradient id="clay" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFF59E"/>
+      <stop offset="40%" stop-color="#FFE045"/>
+      <stop offset="100%" stop-color="#D98515"/>
+    </radialGradient>
+    <radialGradient id="belly" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="70%" stop-color="#FFF4D2"/>
+      <stop offset="100%" stop-color="#E5CFA3"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="270" fill="url(#bg)"/>
+  <g opacity="0.16" stroke="#89CCA0" stroke-width="1">
+    <path d="M0 54H480M0 108H480M0 162H480M0 216H480M80 0V270M160 0V270M240 0V270M320 0V270M400 0V270"/>
+  </g>
+  <!-- Trail of mini naiwa followers -->
+  <g>
+    <circle cx="90" cy="185" r="22" fill="url(#clay)"/>
+    <ellipse cx="90" cy="190" rx="13" ry="11" fill="url(#belly)"/>
+    <circle cx="83" cy="176" r="4" fill="#89CCA0"/><circle cx="83" cy="176" r="2" fill="#141210"/>
+    <circle cx="97" cy="176" r="4" fill="#89CCA0"/><circle cx="97" cy="176" r="2" fill="#141210"/>
+
+    <circle cx="142" cy="160" r="26" fill="url(#clay)"/>
+    <ellipse cx="142" cy="166" rx="16" ry="13" fill="url(#belly)"/>
+    <circle cx="134" cy="150" r="4.5" fill="#89CCA0"/><circle cx="134" cy="150" r="2.2" fill="#141210"/>
+    <circle cx="150" cy="150" r="4.5" fill="#89CCA0"/><circle cx="150" cy="150" r="2.2" fill="#141210"/>
+
+    <circle cx="204" cy="144" r="30" fill="url(#clay)"/>
+    <ellipse cx="204" cy="152" rx="18" ry="15" fill="url(#belly)"/>
+    <circle cx="195" cy="133" r="5" fill="#89CCA0"/><circle cx="195" cy="133" r="2.5" fill="#141210"/>
+    <circle cx="213" cy="133" r="5" fill="#89CCA0"/><circle cx="213" cy="133" r="2.5" fill="#141210"/>
+  </g>
+  <!-- Laughing Naiwa Head Leader -->
+  <g transform="translate(285,135)">
+    <circle cx="0" cy="0" r="48" fill="url(#clay)"/>
+    <ellipse cx="6" cy="14" rx="28" ry="24" fill="url(#belly)"/>
+    <path d="M-22,-18 Q-12,-28 -2,-18" fill="none" stroke="#332214" stroke-width="4" stroke-linecap="round"/>
+    <path d="M8,-18 Q18,-28 28,-18" fill="none" stroke="#332214" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-16,-6 Q3,-14 22,-6 Q18,22 3,22 Q-12,22 -16,-6 Z" fill="#3B0B13"/>
+    <path d="M-12,-5 Q3,-10 18,-5 L15,2 Q3,-2 -9,2 Z" fill="#FAF9F4"/>
+    <ellipse cx="3" cy="14" rx="10" ry="6" fill="#EA7E88"/>
+    <ellipse cx="-16" cy="18" rx="10" ry="7" fill="#5A5036"/>
+    <ellipse cx="22" cy="18" rx="10" ry="7" fill="#5A5036"/>
+  </g>
+  <!-- Golden loot eggs -->
+  <circle cx="385" cy="96" r="14" fill="url(#clay)"/>
+  <circle cx="422" cy="164" r="10" fill="#FFE875"/>
+  <circle cx="364" cy="204" r="11" fill="#F8B6C4"/>
+  <text x="26" y="48" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="28" font-weight="900" fill="#FFE045">贪吃的奶蛙</text>
+  <text x="28" y="72" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#B8EBCA">奶家队列大乱斗 · 狂笑吞噬</text>
+</svg>

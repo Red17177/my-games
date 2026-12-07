@@ -28,6 +28,7 @@
   var rocks = [];
   var obstacles = [];
   var grassList = [];
+  var chests = [];
   var obstacleGrid = [];
   var grassGrid = [];
   var bossTerritory = null;
@@ -45,11 +46,15 @@
   var grassRespawnTimer = 0;
   var globalMagnetTimer = 0;
   var medkitSpawnTimer = 36;
+  var chestSpawnTimer = 22;
+  var nextChestId = 1;
+  var lastChestTierId = 'bronze';
   var MAX_ACTIVE_MEDKITS = 4;
   var stats = {
     grassCut: 0,
     coinsCollected: 0,
-    medkitsSpawned: 0
+    medkitsSpawned: 0,
+    chestsOpened: 0
   };
 
   function getCfg() {
@@ -180,9 +185,11 @@
 
   function isPointInBossTerritory(x, y, useTriggerRadius) {
     if (!bossTerritory) return false;
-    var r = useTriggerRadius ? (bossTerritory.triggerRadius || 520) : (bossTerritory.radius || 560);
-    var dx = x - bossTerritory.x;
-    var dy = y - bossTerritory.y;
+    var r = useTriggerRadius ? (bossTerritory.triggerRadius || 165) : (bossTerritory.radius || 560);
+    var refX = useTriggerRadius && bossTerritory.bossX != null ? bossTerritory.bossX : bossTerritory.x;
+    var refY = useTriggerRadius && bossTerritory.bossY != null ? bossTerritory.bossY : bossTerritory.y;
+    var dx = x - refX;
+    var dy = y - refY;
     return (dx * dx + dy * dy) <= (r * r);
   }
 
@@ -231,8 +238,9 @@
       x: tx,
       y: ty,
       radius: radius,
-      triggerRadius: tCfg.triggerRadius || Math.round(radius * 0.93),
-      warningRadius: tCfg.warningRadius || (radius + 200),
+      triggerRadius: tCfg.triggerRadius != null ? tCfg.triggerRadius : 165,
+      wakeOnDamage: tCfg.wakeOnDamage !== false,
+      warningRadius: tCfg.warningRadius || 640,
       clearObstacleRadius: clearR,
       bossSpawnOffsetX: tCfg.bossSpawnOffsetX || 0,
       bossSpawnOffsetY: tCfg.bossSpawnOffsetY != null ? tCfg.bossSpawnOffsetY : -60,
@@ -332,16 +340,22 @@
     rocks = [];
     obstacles = [];
     grassList = [];
+    chests = [];
     bossTerritory = null;
     initGrid(obstacleGrid);
     initGrid(grassGrid);
 
+    var cCfg = cfg.CHESTS || wCfg.chests || {};
     grassRespawnTimer = 0;
     globalMagnetTimer = 0;
     medkitSpawnTimer = randRange(30, 45);
+    chestSpawnTimer = cCfg.spawnInterval || 22;
+    nextChestId = 1;
+    lastChestTierId = 'bronze';
     stats.grassCut = 0;
     stats.coinsCollected = 0;
     stats.medkitsSpawned = 0;
+    stats.chestsOpened = 0;
 
     // 0) 优先生成「大笑奶蛙领地」与外围巨石阵
     initBossTerritory(cfg);
@@ -462,6 +476,15 @@
       };
       grassList.push(grass);
       insertIntoGrid(grassGrid, grass, 6);
+    }
+
+    // 4) 开局在出生点周围刷出前期青铜宝箱，鼓励玩家开局探索割草与破箱发育
+    var initChests = cCfg.initialSpawnCount != null ? cCfg.initialSpawnCount : 3;
+    for (var ic = 0; ic < initChests; ic++) {
+      spawnChest('bronze', cx, cy, {
+        minDist: cCfg.minPlayerDist || 380,
+        maxDist: Math.min(cCfg.maxPlayerDist || 1250, 1080)
+      });
     }
   }
 
@@ -784,6 +807,197 @@
     return item;
   }
 
+  /* ========================================================================
+     5.5 固定探索宝箱系统（前期铜箱 / 中期银箱 / 后期金箱，打破爆海量经验 + 急救血包）
+     ======================================================================== */
+  function getChestsCfg() {
+    var cfg = getCfg();
+    return cfg.CHESTS || (cfg.WORLD && cfg.WORLD.chests) || {};
+  }
+
+  function resolveChestTier(tierOrSec) {
+    var cCfg = getChestsCfg();
+    var tiers = cCfg.tiers || {};
+    if (typeof tierOrSec === 'string' && tiers[tierOrSec]) {
+      return tiers[tierOrSec];
+    }
+    if (typeof cCfg.getTierByTime === 'function') {
+      return cCfg.getTierByTime(typeof tierOrSec === 'number' ? tierOrSec : 0);
+    }
+    var t = Number(tierOrSec) || 0;
+    if (t < 100 && tiers.bronze) return tiers.bronze;
+    if (t < 200 && tiers.silver) return tiers.silver;
+    if (tiers.gold) return tiers.gold;
+    return {
+      id: 'bronze',
+      name: '青铜宝箱',
+      hp: 95,
+      radius: 22,
+      color: '#cd7f32',
+      trimColor: '#fde68a',
+      drops: { expOrbs: { green: 6, blue: 4 }, medkitCount: 1, magnetChance: 0.15 }
+    };
+  }
+
+  function getActiveChests() {
+    var list = [];
+    for (var i = 0; i < chests.length; i++) {
+      var ch = chests[i];
+      if (ch && ch.active && !ch.opened && !ch.dead) {
+        list.push(ch);
+      }
+    }
+    return list;
+  }
+
+  function isTooCloseToChest(x, y, minSpacing) {
+    var gap = minSpacing || 300;
+    var gap2 = gap * gap;
+    for (var i = 0; i < chests.length; i++) {
+      var ch = chests[i];
+      if (!ch || ch.opened || ch.dead || !ch.active) continue;
+      var dx = x - ch.x;
+      var dy = y - ch.y;
+      if (dx * dx + dy * dy < gap2) return true;
+    }
+    return false;
+  }
+
+  function findChestSpawnPos(anchorX, anchorY, minDist, maxDist, radius, minSpacing) {
+    var r = radius || 24;
+    var minD = minDist || 380;
+    var maxD = maxDist || 1250;
+    for (var tries = 0; tries < 36; tries++) {
+      var ang = Math.random() * TWO_PI;
+      var dist = randRange(minD, maxD);
+      var x = clamp(anchorX + Math.cos(ang) * dist, 150, worldWidth - 150);
+      var y = clamp(anchorY + Math.sin(ang) * dist, 150, worldHeight - 150);
+      if (isInsideBossTerritory(x, y, 130)) continue;
+      if (isBlockedByObstacle(x, y, r + 14)) continue;
+      if (isTooCloseToChest(x, y, minSpacing)) continue;
+      return { x: x, y: y };
+    }
+    // 兜底：放宽宝箱间距重试一次
+    for (var t2 = 0; t2 < 18; t2++) {
+      var ang2 = Math.random() * TWO_PI;
+      var dist2 = randRange(minD, maxD);
+      var x2 = clamp(anchorX + Math.cos(ang2) * dist2, 150, worldWidth - 150);
+      var y2 = clamp(anchorY + Math.sin(ang2) * dist2, 150, worldHeight - 150);
+      if (isInsideBossTerritory(x2, y2, 110)) continue;
+      if (!isBlockedByObstacle(x2, y2, r + 8)) {
+        return { x: x2, y: y2 };
+      }
+    }
+    return null;
+  }
+
+  function spawnChest(tierOrSec, anchorX, anchorY, opts) {
+    var cCfg = getChestsCfg();
+    var tierCfg = resolveChestTier(tierOrSec);
+    var o = opts || {};
+    var ax = anchorX != null ? anchorX : worldWidth * 0.5;
+    var ay = anchorY != null ? anchorY : worldHeight * 0.5;
+    var r = tierCfg.radius || 22;
+    var pos = o.pos || findChestSpawnPos(
+      ax,
+      ay,
+      o.minDist != null ? o.minDist : (cCfg.minPlayerDist || 380),
+      o.maxDist != null ? o.maxDist : (cCfg.maxPlayerDist || 1250),
+      r,
+      cCfg.minSpacing || 320
+    );
+    if (!pos) return null;
+
+    var cid = nextChestId++;
+    var hpVal = tierCfg.hp || 95;
+    var chest = {
+      id: cid,
+      uid: 'chest_' + cid,
+      kind: 'chest',
+      isChest: true,
+      isBoss: false,
+      peaceful: true,
+      tierId: tierCfg.id || 'bronze',
+      tier: tierCfg.id || 'bronze',
+      name: tierCfg.name || '青铜宝箱',
+      x: pos.x,
+      y: pos.y,
+      radius: r,
+      hp: hpVal,
+      maxHp: hpVal,
+      color: tierCfg.color || '#cd7f32',
+      trimColor: tierCfg.trimColor || '#fde68a',
+      drops: tierCfg.drops || { expOrbs: { green: 6, blue: 4 }, medkitCount: 1 },
+      phase: Math.random() * TWO_PI,
+      hitFlash: 0,
+      shakeTimer: 0,
+      opened: false,
+      dead: false,
+      active: true
+    };
+    chests.push(chest);
+    if (o.fx) {
+      spawnRing(pos.x, pos.y, 76, chest.trimColor, 4, 0.5);
+    }
+    return chest;
+  }
+
+  function damageChest(chest, dmg, isCrit, elapsedSec) {
+    if (!chest || chest.dead || chest.opened || !chest.active || dmg <= 0) return false;
+    chest.hp = Math.max(0, chest.hp - dmg);
+    chest.hitFlash = 0.14;
+    chest.shakeTimer = 0.18;
+
+    spawnBurst(chest.x, chest.y - 6, isCrit ? 6 : 3, chest.trimColor || '#FDE68A', 120, 'dot');
+
+    if (chest.hp <= 0) {
+      chest.dead = true;
+      chest.opened = true;
+      chest.active = false;
+      stats.chestsOpened++;
+
+      var A = global.NaiwaAudio;
+      if (A && A.playPickup) A.playPickup('relic');
+      spawnRing(chest.x, chest.y, 145, chest.trimColor || '#FACC15', 6, 0.48);
+      spawnBurst(chest.x, chest.y, 18, chest.trimColor || '#FEF08A', 210, 'dot');
+      spawnFloatingText(chest.x, chest.y - 26, '开启 ' + chest.name + '！', chest.trimColor || '#FDE047', true);
+
+      // 爆出对应品阶的大量经验球
+      var drops = chest.drops || {};
+      var expMap = drops.expOrbs || { green: 6, blue: 4 };
+      var tierKeys = ['green', 'blue', 'purple', 'gold'];
+      for (var ti = 0; ti < tierKeys.length; ti++) {
+        var tk = tierKeys[ti];
+        var cnt = expMap[tk] || 0;
+        for (var ci = 0; ci < cnt; ci++) {
+          spawnExpOrb(
+            chest.x + randRange(-26, 26),
+            chest.y + randRange(-26, 26),
+            tk
+          );
+        }
+      }
+
+      // 必定掉落至少 1 个高回血急救血包（无视地图随机上限）
+      var medCount = Math.max(1, drops.medkitCount || 1);
+      for (var mi = 0; mi < medCount; mi++) {
+        var mk = spawnPickup('medkit', chest.x + randRange(-22, 22), chest.y + randRange(-22, 22), { value: 0 });
+        if (mk) {
+          mk.radius = 15;
+          stats.medkitsSpawned++;
+        }
+      }
+
+      // 概率附加全屏磁铁，一举收割满地宝箱经验
+      if (drops.magnetChance && Math.random() < drops.magnetChance) {
+        spawnPickup('magnet', chest.x + randRange(-18, 18), chest.y + randRange(-18, 18));
+      }
+
+      return true;
+    }
+    return false;
+  }
+
   function spawnExpOrb(x, y, tier, customValue) {
     var cfg = getCfg();
     var orbTable = (cfg.EXP && cfg.EXP.orbs) || {};
@@ -1038,12 +1252,66 @@
       }
     }
 
-    // 1.5) 每隔 30~45 秒在玩家周围空地随机刷出 1 个红十字急救血包（提升硬核难度容错）
+    // 1.5) 每隔 30~45 秒在玩家周围空地随机刷出 1 个红十字急救血包（提升续航容错）
     if (player && !player.dead) {
       medkitSpawnTimer -= dt;
       if (medkitSpawnTimer <= 0) {
         medkitSpawnTimer = randRange(30, 45);
         spawnMedkitNearPlayer(player);
+      }
+
+      // 1.6) 更新宝箱受击动画、阶段升级刷新（铜 -> 银 -> 金）与定时补充
+      var cCfg = getChestsCfg();
+      var maxChests = cCfg.maxActive != null ? cCfg.maxActive : 6;
+      for (var chi = chests.length - 1; chi >= 0; chi--) {
+        var ch = chests[chi];
+        if (!ch || ch.dead || ch.opened || !ch.active) {
+          chests.splice(chi, 1);
+          continue;
+        }
+        if (ch.hitFlash > 0) ch.hitFlash = Math.max(0, ch.hitFlash - dt);
+        if (ch.shakeTimer > 0) ch.shakeTimer = Math.max(0, ch.shakeTimer - dt);
+      }
+
+      var curTierCfg = resolveChestTier(elapsedSec || 0);
+      var curTierId = curTierCfg.id || 'bronze';
+      if (curTierId !== lastChestTierId) {
+        lastChestTierId = curTierId;
+        // 进入中期(银箱)或后期(金箱)时，立即在玩家周边生成 2 个新品阶宝箱
+        for (var nci = 0; nci < 2; nci++) {
+          if (chests.length >= maxChests) {
+            // 优先替换离玩家最远且尚未受击的旧品阶宝箱
+            var farthestIdx = -1;
+            var farthestD2 = -1;
+            for (var oi = 0; oi < chests.length; oi++) {
+              var oldCh = chests[oi];
+              if (oldCh.tierId !== curTierId && oldCh.hp >= oldCh.maxHp) {
+                var od2 = (oldCh.x - player.x) * (oldCh.x - player.x) + (oldCh.y - player.y) * (oldCh.y - player.y);
+                if (od2 > farthestD2) {
+                  farthestD2 = od2;
+                  farthestIdx = oi;
+                }
+              }
+            }
+            if (farthestIdx >= 0) {
+              chests.splice(farthestIdx, 1);
+            }
+          }
+          if (chests.length < maxChests) {
+            spawnChest(curTierId, player.x, player.y, { fx: true });
+          }
+        }
+        if (cb.onChestTierChange) {
+          cb.onChestTierChange(curTierCfg);
+        }
+      }
+
+      chestSpawnTimer -= dt;
+      if (chestSpawnTimer <= 0) {
+        chestSpawnTimer = cCfg.spawnInterval || 22;
+        if (chests.length < maxChests) {
+          spawnChest(curTierId, player.x, player.y, { fx: true });
+        }
       }
     }
 
@@ -1171,8 +1439,11 @@
       if (cb.onCollectHeart) cb.onCollectHeart(heal);
     } else if (item.kind === 'medkit') {
       var maxHp = (player && player.maxHp) || 100;
-      var healPct = randRange(0.25, 0.30);
-      var medHeal = Math.max(25, Math.round(maxHp * healPct));
+      var mCfg = (cfg.PICKUPS && cfg.PICKUPS.medkit) || { healPctMin: 0.45, healPctMax: 0.50, minHeal: 45 };
+      var pMin = mCfg.healPctMin != null ? mCfg.healPctMin : 0.45;
+      var pMax = mCfg.healPctMax != null ? mCfg.healPctMax : 0.50;
+      var healPct = randRange(pMin, pMax);
+      var medHeal = Math.max(mCfg.minHeal || 45, Math.round(maxHp * healPct));
       if (audio && audio.playPickup) audio.playPickup('heart');
       spawnRing(item.x, item.y, 120, '#4ADE80', 5, 0.45);
       spawnBurst(item.x, item.y, 14, '#86EFAC', 145, 'dot');
@@ -1203,8 +1474,39 @@
   }
 
   /* ========================================================================
-     8. 分层渲染接口（视口裁剪，保证 6000×6000 大地图始终 60 FPS）
+     8. 分层渲染接口（视口裁剪 + 离屏金币贴图缓存，保证 6000×6000 大地图始终 60 FPS）
      ======================================================================== */
+  var coinSpriteCanvas = null;
+  function getCoinSprite() {
+    if (coinSpriteCanvas) return coinSpriteCanvas;
+    if (typeof document === 'undefined') return null;
+    var c = document.createElement('canvas');
+    var scale = 2;
+    var size = 24;
+    c.width = size * scale;
+    c.height = size * scale;
+    var gctx = c.getContext('2d');
+    if (!gctx) return null;
+    gctx.scale(scale, scale);
+    gctx.translate(size * 0.5, size * 0.5);
+    var g = gctx.createRadialGradient(-2, -3, 1, 0, 0, 8.5);
+    g.addColorStop(0, '#FFFDF0');
+    g.addColorStop(0.45, '#FDE047');
+    g.addColorStop(1, '#D97706');
+    gctx.fillStyle = g;
+    gctx.beginPath();
+    gctx.arc(0, 0, 8.2, 0, TWO_PI);
+    gctx.fill();
+
+    gctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
+    gctx.lineWidth = 1.4;
+    gctx.beginPath();
+    gctx.arc(0, 0, 5.2, 0, TWO_PI);
+    gctx.stroke();
+    coinSpriteCanvas = c;
+    return c;
+  }
+
   function drawCoin(ctx, item, time) {
     var x = item.x;
     var y = item.y + Math.sin(time * 6 + item.phase) * 2.5;
@@ -1218,20 +1520,15 @@
     ctx.fill();
 
     ctx.scale(spinW, 1);
-    var g = ctx.createRadialGradient(-2, -3, 1, 0, 0, 8.5);
-    g.addColorStop(0, '#FFFDF0');
-    g.addColorStop(0.45, '#FDE047');
-    g.addColorStop(1, '#D97706');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, 8.2, 0, TWO_PI);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(146, 64, 14, 0.55)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.2, 0, TWO_PI);
-    ctx.stroke();
+    var spr = getCoinSprite();
+    if (spr) {
+      ctx.drawImage(spr, -12, -12, 24, 24);
+    } else {
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, 0, 8.2, 0, TWO_PI);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1329,7 +1626,7 @@
       }
     }
 
-    // 10:00 之前若大笑奶蛙仍沉睡坐镇于领地中央，加入 Y 轴排序一并绘制
+    // 05:00 之前若大笑奶蛙仍沉睡坐镇于领地中央，加入 Y 轴排序一并绘制
     if (bossTerritory && isFinalBossSleeping()) {
       var bx = bossTerritory.bossX;
       var by = bossTerritory.bossY;
@@ -1344,6 +1641,14 @@
       }
     }
 
+    // 将视野内未开启的固定宝箱（铜/银/金）加入 Y 轴排序绘制
+    for (var chi = 0; chi < chests.length; chi++) {
+      var ch = chests[chi];
+      if (!ch || !ch.active || ch.opened || ch.dead) continue;
+      if (ch.x < minX || ch.x > maxX || ch.y < minY || ch.y > maxY) continue;
+      visible.push(ch);
+    }
+
     // 按 y 轴从上到下排序，俯视角遮挡更自然
     visible.sort(function (a, b) { return a.y - b.y; });
 
@@ -1351,6 +1656,8 @@
       var obj = visible[vi];
       if (obj.kind === 'sleeping_naiwa') {
         if (R.drawSleepingFinalBoss) R.drawSleepingFinalBoss(ctx, obj.territory, time);
+      } else if (obj.kind === 'chest') {
+        if (R.drawChest) R.drawChest(ctx, obj, time);
       } else if (obj.kind === 'tree') {
         R.drawTree(ctx, obj, time);
       } else if (obj.kind === 'monolith') {
@@ -1402,6 +1709,8 @@
       grassCut: stats.grassCut,
       coinsCollected: stats.coinsCollected,
       medkitsSpawned: stats.medkitsSpawned,
+      chestsOpened: stats.chestsOpened,
+      activeChests: getActiveChests().length,
       activeMedkits: countActiveMedkits(),
       activePickups: activePickupCount,
       activeParticles: activeParticleCount,
@@ -1419,6 +1728,10 @@
     setTerritoryAwakened: setTerritoryAwakened,
     getActiveMedkits: getActiveMedkits,
     spawnMedkitNearPlayer: spawnMedkitNearPlayer,
+    getActiveChests: getActiveChests,
+    getChests: getActiveChests,
+    spawnChest: spawnChest,
+    damageChest: damageChest,
     clampToBounds: clampToBounds,
     resolveObstacleCollision: resolveObstacleCollision,
     isBlockedByObstacle: isBlockedByObstacle,

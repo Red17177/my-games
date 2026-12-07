@@ -61,7 +61,7 @@
     <circle cx="240" cy="262" r="8" fill="#FFD447" />
   </g>
 
-  <!-- 左侧：极简黑色火柴人主角 + 旋转青光飞剑 + 绯红追踪飞镖 -->
+  <!-- 左侧：极简黑色火柴人主角 + 旋转青光飞剑 + 狂风斩击弧形刀光 -->
   <g transform="translate(212, 206)">
     <!-- 旋转飞剑轨迹 -->
     <circle r="66" fill="none" stroke="#38BDF8" stroke-width="4" stroke-dasharray="48 24" opacity="0.72" />
@@ -69,11 +69,11 @@
     <polygon points="74,0 56,-8 60,0 56,8" fill="#E0F2FE" />
     <polygon points="-38,-62 -52,-46 -42,-48 -36,-38" fill="#38BDF8" />
     <polygon points="-40,60 -56,48 -44,46 -38,36" fill="#38BDF8" />
-    <!-- 绯红追踪飞镖 -->
-    <g fill="#EF4444">
-      <polygon points="96,-26 76,-34 81,-26 76,-18" />
-      <polygon points="108,8 88,0 93,8 88,16" />
-      <polygon points="94,38 74,30 79,38 74,46" />
+    <!-- 狂风斩击：凌厉三层月牙刀光 -->
+    <g>
+      <path d="M 46,-76 A 92 92 0 0 1 56,74 A 72 72 0 0 0 68,0 A 72 72 0 0 0 46,-76 Z" fill="#F43F5E" opacity="0.78" />
+      <path d="M 52,-68 A 88 88 0 0 1 60,66 A 76 76 0 0 0 74,0 A 76 76 0 0 0 52,-68 Z" fill="#FDA4AF" opacity="0.92" />
+      <path d="M 58,-56 A 84 84 0 0 1 64,56" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.95" />
     </g>
     <!-- 地面影子 -->
     <ellipse cx="0" cy="26" rx="18" ry="7" fill="#183412" opacity="0.38" />

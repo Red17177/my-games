@@ -572,6 +572,40 @@
   // =========================================================================
   // 4. 程序化地形与关卡元素铺设引擎
   // =========================================================================
+  // 地雷/刺豚等地面陷阱安全间距校验：严禁在悬崖落点、高台刚落地处、载具正后方紧贴生成
+  World.prototype._isSafeForGroundTrap = function (trapX, trapW, seg, trapSafeMinX, trapSafeMaxRightX, projectedMeters) {
+    if (trapX < trapSafeMinX) return false;
+    if (trapX + trapW > trapSafeMaxRightX) return false;
+
+    // 1. 与所有未翻覆载具保持前后安全窗口（严禁载具正后方紧贴生成地雷）
+    var behindVehicleClearance = 250;
+    var frontVehicleClearance = 170;
+    for (var v = 0; v < this.vehicles.length; v++) {
+      var veh = this.vehicles[v];
+      if (!veh || veh.flipped || veh.destroyed) continue;
+      if (trapX >= veh.x && trapX < veh.x + veh.w + behindVehicleClearance) {
+        return false;
+      }
+      if (trapX + trapW > veh.x - frontVehicleClearance && trapX < veh.x + veh.w) {
+        return false;
+      }
+    }
+
+    // 2. 与相邻地面陷阱保持距离（前 500m~800m 大幅拉开密度）
+    var minTrapGap = projectedMeters < 500 ? 520 : projectedMeters < 800 ? 400 : 280;
+    var trapCenterX = trapX + trapW * 0.5;
+    for (var t = 0; t < this.traps.length; t++) {
+      var tr = this.traps[t];
+      if (!tr || tr.removed || tr.destroyed || tr.kind === 'goose') continue;
+      var otherCenterX = tr.x + tr.w * 0.5;
+      if (Math.abs(trapCenterX - otherCenterX) < minTrapGap) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+
   World.prototype._ensureGeneratedAhead = function (swarmCount, meters) {
     var rightEdge = 0;
     var lastY = P.GROUND_Y;
@@ -580,6 +614,9 @@
       rightEdge = lastSeg.x + lastSeg.w;
       lastY = lastSeg.y;
     }
+
+    var pxPerMeter = P.PIXELS_PER_METER || 26;
+    var leaderAnchorX = P.LEADER_ANCHOR_X || 235;
 
     while (rightEdge < P.VIEW_W + 1300) {
       this.segmentCounter += 1;
@@ -622,10 +659,45 @@
         this.spawnPearlArc(arcStart, arcBaseY, arcCount, arcStep, 76);
       }
 
-      // 4. 在该段路面上按安全间距排布实体（避免陷阱和载具叠在一起）
+      // 4. 计算本段地面陷阱安全区：悬崖落点与高台刚落地处留出充足起跳/缓冲窗口
+      var dropDelta = Math.max(0, targetY - lastY);
+      var climbDelta = Math.max(0, lastY - targetY);
+      var trapStartSafeMargin = 190;
+      if (hasGap) {
+        trapStartSafeMargin = Math.max(trapStartSafeMargin, Math.round(230 + gapW * 0.65));
+      }
+      if (dropDelta > 0) {
+        trapStartSafeMargin = Math.max(trapStartSafeMargin, Math.round(260 + dropDelta * 1.8));
+      } else if (climbDelta > 0) {
+        trapStartSafeMargin = Math.max(trapStartSafeMargin, 230);
+      }
+      var trapSafeMinX = segX + trapStartSafeMargin;
+      var trapSafeMaxRightX = segX + segW - 165;
+
+      // 5. 在该段路面上按安全间距排布实体（避免陷阱和载具叠在一起）
       var cursorX = segX + 105;
       var safeEndX = segX + segW - 110;
-      var projectedMeters = meters + Math.max(0, (segX - P.LEADER_ANCHOR_X) / P.PIXELS_PER_METER);
+      var projectedMeters = meters + Math.max(0, (segX - leaderAnchorX) / pxPerMeter);
+
+      // 前期（0~500m~800m）大幅降低地雷/刺豚刷新概率与单段上限
+      var pufferChance =
+        projectedMeters < 150
+          ? 0.03
+          : projectedMeters < 500
+            ? 0.06
+            : projectedMeters < 800
+              ? 0.11
+              : clamp(0.14 + ((projectedMeters - 800) / 3000) * 0.06, 0.14, 0.20);
+      var roombaChance =
+        projectedMeters < 120
+          ? 0
+          : projectedMeters < 500
+            ? 0.04
+            : projectedMeters < 800
+              ? 0.08
+              : 0.12;
+      var maxPuffersOnSeg = projectedMeters < 800 ? 1 : 2;
+      var puffersOnSeg = 0;
 
       // 是否在本段放置魔法奶茶问号箱
       var placedBoxHere = false;
@@ -636,11 +708,16 @@
         placedBoxHere = true;
       }
 
+      var npcThreshold = 0.24;
+      var vehicleThreshold = 0.50;
+      var pufferThreshold = vehicleThreshold + pufferChance;
+      var roombaThreshold = pufferThreshold + roombaChance;
+
       while (cursorX < safeEndX) {
         var roll = Math.random();
         var remain = safeEndX - cursorX;
 
-        if (roll < 0.24 && remain >= 140) {
+        if (roll < npcThreshold && remain >= 140) {
           // 路边可同化 NPC（偶尔配小段珍珠引导）
           this._spawnNpc(cursorX, targetY);
           if (Math.random() < 0.45 && remain >= 210) {
@@ -649,7 +726,7 @@
           } else {
             cursorX += 155;
           }
-        } else if (roll < 0.50 && remain >= 210) {
+        } else if (roll < vehicleThreshold && remain >= 210) {
           // 5 级人数门槛甜点载具
           var vSpec = this._pickVehicleSpec(swarmCount || 1, projectedMeters);
           if (remain >= vSpec.w + 90) {
@@ -663,16 +740,42 @@
             this.spawnPearlArc(cursorX, targetY - 24, 4, 30, 38);
             cursorX += 150;
           }
-        } else if (roll < 0.74 && remain >= 150) {
-          // 暴躁刺豚 + 上方引导起跳的抛物线珍珠
+        } else if (
+          roll < pufferThreshold &&
+          remain >= 150 &&
+          puffersOnSeg < maxPuffersOnSeg &&
+          this._isSafeForGroundTrap(cursorX + 36, 44, seg, trapSafeMinX, trapSafeMaxRightX, projectedMeters)
+        ) {
+          // 暴躁刺豚 + 上方引导起跳的抛物线珍珠（已通过落点/载具/密度安全校验）
           this._spawnPufferTrap(cursorX + 36, targetY);
+          puffersOnSeg += 1;
           this.spawnPearlArc(cursorX - 18, targetY - 28, 5, 34, 68);
-          cursorX += 205;
-        } else if (roll < 0.88 && remain >= 220 && projectedMeters >= 45) {
-          // 地面高速暴走扫地机（放置在偏后位置，迎面高速冲来）
-          this._spawnRoombaTrap(cursorX + 90, targetY, segX + 18, segX + segW - 24);
-          this.spawnPearlArc(cursorX + 10, targetY - 36, 4, 34, 58);
-          cursorX += 235;
+          cursorX += 215;
+        } else if (
+          roll < roombaThreshold &&
+          remain >= 220 &&
+          projectedMeters >= 120 &&
+          this._isSafeForGroundTrap(cursorX + 90, 54, seg, trapSafeMinX, trapSafeMaxRightX, projectedMeters)
+        ) {
+          // 地面高速暴走扫地机（限制巡逻左边界，不侵入悬崖落点或载具正后方）
+          var roombaMinX = Math.max(trapSafeMinX, segX + 18);
+          for (var rv = 0; rv < this.vehicles.length; rv++) {
+            var rVeh = this.vehicles[rv];
+            if (!rVeh || rVeh.flipped || rVeh.destroyed) continue;
+            if (rVeh.x < cursorX + 90 && rVeh.x + rVeh.w > segX) {
+              roombaMinX = Math.max(roombaMinX, rVeh.x + rVeh.w + 220);
+            }
+          }
+          var roombaMaxX = segX + segW - 24;
+          if (roombaMaxX - roombaMinX >= 140 && cursorX + 90 >= roombaMinX) {
+            this._spawnRoombaTrap(cursorX + 90, targetY, roombaMinX, roombaMaxX);
+            this.spawnPearlArc(cursorX + 10, targetY - 36, 4, 34, 58);
+            cursorX += 235;
+          } else {
+            var fallbackCnt = Math.min(5, Math.max(3, Math.floor(remain / 36)));
+            this.spawnPearlArc(cursorX, targetY - 26, fallbackCnt, 34, 54);
+            cursorX += fallbackCnt * 34 + 95;
+          }
         } else {
           // 纯粹爽快的抛物线珍珠阵
           var cnt = Math.min(6, Math.max(3, Math.floor(remain / 36)));

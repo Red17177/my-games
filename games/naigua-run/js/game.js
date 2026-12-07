@@ -237,6 +237,10 @@
       this.dom.runnerShowcaseCanvas && this.dom.runnerShowcaseCanvas.getContext
         ? this.dom.runnerShowcaseCanvas.getContext('2d')
         : null;
+    this.startCover =
+      this.dom.startCoverCanvas && NR.StartCoverRenderer
+        ? new NR.StartCoverRenderer(this.dom.startCoverCanvas)
+        : null;
     this.playerUid =
       global.PlayroomStore && typeof global.PlayroomStore.getUid === 'function'
         ? global.PlayroomStore.getUid()
@@ -280,6 +284,11 @@
       toastSub: $('toastSub'),
 
       startModal: $('startModal'),
+      startCoverCanvas: $('startCoverCanvas'),
+      btnStartMute: $('btnStartMute'),
+      btnOpenGuide: $('btnOpenGuide'),
+      guideModal: $('guideModal'),
+      btnCloseGuide: $('btnCloseGuide'),
       startPlayerUid: $('startPlayerUid'),
       runnerShowcaseCanvas: $('runnerShowcaseCanvas'),
       bestDistanceVal: $('bestDistanceVal'),
@@ -414,6 +423,10 @@
 
     canvas.style.width = Math.floor(dispW) + 'px';
     canvas.style.height = Math.floor(dispH) + 'px';
+
+    if (this.startCover && this.state === 'menu') {
+      this.startCover.resize();
+    }
   };
 
   // ==================== UI 绑定与快捷键 ====================
@@ -428,6 +441,40 @@
     this.dom.btnMute.addEventListener('click', function () {
       self._toggleMute();
     });
+
+    if (this.dom.btnStartMute) {
+      this.dom.btnStartMute.addEventListener('click', function () {
+        self._toggleMute();
+      });
+    }
+
+    if (this.dom.btnOpenGuide && this.dom.guideModal) {
+      this.dom.btnOpenGuide.addEventListener('click', function () {
+        self.dom.guideModal.classList.remove('hidden');
+      });
+    }
+
+    if (this.dom.btnCloseGuide && this.dom.guideModal) {
+      this.dom.btnCloseGuide.addEventListener('click', function () {
+        self.dom.guideModal.classList.add('hidden');
+      });
+    }
+
+    if (this.dom.guideModal) {
+      this.dom.guideModal.addEventListener('click', function (e) {
+        if (e.target === self.dom.guideModal) {
+          self.dom.guideModal.classList.add('hidden');
+        }
+      });
+    }
+
+    // 点击/触碰全屏封面上的奔跑奶蛙，触发趣味弹性小跳彩蛋
+    if (this.dom.startCoverCanvas && this.startCover) {
+      this.dom.startCoverCanvas.addEventListener('pointerdown', function (e) {
+        if (self.state !== 'menu') return;
+        self.startCover.triggerHeroHop(e.clientX, e.clientY);
+      });
+    }
 
     this.dom.btnPause.addEventListener('click', function () {
       self.togglePause();
@@ -458,6 +505,12 @@
       var tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      if (e.code === 'Escape' && self.state === 'menu' && self.dom.guideModal && !self.dom.guideModal.classList.contains('hidden')) {
+        e.preventDefault();
+        self.dom.guideModal.classList.add('hidden');
+        return;
+      }
+
       if (e.code === 'KeyP' || e.code === 'Escape') {
         if (self.state === 'playing' || self.state === 'paused') {
           e.preventDefault();
@@ -480,8 +533,15 @@
 
   NaiguaRunGame.prototype._toggleMute = function () {
     var muted = NR.Audio ? NR.Audio.toggleMute() : false;
-    this.dom.btnMute.textContent = muted ? '🔇' : '🔊';
-    this.dom.btnMute.classList.toggle('active', muted);
+    var icon = muted ? '🔇' : '🔊';
+    if (this.dom.btnMute) {
+      this.dom.btnMute.textContent = icon;
+      this.dom.btnMute.classList.toggle('active', muted);
+    }
+    if (this.dom.btnStartMute) {
+      this.dom.btnStartMute.textContent = icon;
+      this.dom.btnStartMute.classList.toggle('active', muted);
+    }
   };
 
   // ==================== 游戏状态流转 ====================
@@ -584,9 +644,15 @@
 
   NaiguaRunGame.prototype._syncModals = function () {
     this.dom.startModal.classList.toggle('hidden', this.state !== 'menu');
+    if (this.dom.guideModal && this.state !== 'menu') {
+      this.dom.guideModal.classList.add('hidden');
+    }
     this.dom.pauseModal.classList.toggle('hidden', this.state !== 'paused');
     this.dom.gameOverModal.classList.toggle('hidden', this.state !== 'gameOver');
     this.dom.btnPause.textContent = this.state === 'paused' ? '▶' : '⏸';
+    if (this.startCover && this.state === 'menu') {
+      this.startCover.resize();
+    }
     this._scheduleResize();
   };
 
@@ -623,6 +689,9 @@
 
   // ==================== 变身能力判定辅助 ====================
   NaiguaRunGame.prototype._canBreakVehicleByTransform = function () {
+    if (this.swarm && typeof this.swarm.canCrushVehicles === 'function' && this.swarm.canCrushVehicles()) {
+      return true;
+    }
     var tid = this.swarm.transformId;
     return tid === 'ironhead' || tid === 'giant' || tid === 'ninja';
   };
@@ -765,7 +834,6 @@
 
     // 4. 5 级载具人数门槛判定（彩蛋奔跑奶蛙每只等效 2 只普通奶蛙）
     var canBreakByForm = this._canBreakVehicleByTransform();
-    var isNinja = this.swarm.transformId === 'ninja';
 
     for (var v = 0; v < this.world.vehicles.length; v++) {
       var veh = this.world.vehicles[v];
@@ -787,7 +855,8 @@
           }
         }
         if (triggeredFlip) {
-          this._flipVehicleAndReward(veh, isNinja);
+          var flipMode = canBreakByForm ? this.swarm.transformId : null;
+          this._flipVehicleAndReward(veh, flipMode);
           units = this.swarm.getCollisionUnits();
         }
       } else {
@@ -865,15 +934,19 @@
     }
   };
 
-  NaiguaRunGame.prototype._flipVehicleAndReward = function (veh, byNinjaSlash) {
+  NaiguaRunGame.prototype._flipVehicleAndReward = function (veh, transformMode) {
+    if (!veh || veh.flipped || veh.destroyed) return;
+    var mode = transformMode === true ? 'ninja' : (transformMode || null);
     var cx = veh.x + veh.w * 0.5;
     var cy = veh.y + veh.h * 0.5;
 
     this.world.flipVehicle(veh, this.runSpeed);
     this.vehiclesFlipped += 1;
 
-    if (byNinjaSlash) {
+    if (mode === 'ninja') {
       this.swarm.triggerNinjaSlashEffect(cx, cy);
+    } else if (mode === 'giant') {
+      this.world.spawnBurst(cx, cy, '#FDE047', 12);
     }
 
     if (NR.Audio && NR.Audio.playFlipVehicle) {
@@ -881,25 +954,49 @@
     }
 
     var reward = this.world.resolveVehicleReward(veh);
-    if (reward.pearls > 0) {
-      this.pearls += reward.pearls;
-      this.world.spawnPearlsAt(cx, cy - 16, Math.min(6, reward.pearls));
+    var totalPearls = reward.pearls || 0;
+    if (mode === 'giant') {
+      totalPearls = Math.max(totalPearls, 5);
+    }
+    if (totalPearls > 0) {
+      this.pearls += totalPearls;
+      this.world.spawnPearlsAt(cx, cy - 16, Math.min(6, totalPearls));
     }
 
+    var addedCount = 0;
+    var fullBonusPearls = 0;
     var self = this;
     for (var i = 0; i < (reward.members || 0); i++) {
-      this.swarm.addMember(cx + (i - 0.5) * 18, veh.y + 8, null, {
+      var addedMember = this.swarm.addMember(cx + (i - 0.5) * 18, veh.y + 8, null, {
         onSwarmFullBonus: function () {
           self.pearls += 5;
+          fullBonusPearls += 5;
         }
       });
+      if (addedMember) addedCount += 1;
+    }
+
+    var prefix =
+      mode === 'ninja'
+        ? '劈开! '
+        : mode === 'giant'
+          ? '激光轰飞! '
+          : mode === 'ironhead'
+            ? '铁头撞翻! '
+            : '推翻! ';
+
+    var popLabel = reward.text || '';
+    if (addedCount > 0) {
+      popLabel = (veh.name ? veh.name + ' ' : '') + '+' + addedCount + '奶蛙!';
+    } else if (fullBonusPearls > 0) {
+      popLabel = (veh.name ? veh.name + ' ' : '') + '满员 +' + fullBonusPearls + '珍珠!';
     }
 
     this.world.spawnPopText(
       cx,
       veh.y - 22,
-      (byNinjaSlash ? '劈开! ' : '推翻! ') + (reward.text || ''),
-      '#FFD94A'
+      prefix + popLabel,
+      mode === 'giant' ? '#FDE047' : mode === 'ninja' ? '#34D399' : '#FFD94A'
     );
   };
 
@@ -972,6 +1069,9 @@
           self.world.spawnBurst(sx, sy, '#34D399', 10);
           self.world.spawnPopText(sx, sy - 14, '荷叶斩!', '#34D399');
         },
+        onTransformDestroyVehicle: function (veh, mode) {
+          self._flipVehicleAndReward(veh, mode);
+        },
         onTransformEnd: function (spec) {
           self._showToast(spec.name + ' 结束', '继续向前冲刺！', 1.2);
         }
@@ -1021,17 +1121,23 @@
     this.world.drawForeground(ctx, this.timeSec);
     ctx.restore();
 
-    // 5. 菜单界面：实时绘制彩蛋「奔跑奶蛙」全力摆臂动态预览
-    if (this.state === 'menu' && this.showcaseCtx && NR.Assets && NR.Assets.drawRunnerNaigua) {
-      var sctx = this.showcaseCtx;
-      var sw = this.dom.runnerShowcaseCanvas.width || 96;
-      var sh = this.dom.runnerShowcaseCanvas.height || 96;
-      sctx.clearRect(0, 0, sw, sh);
-      NR.Assets.drawRunnerNaigua(sctx, 14, 14, sw - 28, sh - 22, this.timeSec * 14, {
-        inAir: false,
-        drawShadow: true,
-        showAura: true
-      });
+    // 5. 菜单界面：全屏动态街机封面 + 说明弹窗内的奔跑奶蛙预览
+    if (this.state === 'menu') {
+      if (this.startCover) {
+        this.startCover.render();
+      }
+      var guideVisible = !this.dom.guideModal || !this.dom.guideModal.classList.contains('hidden');
+      if (guideVisible && this.showcaseCtx && NR.Assets && NR.Assets.drawRunnerNaigua) {
+        var sctx = this.showcaseCtx;
+        var sw = this.dom.runnerShowcaseCanvas.width || 96;
+        var sh = this.dom.runnerShowcaseCanvas.height || 96;
+        sctx.clearRect(0, 0, sw, sh);
+        NR.Assets.drawRunnerNaigua(sctx, 14, 14, sw - 28, sh - 22, this.timeSec * 14, {
+          inAir: false,
+          drawShadow: true,
+          showAura: true
+        });
+      }
     }
   };
 
@@ -1041,13 +1147,11 @@
     var frameDt = Math.min(MAX_FRAME_DT, Math.max(0, rawDt));
 
     if (this.state === 'menu') {
-      // 首页背景轻度生动预览
+      // 首页全屏动态街机封面动画驱动
       this.timeSec += frameDt;
-      this.world.bgScrollFar += 26 * frameDt;
-      this.world.bgScrollMid += 56 * frameDt;
-      this.world.bgScrollNear += 86 * frameDt;
-      var leader = this.swarm.getLeader();
-      if (leader) leader.updateSpring(frameDt, 0.8);
+      if (this.startCover) {
+        this.startCover.update(frameDt);
+      }
     } else if (this.state === 'playing') {
       this.accumulator += frameDt;
       while (this.accumulator >= FIXED_DT) {

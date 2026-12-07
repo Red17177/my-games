@@ -11,6 +11,8 @@
 
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.08;
+  var MIN_FRAME_INTERVAL = 1000 / 60;
+  var IS_MOBILE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   var RECORD_STORAGE_KEY = 'naiwa_trial_records_v1';
 
   var canvas = null;
@@ -28,7 +30,9 @@
   var visualTime = 0;
   var accumulator = 0;
   var lastFrameTs = 0;
+  var lastRenderTs = 0;
   var rafId = 0;
+  var isPageHidden = false;
 
   // 摄像机与震屏
   var cam = {
@@ -42,6 +46,8 @@
   // 公告横幅与控制提示计时
   var alertTimer = 0;
   var redAlarmTimer = 0;
+  var finalCountdownActive = false;
+  var finalCountdownSec = 0;
   var controlHintTimer = 0;
   var hudSyncTimer = 0;
 
@@ -144,7 +150,7 @@
     if (!canvas) return;
     var rawW = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 960);
     var rawH = Math.max(240, global.innerHeight || document.documentElement.clientHeight || 540);
-    dpr = Math.min(2, global.devicePixelRatio || 1);
+    dpr = Math.min(global.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
 
     // 手机横屏（宽大于高且屏幕高度较小）微调摄像机缩放系数，视野更开阔、实体比例更舒服
     var isCompactLandscape = rawW > rawH && rawH <= 540;
@@ -316,10 +322,30 @@
       }
     });
 
-    // 切后台自动暂停，避免回来暴毙
+    // 切后台自动暂停渲染与音频，防止后台偷跑与回来暴毙
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && state === 'playing') {
-        pauseGame();
+      isPageHidden = !!document.hidden;
+      if (isPageHidden) {
+        if (state === 'playing') {
+          pauseGame();
+        }
+        if (rafId) {
+          global.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (global.NaiwaAudio && global.NaiwaAudio.suspend) {
+          global.NaiwaAudio.suspend();
+        }
+      } else {
+        lastFrameTs = 0;
+        lastRenderTs = 0;
+        accumulator = 0;
+        if (global.NaiwaAudio && global.NaiwaAudio.resume) {
+          global.NaiwaAudio.resume();
+        }
+        if (!rafId) {
+          rafId = global.requestAnimationFrame(mainLoop);
+        }
       }
     });
   }
@@ -333,17 +359,25 @@
 
   function showAlert(badge, title, sub, styleType) {
     if (!dom.alertBanner) return;
+    // 04:45~05:00 终极倒计时预警进行期间，普通低优先级公告不顶掉红色倒计时横幅
+    if (finalCountdownActive && styleType !== 'final' && styleType !== 'rage' && styleType !== 'countdown') {
+      return;
+    }
     if (dom.alertBadge) dom.alertBadge.textContent = badge || 'WARNING';
     if (dom.alertTitle) dom.alertTitle.textContent = title || '';
     if (dom.alertSub) dom.alertSub.textContent = sub || '';
 
     dom.alertBanner.classList.remove('hidden', 'easter', 'rage');
     if (styleType === 'easter') dom.alertBanner.classList.add('easter');
-    else if (styleType === 'rage' || styleType === 'final') dom.alertBanner.classList.add('rage');
+    else if (styleType === 'rage' || styleType === 'final' || styleType === 'countdown') dom.alertBanner.classList.add('rage');
 
-    // 重新触发入场动画
-    void dom.alertBanner.offsetWidth;
-    alertTimer = (styleType === 'final' || styleType === 'rage') ? 5.2 : 3.8;
+    // 重新触发入场动画（倒计时逐秒刷新不重置整条入场动画，避免闪烁）
+    if (styleType !== 'countdown') {
+      void dom.alertBanner.offsetWidth;
+    }
+    alertTimer = styleType === 'countdown'
+      ? 1.8
+      : ((styleType === 'final' || styleType === 'rage') ? 5.2 : 3.8);
   }
 
   function hideAllModals() {
@@ -369,6 +403,8 @@
     accumulator = 0;
     alertTimer = 0;
     redAlarmTimer = 0;
+    finalCountdownActive = false;
+    finalCountdownSec = 0;
     controlHintTimer = 7.5;
     hudSyncTimer = 0;
 
@@ -408,7 +444,22 @@
             dom.hudWaveLabel.textContent = waveCfg.label;
           }
         },
+        onFinalBossCountdown: function (remSec) {
+          finalCountdownActive = true;
+          finalCountdownSec = remSec;
+          if (remSec <= 5) {
+            addScreenShake(3.2);
+          }
+          showAlert(
+            '⚠️ 倒计时 ' + remSec + 's',
+            '⚠️ 终极 Boss「大笑奶蛙」将在 ' + remSec + ' 秒后降临！',
+            '抓紧最后 ' + remSec + ' 秒收割经验、打破宝箱并补满状态，准备迎战！',
+            'countdown'
+          );
+        },
         onFinalBossSpawn: function () {
+          finalCountdownActive = false;
+          finalCountdownSec = 0;
           if (dom.finalBossBar) {
             dom.finalBossBar.classList.remove('hidden', 'phase-2');
           }
@@ -426,6 +477,8 @@
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
         onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
+          finalCountdownActive = false;
+          finalCountdownSec = 0;
           redAlarmTimer = 3.6;
           addScreenShake(26);
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
@@ -585,22 +638,28 @@
 
     var viewRect = { x: cam.x, y: cam.y, w: viewW, h: viewH };
     var allEnemies = E ? E.getAllEnemies() : [];
+    var activeChests = (W && W.getActiveChests) ? W.getActiveChests() : [];
+    var skillTargets = activeChests.length > 0 ? allEnemies.concat(activeChests) : allEnemies;
 
-    // 1) 更新主角移动 + 6 大自动技能（含自动割草与伤害触发）
+    // 1) 更新主角移动 + 6 大自动技能（含自动割草、打破宝箱与敌人伤害触发）
     if (S) {
-      S.update(dt, allEnemies, viewRect, elapsedSec, {
+      S.update(dt, skillTargets, viewRect, elapsedSec, {
         onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio) {
+          if (enemy && enemy.isChest) {
+            if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
+            return;
+          }
           if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec);
         }
       });
     }
 
-    // 2) 更新敌人波次、12 生肖 Boss、5 和平彩蛋 Boss 与终极奶蛙 AI
+    // 2) 更新敌人波次、12 生肖 Boss、5 驻守彩蛋 Boss 与终极奶蛙 AI
     if (E) {
       E.update(dt, elapsedSec, player, viewRect);
     }
 
-    // 3) 更新世界高草丛再生、掉落物拾取、粒子与飘字对象池
+    // 3) 更新世界高草丛再生、固定宝箱阶段刷新、掉落物拾取、粒子与飘字对象池
     if (W) {
       W.update(dt, player, elapsedSec, {
         onCollectExp: function (val) {
@@ -620,6 +679,11 @@
           }
           if (relic) {
             showAlert('神装激活', '装备【' + relic.name + '】！', relic.desc, 'easter');
+          }
+        },
+        onChestTierChange: function (tierCfg) {
+          if (tierCfg && tierCfg.name && !finalCountdownActive) {
+            showAlert('宝箱升级', tierCfg.name + ' 已现身地图！', '打破可爆出海量化经验球与高回血急救血包，小地图已标出位置！', 'easter');
           }
         }
       });
@@ -725,7 +789,7 @@
       dom.finalBossBar.classList.add('hidden');
     }
 
-    // 活跃生肖与和平彩蛋 Boss 紧凑芯片栏
+    // 活跃生肖与已激怒彩蛋 Boss 紧凑芯片栏（未激怒驻守彩蛋不在顶部占格，保留小地图金点探索）
     if (dom.activeBossChips && E) {
       var bosses = E.getActiveBosses();
       var html = '';
@@ -733,6 +797,7 @@
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
         var b = bosses[i];
         if (b.bossCategory === 'final') continue;
+        if (b.bossCategory === 'easter' && b.peaceful) continue;
         chipCount++;
         var bp = clamp((b.hp / Math.max(1, b.maxHp)) * 100, 0, 100);
         var isEaster = b.bossCategory === 'easter';
@@ -913,12 +978,19 @@
 
     ctx.restore();
 
-    // 11) 屏幕边缘方向指示器（红标指向未击杀生肖/终极 Boss、金标指向和平彩蛋 Boss）
+    // 11) 屏幕边缘方向指示器（指向生肖/终极 Boss 与已激怒彩蛋；未激怒驻守彩蛋由小地图金点标示避免屏幕边缘遮挡）
     if (R && E && state !== 'menu') {
-      R.drawOffscreenIndicators(ctx, E.getActiveBosses(), renderCamX, renderCamY, viewW, viewH, visualTime);
+      var indicatorBosses = [];
+      var allActiveBosses = E.getActiveBosses();
+      for (var ib = 0; ib < allActiveBosses.length; ib++) {
+        var ab = allActiveBosses[ib];
+        if (ab.bossCategory === 'easter' && ab.peaceful) continue;
+        indicatorBosses.push(ab);
+      }
+      R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
     }
 
-    // 11.5) 提前踢馆全屏红光警报脉冲
+    // 11.5) 提前踢馆全屏红光警报脉冲 / 04:45~05:00 终极 Boss 15 秒降临红色预警边框
     if (redAlarmTimer > 0 && state !== 'menu') {
       var alarmFade = Math.min(1, redAlarmTimer / 1.0);
       var alarmPulse = 0.14 + 0.22 * (0.5 + 0.5 * Math.sin(visualTime * 18));
@@ -929,6 +1001,14 @@
       ctx.lineWidth = 10;
       ctx.strokeRect(5, 5, viewW - 10, viewH - 10);
       ctx.restore();
+    } else if (finalCountdownActive && state === 'playing') {
+      var urgent = finalCountdownSec <= 5 ? 1.0 : 0.55;
+      var cdPulse = (0.30 + 0.45 * (0.5 + 0.5 * Math.sin(visualTime * (finalCountdownSec <= 5 ? 12 : 6)))) * urgent;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(239, 68, 68, ' + cdPulse.toFixed(3) + ')';
+      ctx.lineWidth = finalCountdownSec <= 5 ? 9 : 6;
+      ctx.strokeRect(4, 4, viewW - 8, viewH - 8);
+      ctx.restore();
     }
 
     // 12) 右上角实时小地图
@@ -938,10 +1018,20 @@
   }
 
   /* ========================================================================
-     7. 固定步长 RAF 主循环
+     7. 固定步长 RAF 主循环（锁定上限 60 FPS，防 120Hz 高刷空耗与发热）
      ======================================================================== */
   function mainLoop(ts) {
+    if (isPageHidden || document.hidden) {
+      rafId = 0;
+      return;
+    }
     rafId = global.requestAnimationFrame(mainLoop);
+
+    if (lastRenderTs && (ts - lastRenderTs) < (MIN_FRAME_INTERVAL - 1.2)) {
+      return;
+    }
+    lastRenderTs = ts;
+
     if (!lastFrameTs) lastFrameTs = ts;
     var frameDt = (ts - lastFrameTs) / 1000;
     lastFrameTs = ts;

@@ -7,6 +7,7 @@
   var VIEW_H = 540;
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.05;
+  var MIN_RENDER_INTERVAL_MS = 15.5;
 
   function aabbOverlap(a, b) {
     return (
@@ -62,6 +63,7 @@
           if (this.isDashing()) {
             this.dashTimer = 0;
             this.vx = -120;
+            if (this.vy < -140) this.vy = -140;
             this.triggerSquash(0.76, 1.24, -26);
             if (NM.Audio) NM.Audio.playDuang(0.95);
           } else {
@@ -91,6 +93,7 @@
           if (this.isDashing()) {
             this.dashTimer = 0;
             this.vx = 120;
+            if (this.vy < -140) this.vy = -140;
             this.triggerSquash(0.76, 1.24, 26);
             if (NM.Audio) NM.Audio.playDuang(0.95);
           } else {
@@ -588,19 +591,24 @@
     this.bannerTimer = 0;
 
     this.lastFrameTime = performance.now();
+    this.lastRenderMs = 0;
     this.accumulator = 0;
+    this._rafId = 0;
+    this._pagePaused = false;
+    this._boundLoop = this._loop.bind(this);
 
     this._initTouch();
     this._bindUI();
     this._bindHotkeys();
     this._bindViewportResize();
+    this._bindVisibilityPause();
 
     // 加载预览关卡作为开始菜单后的生动背景
     this._loadLevel(0, true);
     this.state = 'menu';
     this._syncModals();
     this._scheduleResize();
-    requestAnimationFrame(this._loop.bind(this));
+    this._rafId = requestAnimationFrame(this._boundLoop);
   }
 
   NaiwaGame.prototype._cacheDom = function () {
@@ -652,8 +660,37 @@
       btnRetry: $('btnRetry'),
       btnOverMenu: $('btnOverMenu'),
 
-      touchControls: $('touchControls')
+      touchControls: $('touchControls'),
+      touchSlamBtn: document.querySelector('#touchControls .t-slam'),
+      touchSlamSub: document.querySelector('#touchControls .t-slam .t-sub')
     };
+  };
+
+  NaiwaGame.prototype._bindVisibilityPause = function () {
+    var self = this;
+    if (typeof document === 'undefined') return;
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        self._pagePaused = true;
+        if (self._rafId) {
+          cancelAnimationFrame(self._rafId);
+          self._rafId = 0;
+        }
+        self.accumulator = 0;
+        self.lastRenderMs = 0;
+        self.input.reset();
+        if (NM.Audio && NM.Audio.suspend) NM.Audio.suspend();
+      } else {
+        self._pagePaused = false;
+        self.lastFrameTime = performance.now();
+        self.lastRenderMs = 0;
+        self.accumulator = 0;
+        if (NM.Audio && NM.Audio.resume) NM.Audio.resume();
+        if (!self._rafId) {
+          self._rafId = requestAnimationFrame(self._boundLoop);
+        }
+      }
+    });
   };
 
   NaiwaGame.prototype._initTouch = function () {
@@ -1353,6 +1390,9 @@
           onSlamLand: function (x, y, radius, vertRange) {
             self._handleSlamLand(x, y, radius, vertRange);
           },
+          onSlamBlocked: function (x, y, cd) {
+            self.effects.spawnText(x, y - 10, '千斤坠冷却 ' + cd.toFixed(1) + 's', '#ff9f43');
+          },
           onSpringBounce: function (x, y) {
             self.effects.spawnBounceRing(x, y, '#ff4d6d');
             self.effects.spawnText(x, y - 24, 'DUANG~!', '#ff4d6d');
@@ -1410,6 +1450,7 @@
       this._checkEnemyCollisions();
       this._checkCheckpointAndGoal();
       this._updateCamera(dt);
+      this._syncTouchCooldownUi();
     } else if (this.state === 'respawning') {
       this.player.update(dt, { left: false, right: false, jumpHeld: false }, this.level, {}, this.timeSec);
       this.respawnTimer -= dt;
@@ -1471,7 +1512,34 @@
     ctx.restore();
   };
 
+  NaiwaGame.prototype._syncTouchCooldownUi = function () {
+    if (!this.dom.touchSlamBtn || !this.player) return;
+    var cd = this.player.getSlamCooldown ? this.player.getSlamCooldown() : 0;
+    if (cd > 0) {
+      this.dom.touchSlamBtn.style.opacity = '0.58';
+      if (this.dom.touchSlamSub) {
+        this.dom.touchSlamSub.textContent = cd.toFixed(1) + 's';
+      }
+    } else {
+      this.dom.touchSlamBtn.style.opacity = '';
+      if (this.dom.touchSlamSub && this.dom.touchSlamSub.textContent !== '千斤坠') {
+        this.dom.touchSlamSub.textContent = '千斤坠';
+      }
+    }
+  };
+
   NaiwaGame.prototype._loop = function (now) {
+    if (this._pagePaused || (typeof document !== 'undefined' && document.hidden)) {
+      this._rafId = 0;
+      return;
+    }
+    this._rafId = requestAnimationFrame(this._boundLoop);
+
+    if (this.lastRenderMs && (now - this.lastRenderMs) < MIN_RENDER_INTERVAL_MS) {
+      return;
+    }
+    this.lastRenderMs = now;
+
     var rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     var frameDt = Math.min(MAX_FRAME_DT, Math.max(0, rawDt));
@@ -1498,7 +1566,6 @@
     }
 
     this._render();
-    requestAnimationFrame(this._loop.bind(this));
   };
 
   global.addEventListener('DOMContentLoaded', function () {
