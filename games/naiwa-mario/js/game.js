@@ -1573,11 +1573,15 @@
 
     if (this.state !== 'paused' && this.state !== 'stageClear' && this.state !== 'gameOver') {
       if (this.state === 'menu') {
-        // 菜单背景轻度动画演示
+        // 菜单背景动态实景演示（主角在草地跳动、卷轴相机微幅平移）
         this.timeSec += frameDt;
+        this.camX = 110 + Math.sin(this.timeSec * 0.5) * 85;
         if (this.level) this.level.update(frameDt, this.timeSec);
-        if (this.player && this.player._updateVisualSpring) {
-          this.player._updateVisualSpring(frameDt);
+        if (this.player) {
+          this.player.x = 270 + Math.sin(this.timeSec * 1.1) * 55;
+          this.player.facing = Math.cos(this.timeSec * 1.1) >= 0 ? 1 : -1;
+          this.player.laughTimer = (Math.floor(this.timeSec * 0.7) % 2 === 0) ? 0.5 : 0;
+          if (this.player._updateVisualSpring) this.player._updateVisualSpring(frameDt);
         }
       } else {
         this.accumulator += frameDt;

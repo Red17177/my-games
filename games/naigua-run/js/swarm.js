@@ -415,6 +415,10 @@
     return count;
   };
 
+  Swarm.prototype.hasEasterRunner = function () {
+    return this.getRunnerCount() > 0;
+  };
+
   // 每只彩蛋「奔跑奶蛙」顶撞载具等效 2 只普通奶蛙
   Swarm.prototype.getEffectiveVehiclePower = function () {
     var eggCfg = (NR.Config && NR.Config.RUNNER_EASTER_EGG) || { vehiclePower: 2 };
@@ -2885,7 +2889,7 @@
       }
     }
 
-    // 稀有彩蛋「奔跑奶蛙」头顶金色小星标（柔和渐变无硬黑边）
+    // 稀有彩蛋「奔跑奶蛙」头顶金色小星标 + 欢快「哈哈哈」气泡
     if (isEggRunner && !m.isLeader && !isIronhead) {
       var starG = ctx.createRadialGradient(-1, -m.h - 7, 0.5, 0, -m.h - 6, 5);
       starG.addColorStop(0, '#FFF8B8');
@@ -2895,6 +2899,24 @@
       ctx.beginPath();
       ctx.arc(0, -m.h - 6, 4.5, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (isEggRunner) {
+      var bubY = -m.h - 24 + Math.sin(timeSec * 8 + m.uid) * 3;
+      ctx.save();
+      ctx.rotate(-(m.tilt + m.flipAngle));
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.94)';
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, bubY, 24, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#B45309';
+      ctx.font = '900 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('哈哈哈!', 0, bubY + 0.5);
+      ctx.restore();
     }
 
     // 领头大笑奶蛙头顶 3D 哑光小金冠

@@ -10,6 +10,13 @@
     this.noiseBuffer = null;
     this.muted = false;
     this.unlocked = false;
+    this.suspended = false;
+
+    this.easterLaughAudio = null;
+    this.easterLaughUnlocked = false;
+    this.easterLaughFailed = false;
+    this.easterLaughWanted = false;
+    this._fallbackLaughTimer = 0;
 
     // 连击音阶与节流时间戳（防止高频事件炸耳）
     this._lastGlideAt = 0;
@@ -54,6 +61,7 @@
 
   // 确保并解锁音频上下文（建议在开始按钮、任意触屏/点击时顺手调用）
   AudioEngine.prototype.unlock = function () {
+    this.unlockEasterLaugh();
     var AudioCtx = global.AudioContext || global.webkitAudioContext;
     if (!AudioCtx) return null;
 
@@ -91,7 +99,128 @@
       }
     }
 
+    this.unlockEasterLaugh();
     return this.ctx;
+  };
+
+  AudioEngine.prototype._ensureEasterLaughAudio = function () {
+    if (this.easterLaughAudio || this.easterLaughFailed || typeof global.Audio !== 'function') {
+      return this.easterLaughAudio;
+    }
+    var self = this;
+    try {
+      var el = new global.Audio('../laughing-naiwa/assets/finale-laugh.mp3');
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0.62;
+      if (typeof el.addEventListener === 'function') {
+        el.addEventListener('error', function () { self.easterLaughFailed = true; });
+      }
+      this.easterLaughAudio = el;
+    } catch (e) {
+      this.easterLaughFailed = true;
+    }
+    return this.easterLaughAudio;
+  };
+
+  AudioEngine.prototype.unlockEasterLaugh = function () {
+    var el = this._ensureEasterLaughAudio();
+    if (!el || this.easterLaughUnlocked) return;
+    this.easterLaughUnlocked = true;
+    var self = this;
+    try {
+      var p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          if (!self.easterLaughWanted || self.muted || self.suspended) {
+            el.pause();
+            try { el.currentTime = 0; } catch (e) {}
+          }
+        }).catch(function () {});
+      } else if (!this.easterLaughWanted || this.muted || this.suspended) {
+        el.pause();
+        try { el.currentTime = 0; } catch (e2) {}
+      }
+    } catch (e3) {}
+  };
+
+  AudioEngine.prototype._stopEasterLaughAudio = function () {
+    if (this._fallbackLaughTimer) {
+      clearInterval(this._fallbackLaughTimer);
+      this._fallbackLaughTimer = 0;
+    }
+    if (!this.easterLaughAudio) return;
+    try {
+      this.easterLaughAudio.pause();
+      this.easterLaughAudio.currentTime = 0;
+    } catch (e) {}
+  };
+
+  AudioEngine.prototype._startFallbackLaughLoop = function () {
+    if (this._fallbackLaughTimer || this.muted || this.suspended) return;
+    var self = this;
+    var beat = function () {
+      if (!self.easterLaughWanted || self.muted || self.suspended) return;
+      self._tone('triangle', 390, 580, 0, 0.09, 0.16);
+      self._tone('sine', 430, 640, 0.13, 0.09, 0.14);
+    };
+    beat();
+    this._fallbackLaughTimer = setInterval(beat, 320);
+  };
+
+  AudioEngine.prototype.setEasterRunnerLaugh = function (active) {
+    var next = !!active;
+    var alreadyPlaying = next
+      ? ((this.easterLaughAudio && !this.easterLaughAudio.paused) || !!this._fallbackLaughTimer)
+      : (!this.easterLaughAudio || this.easterLaughAudio.paused) && !this._fallbackLaughTimer;
+    if (next === this.easterLaughWanted && alreadyPlaying) return;
+
+    this.easterLaughWanted = next;
+    if (!this.easterLaughWanted || this.muted || this.suspended) {
+      this._stopEasterLaughAudio();
+      return;
+    }
+
+    var self = this;
+    var el = this._ensureEasterLaughAudio();
+    if (el && !this.easterLaughFailed) {
+      try {
+        el.volume = 0.62;
+        if (el.paused) {
+          var p = el.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function () { self._startFallbackLaughLoop(); });
+          }
+        }
+      } catch (e) {
+        this._startFallbackLaughLoop();
+      }
+    } else {
+      this._startFallbackLaughLoop();
+    }
+  };
+
+  AudioEngine.prototype.isEasterLaughActive = function () {
+    if (!this.easterLaughWanted || this.muted || this.suspended) return false;
+    return !!(this._fallbackLaughTimer || (this.easterLaughAudio && !this.easterLaughAudio.paused));
+  };
+
+  AudioEngine.prototype.suspend = function () {
+    this.suspended = true;
+    this._stopEasterLaughAudio();
+    if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+      this.ctx.suspend().catch(function () {});
+    }
+  };
+
+  AudioEngine.prototype.resume = function () {
+    this.suspended = false;
+    if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().catch(function () {});
+    }
+    if (this.easterLaughWanted && !this.muted) {
+      this.setEasterRunnerLaugh(true);
+    }
   };
 
   AudioEngine.prototype.ensure = function () {
@@ -107,6 +236,11 @@
     this.muted = !!flag;
     if (this.master && this.ctx) {
       this.master.gain.setValueAtTime(this.muted ? 0 : 0.36, this.ctx.currentTime);
+    }
+    if (this.muted) {
+      this._stopEasterLaughAudio();
+    } else if (this.easterLaughWanted && !this.suspended) {
+      this.setEasterRunnerLaugh(true);
     }
     return this.muted;
   };

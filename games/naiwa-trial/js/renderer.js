@@ -1336,12 +1336,12 @@
   }
 
   function renderMinionToOffscreen(gctx, type, r, slowed) {
-    // 1) 前期：小果冻史莱姆 (slime)
+    // 1) 前期：奶黄果冻史莱姆 (slime) —— 统一纳入奶蛙家族粉糯奶黄系
     if (type === 'slime') {
       var sg = gctx.createRadialGradient(-r * 0.25, -r * 0.35, r * 0.1, 0, 0, r * 1.1);
-      sg.addColorStop(0, slowed ? '#E0F2FE' : '#ECFDF5');
-      sg.addColorStop(0.55, slowed ? '#7DD3FC' : '#6EE7B7');
-      sg.addColorStop(1, slowed ? '#0284C7' : '#059669');
+      sg.addColorStop(0, slowed ? '#E0F2FE' : '#FFFDF2');
+      sg.addColorStop(0.55, slowed ? '#7DD3FC' : '#FFE045');
+      sg.addColorStop(1, slowed ? '#0284C7' : '#D98515');
       gctx.fillStyle = sg;
       gctx.beginPath();
       gctx.moveTo(-r, r * 0.45);
@@ -1351,7 +1351,7 @@
       gctx.closePath();
       gctx.fill();
       drawClayGloss(gctx, -r * 0.3, -r * 0.38, r * 0.32, r * 0.16, -0.4, 0.65);
-      gctx.fillStyle = '#064E3B';
+      gctx.fillStyle = '#4A2B0A';
       gctx.beginPath();
       gctx.arc(-r * 0.28, -r * 0.06, 2.2, 0, TWO_PI);
       gctx.arc(r * 0.28, -r * 0.06, 2.2, 0, TWO_PI);
@@ -1465,14 +1465,14 @@
       return;
     }
 
-    // 5) 中期：吐单发泡泡的小奶鱼 (bubble_fish)
+    // 5) 中期：奶黄泡泡小奶鱼 (bubble_fish)
     if (type === 'bubble_fish') {
       var fg = gctx.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.1, 0, 0, r * 1.1);
-      fg.addColorStop(0, slowed ? '#E0F2FE' : '#E0F2FE');
-      fg.addColorStop(0.5, slowed ? '#7DD3FC' : '#7DD3FC');
-      fg.addColorStop(1, slowed ? '#0284C7' : '#F59E0B');
+      fg.addColorStop(0, slowed ? '#E0F2FE' : '#FFFDF0');
+      fg.addColorStop(0.52, slowed ? '#7DD3FC' : '#FFE045');
+      fg.addColorStop(1, slowed ? '#0284C7' : '#D98515');
       // 尾鳍
-      gctx.fillStyle = '#FCD34D';
+      gctx.fillStyle = '#F2AE2E';
       gctx.beginPath();
       gctx.moveTo(-r * 0.6, 0);
       gctx.lineTo(-r * 1.25, -r * 0.45);
@@ -1484,13 +1484,13 @@
       gctx.beginPath();
       gctx.ellipse(0, 0, r * 0.95, r * 0.76, 0, 0, TWO_PI);
       gctx.fill();
-      // 嘴边小水泡
-      gctx.strokeStyle = '#BAE6FD';
+      // 嘴边奶油小水泡
+      gctx.strokeStyle = '#FEF08A';
       gctx.lineWidth = 1.6;
       gctx.beginPath();
       gctx.arc(r * 1.04, -r * 0.12, 3.2, 0, TWO_PI);
       gctx.stroke();
-      gctx.fillStyle = '#0F172A';
+      gctx.fillStyle = '#2B1806';
       gctx.beginPath();
       gctx.arc(r * 0.42, -r * 0.18, 2.4, 0, TWO_PI);
       gctx.fill();
@@ -1568,29 +1568,29 @@
       return;
     }
 
-    // 8) 后期：戴尖帽的暗影小巫师 (shadow_mage)
+    // 8) 后期：戴尖帽的焦糖奶巫师 (shadow_mage) —— 奶黄本体 + 深棕法帽
     var smg = gctx.createRadialGradient(-r * 0.15, -r * 0.15, r * 0.1, 0, 0, r * 1.1);
-    smg.addColorStop(0, slowed ? '#BAE6FD' : '#A855F7');
-    smg.addColorStop(0.6, slowed ? '#38BDF8' : '#6B21A8');
-    smg.addColorStop(1, slowed ? '#0369A1' : '#3B0764');
+    smg.addColorStop(0, slowed ? '#BAE6FD' : '#FFF7C2');
+    smg.addColorStop(0.6, slowed ? '#38BDF8' : '#F6C945');
+    smg.addColorStop(1, slowed ? '#0369A1' : '#B45309');
     gctx.fillStyle = smg;
     gctx.beginPath();
     gctx.ellipse(0, r * 0.18, r * 0.84, r * 0.78, 0, 0, TWO_PI);
     gctx.fill();
-    // 尖顶巫师帽
-    gctx.fillStyle = '#4C1D95';
+    // 焦糖尖顶巫师帽
+    gctx.fillStyle = '#78350F';
     gctx.beginPath();
     gctx.ellipse(0, -r * 0.25, r * 1.12, r * 0.26, 0, 0, TWO_PI);
     gctx.fill();
-    gctx.fillStyle = '#5B21B6';
+    gctx.fillStyle = '#92400E';
     gctx.beginPath();
     gctx.moveTo(-r * 0.62, -r * 0.28);
     gctx.lineTo(0, -r * 1.38);
     gctx.lineTo(r * 0.62, -r * 0.28);
     gctx.closePath();
     gctx.fill();
-    // 发光黄眼
-    gctx.fillStyle = '#FACC15';
+    // 发光金眼
+    gctx.fillStyle = '#FEF08A';
     gctx.beginPath();
     gctx.arc(-r * 0.24, r * 0.08, 2.6, 0, TWO_PI);
     gctx.arc(r * 0.24, r * 0.08, 2.6, 0, TWO_PI);
@@ -1635,7 +1635,7 @@
 
     drawGroundShadow(ctx, 0, r * 0.72, r * 0.9, r * 0.42, 0.28);
 
-    // 轻量化弹跳形变（直接叠合离屏缓存贴图，零每帧渐变分配 & 零 shadowBlur）
+    // 轻量化弹跳形变（直接叠合离屏缓存贴图，零每帧渐变分配 & 零模糊阴影特效）
     var bobY = -Math.abs(Math.sin(phase)) * (e.isLaughFrogling ? 4.5 : 2.6);
     var sqX = 1 + Math.sin(phase) * 0.08;
     var sqY = 1 - Math.sin(phase) * 0.08;
@@ -2616,6 +2616,15 @@
       ctx.arc(0, 0, r * 1.36, 0, TWO_PI);
       ctx.stroke();
       ctx.restore();
+
+      if (boss.crazyLaughTimer > 0) {
+        var pulseR = r * (1.28 + ((time * 3.5) % 0.65));
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.82)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, TWO_PI);
+        ctx.stroke();
+      }
 
       if (boss.phase2TransitionTimer > 0) {
         var tp = 1 - Math.min(1, boss.phase2TransitionTimer / 0.6);

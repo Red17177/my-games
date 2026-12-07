@@ -78,18 +78,21 @@
         </div>
       </div>
 
-      <!-- 大地图选关弹窗 -->
-      <div class="modal-backdrop" id="mapModal">
-        <div class="modal-card map-card">
+      <!-- 大地图选关实景海报浮层 -->
+      <div class="modal-backdrop poster-modal" id="mapModal">
+        <div class="poster-top-bar">
           <div class="badge">NAIWA JOURNEY TO THE WEST</div>
-          <h1>闯关吧奶蛙 · 大地图</h1>
+          <h1>闯关吧奶蛙</h1>
           <p class="desc">战力：<strong id="mapPower">0</strong> · 灵魂：<strong id="mapSouls">0</strong> 🔥 · 已通关：<strong id="mapCleared">0/5</strong></p>
+        </div>
 
+        <div class="poster-stage-window" aria-hidden="true"></div>
+
+        <div class="poster-bottom-dock">
           <div class="stage-list" id="stageList"></div>
-
           <div class="modal-actions">
             <button type="button" class="btn-primary" id="btnStartStage">出征本关！</button>
-            <button type="button" class="btn-secondary" id="btnOpenBag">🎒 行囊与强化</button>
+            <button type="button" class="btn-secondary" id="btnOpenBag">🎒 行囊强化</button>
             <button type="button" class="btn-secondary" id="btnBoardMap">🏆 排行榜</button>
             <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
           </div>

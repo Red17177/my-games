@@ -5,6 +5,102 @@
   var master = null;
   var noiseBuf = null;
   var muted = false;
+  var suspended = false;
+
+  var LAUGH_SRC = '../laughing-naiwa/assets/finale-laugh.mp3';
+  var laughAudio = null;
+  var laughUnlocked = false;
+  var laughFailed = false;
+  var boostLaughWanted = false;
+  var fallbackLaughTimer = 0;
+
+  function ensureLaughAudio() {
+    if (laughAudio || laughFailed || typeof global.Audio !== 'function') return laughAudio;
+    try {
+      var el = new global.Audio(LAUGH_SRC);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0.65;
+      if (typeof el.addEventListener === 'function') {
+        el.addEventListener('error', function () { laughFailed = true; });
+      }
+      laughAudio = el;
+    } catch (e) {
+      laughFailed = true;
+    }
+    return laughAudio;
+  }
+
+  function unlockLaugh() {
+    var el = ensureLaughAudio();
+    if (!el || laughUnlocked) return;
+    laughUnlocked = true;
+    try {
+      var p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          if (!boostLaughWanted || muted || suspended) {
+            el.pause();
+            try { el.currentTime = 0; } catch (e) {}
+          }
+        }).catch(function () {});
+      } else if (!boostLaughWanted || muted || suspended) {
+        el.pause();
+        try { el.currentTime = 0; } catch (e2) {}
+      }
+    } catch (e3) {}
+  }
+
+  function stopLaughAudio() {
+    if (fallbackLaughTimer) {
+      clearInterval(fallbackLaughTimer);
+      fallbackLaughTimer = 0;
+    }
+    if (!laughAudio) return;
+    try {
+      laughAudio.pause();
+      laughAudio.currentTime = 0;
+    } catch (e) {}
+  }
+
+  function startFallbackLaughLoop() {
+    if (fallbackLaughTimer || muted || suspended) return;
+    var beat = function () {
+      if (!boostLaughWanted || muted || suspended) return;
+      tone('triangle', 380, 560, 0.09, 0.16, 0);
+      tone('sine', 420, 620, 0.09, 0.14, 0.13);
+    };
+    beat();
+    fallbackLaughTimer = setInterval(beat, 320);
+  }
+
+  function setBoostLaugh(active) {
+    var next = !!active;
+    if (next === boostLaughWanted && (next ? (laughAudio && !laughAudio.paused) || fallbackLaughTimer : (!laughAudio || laughAudio.paused))) {
+      return;
+    }
+    boostLaughWanted = next;
+    if (!boostLaughWanted || muted || suspended) {
+      stopLaughAudio();
+      return;
+    }
+    var el = ensureLaughAudio();
+    if (el && !laughFailed) {
+      try {
+        el.volume = 0.65;
+        if (el.paused) {
+          var p = el.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(function () { startFallbackLaughLoop(); });
+          }
+        }
+      } catch (e) {
+        startFallbackLaughLoop();
+      }
+    } else {
+      startFallbackLaughLoop();
+    }
+  }
 
   function ensure() {
     if (muted) return null;
@@ -101,19 +197,31 @@
   function setMuted(flag) {
     muted = !!flag;
     if (master && ctx) master.gain.setValueAtTime(muted ? 0 : 0.32, ctx.currentTime);
+    if (muted) stopLaughAudio();
+    else if (boostLaughWanted && !suspended) setBoostLaugh(true);
     return muted;
   }
 
   function suspend() {
+    suspended = true;
+    stopLaughAudio();
     if (ctx && ctx.state === 'running' && ctx.suspend) ctx.suspend().catch(function () {});
   }
 
   function resume() {
+    suspended = false;
     if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(function () {});
+    if (boostLaughWanted && !muted) setBoostLaugh(true);
   }
 
   global.NaiwaSnakeAudio = {
     ensure: ensure,
+    unlockLaugh: unlockLaugh,
+    setBoostLaugh: setBoostLaugh,
+    isBoostLaughActive: function () {
+      if (!boostLaughWanted || muted || suspended) return false;
+      return !!(fallbackLaughTimer || (laughAudio && !laughAudio.paused));
+    },
     playEat: playEat,
     playPowerup: playPowerup,
     playKill: playKill,

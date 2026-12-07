@@ -23,7 +23,7 @@
     {
       id: 'naigua-run',
       title: '奶蛙快跑（Naigua Run!）',
-      description: '带领奶黄家族开启甜点大暴走！单键波浪队列跳跃、凑齐 2~16 只推翻 5 级载具，喝魔法奶茶触发忍者/巨无霸/气球/铁头/飞碟 5 种变身，偶遇彩蛋奔跑奶蛙！',
+      description: '带领奶黄家族开启甜点大暴走！单键波浪队列跳跃、凑齐 2~16 只推翻 5 级载具，喝魔法奶茶触发 5 种变身，招到彩蛋奔跑奶蛙还会一路魔性狂笑！',
       tags: ['跑酷', '队列玩法', '触屏适配'],
       path: './games/naigua-run/index.html',
       coverImage: './games/naigua-run/cover.svg',
@@ -32,7 +32,7 @@
     {
       id: 'naiwa-trial',
       title: '奶蛙的试炼',
-      description: '5 分钟快节奏割草生存试炼！操控火柴人割草开铜/银/金宝箱升级，扛住 12 生肖永不消失的围猎，挑战 5 位驻守中立彩蛋 Boss 赢神装，决战 05:00 终极大笑奶蛙（或闯东北禁区提前踢馆）。',
+      description: '5 分钟高密度奶黄割草生存试炼！单挑接力登场的 12 生肖 Boss 与 5 大彩蛋圣物，决战半血解锁怒气条触发「疯狂大笑」连放全生肖绝技的终极大笑奶蛙！',
       tags: ['5分钟割草', 'Roguelike', '触屏适配'],
       path: './games/naiwa-trial/index.html',
       coverImage: './games/naiwa-trial/cover.svg',
@@ -123,7 +123,7 @@
     {
       id: 'naiwa-snake',
       title: '贪吃的奶蛙',
-      description: '带领小奶蛙队列在 2400×2400 草原狂笑乱斗！撞翻对手爆奶蛋，喝奶茶狂吸、吃奶屎无敌喷射，支持 3 分钟争霸赛与无尽模式。',
+      description: '带领小奶蛙队列在 2400×2400 草原狂笑乱斗！按住加速触发魔性狂笑甩尾抢豆，撞翻对手爆满地奶蛋，喝奶茶狂吸、吃奶屎无敌喷射！',
       tags: ['贪吃蛇', '双模式', '触屏适配'],
       path: './games/naiwa-snake/index.html',
       coverImage: './games/naiwa-snake/cover.svg',
@@ -141,7 +141,7 @@
     {
       id: 'naiwa-war',
       title: '对战吧奶蛙',
-      description: '横版即时爆兵对战！12 秒倒计时自动倾泻兵团、滚雪球涨经济，10 大家族兵种 ×1.45 克制反制，积满士气召唤大笑元帅战吼冲锋！',
+      description: '横版 2.5D 实景快节奏爆兵对战！每 7.5 秒极速爆兵倾泻、滚雪球涨经济，支持滚轮/双指缩放观战与 10 大兵种克制，积满士气召唤大笑元帅战吼冲锋！',
       tags: ['策略爆兵', '兵种克制', '触屏适配'],
       path: './games/naiwa-war/index.html',
       coverImage: './games/naiwa-war/cover.svg',

@@ -123,6 +123,7 @@
       'hudTimer', 'hudWaveLabel', 'hudRelicBadges',
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
       'finalBossHpText', 'finalBossHpDelayed', 'finalBossHpFill',
+      'finalBossRageWrap', 'finalBossRageFill', 'finalBossRageLabel',
       'activeBossChips',
       'btnMute', 'btnPause',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
@@ -882,7 +883,7 @@
     if (dom.hudKills) dom.hudKills.textContent = String(eStats.kills);
     if (dom.hudZodiacDefeated) dom.hudZodiacDefeated.textContent = eStats.zodiacDefeated + '/12';
 
-    // 终极 Boss 双阶段大血条
+    // 终极 Boss 双阶段大血条 + 二阶段橙红狂笑怒气条
     var fBoss = E ? E.getFinalBoss() : null;
     if (fBoss && dom.finalBossBar) {
       dom.finalBossBar.classList.remove('hidden');
@@ -890,6 +891,22 @@
       if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = fPct.toFixed(1) + '%';
       if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = fPct.toFixed(1) + '%';
       if (dom.finalBossHpText) dom.finalBossHpText.textContent = Math.ceil(fPct) + '%';
+
+      if (dom.finalBossRageWrap && dom.finalBossRageFill && dom.finalBossRageLabel) {
+        var locked = fBoss.phase < 2;
+        var crazyActive = !locked && (fBoss.crazyLaughTimer || 0) > 0;
+        dom.finalBossRageWrap.classList.toggle('locked', locked);
+        dom.finalBossRageWrap.classList.toggle('crazy', crazyActive);
+        var ragePct = locked ? 0 : clamp(fBoss.rage || 0, 0, 100);
+        dom.finalBossRageFill.style.width = ragePct.toFixed(1) + '%';
+        if (locked) {
+          dom.finalBossRageLabel.textContent = '🔒 狂笑怒气 · 50% 血量解锁';
+        } else if (crazyActive) {
+          dom.finalBossRageLabel.textContent = '😂 疯狂大笑狂追 ' + fBoss.crazyLaughTimer.toFixed(1) + 's';
+        } else {
+          dom.finalBossRageLabel.textContent = '🔥 怒气 ' + Math.floor(ragePct) + '%';
+        }
+      }
     } else if (dom.finalBossBar && !fBoss) {
       dom.finalBossBar.classList.add('hidden');
     }
@@ -1169,9 +1186,52 @@
       ctx.restore();
     }
 
-    // 12) 右上角实时小地图
+    // 12) 右上角实时小地图（菜单模式下绘制动态火柴人 + 生肖/奶黄军团追逐实景演出）
     if (state !== 'menu') {
       renderMinimap();
+    } else if (R && R.drawPlayer && R.drawMinion) {
+      var mcx = viewW * 0.5;
+      var mcy = viewH * 0.49;
+      var heroAng = visualTime * 1.4;
+      var hx = mcx + Math.cos(heroAng) * 52;
+      var hy = mcy + Math.sin(heroAng * 2) * 16;
+      // 环绕护体小汤圆展示
+      for (var oi = 0; oi < 4; oi++) {
+        var oa = visualTime * 3.6 + oi * (Math.PI * 0.5);
+        var ox = hx + Math.cos(oa) * 62;
+        var oy = hy + Math.sin(oa) * 62;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ox - 3, oy - 3, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 周围奔跑奶黄小怪环
+      var demoMobIds = ['slime', 'milk_bean', 'biscuit_guard', 'milk_rat', 'horned_clay', 'cape_general'];
+      for (var dmi = 0; dmi < demoMobIds.length; dmi++) {
+        var ma = visualTime * 0.65 + (Math.PI * 2 / demoMobIds.length) * dmi;
+        var mr = 148 + Math.sin(visualTime * 2 + dmi) * 14;
+        R.drawMinion(ctx, {
+          typeId: demoMobIds[dmi],
+          kind: demoMobIds[dmi],
+          x: mcx + Math.cos(ma) * mr,
+          y: mcy + Math.sin(ma) * (mr * 0.60),
+          radius: 17,
+          hp: 10, maxHp: 10,
+          animPhase: visualTime * 8 + dmi,
+          facing: Math.cos(ma) > 0 ? -1 : 1,
+          slowTimer: 0
+        }, visualTime);
+      }
+      R.drawPlayer(ctx, {
+        x: hx, y: hy, radius: 18,
+        facing: -Math.sin(heroAng) >= 0 ? 1 : -1,
+        animPhase: visualTime * 10, walkPhase: visualTime * 10,
+        hp: 100, maxHp: 100, invulnTimer: 0, laughTimer: 0
+      }, visualTime);
     }
 
     // 13) 通关胜利结算弹窗内的主角捧腹大笑舞台实时帧动画

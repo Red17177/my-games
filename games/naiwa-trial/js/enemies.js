@@ -23,6 +23,7 @@
 
   var spawnedZodiacMap = {};
   var spawnedEasterMap = {};
+  var mainBossCooldownTimer = 0;
   var finalBoss = null;
   var finalBossSpawned = false;
   var finalBossDefeated = false;
@@ -146,6 +147,7 @@
 
     spawnedZodiacMap = {};
     spawnedEasterMap = {};
+    mainBossCooldownTimer = 0;
     finalBoss = null;
     finalBossSpawned = false;
     finalBossDefeated = false;
@@ -508,6 +510,16 @@
     return true;
   }
 
+  function hasAliveMainStoryBoss() {
+    for (var i = 0; i < enemies.length; i++) {
+      var en = enemies[i];
+      if (!en || en.dead) continue;
+      if (en.bossCategory === 'final') return true;
+      if (en.bossCategory === 'zodiac' && !en.isRollCallMini) return true;
+    }
+    return false;
+  }
+
   function spawnFinalBoss(player, opts) {
     var fCfg = getCfg().FINAL_BOSS;
     if (!fCfg) return null;
@@ -534,6 +546,10 @@
       cfg: fCfg,
       phase: 1,
       phase2TransitionTimer: 0,
+      rage: 0,
+      rageMax: 100,
+      crazyLaughTimer: 0,
+      crazyLaughPulseTimer: 0,
       baseRadius: baseR,
       targetRadius: baseR,
       x: pos.x,
@@ -826,6 +842,13 @@
       enemy.kbVy += (kbY || 0) * effResist * 4.5;
     }
 
+    // 二阶段累加狂笑怒气
+    if (enemy.bossCategory === 'final' && enemy.phase === 2 && enemy.crazyLaughTimer <= 0 && enemy.hp > 0) {
+      var p2Cfg = enemy.cfg && enemy.cfg.phase2;
+      var gain = (p2Cfg && p2Cfg.rageGainOnHit) || 0.45;
+      enemy.rage = Math.min(enemy.rageMax || 100, (enemy.rage || 0) + gain);
+    }
+
     // 检查终极 Boss 是否跌破 50% 血量转入【二阶段：狂暴大笑】
     if (enemy.bossCategory === 'final' && enemy.phase === 1 && enemy.hp > 0) {
       var threshold = (enemy.cfg && enemy.cfg.phase2Threshold) || 0.5;
@@ -839,6 +862,29 @@
       return true;
     }
     return false;
+  }
+
+  function triggerFinalBossCrazyLaugh(boss) {
+    if (!boss || boss.dead || boss.phase < 2) return;
+    var fCfg = boss.cfg || {};
+    var p2 = fCfg.phase2 || {};
+    var dur = p2.crazyLaughDuration || 5.5;
+    boss.crazyLaughTimer = dur;
+    boss.crazyLaughPulseTimer = 0.12;
+    boss.rage = boss.rageMax || 100;
+    boss.laughTimer = dur;
+    var W = global.NaiwaWorld;
+    if (W) {
+      W.spawnRing(boss.x, boss.y, 260, '#FB923C', 10, 0.48);
+      W.spawnRing(boss.x, boss.y, 180, '#FACC15', 7, 0.36);
+    }
+    if (global.NaiwaAudio && global.NaiwaAudio.playFinaleLaugh) {
+      global.NaiwaAudio.playFinaleLaugh({ loop: true });
+    }
+    if (callbacks.onScreenShake) callbacks.onScreenShake(11);
+    if (callbacks.onAlert) {
+      callbacks.onAlert('狂笑怒气爆发', '😂 怒气满格 · 大笑奶蛙进入「疯狂大笑」！', '移速飙升并高频震出中小范围狂笑声波！', 'phase2_crimson');
+    }
   }
 
   function triggerFinalBossPhase2(boss) {
@@ -894,8 +940,9 @@
       else if (global.NaiwaAudio.playNaiwaLaugh) global.NaiwaAudio.playNaiwaLaugh(2);
     }
 
-    // 半血开启二阶段瞬间直接召唤全部 12 生肖 360° 包围主角！
+    // 半血开启二阶段瞬间直接召唤全部 12 生肖 360° 包围主角 + 立刻激活首轮疯狂大笑！
     var surroundedCount = spawnAllTwelveZodiacsAroundPlayer(boss, player);
+    triggerFinalBossCrazyLaugh(boss);
 
     if (callbacks.onScreenShake) callbacks.onScreenShake(24);
     if (callbacks.onAlert) {
@@ -933,6 +980,7 @@
     if (enemy.bossCategory === 'zodiac') {
       if (!enemy.isRollCallMini) {
         stats.zodiacDefeated++;
+        mainBossCooldownTimer = 2.4;
         if (W) W.spawnEnemyDrops(enemy.x, enemy.y, waveCfg, enemy.cfg, false);
         if (callbacks.onAlert) {
           callbacks.onAlert('生肖击破', '已击败 ' + enemy.name + '！', '掉落巨量高阶经验球与恢复红心！', 'easter');
@@ -1555,40 +1603,40 @@
       return;
     }
 
-    // --- 独立弹幕 / 范围 / 召唤类技能（可与其他技能并发释放，保留可走位缝隙） ---
+    // --- 独立弹幕 / 范围 / 召唤类技能（加强各生肖继承技规模，可与移动技并发释放，仍保留走位缝隙） ---
     if (skillId === 'snake_venom') {
-      var vc = boss.phase === 2 ? 5 : 3;
+      var vc = boss.phase === 2 ? 7 : 5;
       for (var vi = 0; vi < vc; vi++) {
-        var va = aimAngle + (vi - (vc - 1) * 0.5) * 0.24;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(va) * 285, Math.sin(va) * 285, baseDmg * 0.85, 8.5, '#A3E635', true, 4.6);
+        var va = aimAngle + (vi - (vc - 1) * 0.5) * 0.22;
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(va) * 305, Math.sin(va) * 305, baseDmg * 0.85, 9.5, '#A3E635', true, 5.0);
       }
-      spawnAcidPool(boss.x + dirX * Math.min(dist, 220), boss.y + dirY * Math.min(dist, 220), 56, 4.6, baseDmg * 0.65);
+      spawnAcidPool(boss.x + dirX * Math.min(dist, 220), boss.y + dirY * Math.min(dist, 220), 74, 5.2, baseDmg * 0.68);
     } else if (skillId === 'rabbit_volley') {
-      var rc = boss.phase === 2 ? 6 : 4;
+      var rc = boss.phase === 2 ? 8 : 6;
       var baseRA = aimAngle + 0.18;
       for (var ri = 0; ri < rc; ri++) {
         var ra = baseRA + (TWO_PI / rc) * ri;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ra) * 290, Math.sin(ra) * 290, baseDmg * 0.82, 8, '#FDE047', false);
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ra) * 310, Math.sin(ra) * 310, baseDmg * 0.82, 8.5, '#FDE047', false);
       }
     } else if (skillId === 'monkey_orbit') {
-      var mc = boss.phase === 2 ? 5 : 3;
+      var mc = boss.phase === 2 ? 7 : 5;
       for (var mi = 0; mi < mc; mi++) {
-        var ma = aimAngle + (mi - (mc - 1) * 0.5) * 0.28;
-        var mSpd = 265 + mi * 24;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ma) * mSpd, Math.sin(ma) * mSpd, baseDmg * 0.86, 9, '#FBBF24', false);
+        var ma = aimAngle + (mi - (mc - 1) * 0.5) * 0.24;
+        var mSpd = 270 + mi * 22;
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ma) * mSpd, Math.sin(ma) * mSpd, baseDmg * 0.86, 9.5, '#FBBF24', false);
       }
     } else if (skillId === 'rooster_fan') {
-      var sc = boss.phase === 2 ? 6 : 4;
+      var sc = boss.phase === 2 ? 8 : 6;
       for (var si = 0; si < sc; si++) {
-        var sa = aimAngle + (si - (sc - 1) * 0.5) * 0.20;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(sa) * 315, Math.sin(sa) * 315, baseDmg * 0.84, 8, '#FB7185', false);
+        var sa = aimAngle + (si - (sc - 1) * 0.5) * 0.18;
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(sa) * 330, Math.sin(sa) * 330, baseDmg * 0.84, 8.5, '#FB7185', false);
       }
     } else if (skillId === 'sheep_wave') {
       // 绵羊震荡波动（统一经过 WAVE_DAMAGE_MULT 削弱 70%）
-      spawnSonicWave(boss.x, boss.y, 260, 420, baseDmg * 0.95, boss.phase === 2, 9, false);
+      spawnSonicWave(boss.x, boss.y, 295, 520, baseDmg * 0.95, boss.phase === 2, 11, false);
     } else if (skillId === 'rat_summon') {
       var waveCfg = getCurrentWave(elapsedSec);
-      var sumN = boss.phase === 2 ? 4 : 3;
+      var sumN = boss.phase === 2 ? 6 : 5;
       for (var sui = 0; sui < sumN; sui++) {
         var sang = (TWO_PI / sumN) * sui + Math.random() * 0.35;
         spawnMinion('milk_rat', waveCfg, player, null, {
@@ -1598,12 +1646,12 @@
       }
     } else if (skillId === 'dragon_breath') {
       // 神龙扇焰（保留宽敞通道）+ 低伤波动
-      var dc = boss.phase === 2 ? 5 : 4;
+      var dc = boss.phase === 2 ? 7 : 6;
       for (var di = 0; di < dc; di++) {
-        var da = aimAngle + (di - (dc - 1) * 0.5) * 0.26;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(da) * 320, Math.sin(da) * 320, baseDmg * 0.9, 10, '#F97316', false);
+        var da = aimAngle + (di - (dc - 1) * 0.5) * 0.22;
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(da) * 340, Math.sin(da) * 340, baseDmg * 0.9, 10.5, '#F97316', false);
       }
-      spawnSonicWave(boss.x, boss.y, 275, 360, baseDmg, boss.phase === 2, 9, false);
+      spawnSonicWave(boss.x, boss.y, 305, 460, baseDmg, boss.phase === 2, 10, false);
     } else if (skillId === 'laugh_wave') {
       boss.laughTimer = Math.max(boss.laughTimer, boss.phase === 2 ? 1.5 : 1.0);
       if (A && A.playNaiwaLaugh && boss.phase === 1) A.playNaiwaLaugh(1);
@@ -1612,8 +1660,8 @@
       spawnSonicWave(boss.x, boss.y, pCfg.laughWaveSpeed, pCfg.laughWaveMaxRadius, pCfg.laughWaveDamage, boss.phase === 2, boss.phase === 2 ? 11 : 9, true);
     } else if (skillId === 'acid_rain') {
       boss.laughTimer = Math.max(boss.laughTimer, 0.9);
-      var rainCount = boss.phase === 2 ? (pCfg.acidRainCount || 9) : (pCfg.acidRainCount || 6);
-      var rainRad = pCfg.acidRadius || 82;
+      var rainCount = (boss.phase === 2 ? (pCfg.acidRainCount || 10) : (pCfg.acidRainCount || 7)) + 2;
+      var rainRad = Math.round((pCfg.acidRadius || 82) * 1.18);
       var rainDmg = pCfg.acidDamage || 50;
       var rainDur = pCfg.acidPoolDuration || 5.2;
       for (var rk = 0; rk < rainCount; rk++) {
@@ -1721,6 +1769,38 @@
     }
 
     var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.55) : 1;
+
+    // 二阶段狂笑怒气系统（50% 以下解锁，满格触发 5.5s 疯狂大笑加速狂追 + 中小范围声波震荡）
+    var crazySpeedMult = 1.0;
+    if (boss.phase === 2) {
+      if (boss.crazyLaughTimer > 0) {
+        boss.crazyLaughTimer = Math.max(0, boss.crazyLaughTimer - dt);
+        var cDur = pCfg.crazyLaughDuration || 5.5;
+        boss.rage = Math.max(0, (boss.crazyLaughTimer / Math.max(0.5, cDur)) * (boss.rageMax || 100));
+        boss.laughTimer = Math.max(boss.laughTimer, 0.45);
+        crazySpeedMult = pCfg.crazyLaughSpeedMult || 1.60;
+        boss.crazyLaughPulseTimer -= dt;
+        if (boss.crazyLaughPulseTimer <= 0) {
+          boss.crazyLaughPulseTimer = pCfg.crazyLaughPulseInterval || 0.80;
+          spawnSonicWave(
+            boss.x,
+            boss.y,
+            340,
+            pCfg.crazyLaughWaveRadius || 195,
+            pCfg.laughWaveDamage || 20,
+            true,
+            10,
+            true
+          );
+        }
+      } else {
+        var rGain = pCfg.rageGainPerSec != null ? pCfg.rageGainPerSec : 12;
+        boss.rage = Math.min(boss.rageMax || 100, (boss.rage || 0) + rGain * dt);
+        if (boss.rage >= (boss.rageMax || 100)) {
+          triggerFinalBossCrazyLaugh(boss);
+        }
+      }
+    }
 
     // 无论 Boss 本体是否处于移动技能动作中，独立并发技能队列始终准时触发！
     for (var qi = boss.pendingSkills.length - 1; qi >= 0; qi--) {
@@ -1868,8 +1948,8 @@
       }
     }
 
-    // 常规压迫追击移动
-    var spd = pCfg.speed * slowMult;
+    // 常规压迫追击移动（疯狂大笑状态移速大幅飙升）
+    var spd = pCfg.speed * slowMult * crazySpeedMult;
     boss.vx = dirX * spd;
     boss.vy = dirY * spd;
     boss.x += (boss.vx + boss.kbVx) * dt;
@@ -1973,13 +2053,22 @@
     var cfg = getCfg();
     var waveCfg = getCurrentWave(elapsedSec);
 
-    // 1) 检查 12 生肖阶段 Boss 刷新时间轴（永不消失）
+    // 1) 检查 12 生肖阶段 Boss 刷新时间轴（严格单主线锁：场上同时最多 1 个主线阶段 Boss，击败后间隔 2~3 秒再刷下一位；05:00 后优先降临最终 Boss）
+    if (mainBossCooldownTimer > 0) {
+      mainBossCooldownTimer = Math.max(0, mainBossCooldownTimer - dt);
+    }
+    var W = global.NaiwaWorld;
+    var fCfg = cfg.FINAL_BOSS || {};
+    var finalTime = fCfg.spawnTime != null ? fCfg.spawnTime : (cfg.TRIAL_DURATION || 300);
     var zodiacs = cfg.ZODIAC_BOSSES || [];
-    for (var zi = 0; zi < zodiacs.length; zi++) {
-      var zc = zodiacs[zi];
-      if (!spawnedZodiacMap[zc.id] && elapsedSec >= zc.spawnTime) {
-        spawnedZodiacMap[zc.id] = true;
-        spawnZodiacBoss(zc, player, viewRect);
+    if (!finalBossSpawned && elapsedSec < finalTime && !hasAliveMainStoryBoss() && mainBossCooldownTimer <= 0) {
+      for (var zi = 0; zi < zodiacs.length; zi++) {
+        var zc = zodiacs[zi];
+        if (!spawnedZodiacMap[zc.id] && elapsedSec >= zc.spawnTime) {
+          spawnedZodiacMap[zc.id] = true;
+          spawnZodiacBoss(zc, player, viewRect);
+          break;
+        }
       }
     }
 
@@ -2001,9 +2090,6 @@
     }
 
     // 3) 05:00 (300s) 前监测东北方「大笑奶蛙领地」贴近沉睡奶蛙或受击唤醒；04:45 触发 15 秒倒计时预警
-    var W = global.NaiwaWorld;
-    var fCfg = cfg.FINAL_BOSS || {};
-    var finalTime = fCfg.spawnTime != null ? fCfg.spawnTime : (cfg.TRIAL_DURATION || 300);
     var warnSec = fCfg.countdownWarningSec != null ? fCfg.countdownWarningSec : 15;
     var warnStart = fCfg.warningStartTime != null ? fCfg.warningStartTime : Math.max(0, finalTime - warnSec);
 
@@ -2052,7 +2138,7 @@
       }
     }
 
-    if (!finalBossSpawned && elapsedSec >= finalTime) {
+    if (!finalBossSpawned && elapsedSec >= finalTime && !hasAliveMainStoryBoss() && mainBossCooldownTimer <= 0) {
       spawnFinalBoss(player);
     }
 

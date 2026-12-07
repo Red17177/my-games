@@ -18,7 +18,9 @@
     this.selectedStageIdx = 0;
     this.freeStreak = 0;
     this.battle = new BattleSim(0);
-    this.camX = 0;
+    this.battle.setupDemoPreview();
+    this.camX = Cfg.WORLD_W * 0.5;
+    this.camZoom = 1.0;
     this.followFrontline = true;
     this.dpr = 1;
     this.viewW = 960;
@@ -28,6 +30,9 @@
 
     this.draggingCam = false;
     this.dragLastX = 0;
+    this.pinching = false;
+    this.pinchDist = 0;
+    this.pinchLastMidX = 0;
 
     this.rafId = 0;
     this.lastFrameMs = 0;
@@ -54,6 +59,9 @@
       hudMyHpBar: $('hudMyHpBar'),
       hudEnemyHp: $('hudEnemyHp'),
       hudEnemyHpBar: $('hudEnemyHpBar'),
+      btnZoomOut: $('btnZoomOut'),
+      btnZoomIn: $('btnZoomIn'),
+      btnOverviewCam: $('btnOverviewCam'),
       btnFollowCam: $('btnFollowCam'),
       btnMute: $('btnMute'),
       btnPause: $('btnPause'),
@@ -136,6 +144,42 @@
     this.canvas.height = Math.round(h * this.dpr);
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
+    this.clampCam();
+  };
+
+  NaiwaWarGame.prototype.clampCam = function () {
+    var minZ = Cfg.MIN_ZOOM || 0.55;
+    var maxZ = Cfg.MAX_ZOOM || 1.45;
+    this.camZoom = Math.max(minZ, Math.min(maxZ, this.camZoom));
+    var visW = this.viewW / this.camZoom;
+    if (visW >= Cfg.WORLD_W) {
+      this.camX = Cfg.WORLD_W * 0.5;
+    } else {
+      var half = visW * 0.5;
+      this.camX = Math.max(half, Math.min(Cfg.WORLD_W - half, this.camX));
+    }
+  };
+
+  NaiwaWarGame.prototype.setZoom = function (nextZoom, anchorScreenX) {
+    var minZ = Cfg.MIN_ZOOM || 0.55;
+    var maxZ = Cfg.MAX_ZOOM || 1.45;
+    var oldZoom = this.camZoom;
+    var clamped = Math.max(minZ, Math.min(maxZ, nextZoom));
+    if (Math.abs(clamped - oldZoom) < 0.001) return;
+    var ax = typeof anchorScreenX === 'number' ? anchorScreenX : (this.viewW * 0.5);
+    var worldAtAnchor = this.camX + (ax - this.viewW * 0.5) / oldZoom;
+    this.camZoom = clamped;
+    this.camX = worldAtAnchor - (ax - this.viewW * 0.5) / clamped;
+    this.clampCam();
+  };
+
+  NaiwaWarGame.prototype.setOverview = function () {
+    this.followFrontline = false;
+    if (this.dom.btnFollowCam) this.dom.btnFollowCam.classList.remove('active');
+    var fitZoom = this.viewW / (Cfg.WORLD_W + 80);
+    this.camZoom = Math.max(Cfg.MIN_ZOOM || 0.55, Math.min(1.0, fitZoom));
+    this.camX = Cfg.WORLD_W * 0.5;
+    this.clampCam();
   };
 
   NaiwaWarGame.prototype.startStage = function (stageIdx) {
@@ -145,7 +189,9 @@
     this.battle.selectedUnitId = prevUnit;
     this.followFrontline = true;
     if (this.dom.btnFollowCam) this.dom.btnFollowCam.classList.add('active');
-    this.camX = 0;
+    this.camZoom = this.viewW < 640 ? 0.72 : 0.96;
+    this.camX = this.battle.leftCastleX + 260;
+    this.clampCam();
     this.state = 'playing';
     this.syncModals();
     this.updateHud();
@@ -159,7 +205,13 @@
     if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', function () { self.togglePause(false); });
     if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', function () { self.togglePause(); });
 
-    var goMenu = function () { self.state = 'menu'; self.syncModals(); };
+    var goMenu = function () {
+      self.state = 'menu';
+      self.battle = new BattleSim(self.selectedStageIdx);
+      self.battle.setupDemoPreview();
+      self.camX = Cfg.WORLD_W * 0.5;
+      self.syncModals();
+    };
     if (this.dom.btnPauseMenu) this.dom.btnPauseMenu.addEventListener('click', goMenu);
     if (this.dom.btnEndMenu) this.dom.btnEndMenu.addEventListener('click', goMenu);
 
@@ -177,6 +229,22 @@
       this.dom.btnFollowCam.addEventListener('click', function () {
         self.followFrontline = !self.followFrontline;
         this.classList.toggle('active', self.followFrontline);
+      });
+    }
+
+    if (this.dom.btnZoomIn) {
+      this.dom.btnZoomIn.addEventListener('click', function () {
+        self.setZoom(self.camZoom + 0.16);
+      });
+    }
+    if (this.dom.btnZoomOut) {
+      this.dom.btnZoomOut.addEventListener('click', function () {
+        self.setZoom(self.camZoom - 0.16);
+      });
+    }
+    if (this.dom.btnOverviewCam) {
+      this.dom.btnOverviewCam.addEventListener('click', function () {
+        self.setOverview();
       });
     }
 
@@ -203,31 +271,73 @@
     if (this.dom.btnBoardStart) this.dom.btnBoardStart.addEventListener('click', openBoard);
     if (this.dom.btnBoardEnd) this.dom.btnBoardEnd.addEventListener('click', openBoard);
 
-    // 拖拽/滑屏视角
+    // 拖拽/滑屏 + 滚轮/双指缩放视角
     if (this.canvas) {
       this.canvas.addEventListener('mousedown', function (e) { self.draggingCam = true; self.dragLastX = e.clientX; });
       global.addEventListener('mousemove', function (e) {
         if (!self.draggingCam || self.state !== 'playing') return;
         self.followFrontline = false;
         if (self.dom.btnFollowCam) self.dom.btnFollowCam.classList.remove('active');
-        self.camX = Math.max(0, Math.min(Cfg.WORLD_W - self.viewW, self.camX - (e.clientX - self.dragLastX)));
+        self.camX -= (e.clientX - self.dragLastX) / self.camZoom;
+        self.clampCam();
         self.dragLastX = e.clientX;
       });
       global.addEventListener('mouseup', function () { self.draggingCam = false; });
 
+      this.canvas.addEventListener('wheel', function (e) {
+        if (self.state !== 'playing') return;
+        e.preventDefault();
+        var delta = e.deltaY < 0 ? 0.10 : -0.10;
+        self.setZoom(self.camZoom + delta, e.clientX);
+      }, { passive: false });
+
       this.canvas.addEventListener('touchstart', function (e) {
-        if (!e.touches.length) return;
-        self.draggingCam = true;
-        self.dragLastX = e.touches[0].clientX;
+        if (e.touches.length >= 2) {
+          self.draggingCam = false;
+          self.pinching = true;
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          self.pinchDist = Math.max(10, Math.hypot(dx, dy));
+          self.pinchLastMidX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        } else if (e.touches.length === 1) {
+          self.pinching = false;
+          self.draggingCam = true;
+          self.dragLastX = e.touches[0].clientX;
+        }
       }, { passive: true });
+
       this.canvas.addEventListener('touchmove', function (e) {
-        if (!self.draggingCam || !e.touches.length || self.state !== 'playing') return;
-        self.followFrontline = false;
-        if (self.dom.btnFollowCam) self.dom.btnFollowCam.classList.remove('active');
-        self.camX = Math.max(0, Math.min(Cfg.WORLD_W - self.viewW, self.camX - (e.touches[0].clientX - self.dragLastX)));
-        self.dragLastX = e.touches[0].clientX;
+        if (self.state !== 'playing') return;
+        if (e.touches.length >= 2 && self.pinching) {
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          var dist = Math.max(10, Math.hypot(dx, dy));
+          var midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          var ratio = dist / self.pinchDist;
+          self.followFrontline = false;
+          if (self.dom.btnFollowCam) self.dom.btnFollowCam.classList.remove('active');
+          self.setZoom(self.camZoom * ratio, midX);
+          self.camX -= (midX - self.pinchLastMidX) / self.camZoom;
+          self.clampCam();
+          self.pinchDist = dist;
+          self.pinchLastMidX = midX;
+        } else if (self.draggingCam && e.touches.length === 1) {
+          self.followFrontline = false;
+          if (self.dom.btnFollowCam) self.dom.btnFollowCam.classList.remove('active');
+          self.camX -= (e.touches[0].clientX - self.dragLastX) / self.camZoom;
+          self.clampCam();
+          self.dragLastX = e.touches[0].clientX;
+        }
       }, { passive: true });
-      this.canvas.addEventListener('touchend', function () { self.draggingCam = false; });
+
+      this.canvas.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) self.pinching = false;
+        if (e.touches.length === 0) self.draggingCam = false;
+        else if (e.touches.length === 1) {
+          self.draggingCam = true;
+          self.dragLastX = e.touches[0].clientX;
+        }
+      });
     }
 
     if (this.miniCanvas) {
@@ -236,7 +346,8 @@
         var ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
         self.followFrontline = false;
         if (self.dom.btnFollowCam) self.dom.btnFollowCam.classList.remove('active');
-        self.camX = Math.max(0, Math.min(Cfg.WORLD_W - self.viewW, ratio * Cfg.WORLD_W - self.viewW * 0.5));
+        self.camX = ratio * Cfg.WORLD_W;
+        self.clampCam();
       });
     }
 
@@ -279,6 +390,16 @@
 
   NaiwaWarGame.prototype.step = function (dt) {
     this.timeSec += dt;
+    if (this.state === 'menu') {
+      this.battle.step(dt, {});
+      if (this.battle.units.length < 6 || this.battle.outcome) {
+        this.battle = new BattleSim(this.selectedStageIdx);
+        this.battle.setupDemoPreview();
+      }
+      this.camX = this.battle.getFrontlineX();
+      this.clampCam();
+      return;
+    }
     if (this.state !== 'playing') return;
 
     var self = this;
@@ -289,8 +410,9 @@
     });
 
     if (this.followFrontline) {
-      var targetCam = Math.max(0, Math.min(Cfg.WORLD_W - this.viewW, this.battle.getFrontlineX() - this.viewW * 0.5));
+      var targetCam = this.battle.getFrontlineX();
       this.camX += (targetCam - this.camX) * Math.min(1, dt * 4.5);
+      this.clampCam();
     }
 
     this.hudTimer += dt;
@@ -354,7 +476,7 @@
     if (!this.ctx) return;
     var ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.battle.draw(ctx, this.camX, this.viewW, this.viewH, this.timeSec);
+    this.battle.draw(ctx, this.camX, this.viewW, this.viewH, this.timeSec, this.camZoom);
     this.renderMinimap();
   };
 
@@ -375,9 +497,12 @@
       m.fillRect(u.x * sx - 1, mh * 0.45, 2.5, 6);
     }
 
+    var visW = this.viewW / this.camZoom;
+    var boxX = Math.max(0, (this.camX - visW * 0.5) * sx);
+    var boxW = Math.min(mw - boxX, Math.max(12, visW * sx));
     m.strokeStyle = '#FFE045';
     m.lineWidth = 1.5;
-    m.strokeRect(this.camX * sx, 1, Math.max(12, this.viewW * sx), mh - 2);
+    m.strokeRect(boxX, 1, boxW, mh - 2);
   };
 
   NaiwaWarGame.prototype.loop = function (now) {

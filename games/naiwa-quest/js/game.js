@@ -382,6 +382,16 @@
 
   NaiwaQuestGame.prototype.step = function (dt) {
     this.timeSec += dt;
+    if (this.state === 'map') {
+      // 大地图海报背景实时演示：主角在南天门前巡逻欢呼
+      if (this.player) {
+        this.player.x = 240 + Math.sin(this.timeSec * 0.9) * 65;
+        this.player.facing = Math.cos(this.timeSec * 0.9) >= 0 ? 1 : -1;
+        this.player.vx = this.player.facing * 50;
+        this.player.laughTimer = (Math.floor(this.timeSec * 0.6) % 2 === 0) ? 0.5 : 0;
+      }
+      return;
+    }
     if (this.state !== 'playing') return;
 
     var self = this;

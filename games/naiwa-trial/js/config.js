@@ -407,18 +407,18 @@
     var w = Math.pow(p, 2.3);
     var mobile = !!isMobile;
 
-    // 刷怪间隔：1.65s -> 0.36s（移动端最低 0.46s 防发烫）
-    var minInterval = mobile ? 0.46 : 0.36;
-    var spawnInterval = 1.65 - (1.65 - minInterval) * w;
+    // 刷怪间隔：总体加密 +50% 割草密度（移动端最低 0.31s 防发烫）
+    var minInterval = mobile ? 0.31 : 0.24;
+    var spawnInterval = (1.65 - (1.65 - minInterval) * w) / 1.5;
 
-    // 同屏上限：14 -> 145（移动端封顶 92 保障 60 FPS）
-    var maxCap = mobile ? 92 : 145;
-    var maxMobs = Math.round(14 + (maxCap - 14) * w);
+    // 同屏上限：整体 +50%（21 -> 215，移动端封顶 128 保障 60 FPS）
+    var maxCap = mobile ? 128 : 215;
+    var maxMobs = Math.round(21 + (maxCap - 21) * w);
 
-    // 每次刷新数量：1 -> 5~8（移动端封顶 5）
-    var batchMaxCap = mobile ? 5 : 8;
-    var batchMin = Math.max(1, Math.round(1 + 3 * w));
-    var batchMax = Math.max(batchMin, Math.round(1.6 + (batchMaxCap - 1.6) * w));
+    // 每次刷新数量：+50%（1 -> 7~11，移动端封顶 7）
+    var batchMaxCap = mobile ? 7 : 11;
+    var batchMin = Math.max(1, Math.round((1 + 3 * w) * 1.35));
+    var batchMax = Math.max(batchMin, Math.round(2 + (batchMaxCap - 2) * w));
 
     // 属性倍率随时间平稳上升
     var hpMult = 1.0 + 3.4 * Math.pow(p, 1.55);
@@ -454,12 +454,12 @@
       label = t >= 300 ? '05:00 终极决战 · 大笑奶蛙降临！' : '后期 · 精英狂潮割草';
     }
 
-    // 终极决战阶段微降杂兵同屏上限与节奏，留出性能与走位给大笑奶蛙
+    // 终极决战阶段维持适中密度，留出性能与走位给大笑奶蛙
     if (t >= 300) {
-      maxMobs = mobile ? 56 : 80;
-      spawnInterval = mobile ? 0.62 : 0.48;
-      batchMin = 2;
-      batchMax = 3;
+      maxMobs = mobile ? 80 : 120;
+      spawnInterval = mobile ? 0.42 : 0.32;
+      batchMin = 3;
+      batchMax = 5;
     }
 
     return {
@@ -484,77 +484,77 @@
   var WAVES = [
     {
       minute: 0, startSec: 0, label: '00:00 草地热身 · 00:22 奶牛首秀',
-      spawnInterval: 0.82, batchMin: 1, batchMax: 2, maxMobs: 32,
+      spawnInterval: 0.55, batchMin: 2, batchMax: 3, maxMobs: 48,
       hpMult: 1.00, dmgMult: 1.00, spdMult: 1.00,
       pool: ['slime', 'ant'],
       orbWeights: { green: 0.92, blue: 0.08, purple: 0 }
     },
     {
       minute: 0.5, startSec: 30, label: '00:30 虫群初动 · 铜箱探索',
-      spawnInterval: 0.64, batchMin: 1, batchMax: 2, maxMobs: 44,
+      spawnInterval: 0.43, batchMin: 2, batchMax: 3, maxMobs: 66,
       hpMult: 1.18, dmgMult: 1.06, spdMult: 1.02,
       pool: ['slime', 'ant', 'fly'],
       orbWeights: { green: 0.82, blue: 0.18, purple: 0 }
     },
     {
       minute: 1, startSec: 60, label: '01:00 虎啸蛇影 · 飞蝇袭来',
-      spawnInterval: 0.50, batchMin: 1, batchMax: 3, maxMobs: 56,
+      spawnInterval: 0.33, batchMin: 2, batchMax: 4, maxMobs: 84,
       hpMult: 1.40, dmgMult: 1.13, spdMult: 1.04,
       pool: ['slime', 'ant', 'fly', 'beetle'],
       orbWeights: { green: 0.66, blue: 0.34, purple: 0 }
     },
     {
       minute: 1.5, startSec: 90, label: '01:30 奶兔跃进 · 甲虫集结',
-      spawnInterval: 0.41, batchMin: 2, batchMax: 3, maxMobs: 68,
+      spawnInterval: 0.27, batchMin: 3, batchMax: 5, maxMobs: 102,
       hpMult: 1.66, dmgMult: 1.21, spdMult: 1.06,
       pool: ['ant', 'fly', 'beetle', 'slime'],
       orbWeights: { green: 0.48, blue: 0.46, purple: 0.06 }
     },
     {
       minute: 2, startSec: 120, label: '02:00 猴狗奔袭 · 银箱现世',
-      spawnInterval: 0.34, batchMin: 2, batchMax: 3, maxMobs: 80,
+      spawnInterval: 0.23, batchMin: 3, batchMax: 5, maxMobs: 120,
       hpMult: 1.98, dmgMult: 1.30, spdMult: 1.08,
       pool: ['fly', 'beetle', 'ant', 'mantis'],
       orbWeights: { green: 0.32, blue: 0.54, purple: 0.14 }
     },
     {
       minute: 2.5, startSec: 150, label: '02:30 半程升温 · 螳螂入阵',
-      spawnInterval: 0.29, batchMin: 2, batchMax: 4, maxMobs: 92,
+      spawnInterval: 0.20, batchMin: 3, batchMax: 6, maxMobs: 138,
       hpMult: 2.34, dmgMult: 1.39, spdMult: 1.10,
       pool: ['beetle', 'fly', 'mantis', 'slime'],
       orbWeights: { green: 0.20, blue: 0.56, purple: 0.24 }
     },
     {
       minute: 3, startSec: 180, label: '03:00 鸡羊轮番 · 兽潮翻涌',
-      spawnInterval: 0.25, batchMin: 2, batchMax: 4, maxMobs: 104,
+      spawnInterval: 0.17, batchMin: 3, batchMax: 6, maxMobs: 156,
       hpMult: 2.75, dmgMult: 1.49, spdMult: 1.12,
       pool: ['beetle', 'mantis', 'fly'],
       orbWeights: { green: 0.12, blue: 0.52, purple: 0.36 }
     },
     {
       minute: 3.5, startSec: 210, label: '03:30 鼠猪齐进 · 金箱现世',
-      spawnInterval: 0.22, batchMin: 2, batchMax: 5, maxMobs: 116,
+      spawnInterval: 0.15, batchMin: 3, batchMax: 7, maxMobs: 174,
       hpMult: 3.20, dmgMult: 1.60, spdMult: 1.14,
       pool: ['beetle', 'mantis', 'ant', 'fly'],
       orbWeights: { green: 0.06, blue: 0.46, purple: 0.48 }
     },
     {
       minute: 4, startSec: 240, label: '04:00 烈马疾驰 · 疯狂割草',
-      spawnInterval: 0.20, batchMin: 3, batchMax: 5, maxMobs: 126,
+      spawnInterval: 0.14, batchMin: 4, batchMax: 7, maxMobs: 188,
       hpMult: 3.70, dmgMult: 1.71, spdMult: 1.16,
       pool: ['mantis', 'beetle', 'fly'],
       orbWeights: { green: 0.02, blue: 0.38, purple: 0.60 }
     },
     {
       minute: 4.5, startSec: 270, label: '04:30 奶龙压轴 · 终战将临',
-      spawnInterval: 0.18, batchMin: 3, batchMax: 5, maxMobs: 135,
+      spawnInterval: 0.12, batchMin: 4, batchMax: 8, maxMobs: 202,
       hpMult: 4.20, dmgMult: 1.80, spdMult: 1.18,
       pool: ['mantis', 'beetle', 'fly'],
       orbWeights: { green: 0.0, blue: 0.30, purple: 0.70 }
     },
     {
       minute: 5, startSec: 300, label: '05:00 终极试炼 · 大笑奶蛙降临！',
-      spawnInterval: 0.46, batchMin: 2, batchMax: 3, maxMobs: 85,
+      spawnInterval: 0.31, batchMin: 3, batchMax: 5, maxMobs: 128,
       hpMult: 4.40, dmgMult: 1.85, spdMult: 1.18,
       pool: ['slime', 'mantis', 'beetle'],
       orbWeights: { green: 0.0, blue: 0.25, purple: 0.75 }
@@ -1087,7 +1087,13 @@
       jumpWindup: 0.78,
       jumpDamage: 86,
       summonCooldown: 5.2,
-      summonCount: 8
+      summonCount: 8,
+      rageGainPerSec: 12,
+      rageGainOnHit: 0.45,
+      crazyLaughDuration: 5.5,
+      crazyLaughSpeedMult: 1.60,
+      crazyLaughPulseInterval: 0.80,
+      crazyLaughWaveRadius: 195
     }
   };
 

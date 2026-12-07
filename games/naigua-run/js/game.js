@@ -198,7 +198,12 @@
     });
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', function () {
-        if (document.hidden) self.reset();
+        if (document.hidden) {
+          self.reset();
+          if (NR.Audio && NR.Audio.suspend) NR.Audio.suspend();
+        } else {
+          if (NR.Audio && NR.Audio.resume) NR.Audio.resume();
+        }
       });
     }
   };
@@ -557,6 +562,7 @@
   // ==================== 游戏状态流转 ====================
   NaiguaRunGame.prototype.openMenu = function () {
     this.state = 'menu';
+    if (NR.Audio && NR.Audio.setEasterRunnerLaugh) NR.Audio.setEasterRunnerLaugh(false);
     this.input.setEnabled(false);
     this.world.reset();
     this.swarm.reset();
@@ -568,6 +574,8 @@
   };
 
   NaiguaRunGame.prototype.startNewRun = function () {
+    if (NR.Audio && NR.Audio.setEasterRunnerLaugh) NR.Audio.setEasterRunnerLaugh(false);
+    if (NR.Audio && NR.Audio.unlock) NR.Audio.unlock();
     this.world.reset();
     this.swarm.reset();
     this.pearls = 0;
@@ -588,6 +596,9 @@
     if (this.state !== 'playing' && this.state !== 'paused') return;
     var nextPaused = typeof forcePause === 'boolean' ? forcePause : this.state === 'playing';
     this.state = nextPaused ? 'paused' : 'playing';
+    if (NR.Audio && NR.Audio.setEasterRunnerLaugh) {
+      NR.Audio.setEasterRunnerLaugh(!nextPaused && this.swarm.hasEasterRunner());
+    }
     this.input.setEnabled(!nextPaused);
     this.dom.btnPause.textContent = nextPaused ? '▶' : '⏸';
     this._syncModals();
@@ -596,6 +607,7 @@
   NaiguaRunGame.prototype._triggerGameOver = function () {
     if (this.state === 'gameOver') return;
     this.state = 'gameOver';
+    if (NR.Audio && NR.Audio.setEasterRunnerLaugh) NR.Audio.setEasterRunnerLaugh(false);
     this.input.setEnabled(false);
 
     var dist = Math.floor(this.world.getDistanceMeters());
@@ -1097,6 +1109,11 @@
     if (this.swarm.getCount() <= 0) {
       this._triggerGameOver();
       return;
+    }
+
+    // 同步彩蛋「奔跑奶蛙」单轨循环狂笑（队伍有 >=1 只即播，全灭/归零/暂停/重开立即停止复位）
+    if (NR.Audio && NR.Audio.setEasterRunnerLaugh) {
+      NR.Audio.setEasterRunnerLaugh(this.state === 'playing' && this.swarm.hasEasterRunner());
     }
 
     this._updateHud();

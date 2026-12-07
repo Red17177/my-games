@@ -405,6 +405,16 @@
     this.timeSec += dt;
     this.scrollY = (this.scrollY + dt * 95) % 800;
 
+    if (this.state === 'menu') {
+      // 动态街机海报演示：奶蛙战机在画面中央穿梭扫射
+      if (this.player) {
+        this.player.x = Cfg.LOGICAL_W * 0.5 + Math.sin(this.timeSec * 1.45) * 95;
+        this.player.y = Cfg.LOGICAL_H * 0.56 + Math.cos(this.timeSec * 2.1) * 16;
+        this.player.powerLevel = 3;
+      }
+      return;
+    }
+
     if (this.state !== 'playing') return;
 
     // 键盘位移
@@ -578,6 +588,23 @@
       this.pool.draw(ctx);
       this.player.draw(ctx, this.timeSec);
     } else {
+      // 动态海报演示敌机编队与炫彩弹流
+      if (global.NaiwaSprites) {
+        var demoIds = ['zodiac_tiger', 'zodiac_dragon', 'zodiac_monkey'];
+        for (var di = 0; di < demoIds.length; di++) {
+          var ex = Cfg.LOGICAL_W * (0.28 + di * 0.22) + Math.sin(this.timeSec * 1.5 + di) * 22;
+          var ey = Cfg.LOGICAL_H * 0.34 + Math.cos(this.timeSec * 1.9 + di) * 14;
+          global.NaiwaSprites.drawUnit(ctx, demoIds[di], ex, ey, di === 1 ? 64 : 48, { walkBob: 0 });
+        }
+      }
+      ctx.fillStyle = '#fde047';
+      for (var bi = 0; bi < 5; bi++) {
+        var bx = this.player.x + (bi - 2) * 18;
+        var by = this.player.y - 45 - ((this.timeSec * 360 + bi * 58) % 210);
+        ctx.beginPath();
+        ctx.arc(bx, by, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       this.player.draw(ctx, this.timeSec);
     }
   };

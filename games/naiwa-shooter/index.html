@@ -56,34 +56,36 @@
       </button>
 
       <!-- 开局/机库封面弹窗 -->
-      <div class="modal-backdrop" id="startModal">
-        <div class="modal-card">
+      <div class="modal-backdrop poster-modal" id="startModal">
+        <div class="poster-top-bar">
           <div class="badge">VERTICAL ARCADE SHOOTER</div>
           <h1>战斗的奶蛙</h1>
-          <p class="desc">戴上护目镜驾驭喷射奶蛙！吃 P 核升至 Lv.4 触发狂笑暴走，释放「捧腹清屏必杀」炸碎漫天弹幕！</p>
+          <p class="desc">驾驭喷射奶蛙！吃 P 核触发 8 秒狂笑暴走，释放「捧腹清屏必杀」迎战生肖巨型 Boss！</p>
+        </div>
 
-          <div class="section-label">选择初始主炮</div>
+        <div class="poster-stage-window" aria-hidden="true"></div>
+
+        <div class="poster-bottom-dock">
           <div class="weapon-grid" id="weaponPicker">
             <button type="button" class="weapon-btn active" data-weapon="bubble_spread">
               <strong>🫧 奶泡散射炮</strong>
-              <span>广角扇形覆盖，清杂兵利器</span>
+              <span>广角扇形清杂兵</span>
             </button>
             <button type="button" class="weapon-btn" data-weapon="laugh_laser">
               <strong>⚡ 笑声穿透激光</strong>
-              <span>高能光束穿透，Boss 克星</span>
+              <span>高能光束穿 Boss</span>
             </button>
             <button type="button" class="weapon-btn" data-weapon="egg_homing">
               <strong>🥚 追踪奶蛋导弹</strong>
-              <span>自动拐弯锁敌，走位更省心</span>
+              <span>自动锁敌省心走位</span>
             </button>
           </div>
 
           <div class="hangar-bar">
-            <span>局外机库金币：<strong id="hangarCoins">0</strong> 🪙</span>
+            <span>机库金币：<strong id="hangarCoins">0</strong> 🪙</span>
             <button type="button" class="btn-secondary btn-sm" id="btnOpenHangar">🔧 机库强化</button>
+            <span class="poster-inline-tip">拖拽/WASD+Space必杀</span>
           </div>
-
-          <div class="controls-tip">桌面：鼠标拖拽 / WASD + Space 必杀 · 手机：单指滑屏移动（不遮挡机体）</div>
 
           <div class="modal-actions">
             <button type="button" class="btn-primary" id="btnStart">起飞开战！</button>

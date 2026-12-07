@@ -171,7 +171,11 @@
     if (document.body) document.body.classList.add('playing');
     this.syncModals();
     this.updateHud();
-    if (Audio) Audio.ensure();
+    if (Audio) {
+      Audio.ensure();
+      if (Audio.unlockLaugh) Audio.unlockLaugh();
+      if (Audio.setBoostLaugh) Audio.setBoostLaugh(false);
+    }
   };
 
   NaiwaSnakeGame.prototype.spawnAISnake = function (arch, startLen) {
@@ -230,6 +234,7 @@
     if (this.dom.btnPauseMenu || this.dom.btnEndMenu) {
       var goMenu = function () {
         self.state = 'menu';
+        if (Audio && Audio.setBoostLaugh) Audio.setBoostLaugh(false);
         if (document.body) document.body.classList.remove('playing');
         self.setupDemoCover();
         self.syncModals();
@@ -358,6 +363,7 @@
     if (this.state !== 'playing' && this.state !== 'paused') return;
     var next = typeof force === 'boolean' ? force : this.state === 'playing';
     this.state = next ? 'paused' : 'playing';
+    if (next && Audio && Audio.setBoostLaugh) Audio.setBoostLaugh(false);
     this.syncModals();
   };
 
@@ -433,6 +439,12 @@
     }
 
     NS.resolveSnakeCollisions(this.snakes, this.world, callbacks);
+
+    // 同步玩家加速大笑音效（仅在有效加速推进时循环播放，松开/耗尽长度/死亡/暂停/切后台立即停止复位）
+    if (Audio && Audio.setBoostLaugh) {
+      var playingBoost = (this.state === 'playing' && this.player && this.player.alive && this.player.isValidBoosting);
+      Audio.setBoostLaugh(playingBoost);
+    }
 
     // 清理死亡 AI 并补位重生
     for (var k = this.snakes.length - 1; k >= 0; k--) {
@@ -521,6 +533,7 @@
   NaiwaSnakeGame.prototype.finishGame = function (badge, subtitle) {
     if (this.state === 'ended') return;
     this.state = 'ended';
+    if (Audio && Audio.setBoostLaugh) Audio.setBoostLaugh(false);
     if (document.body) document.body.classList.remove('playing');
 
     var sorted = this.snakes.slice().sort(function (a, b) { return b.lengthFloat - a.lengthFloat; });

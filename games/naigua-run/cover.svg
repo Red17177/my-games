@@ -110,7 +110,9 @@
     <!-- 双手捧大肚皮 -->
     <path d="M-22,-2 Q-14,10 -3,7" fill="none" stroke="#6a5c3c" stroke-width="7" stroke-linecap="round"/>
     <path d="M26,-2 Q20,10 10,8" fill="none" stroke="#5a5036" stroke-width="7" stroke-linecap="round"/>
-    <!-- 领头小皇冠 -->
+    <!-- 领头小皇冠 + 彩蛋奔跑气泡 -->
     <polygon points="-10,-52 -13,-63 -4,-57 0,-66 4,-57 13,-63 10,-52" fill="#ff8c2b" stroke="#6e4725" stroke-width="1.8"/>
+    <rect x="-24" y="-90" width="56" height="20" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+    <text x="4" y="-76" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11" font-weight="900" fill="#B45309">哈哈哈!</text>
   </g>
 </svg>

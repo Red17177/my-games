@@ -13,8 +13,8 @@
   EnemyAI.prototype.pickUnitForWave = function (playerUnits, elapsedSec) {
     var pool = this.stage.pool || ['mini_naiwa'];
 
-    // 第 5 关后期派出奶龙与西格玛奶决战
-    if (this.stage.bossLate && elapsedSec > 36 && this.gold >= 480) {
+    // 第 5 关中后期（24秒后）派出奶龙与西格玛奶决战
+    if (this.stage.bossLate && elapsedSec > 24 && this.gold >= 480) {
       return Math.random() < 0.5 ? 'zodiac_dragon' : 'sigma_nai';
     }
 
@@ -66,8 +66,8 @@
       spawnFn(pickId);
       spawned++;
     }
-    // 经济滚雪球
-    this.income += Math.round(spent * 0.16);
+    // 快节奏经济滚雪球
+    this.income += Math.round(spent * 0.19);
     this.gold += this.income;
     return pickId;
   };

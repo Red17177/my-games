@@ -30,6 +30,7 @@
     this.alive = true;
 
     this.boosting = false;
+    this.isValidBoosting = false;
     this.boostDropTimer = 0;
     this.magnetTimer = 0;
     this.shield = 0;
@@ -131,7 +132,9 @@
 
     // 加速校验：初始长度不可加速
     var canBoost = this.lengthFloat > this.minLength + 0.3;
-    var activeBoost = (this.boosting && canBoost) || this.naishiTimer > 0;
+    var validBoost = !!(this.boosting && canBoost);
+    var activeBoost = validBoost || this.naishiTimer > 0;
+    this.isValidBoosting = validBoost;
     if (!canBoost && this.naishiTimer <= 0) {
       this.boosting = false;
     }

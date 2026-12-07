@@ -1356,3 +1356,153 @@ body.touch-enabled .controls-hint {
     height: 54px;
   }
 }
+
+
+/* ==================== 无遮挡动态实景海报布局（不挡中景画面） ==================== */
+.modal-backdrop.poster-modal {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 14, 28, 0.76) 0%,
+    rgba(9, 14, 28, 0.04) 25%,
+    rgba(9, 14, 28, 0.04) 66%,
+    rgba(9, 14, 28, 0.86) 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  z-index: 30;
+}
+
+.poster-top-bar {
+  width: min(780px, 100%);
+  text-align: center;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 224, 69, 0.25);
+}
+
+.poster-top-bar h1,
+.poster-top-bar .game-title {
+  margin: 4px 0 2px;
+  font-size: clamp(20px, 3.6vw, 32px);
+  line-height: 1.15;
+  color: #fff;
+}
+
+.poster-top-bar p,
+.poster-top-bar .desc,
+.poster-top-bar .subtitle,
+.poster-top-bar .game-subtitle {
+  margin: 2px auto 0;
+  font-size: clamp(11px, 1.8vw, 13px);
+  line-height: 1.35;
+  color: #e2e8f0;
+  max-width: 640px;
+}
+
+.poster-top-bar .best-record-bar {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.poster-stage-window {
+  flex: 1 1 auto;
+  min-height: 26vh;
+  width: 100%;
+  pointer-events: none;
+}
+
+.poster-bottom-dock {
+  width: min(860px, 100%);
+  background: rgba(15, 23, 42, 0.80);
+  border: 1px solid rgba(255, 224, 69, 0.32);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.poster-bottom-dock .level-picker,
+.poster-bottom-dock .weapon-picker-grid,
+.poster-bottom-dock .weapon-grid,
+.poster-bottom-dock .mode-grid,
+.poster-bottom-dock .stage-grid,
+.poster-bottom-dock .stage-list {
+  width: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 7px;
+  margin: 0;
+  padding: 2px 2px 4px;
+  justify-content: safe center;
+}
+
+.poster-bottom-dock .level-picker > *,
+.poster-bottom-dock .weapon-picker-grid > *,
+.poster-bottom-dock .weapon-grid > *,
+.poster-bottom-dock .mode-grid > *,
+.poster-bottom-dock .stage-grid > *,
+.poster-bottom-dock .stage-list > * {
+  flex: 0 0 auto;
+  min-width: 104px;
+  padding: 7px 10px;
+}
+
+.poster-bottom-dock .weapon-picker-section {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+
+.poster-bottom-dock .hangar-bar {
+  width: 100%;
+  margin: 0;
+  padding: 4px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.poster-tip-row,
+.poster-inline-tip {
+  font-size: 11px;
+  color: #cbd5e1;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.poster-bottom-dock .modal-actions {
+  margin: 0;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .poster-top-bar { padding: 6px 10px; }
+  .poster-bottom-dock { padding: 8px 10px; gap: 6px; }
+  .poster-bottom-dock .level-picker > *,
+  .poster-bottom-dock .weapon-picker-grid > *,
+  .poster-bottom-dock .weapon-grid > *,
+  .poster-bottom-dock .mode-grid > *,
+  .poster-bottom-dock .stage-grid > *,
+  .poster-bottom-dock .stage-list > * {
+    min-width: 92px;
+    padding: 5px 8px;
+    font-size: 11px;
+  }
+}

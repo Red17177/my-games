@@ -70,34 +70,28 @@
     </div>
 
     <!-- 开局封面弹窗 -->
-    <div class="modal-backdrop" id="startModal">
-      <div class="modal-card start-card">
+    <div class="modal-backdrop poster-modal" id="startModal">
+      <div class="poster-top-bar">
         <div class="hero-tag">NAIWA SNAKE ARENA</div>
         <h1>贪吃的奶蛙</h1>
-        <p class="subtitle">带领小奶蛙队列在 2400×2400 草原大乱斗！撞倒对手爆出满地奶蛋，喝奶茶狂吸、吃奶屎暴走喷射！</p>
+        <p class="subtitle">带领奶蛙队列狂吃加速大笑！撞翻对手爆满地奶蛋，喝奶茶狂吸、吃奶屎暴走喷射！</p>
+      </div>
 
+      <div class="poster-stage-window" aria-hidden="true"></div>
+
+      <div class="poster-bottom-dock">
         <div class="mode-grid">
           <button type="button" class="mode-btn active" data-mode="timed_3m">
             <strong>⏱ 3 分钟争霸赛</strong>
-            <span>限时冲榜，拼手速与绕前拦截</span>
+            <span>限时冲榜与绕前拦截</span>
           </button>
           <button type="button" class="mode-btn" data-mode="endless">
             <strong>♾ 无尽吞噬</strong>
-            <span>无限成长，制霸全图做最长的蛙</span>
+            <span>无限成长做最长奶蛙</span>
           </button>
         </div>
 
-        <div class="item-guide">
-          <span>🟡 奶豆 +10</span>
-          <span>🥚 奶蛋 +40</span>
-          <span>🧋 奶茶 6s磁铁</span>
-          <span>🍼 奶瓶 防撞反杀盾</span>
-          <span>💩 奶屎 4s无敌臭气冲</span>
-        </div>
-
-        <div class="controls-note">
-          桌面：鼠标 / WASD 引导方向，左键或空格加速 · 手机：左下摇杆 + 右下狂笑加速
-        </div>
+        <div class="poster-tip-row">🟡奶豆 · 🥚奶蛋 · 🧋磁铁 · 🍼反杀盾 · 💩无敌喷射（长按左键/空格狂笑加速）</div>
 
         <div class="modal-actions">
           <button type="button" class="btn-primary" id="btnStart">开始狂吃！</button>

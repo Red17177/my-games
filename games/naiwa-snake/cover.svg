@@ -48,10 +48,17 @@
     <ellipse cx="-16" cy="18" rx="10" ry="7" fill="#5A5036"/>
     <ellipse cx="22" cy="18" rx="10" ry="7" fill="#5A5036"/>
   </g>
-  <!-- Golden loot eggs -->
-  <circle cx="385" cy="96" r="14" fill="url(#clay)"/>
+  <!-- Golden loot eggs & boost laugh streaks -->
+  <g stroke="#FFE045" stroke-width="3" stroke-linecap="round" opacity="0.72">
+    <line x1="215" y1="100" x2="180" y2="100"/>
+    <line x1="205" y1="120" x2="162" y2="120"/>
+    <line x1="212" y1="142" x2="176" y2="142"/>
+  </g>
+  <rect x="324" y="64" width="76" height="24" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="362" y="80" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="12" font-weight="900" fill="#B45309">哈哈哈!!</text>
+  <circle cx="395" cy="116" r="14" fill="url(#clay)"/>
   <circle cx="422" cy="164" r="10" fill="#FFE875"/>
   <circle cx="364" cy="204" r="11" fill="#F8B6C4"/>
   <text x="26" y="48" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="28" font-weight="900" fill="#FFE045">贪吃的奶蛙</text>
-  <text x="28" y="72" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#B8EBCA">奶家队列大乱斗 · 狂笑吞噬</text>
+  <text x="28" y="72" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#B8EBCA">奶家队列大乱斗 · 加速魔性狂笑</text>
 </svg>
