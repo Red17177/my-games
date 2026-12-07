@@ -21,6 +21,180 @@
   var expCombo = 0;
   var lastExpTime = 0;
 
+  // 二阶段终极 Boss 真实笑声 MP3 播放与振幅分析器
+  var finaleAudio = null;
+  var finaleMediaSource = null;
+  var finaleAnalyser = null;
+  var finaleFreqBuf = null;
+  var finaleUnlocked = false;
+  var finalePlaying = false;
+  var finaleUsingFallback = false;
+  var finaleFallbackUntil = 0;
+  var finalePlayStartMs = 0;
+  var finalePausedBySuspend = false;
+
+  function getFinaleAudioPath() {
+    var cfg = global.NaiwaConfig;
+    if (cfg && cfg.FINAL_BOSS && cfg.FINAL_BOSS.finaleLaughAudioPath) {
+      return cfg.FINAL_BOSS.finaleLaughAudioPath;
+    }
+    return '../laughing-naiwa/assets/finale-laugh.mp3';
+  }
+
+  function ensureFinaleAudio() {
+    if (finaleAudio || typeof Audio === 'undefined') return finaleAudio;
+    try {
+      var a = new Audio(getFinaleAudioPath());
+      a.preload = 'auto';
+      a.loop = false;
+      a.muted = muted;
+      a.volume = 0.95;
+      a.addEventListener('ended', function () {
+        finalePlaying = false;
+        finalePausedBySuspend = false;
+      });
+      a.addEventListener('error', function () {
+        finalePlaying = false;
+        finaleUsingFallback = true;
+      });
+      finaleAudio = a;
+    } catch (e) {
+      finaleAudio = null;
+    }
+    return finaleAudio;
+  }
+
+  function preloadFinaleLaugh() {
+    var a = ensureFinaleAudio();
+    if (!a) return false;
+    try {
+      if (!finaleUnlocked && typeof a.play === 'function') {
+        var prevVol = a.volume;
+        a.volume = 0;
+        var p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            try {
+              a.pause();
+              a.currentTime = 0;
+            } catch (e2) {}
+            a.volume = prevVol || 0.95;
+            finaleUnlocked = true;
+          }).catch(function () {
+            a.volume = prevVol || 0.95;
+          });
+        }
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function setupFinaleAnalyser() {
+    if (!finaleAudio || finaleMediaSource || !ctx || typeof ctx.createMediaElementSource !== 'function') return;
+    try {
+      // file:// 协议下部分浏览器不允许对 media element 建 analyser，包一层 try/catch 避免报错
+      if (global.location && global.location.protocol === 'file:') return;
+      finaleMediaSource = ctx.createMediaElementSource(finaleAudio);
+      finaleAnalyser = ctx.createAnalyser();
+      finaleAnalyser.fftSize = 64;
+      finaleFreqBuf = new Uint8Array(finaleAnalyser.frequencyBinCount);
+      finaleMediaSource.connect(finaleAnalyser);
+      finaleAnalyser.connect(masterGain || ctx.destination);
+    } catch (e) {
+      finaleMediaSource = null;
+      finaleAnalyser = null;
+      finaleFreqBuf = null;
+    }
+  }
+
+  function playFinaleLaugh() {
+    if (muted) return false;
+    unlock();
+    var a = ensureFinaleAudio();
+    finalePlayStartMs = nowMs();
+    finalePausedBySuspend = false;
+
+    if (!a) {
+      finaleUsingFallback = true;
+      finalePlaying = true;
+      finaleFallbackUntil = finalePlayStartMs + 4800;
+      playNaiwaLaugh(2);
+      return false;
+    }
+
+    try {
+      setupFinaleAnalyser();
+      a.muted = muted;
+      a.volume = 0.96;
+      a.currentTime = 0;
+      finaleUsingFallback = false;
+      finalePlaying = true;
+      var playPromise = a.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(function () {
+          finaleUsingFallback = true;
+          finalePlaying = true;
+          finaleFallbackUntil = nowMs() + 4800;
+          playNaiwaLaugh(2);
+        });
+      }
+      return true;
+    } catch (e) {
+      finaleUsingFallback = true;
+      finalePlaying = true;
+      finaleFallbackUntil = nowMs() + 4800;
+      playNaiwaLaugh(2);
+      return false;
+    }
+  }
+
+  function stopFinaleLaugh() {
+    finalePlaying = false;
+    finaleUsingFallback = false;
+    finaleFallbackUntil = 0;
+    finalePausedBySuspend = false;
+    if (finaleAudio) {
+      try {
+        finaleAudio.pause();
+        finaleAudio.currentTime = 0;
+      } catch (e) {}
+    }
+  }
+
+  function isFinaleLaughPlaying() {
+    if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) return true;
+    if (finaleUsingFallback && nowMs() < finaleFallbackUntil) return true;
+    return false;
+  }
+
+  function getFinaleLaughAmplitude() {
+    if (muted) return 0;
+    var active = isFinaleLaughPlaying();
+    if (!active) return 0;
+
+    if (finaleAnalyser && finaleFreqBuf && !finaleUsingFallback) {
+      try {
+        finaleAnalyser.getByteFrequencyData(finaleFreqBuf);
+        var sumSq = 0;
+        var len = Math.min(16, finaleFreqBuf.length);
+        for (var i = 0; i < len; i++) {
+          var v = finaleFreqBuf[i] / 255;
+          sumSq += v * v;
+        }
+        var rms = Math.sqrt(sumSq / Math.max(1, len));
+        if (rms > 0.02) {
+          return Math.min(1, rms * 1.85);
+        }
+      } catch (e) {}
+    }
+
+    // file:// 或兜底播放时，用魔性节奏包络精准驱动嘴巴与肚皮抖动
+    var t = (nowMs() - finalePlayStartMs) * 0.001;
+    var burst = Math.abs(Math.sin(t * 14.2));
+    var wave = 0.55 + 0.45 * Math.sin(t * 3.8);
+    return Math.min(1, Math.max(0.18, 0.22 + burst * wave * 0.78));
+  }
+
   function nowMs() {
     return (global.performance && performance.now) ? performance.now() : Date.now();
   }
@@ -42,6 +216,12 @@
   }
 
   function suspend() {
+    if (finaleAudio && !finaleAudio.paused && !finaleAudio.ended) {
+      try {
+        finaleAudio.pause();
+        finalePausedBySuspend = true;
+      } catch (e) {}
+    }
     if (ctx && ctx.state === 'running' && typeof ctx.suspend === 'function') {
       try {
         var p = ctx.suspend();
@@ -51,6 +231,13 @@
   }
 
   function resume() {
+    if (!muted && finalePausedBySuspend && finaleAudio) {
+      finalePausedBySuspend = false;
+      try {
+        var fp = finaleAudio.play();
+        if (fp && typeof fp.catch === 'function') fp.catch(function () {});
+      } catch (e) {}
+    }
     if (!muted && ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try {
         var p = ctx.resume();
@@ -97,6 +284,9 @@
 
   // 首次点击 / 触屏 / 按键解锁音频上下文（兼容 iOS Safari 与现代浏览器）
   function unlock() {
+    if (!finaleUnlocked) {
+      preloadFinaleLaugh();
+    }
     var audioCtx = initContext();
     if (!audioCtx) return false;
 
@@ -161,6 +351,9 @@
       var t = ctx.currentTime;
       masterGain.gain.cancelScheduledValues(t);
       masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, t, 0.015);
+    }
+    if (finaleAudio) {
+      finaleAudio.muted = muted;
     }
     try {
       global.localStorage && global.localStorage.setItem('naiwa_trial_muted', muted ? '1' : '0');
@@ -589,6 +782,8 @@
       bodyFilter.connect(gain);
       gain.connect(compressor);
 
+      bindAutoDisconnect(osc, [formant]);
+      bindAutoDisconnect(oscSub, [bodyFilter, gain]);
       osc.start(st);
       oscSub.start(st);
       osc.stop(st + dur + 0.015);
@@ -609,6 +804,7 @@
       breath.connect(bBp);
       bBp.connect(bGain);
       bGain.connect(compressor);
+      bindAutoDisconnect(breath, [bBp, bGain]);
       breath.start(st, (i * 0.13) % 0.7, dur * 0.6);
     }
   }
@@ -632,6 +828,7 @@
         g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.055 + 0.15);
         o.connect(g);
         g.connect(compressor);
+        bindAutoDisconnect(o, [g]);
         o.start(t + i * 0.055);
         o.stop(t + i * 0.055 + 0.16);
       }
@@ -649,6 +846,7 @@
       mg.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
       m.connect(mg);
       mg.connect(compressor);
+      bindAutoDisconnect(m, [mg]);
       m.start(t);
       m.stop(t + 0.38);
       return;
@@ -667,6 +865,7 @@
       rg.gain.exponentialRampToValueAtTime(0.001, rt + 0.32);
       ro.connect(rg);
       rg.connect(compressor);
+      bindAutoDisconnect(ro, [rg]);
       ro.start(rt);
       ro.stop(rt + 0.34);
     }
@@ -690,6 +889,7 @@
     n.connect(hp);
     hp.connect(g);
     g.connect(compressor);
+    bindAutoDisconnect(n, [hp, g]);
     n.start(t, Math.random() * 0.4, 0.26);
   }
 
@@ -705,6 +905,7 @@
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
     o.connect(g);
     g.connect(compressor);
+    bindAutoDisconnect(o, [g]);
     o.start(t);
     o.stop(t + 0.06);
   }
@@ -731,6 +932,7 @@
 
       o.connect(g);
       g.connect(compressor);
+      bindAutoDisconnect(o, [g]);
       o.start(st);
       o.stop(st + dur + 0.02);
     }
@@ -738,9 +940,16 @@
 
   global.NaiwaAudio = {
     unlock: unlock,
+    suspend: suspend,
+    resume: resume,
     setMuted: setMuted,
     toggleMute: toggleMute,
     isMuted: isMuted,
+    preloadFinaleLaugh: preloadFinaleLaugh,
+    playFinaleLaugh: playFinaleLaugh,
+    stopFinaleLaugh: stopFinaleLaugh,
+    isFinaleLaughPlaying: isFinaleLaughPlaying,
+    getFinaleLaughAmplitude: getFinaleLaughAmplitude,
     playGrassCut: playGrassCut,
     playExpPickup: playExpPickup,
     playLevelUp: playLevelUp,

@@ -50,6 +50,7 @@
   var finalCountdownSec = 0;
   var controlHintTimer = 0;
   var hudSyncTimer = 0;
+  var selectedStartWeapon = 'random';
 
   // 历史记录
   var records = {
@@ -119,14 +120,14 @@
       'hudExpFill', 'hudExpText',
       'hudKills', 'hudZodiacDefeated',
       'hudLevelBadge', 'hudHpText', 'hudHpDelayed', 'hudHpFill',
-      'hudTimer', 'hudWaveLabel',
+      'hudTimer', 'hudWaveLabel', 'hudRelicBadges',
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
       'finalBossHpText', 'finalBossHpDelayed', 'finalBossHpFill',
       'activeBossChips',
       'btnMute', 'btnPause',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
       'controlHint',
-      'startModal', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
+      'startModal', 'weaponPickerGrid', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
       'pauseModal', 'pauseTimeVal', 'pauseKillsVal', 'pauseBuildSummary', 'btnResume', 'btnPauseRestart',
       'resultModal', 'resultBadge', 'resultTitle', 'resultSub',
       'finalTimeVal', 'finalLevelVal', 'finalKillsVal', 'finalZodiacVal', 'finalEasterVal',
@@ -233,7 +234,45 @@
     }
   }
 
+  function initWeaponPicker() {
+    var grid = dom.weaponPickerGrid;
+    if (!grid) return;
+    var cfg = global.NaiwaConfig || {};
+    var actives = cfg.ACTIVE_SKILLS || [];
+    var html = '<button type="button" class="weapon-pick-btn' + (selectedStartWeapon === 'random' ? ' active' : '') + '" data-weapon="random">' +
+      '<span class="weapon-pick-ico">🎲</span>' +
+      '<span class="weapon-pick-name">随机开局</span>' +
+      '<span class="weapon-pick-tag">随机 1 件美食武器</span>' +
+      '</button>';
+    for (var i = 0; i < actives.length; i++) {
+      var a = actives[i];
+      var isAct = selectedStartWeapon === a.id;
+      html += '<button type="button" class="weapon-pick-btn' + (isAct ? ' active' : '') + '" data-weapon="' + escapeHtml(a.id) + '">' +
+        '<span class="weapon-pick-ico">' + escapeHtml(a.icon || '✨') + '</span>' +
+        '<span class="weapon-pick-name">' + escapeHtml(a.name) + '</span>' +
+        '<span class="weapon-pick-tag">' + escapeHtml(a.shortTag || a.kindLabel || '') + '</span>' +
+        '</button>';
+    }
+    grid.innerHTML = html;
+
+    var btns = grid.querySelectorAll('.weapon-pick-btn');
+    for (var j = 0; j < btns.length; j++) {
+      btns[j].addEventListener('click', function () {
+        var wid = this.getAttribute('data-weapon') || 'random';
+        selectedStartWeapon = wid;
+        if (global.NaiwaAudio && global.NaiwaAudio.playUiClick) {
+          global.NaiwaAudio.playUiClick();
+        }
+        var all = grid.querySelectorAll('.weapon-pick-btn');
+        for (var k = 0; k < all.length; k++) {
+          all[k].classList.toggle('active', all[k].getAttribute('data-weapon') === wid);
+        }
+      });
+    }
+  }
+
   function bindUIEvents() {
+    initWeaponPicker();
     global.addEventListener('resize', resizeCanvas);
     global.addEventListener('orientationchange', function () {
       setTimeout(resizeCanvas, 120);
@@ -256,6 +295,7 @@
       dom.btnStartGame.addEventListener('click', function () {
         if (global.NaiwaAudio) {
           global.NaiwaAudio.unlock();
+          if (global.NaiwaAudio.preloadFinaleLaugh) global.NaiwaAudio.preloadFinaleLaugh();
           global.NaiwaAudio.playUiClick();
         }
         tryEnterLandscapeFullscreen();
@@ -376,15 +416,16 @@
   function showAlert(badge, title, sub, styleType) {
     if (!dom.alertBanner) return;
     // 04:45~05:00 终极倒计时预警进行期间，普通低优先级公告不顶掉红色倒计时横幅
-    if (finalCountdownActive && styleType !== 'final' && styleType !== 'rage' && styleType !== 'countdown') {
+    if (finalCountdownActive && styleType !== 'final' && styleType !== 'rage' && styleType !== 'countdown' && styleType !== 'phase2_crimson') {
       return;
     }
     if (dom.alertBadge) dom.alertBadge.textContent = badge || 'WARNING';
     if (dom.alertTitle) dom.alertTitle.textContent = title || '';
     if (dom.alertSub) dom.alertSub.textContent = sub || '';
 
-    dom.alertBanner.classList.remove('hidden', 'easter', 'rage');
+    dom.alertBanner.classList.remove('hidden', 'easter', 'rage', 'phase2-crimson');
     if (styleType === 'easter') dom.alertBanner.classList.add('easter');
+    else if (styleType === 'phase2_crimson') dom.alertBanner.classList.add('phase2-crimson');
     else if (styleType === 'rage' || styleType === 'final' || styleType === 'countdown') dom.alertBanner.classList.add('rage');
 
     // 重新触发入场动画（倒计时逐秒刷新不重置整条入场动画，避免闪烁）
@@ -393,7 +434,7 @@
     }
     alertTimer = styleType === 'countdown'
       ? 1.8
-      : ((styleType === 'final' || styleType === 'rage') ? 5.2 : 3.8);
+      : ((styleType === 'final' || styleType === 'rage' || styleType === 'phase2_crimson') ? 5.6 : 3.8);
   }
 
   function hideAllModals() {
@@ -415,6 +456,9 @@
 
   function startNewRun() {
     hideAllModals();
+    if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
+      global.NaiwaAudio.stopFinaleLaugh();
+    }
     elapsedSec = 0;
     accumulator = 0;
     alertTimer = 0;
@@ -436,6 +480,7 @@
 
     if (global.NaiwaSkills) {
       global.NaiwaSkills.reset({
+        startingSkill: selectedStartWeapon,
         onLevelUpOpen: function () {
           if (state === 'playing') {
             state = 'levelup';
@@ -481,14 +526,14 @@
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
-            dom.finalBossPhaseBadge.textContent = '一阶段 · 碾压大笑';
+            dom.finalBossPhaseBadge.textContent = '一阶段 · 十二生肖合击';
           }
         },
         onFinalBossPhase2: function () {
           if (dom.finalBossBar) dom.finalBossBar.classList.add('phase-2');
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
-            dom.finalBossPhaseBadge.textContent = '二阶段 · 灭世狂暴大笑';
+            dom.finalBossPhaseBadge.textContent = '二阶段 · 狂暴终极觉醒';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
@@ -522,6 +567,21 @@
     resetCameraToPlayer();
     state = 'playing';
     syncHud(true);
+
+    // 提示本局开局随机/自选的唯一美食武器
+    if (global.NaiwaSkills && global.NaiwaConfig) {
+      var stP = global.NaiwaSkills.getPlayer();
+      var stId = stP && stP.startingSkillId;
+      var stDef = stId && global.NaiwaConfig.ACTIVE_SKILL_MAP && global.NaiwaConfig.ACTIVE_SKILL_MAP[stId];
+      if (stDef) {
+        showAlert(
+          stP.startingWasRandom ? '🎲 随机开局' : '🎁 初始武器',
+          '获得初始武器：' + (stDef.icon || '') + ' ' + stDef.name + ' (LV.1)',
+          stDef.shortDesc || stDef.shortTag || '全自动释放，拾取经验球自由升级最高 Lv.20！',
+          'easter'
+        );
+      }
+    }
   }
 
   function pauseGame() {
@@ -556,6 +616,9 @@
   function backToMenu() {
     hideAllModals();
     state = 'menu';
+    if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
+      global.NaiwaAudio.stopFinaleLaugh();
+    }
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
     if (minimapCanvas && minimapCtx) {
@@ -569,6 +632,9 @@
   function finishRun(isVictory) {
     if (state === 'gameover' || state === 'victory') return;
     state = isVictory ? 'victory' : 'gameover';
+    if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
+      global.NaiwaAudio.stopFinaleLaugh();
+    }
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
@@ -824,6 +890,22 @@
       }
       dom.activeBossChips.innerHTML = html;
     }
+
+    // 同步彩蛋永久圣物 Buff 徽章栏
+    if (dom.hudRelicBadges) {
+      var relics = player.relics || [];
+      if (relics.length === 0) {
+        if (dom.hudRelicBadges.innerHTML !== '') dom.hudRelicBadges.innerHTML = '';
+      } else {
+        var rHtml = '';
+        for (var ri = 0; ri < relics.length; ri++) {
+          var rel = relics[ri];
+          rHtml += '<span class="relic-badge-pill" title="' + escapeHtml(rel.desc || rel.name) + '">' +
+            escapeHtml(rel.badgeText || ((rel.icon || '✨') + ' ' + rel.name)) + '</span>';
+        }
+        if (dom.hudRelicBadges.innerHTML !== rHtml) dom.hudRelicBadges.innerHTML = rHtml;
+      }
+    }
   }
 
   /* ========================================================================
@@ -1033,6 +1115,14 @@
         indicatorBosses.push(ab);
       }
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
+    }
+
+    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角（静态离屏缓存渐变，移动端防发烫）
+    if (R && R.drawPhase2Vignette && E && E.getFinalBossState && state !== 'menu') {
+      var fState = E.getFinalBossState();
+      if (fState && fState.active && fState.phase === 2) {
+        R.drawPhase2Vignette(ctx, viewW, viewH, visualTime, 1.0);
+      }
     }
 
     // 11.5) 提前踢馆全屏红光警报脉冲 / 04:45~05:00 终极 Boss 15 秒降临红色预警边框

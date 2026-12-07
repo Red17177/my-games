@@ -261,12 +261,26 @@
   /* ========================================================================
      2. 初始化与属性重算
      ======================================================================== */
-  function createFreshPlayer() {
+  function resolveStartingSkill(requestedId) {
+    var cfg = getCfg();
+    var aMap = cfg.ACTIVE_SKILL_MAP || {};
+    var actives = cfg.ACTIVE_SKILLS || [];
+    if (requestedId && requestedId !== 'random' && aMap[requestedId]) {
+      return requestedId;
+    }
+    if (actives.length > 0) {
+      return actives[Math.floor(Math.random() * actives.length)].id;
+    }
+    return 'orbit_blade';
+  }
+
+  function createFreshPlayer(startingSkillOpt) {
     var cfg = getCfg();
     var pCfg = cfg.PLAYER || {};
     var wCfg = cfg.WORLD || {};
     var startX = (wCfg.width || 6000) * 0.5;
     var startY = (wCfg.height || 6000) * 0.5;
+    var startSkill = resolveStartingSkill(startingSkillOpt != null ? startingSkillOpt : pCfg.startingSkill);
 
     var p = {
       x: startX,
@@ -280,13 +294,13 @@
       walkPhase: 0,
 
       // 生命与生存属性
-      hp: pCfg.maxHp || 100,
-      maxHp: pCfg.maxHp || 100,
-      baseMaxHp: pCfg.maxHp || 100,
-      hpRegen: pCfg.hpRegenBase || 0.2,
+      hp: pCfg.maxHp || 110,
+      maxHp: pCfg.maxHp || 110,
+      baseMaxHp: pCfg.maxHp || 110,
+      hpRegen: pCfg.hpRegenBase || 0.25,
       damageReduce: 0,
       invulnTimer: 0,
-      invulnDuration: pCfg.invulnDuration || 0.65,
+      invulnDuration: pCfg.invulnDuration || 0.58,
       hitFlash: 0,
       vignetteTimer: 0,
 
@@ -298,11 +312,11 @@
       // 成长与经验
       level: 1,
       exp: 0,
-      expToNext: cfg.getExpToNextLevel ? cfg.getExpToNextLevel(1) : 14,
+      expToNext: cfg.getExpToNextLevel ? cfg.getExpToNextLevel(1) : 42,
       totalExp: 0,
 
       // 全局派生倍率
-      moveSpeed: pCfg.moveSpeed || 215,
+      moveSpeed: pCfg.moveSpeed || 222,
       pickupRadius: pCfg.pickupRadius || 82,
       damageMult: 1.0,
       cooldownMult: 1.0,
@@ -315,6 +329,8 @@
       attackAnim: null,
 
       // 技能与神装记录
+      startingSkillId: startSkill,
+      startingWasRandom: (!startingSkillOpt || startingSkillOpt === 'random'),
       activeSkills: {},
       activeOrder: [],
       passiveSkills: {},
@@ -329,7 +345,6 @@
       dead: false
     };
 
-    var startSkill = pCfg.startingSkill || 'orbit_blade';
     p.activeSkills[startSkill] = 1;
     p.activeOrder.push(startSkill);
 
@@ -343,6 +358,7 @@
     var prevMaxHp = player.maxHp;
 
     var maxHpAdd = player.overflowBonus.maxHpAdd;
+    var maxHpMultAdd = 0;
     var regenAdd = 0;
     var speedMultAdd = player.overflowBonus.speedMultAdd;
     var damageMultAdd = player.overflowBonus.damageMultAdd;
@@ -354,14 +370,16 @@
     var areaMultAdd = player.overflowBonus.areaMultAdd;
     var shieldInterval = 0;
 
-    // 1) 汇总所有被动技能
+    // 1) 汇总所有被动技能（支持 Lv.1~20）
     var pMap = cfg.PASSIVE_SKILL_MAP || {};
     for (var i = 0; i < player.passiveOrder.length; i++) {
       var pid = player.passiveOrder[i];
       var lv = player.passiveSkills[pid] || 0;
       var def = pMap[pid];
       if (!def || lv <= 0) continue;
-      var lvData = def.levels[Math.min(lv, def.levels.length) - 1];
+      var lvData = cfg.getPassiveSkillLevelStats
+        ? cfg.getPassiveSkillLevelStats(pid, lv)
+        : def.levels[Math.min(lv, def.levels.length) - 1];
       if (!lvData) continue;
       if (lvData.maxHpAdd) maxHpAdd += lvData.maxHpAdd;
       if (lvData.regenAdd) regenAdd += lvData.regenAdd;
@@ -372,16 +390,17 @@
       if (lvData.expMult) expMultAdd += lvData.expMult;
     }
 
-    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾（每 15 秒 / 5级 11 秒）
+    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾
     var vitLv = player.passiveSkills.vitality || 0;
     if (vitLv >= 3) {
-      shieldInterval = vitLv >= 5 ? 11 : 15;
+      shieldInterval = vitLv >= 10 ? 8.5 : (vitLv >= 5 ? 11 : 15);
     }
 
-    // 2) 汇总彩蛋 Boss 专属神装
+    // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
     for (var r = 0; r < player.relics.length; r++) {
       var fx = player.relics[r].effects || {};
       if (fx.maxHpAdd) maxHpAdd += fx.maxHpAdd;
+      if (fx.maxHpMultAdd) maxHpMultAdd += fx.maxHpMultAdd;
       if (fx.damageReduceAdd) damageReduce += fx.damageReduceAdd;
       if (fx.speedMultAdd) speedMultAdd += fx.speedMultAdd;
       if (fx.damageMultAdd) damageMultAdd += fx.damageMultAdd;
@@ -395,22 +414,22 @@
       }
     }
 
-    player.maxHp = Math.round((pCfg.maxHp || 100) + maxHpAdd);
+    player.maxHp = Math.round(((pCfg.maxHp || 110) + maxHpAdd) * (1 + maxHpMultAdd));
     if (!keepHpRatio && player.maxHp > prevMaxHp) {
       player.hp = Math.min(player.maxHp, player.hp + (player.maxHp - prevMaxHp));
     } else {
       player.hp = Math.min(player.maxHp, player.hp);
     }
 
-    player.hpRegen = (pCfg.hpRegenBase || 0.2) + regenAdd;
-    player.moveSpeed = (pCfg.moveSpeed || 215) * (1 + speedMultAdd);
+    player.hpRegen = (pCfg.hpRegenBase || 0.25) + regenAdd;
+    player.moveSpeed = (pCfg.moveSpeed || 222) * (1 + speedMultAdd);
     player.pickupRadius = (pCfg.pickupRadius || 82) * (1 + pickupMultAdd);
     player.damageMult = 1 + damageMultAdd;
-    player.cooldownMult = Math.max(0.35, 1 - cooldownReduce);
+    player.cooldownMult = Math.max(0.32, 1 - cooldownReduce);
     player.areaMult = 1 + areaMultAdd;
     player.expMult = 1 + expMultAdd;
     player.damageReduce = Math.min(0.65, damageReduce);
-    player.critChance = Math.min(0.75, 0.08 + critChanceAdd);
+    player.critChance = Math.min(0.80, 0.08 + critChanceAdd);
     player.shieldInterval = shieldInterval;
     if (shieldInterval > 0 && !player.hasShield && player.shieldCooldown <= 0) {
       player.hasShield = true;
@@ -429,7 +448,7 @@
     keys = {};
     resetJoystick();
 
-    player = createFreshPlayer();
+    player = createFreshPlayer(cb.startingSkill);
     skillState.orbitAngle = 0;
     skillState.orbitBlades = [];
     skillState.slashArcs = [];
@@ -441,13 +460,13 @@
     skillState.sonicOrbs = [];
     skillState.flameRing = { active: false, radius: 0 };
     skillState.timers = {
-      galeSlash: 0.25,
+      galeSlash: 0.20,
       flameTick: 0,
       flameTrailDrop: 0,
-      blizzard: 1.0,
-      sonicOrb: 1.5,
-      thunder: 0.9,
-      boomerang: 0.7,
+      blizzard: 0.85,
+      sonicOrb: 0.45,
+      thunder: 0.55,
+      boomerang: 0.45,
       gravityPulse: 0
     };
     skillState.hitCooldowns = {};
@@ -556,11 +575,15 @@
     player.totalExp += gained;
 
     var leveled = 0;
-    while (player.exp >= player.expToNext) {
+    var maxPlayerLv = (cfg.PLAYER && cfg.PLAYER.maxLevel) || 99;
+    while (player.level < maxPlayerLv && player.exp >= player.expToNext) {
       player.exp -= player.expToNext;
       player.level += 1;
       player.expToNext = cfg.getExpToNextLevel ? cfg.getExpToNextLevel(player.level) : Math.round(player.expToNext * 1.25);
       leveled++;
+    }
+    if (player.level >= maxPlayerLv && player.exp > player.expToNext) {
+      player.exp = player.expToNext;
     }
 
     if (leveled > 0) {
@@ -589,6 +612,19 @@
         openLevelUpModal();
       }
     }
+  }
+
+  function grantFreeUpgrade(count) {
+    if (!player || player.dead) return false;
+    var n = Math.max(1, Math.floor(count || 1));
+    levelUpState.pendingCount += n;
+    if (!levelUpState.open) {
+      openLevelUpModal();
+    } else if (dom.levelUpBadge) {
+      var remText = levelUpState.pendingCount > 1 ? (' (待选×' + levelUpState.pendingCount + ')') : '';
+      dom.levelUpBadge.textContent = 'LEVEL UP · LV.' + player.level + remText;
+    }
+    return true;
   }
 
   /* ========================================================================
@@ -968,7 +1004,11 @@
   function getActiveLvCfg(skillId) {
     var lv = player.activeSkills[skillId] || 0;
     if (lv <= 0) return null;
-    var map = getCfg().ACTIVE_SKILL_MAP;
+    var cfg = getCfg();
+    if (cfg.getActiveSkillLevelStats) {
+      return cfg.getActiveSkillLevelStats(skillId, lv);
+    }
+    var map = cfg.ACTIVE_SKILL_MAP;
     var def = map && map[skillId];
     if (!def) return null;
     return def.levels[Math.min(lv, def.levels.length) - 1];
@@ -1466,32 +1506,34 @@
         triggerAttackAnim('cast', 0.30, blizCastAngle, '#60A5FA', 2);
       }
 
-      // 同步周期发射声波反弹球（在当前屏幕视野边界内高频弹射并割草）
+      // 同步周期发射 QQ 弹力珍珠（在当前屏幕视野边界内高频弹射并挤压变形）
       skillState.timers.sonicOrb -= dt;
       if (skillState.timers.sonicOrb <= 0) {
-        skillState.timers.sonicOrb = Math.max(1.1, blizCfg.cooldown * 0.72 * cdMult);
-        var orbCount = Math.min(3, Math.ceil(blizCfg.count * 0.8));
+        skillState.timers.sonicOrb = Math.max(0.95, blizCfg.cooldown * 0.68 * cdMult);
+        var orbCount = Math.min(6, blizCfg.orbCount || Math.ceil(blizCfg.count * 0.85));
         var orbTarget = findNearestEnemy(enemies, player.x, player.y, 680);
         var firstOrbAng = orbTarget
           ? Math.atan2(orbTarget.y - player.y, orbTarget.x - player.x)
           : Math.random() * TWO_PI;
-        triggerAttackAnim('throw', 0.22, firstOrbAng, '#38BDF8', 2);
+        triggerAttackAnim('throw', 0.22, firstOrbAng, '#D97706', 2);
         for (var oi = 0; oi < orbCount; oi++) {
           var oAng = oi === 0 ? firstOrbAng : (firstOrbAng + (oi * TWO_PI) / orbCount + (Math.random() - 0.5) * 0.35);
-          var oSpd = 340 + oi * 24;
+          var oSpd = 350 + oi * 22;
           skillState.sonicOrbs.push({
             x: player.x,
             y: player.y,
             vx: Math.cos(oAng) * oSpd,
             vy: Math.sin(oAng) * oSpd,
-            radius: 13 * area,
-            damage: blizCfg.damage * 1.15,
+            radius: 13.5 * area,
+            damage: (blizCfg.orbDamage || blizCfg.damage * 1.2),
             slow: blizCfg.slow,
-            life: 4.2,
-            bounces: 5,
+            life: 4.3,
+            bounces: 6,
+            squashTimer: 0,
+            squashAngle: oAng,
             hitCd: {}
           });
-          if (skillState.sonicOrbs.length > 12) skillState.sonicOrbs.shift();
+          if (skillState.sonicOrbs.length > 14) skillState.sonicOrbs.shift();
         }
       }
     }
@@ -1521,10 +1563,11 @@
       }
     }
 
-    // 更新声波反弹球
+    // 更新 QQ 弹力珍珠
     for (var si = skillState.sonicOrbs.length - 1; si >= 0; si--) {
       var orb = skillState.sonicOrbs[si];
       orb.life -= dt;
+      if (orb.squashTimer > 0) orb.squashTimer = Math.max(0, orb.squashTimer - dt);
       if (orb.life <= 0) {
         skillState.sonicOrbs.splice(si, 1);
         continue;
@@ -1532,7 +1575,7 @@
       orb.x += orb.vx * dt;
       orb.y += orb.vy * dt;
 
-      // 在当前镜头视野内壁反弹
+      // 在当前镜头视野内壁反弹并触发 Q 弹挤压形变
       if (viewRect) {
         var minX = viewRect.x + orb.radius + 10;
         var maxX = viewRect.x + viewRect.w - orb.radius - 10;
@@ -1545,7 +1588,9 @@
         else if (orb.y > maxY) { orb.y = maxY; orb.vy = -Math.abs(orb.vy); bounced = true; }
         if (bounced) {
           orb.bounces--;
-          if (W) W.spawnRing(orb.x, orb.y, 44, '#60A5FA', 3, 0.2);
+          orb.squashTimer = 0.22;
+          orb.squashAngle = Math.atan2(orb.vy, orb.vx);
+          if (W) W.spawnRing(orb.x, orb.y, 44, '#FDE68A', 3, 0.22);
           if (orb.bounces < 0) {
             skillState.sonicOrbs.splice(si, 1);
             continue;
@@ -1569,11 +1614,13 @@
         var sdx = sen.x - orb.x;
         var sdy = sen.y - orb.y;
         if (sdx * sdx + sdy * sdy <= srr * srr) {
-          orb.hitCd[sen.uid] = 0.25;
+          orb.hitCd[sen.uid] = 0.24;
+          orb.squashTimer = 0.20;
+          orb.squashAngle = Math.atan2(orb.vy, orb.vx);
           dealDamage(sen, orb.damage, {
-            color: '#BAE6FD',
+            color: '#FDE68A',
             slow: orb.slow,
-            knockback: sen.isBoss ? 4 : 20,
+            knockback: sen.isBoss ? 4 : 22,
             originX: orb.x,
             originY: orb.y
           }, callbacks);
@@ -1634,7 +1681,7 @@
 
             var lx = target.x + (Math.random() - 0.5) * 18;
             var ly = target.y + (Math.random() - 0.5) * 18;
-            skillState.thunderBolts.push({ x: lx, y: ly, radius: aoeR, timer: 0.28 });
+            skillState.thunderBolts.push({ x: lx, y: ly, radius: aoeR, timer: 0.42, maxTimer: 0.42 });
 
             if (W) {
               W.cutGrassInCircle(lx, ly, aoeR, elapsedSec);
@@ -1694,6 +1741,7 @@
             traveled: 0,
             maxDist: boomCfg.maxDist * area,
             returning: false,
+            squashTimer: 0,
             life: 4.5,
             hitMap: {}
           });
@@ -1702,11 +1750,12 @@
     }
 
     /* ----------------------------------------------------------------------
-       更新飞行投射物（回旋大镰刀/战斧）
+       更新飞行投射物（Q 弹爆打年糕）
        ---------------------------------------------------------------------- */
     for (var pi = skillState.projectiles.length - 1; pi >= 0; pi--) {
       var pr = skillState.projectiles[pi];
       pr.life -= dt;
+      if (pr.squashTimer > 0) pr.squashTimer = Math.max(0, pr.squashTimer - dt);
       if (pr.life <= 0) {
         skillState.projectiles.splice(pi, 1);
         continue;
@@ -1720,6 +1769,7 @@
           pr.traveled += step;
           if (pr.traveled >= pr.maxDist) {
             pr.returning = true;
+            pr.squashTimer = 0.16;
             pr.hitMap = {}; // 折返重置命中表，实现双段切割！
           }
         } else {
@@ -1737,7 +1787,7 @@
           pr.y += pr.vy * dt;
         }
 
-        // 回旋大镰刀一路割碎高草丛
+        // Q 弹年糕一路砸倒高草丛
         if (W) W.cutGrassInCircle(pr.x, pr.y, pr.size * 0.95, elapsedSec);
 
         for (var bei2 = 0; bei2 < enemies.length; bei2++) {
@@ -1748,9 +1798,11 @@
           var bdy2 = ben2.y - pr.y;
           if (bdx2 * bdx2 + bdy2 * bdy2 <= brr2 * brr2) {
             pr.hitMap[ben2.uid] = true;
+            pr.squashTimer = 0.22;
+            if (W) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
             dealDamage(ben2, pr.damage, {
-              color: '#BEF264',
-              knockback: ben2.isBoss ? 6 : 24,
+              color: '#FEF9C3',
+              knockback: ben2.isBoss ? 6 : 26,
               originX: player.x,
               originY: player.y
             }, callbacks);
@@ -1761,7 +1813,7 @@
   }
 
   /* ========================================================================
-     8. 补充技能特效渲染（离屏贴图缓存：烈焰路径余烬 & 声波反弹球）
+     8. 补充技能特效渲染（离屏贴图缓存：滚烫芝士泡足迹 & QQ 弹力珍珠）
      ======================================================================== */
   var flameTrailSprite = null;
   var sonicOrbSprite = null;
@@ -1774,13 +1826,21 @@
     c.height = 64;
     var gctx = c.getContext('2d');
     if (!gctx) return null;
-    var g = gctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
-    g.addColorStop(0.5, 'rgba(249, 115, 22, 0.52)');
-    g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    var g = gctx.createRadialGradient(32, 32, 4, 32, 32, 29);
+    g.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
+    g.addColorStop(0.48, 'rgba(251, 146, 60, 0.76)');
+    g.addColorStop(0.84, 'rgba(234, 88, 12, 0.35)');
+    g.addColorStop(1, 'rgba(234, 88, 12, 0)');
     gctx.fillStyle = g;
     gctx.beginPath();
-    gctx.arc(32, 32, 30, 0, TWO_PI);
+    gctx.arc(32, 32, 29, 0, TWO_PI);
+    gctx.fill();
+
+    // 预绘 2 个奶黄芝士泡泡轮廓
+    gctx.fillStyle = 'rgba(255, 251, 235, 0.78)';
+    gctx.beginPath();
+    gctx.arc(24, 25, 4.2, 0, TWO_PI);
+    gctx.arc(40, 36, 3.0, 0, TWO_PI);
     gctx.fill();
     flameTrailSprite = c;
     return c;
@@ -1794,61 +1854,88 @@
     c.height = 64;
     var gctx = c.getContext('2d');
     if (!gctx) return null;
-    var og = gctx.createRadialGradient(26, 26, 3, 32, 32, 30);
-    og.addColorStop(0, '#FFFFFF');
-    og.addColorStop(0.45, '#7DD3FC');
-    og.addColorStop(0.82, 'rgba(56, 189, 248, 0.65)');
-    og.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    gctx.fillStyle = og;
+
+    // 外圈奶茶金糖浆晕光
+    var aura = gctx.createRadialGradient(32, 32, 10, 32, 32, 30);
+    aura.addColorStop(0, 'rgba(245, 158, 11, 0.52)');
+    aura.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    gctx.fillStyle = aura;
     gctx.beginPath();
     gctx.arc(32, 32, 30, 0, TWO_PI);
     gctx.fill();
+
+    // 光泽 QQ 黑糖珍珠主体
+    var bg = gctx.createRadialGradient(25, 24, 3, 32, 32, 20);
+    bg.addColorStop(0, '#92400E');
+    bg.addColorStop(0.45, '#451A03');
+    bg.addColorStop(1, '#1C0A00');
+    gctx.fillStyle = bg;
+    gctx.beginPath();
+    gctx.arc(32, 32, 19, 0, TWO_PI);
+    gctx.fill();
+
+    // 焦糖月牙高光
+    gctx.fillStyle = 'rgba(255, 251, 235, 0.88)';
+    gctx.beginPath();
+    gctx.ellipse(25, 24, 5.2, 3.0, -0.55, 0, TWO_PI);
+    gctx.fill();
+    gctx.beginPath();
+    gctx.arc(39, 39, 1.8, 0, TWO_PI);
+    gctx.fill();
+
     sonicOrbSprite = c;
     return c;
   }
 
   function renderExtraEffects(ctx, time) {
-    // 烈焰路径余烬（复用离屏贴图）
+    // 滚烫芝士泡足迹（复用离屏贴图）
     var flameSpr = getFlameTrailSprite();
     for (var i = 0; i < skillState.flameTrails.length; i++) {
       var tr = skillState.flameTrails[i];
       var alpha = Math.min(1, tr.timer / 0.55);
-      var flicker = 0.88 + Math.sin(time * 18 + i * 2.1) * 0.12;
-      var rad = tr.radius * flicker;
+      var wobble = 0.90 + Math.sin(time * 12 + i * 2.1) * 0.10;
+      var rad = tr.radius * wobble;
       ctx.save();
-      ctx.globalAlpha = alpha * 0.85;
+      ctx.globalAlpha = alpha * 0.88;
       if (flameSpr) {
         ctx.drawImage(flameSpr, tr.x - rad, tr.y - rad, rad * 2, rad * 2);
       } else {
-        ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.7)';
         ctx.beginPath();
         ctx.arc(tr.x, tr.y, rad, 0, TWO_PI);
         ctx.fill();
       }
+      // 冒起 Q 弹小芝士泡
+      var bubY = tr.y - ((time * 24 + i * 7) % 14);
+      var bubR = 3.2 + Math.sin(time * 10 + i) * 1.1;
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(tr.x + Math.sin(i * 1.9 + time * 4) * rad * 0.42, bubY, Math.max(1.5, bubR), 0, TWO_PI);
+      ctx.fill();
       ctx.restore();
     }
 
-    // 声波反弹球（复用离屏贴图）
+    // QQ 弹力珍珠（复用离屏贴图 + Q 弹挤压形变）
     var orbSpr = getSonicOrbSprite();
     for (var j = 0; j < skillState.sonicOrbs.length; j++) {
       var orb = skillState.sonicOrbs[j];
-      var orbDrawR = orb.radius * 1.45;
+      var orbDrawR = orb.radius * 1.55;
       ctx.save();
       ctx.translate(orb.x, orb.y);
+      if (orb.squashTimer > 0) {
+        var sq = Math.sin((orb.squashTimer / 0.22) * Math.PI) * 0.34;
+        ctx.rotate(orb.squashAngle || 0);
+        ctx.scale(1 - sq * 0.75, 1 + sq);
+        ctx.rotate(-(orb.squashAngle || 0));
+      }
       if (orbSpr) {
         ctx.drawImage(orbSpr, -orbDrawR, -orbDrawR, orbDrawR * 2, orbDrawR * 2);
       } else {
-        ctx.fillStyle = '#7DD3FC';
+        ctx.fillStyle = '#451A03';
         ctx.beginPath();
-        ctx.arc(0, 0, orbDrawR, 0, TWO_PI);
+        ctx.arc(0, 0, orb.radius, 0, TWO_PI);
         ctx.fill();
       }
-
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, orb.radius * (1.05 + Math.sin(time * 16 + j) * 0.14), 0, TWO_PI);
-      ctx.stroke();
       ctx.restore();
     }
   }
@@ -1874,6 +1961,7 @@
     damagePlayer: damagePlayer,
     applyRelic: applyRelic,
     gainExp: gainExp,
+    grantFreeUpgrade: grantFreeUpgrade,
     chooseUpgrade: chooseUpgrade,
     rerollUpgrades: rerollUpgrades,
     update: update,

@@ -95,6 +95,7 @@
               <div class="skill-slot empty"></div>
             </div>
             <div id="hudPassiveSkills" class="skill-slot-row passive-row" title="被动属性与彩蛋神装"></div>
+            <div id="hudRelicBadges" class="relic-badges-row" aria-label="彩蛋永久圣物加成"></div>
           </div>
         </div>
 
@@ -215,38 +216,49 @@
           <div class="hero-copy">
             <div class="brand-badge">ROGUELIKE 割草生存 · 5分钟快节奏试炼</div>
             <h1 id="startTitle" class="game-title">奶蛙的试炼</h1>
-            <p class="game-subtitle">操控极简火柴人在无尽草地疯狂割草升级，打破铜/银/金宝箱并扛住十二生肖奶黄 Boss 永不消失的围猎，迎接 05:00 终极「大笑奶蛙」（或闯入东北禁区提前踢馆）！</p>
+            <p class="game-subtitle">操控极简火柴人在无尽草地割草冲级（武器可升至 LV.20），打破铜/银/金宝箱、挑战定时登场的 5 位中立彩蛋 Boss，迎战 05:00 全生肖并发「大笑奶蛙」！</p>
           </div>
         </div>
 
         <div class="feature-grid">
           <div class="feature-item">
-            <span class="feat-ico">🌿</span>
+            <span class="feat-ico">🍡</span>
             <div>
-              <strong>割草升级三选一</strong>
-              <p>收割高草丛与小兵掉落经验球，构筑 6 大自动技能与被动神装。</p>
+              <strong>Q萌美食武器 · 20 级成长</strong>
+              <p>6 大软萌美食武器最高可升至 LV.20，支持自选或随机开局，越打越爽！</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="feat-ico">🐮</span>
             <div>
-              <strong>十二生肖持续施压</strong>
-              <p>00:22~04:35 十二生肖奶黄 Boss 接连降临，绝不消失，屏幕红标实时追踪。</p>
+              <strong>十二生肖强韧围猎</strong>
+              <p>00:22~04:35 十二生肖奶黄 Boss 血量翻倍登场、永不消失，屏幕红标实时追踪。</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="feat-ico">🥚</span>
             <div>
-              <strong>中立彩蛋 Boss &amp; 宝箱</strong>
-              <p>探索小地图金点上的豆奶、奶蛋、奶茶、西格玛奶、奶屎（受击反击，击败赢神装），打破青铜/白银/黄金宝箱爆海量经验与血包！</p>
+              <strong>定时中立彩蛋 &amp; 巨额赏金</strong>
+              <p>00:40~03:40 定时现身且永不消失！击败必掉 2~3 大血包 + 海量经验 + 永久圣物 + 免费升级！</p>
             </div>
           </div>
           <div class="feature-item">
             <span class="feat-ico">🐸</span>
             <div>
               <strong>05:00 终极大笑奶蛙</strong>
-              <p>05:00 准时降临（也可直奔东北禁区提前唤醒），半血进入【灭世狂暴大笑】二阶段！</p>
+              <p>精通全 12 生肖并发绝技！半血唤醒魔性狂笑二阶段，血包补给提升至 3 倍！</p>
             </div>
+          </div>
+        </div>
+
+        <div class="weapon-picker-section" id="startWeaponPicker" role="radiogroup" aria-label="选择初始武器">
+          <div class="weapon-picker-title">🎁 选择开局初始武器（Lv.1 独立作战）</div>
+          <div class="weapon-picker-grid" id="weaponPickerGrid">
+            <button type="button" class="weapon-pick-btn active" data-weapon="random">
+              <span class="weapon-pick-ico">🎲</span>
+              <span class="weapon-pick-name">随机开局</span>
+              <span class="weapon-pick-tag">随机抽取 1 件美食武器</span>
+            </button>
           </div>
         </div>
 

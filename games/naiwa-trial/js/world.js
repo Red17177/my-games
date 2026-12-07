@@ -45,11 +45,12 @@
   // 运行时状态与统计
   var grassRespawnTimer = 0;
   var globalMagnetTimer = 0;
-  var medkitSpawnTimer = 36;
+  var medkitSpawnTimer = 24;
   var chestSpawnTimer = 22;
   var nextChestId = 1;
   var lastChestTierId = 'bronze';
-  var MAX_ACTIVE_MEDKITS = 4;
+  var wasFinalBossActive = false;
+  var MAX_ACTIVE_MEDKITS = 6;
   var stats = {
     grassCut: 0,
     coinsCollected: 0,
@@ -59,6 +60,32 @@
 
   function getCfg() {
     return global.NaiwaConfig || {};
+  }
+
+  function isFinalBossBattleActive() {
+    var E = global.NaiwaEnemies;
+    if (E && typeof E.getStats === 'function') {
+      var st = E.getStats();
+      if (st && st.finalBossSpawned && !st.finalBossDefeated) return true;
+    }
+    return false;
+  }
+
+  function getMedkitSpawnSettings() {
+    var cfg = getCfg();
+    var mCfg = (cfg.WORLD && cfg.WORLD.medkit) || {};
+    var isFinal = isFinalBossBattleActive();
+    var mult = isFinal ? (mCfg.finalBossRateMult || 3.0) : (mCfg.normalRateMult || 1.5);
+    var maxActive = isFinal ? (mCfg.finalBossMaxActive || 12) : (mCfg.normalMaxActive || 6);
+    var minInt = (mCfg.baseIntervalMin || 30) / mult;
+    var maxInt = (mCfg.baseIntervalMax || 45) / mult;
+    return {
+      isFinal: isFinal,
+      mult: mult,
+      maxActive: maxActive,
+      intervalMin: minInt,
+      intervalMax: maxInt
+    };
   }
 
   function randRange(min, max) {
@@ -346,9 +373,11 @@
     initGrid(grassGrid);
 
     var cCfg = cfg.CHESTS || wCfg.chests || {};
+    var medSettings = getMedkitSpawnSettings();
     grassRespawnTimer = 0;
     globalMagnetTimer = 0;
-    medkitSpawnTimer = randRange(30, 45);
+    wasFinalBossActive = false;
+    medkitSpawnTimer = randRange(medSettings.intervalMin, medSettings.intervalMax);
     chestSpawnTimer = cCfg.spawnInterval || 22;
     nextChestId = 1;
     lastChestTierId = 'bronze';
@@ -778,12 +807,13 @@
 
   function spawnMedkitNearPlayer(player) {
     if (!player) return null;
-    if (countActiveMedkits() >= MAX_ACTIVE_MEDKITS) return null;
+    var medSettings = getMedkitSpawnSettings();
+    if (countActiveMedkits() >= medSettings.maxActive) return null;
 
     var pos = null;
     for (var tries = 0; tries < 24; tries++) {
       var ang = Math.random() * TWO_PI;
-      var dist = randRange(340, 720);
+      var dist = randRange(300, 660);
       var x = clamp(player.x + Math.cos(ang) * dist, 110, worldWidth - 110);
       var y = clamp(player.y + Math.sin(ang) * dist, 110, worldHeight - 110);
       if (!isBlockedByObstacle(x, y, 26)) {
@@ -792,7 +822,7 @@
       }
     }
     if (!pos) {
-      pos = findSafeSpawnPos(player.x, player.y, 300, 620, 22);
+      pos = findSafeSpawnPos(player.x, player.y, 260, 560, 22);
     }
 
     var item = spawnPickup('medkit', pos.x, pos.y, { value: 0 });
@@ -805,6 +835,35 @@
       spawnBurst(pos.x, pos.y, 8, '#86EFAC', 90, 'dot');
     }
     return item;
+  }
+
+  function spawnArenaMedkits(player, count) {
+    if (!player || !count || count <= 0) return 0;
+    var medSettings = getMedkitSpawnSettings();
+    var spawned = 0;
+    var baseAng = Math.random() * TWO_PI;
+    for (var i = 0; i < count; i++) {
+      if (countActiveMedkits() >= medSettings.maxActive) break;
+      var ang = baseAng + (TWO_PI / count) * i + randRange(-0.22, 0.22);
+      var dist = randRange(230, 420);
+      var x = clamp(player.x + Math.cos(ang) * dist, 110, worldWidth - 110);
+      var y = clamp(player.y + Math.sin(ang) * dist, 110, worldHeight - 110);
+      if (isBlockedByObstacle(x, y, 22)) {
+        var safe = findSafeSpawnPos(player.x, player.y, 210, 440, 20);
+        x = safe.x;
+        y = safe.y;
+      }
+      var item = spawnPickup('medkit', x, y, { value: 0 });
+      if (item) {
+        item.vx = 0;
+        item.vy = 0;
+        item.radius = 15;
+        stats.medkitsSpawned++;
+        spawned++;
+        spawnRing(x, y, 76, '#4ADE80', 4, 0.52);
+      }
+    }
+    return spawned;
   }
 
   /* ========================================================================
@@ -978,10 +1037,15 @@
         }
       }
 
-      // 必定掉落至少 1 个高回血急救血包（无视地图随机上限）
+      // 必定掉落高回血急救血包（按 1.5 倍 / 最终决战 3 倍补给倍率额外增掉）
+      var cfg = getCfg();
+      var mCfg = (cfg.WORLD && cfg.WORLD.medkit) || {};
+      var bonusChance = isFinalBossBattleActive() ? 1.0 : (mCfg.chestBonusChance != null ? mCfg.chestBonusChance : 0.50);
       var medCount = Math.max(1, drops.medkitCount || 1);
+      if (Math.random() < bonusChance) medCount += 1;
+      if (isFinalBossBattleActive()) medCount += 1;
       for (var mi = 0; mi < medCount; mi++) {
-        var mk = spawnPickup('medkit', chest.x + randRange(-22, 22), chest.y + randRange(-22, 22), { value: 0 });
+        var mk = spawnPickup('medkit', chest.x + randRange(-26, 26), chest.y + randRange(-26, 26), { value: 0 });
         if (mk) {
           mk.radius = 15;
           stats.medkitsSpawned++;
@@ -1068,20 +1132,40 @@
       var purpleN = bossCfg.rewardPurpleOrbs || 5;
       var i;
       for (i = 0; i < goldN; i++) {
-        spawnExpOrb(x + randRange(-26, 26), y + randRange(-26, 26), 'gold');
+        spawnExpOrb(x + randRange(-36, 36), y + randRange(-36, 36), 'gold');
       }
       for (i = 0; i < purpleN; i++) {
-        spawnExpOrb(x + randRange(-34, 34), y + randRange(-34, 34), 'purple');
+        spawnExpOrb(x + randRange(-42, 42), y + randRange(-42, 42), 'purple');
       }
-      // 生肖 Boss 额外必掉一颗红心或金币簇
+      // 生肖 Boss 额外必掉回血与金币簇
       if (!isEaster) {
         spawnPickup('heart', x + randRange(-20, 20), y + randRange(-20, 20));
+        if (Math.random() < 0.50) {
+          var smk = spawnPickup('medkit', x + randRange(-24, 24), y + randRange(-24, 24), { value: 0 });
+          if (smk) { smk.radius = 15; stats.medkitsSpawned++; }
+        }
         for (i = 0; i < 3; i++) {
           spawnPickup('coin', x + randRange(-30, 30), y + randRange(-30, 30), { value: 12 });
         }
-      } else if (bossCfg.relic) {
-        // 和平彩蛋 Boss 掉落专属神装球
-        spawnPickup('relic', x, y, { relic: bossCfg.relic, icon: bossCfg.relic.icon });
+      } else {
+        // 中立彩蛋 Boss 丰厚击杀奖励：2~3 个大血包 + 专属永久圣物 Buff
+        var medDrops = bossCfg.medkitDrops || 3;
+        for (i = 0; i < medDrops; i++) {
+          var emAng = (TWO_PI / medDrops) * i;
+          var emk = spawnPickup(
+            'medkit',
+            x + Math.cos(emAng) * 34,
+            y + Math.sin(emAng) * 34,
+            { value: 0 }
+          );
+          if (emk) {
+            emk.radius = 15;
+            stats.medkitsSpawned++;
+          }
+        }
+        if (bossCfg.relic) {
+          spawnPickup('relic', x, y, { relic: bossCfg.relic, icon: bossCfg.relic.icon });
+        }
       }
       return;
     }
@@ -1096,11 +1180,12 @@
 
     spawnExpOrb(x, y, tier);
 
-    // 极小概率小兵顺带掉金币或红心
+    // 小兵额外掉落金币或红心（回血概率按 1.5x / 终战 3x 提升）
     var bonus = Math.random();
-    if (bonus < 0.032) {
+    var heartRate = isFinalBossBattleActive() ? 0.014 : 0.007;
+    if (bonus < 0.030) {
       spawnPickup('coin', x + randRange(-10, 10), y + randRange(-10, 10), { value: 5 });
-    } else if (bonus < 0.036) {
+    } else if (bonus < 0.030 + heartRate) {
       spawnPickup('heart', x, y);
     }
   }
@@ -1252,11 +1337,19 @@
       }
     }
 
-    // 1.5) 每隔 30~45 秒在玩家周围空地随机刷出 1 个红十字急救血包（提升续航容错）
+    // 1.5) 急救血包定时刷新：常规阶段 1.5 倍频率（20~30s，上限 6），终局决战 3 倍频率（10~15s，上限 12）
     if (player && !player.dead) {
+      var medSettings = getMedkitSpawnSettings();
+      if (medSettings.isFinal && !wasFinalBossActive) {
+        wasFinalBossActive = true;
+        medkitSpawnTimer = Math.min(medkitSpawnTimer, 3.5);
+      } else if (!medSettings.isFinal) {
+        wasFinalBossActive = false;
+      }
+
       medkitSpawnTimer -= dt;
       if (medkitSpawnTimer <= 0) {
-        medkitSpawnTimer = randRange(30, 45);
+        medkitSpawnTimer = randRange(medSettings.intervalMin, medSettings.intervalMax);
         spawnMedkitNearPlayer(player);
       }
 
@@ -1728,6 +1821,8 @@
     setTerritoryAwakened: setTerritoryAwakened,
     getActiveMedkits: getActiveMedkits,
     spawnMedkitNearPlayer: spawnMedkitNearPlayer,
+    spawnArenaMedkits: spawnArenaMedkits,
+    getMedkitSpawnSettings: getMedkitSpawnSettings,
     getActiveChests: getActiveChests,
     getChests: getActiveChests,
     spawnChest: spawnChest,
