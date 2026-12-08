@@ -1952,6 +1952,7 @@
      ======================================================================== */
   var minionSpriteCache = {};
   var naigeSpriteCache = {};
+  var dounaiSpriteCache = {};
   var poisonWormCache = {};
   var naichongSpriteCache = {};
   var naichongVisScalesBuf = [];
@@ -3838,6 +3839,256 @@
     }
   }
 
+  function renderDounaiSprite(ctx, r) {
+    ctx.save();
+    ctx.scale(r, r);
+
+    var warmClay = { hi: '#FFF3AA', mid: '#FFE045', warm: '#EFB249', deep: '#B77830' };
+    var faceClay = { hi: '#FFF2A7', mid: '#FFE045', warm: '#F1BC50', deep: '#D28A39' };
+    var chocolate = { hi: '#816045', mid: '#593D2A', warm: '#3F291D', deep: '#271912' };
+
+    // 沿用原本体坐标范围：横向 ±0.665r，纵向约 -0.98r 至 0.94r。
+    for (var side = -1; side <= 1; side += 2) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.fillStyle = clayGrad(ctx, 0.23, 0.75, 0.26, warmClay);
+      ctx.beginPath();
+      ctx.moveTo(0.07, 0.58);
+      ctx.bezierCurveTo(0.14, 0.51, 0.31, 0.54, 0.35, 0.65);
+      ctx.bezierCurveTo(0.37, 0.73, 0.33, 0.79, 0.38, 0.84);
+      ctx.bezierCurveTo(0.45, 0.94, 0.30, 0.94, 0.24, 0.94);
+      ctx.bezierCurveTo(0.12, 0.94, 0.09, 0.91, 0.11, 0.83);
+      ctx.quadraticCurveTo(0.12, 0.73, 0.07, 0.58);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    var neck = ctx.createLinearGradient(0, -0.17, 0, 0.19);
+    neck.addColorStop(0, '#BA792B');
+    neck.addColorStop(0.55, '#E9B345');
+    neck.addColorStop(1, '#FFE045');
+    ctx.fillStyle = neck;
+    ctx.beginPath();
+    ctx.moveTo(-0.13, -0.17);
+    ctx.bezierCurveTo(-0.12, -0.02, -0.12, 0.025, -0.24, 0.10);
+    ctx.lineTo(0.24, 0.10);
+    ctx.bezierCurveTo(0.12, 0.025, 0.12, -0.02, 0.13, -0.17);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = clayGrad(ctx, 0, 0.34, 0.63, warmClay);
+    ctx.beginPath();
+    ctx.moveTo(0, 0.02);
+    ctx.bezierCurveTo(0.22, 0.01, 0.29, 0.08, 0.37, 0.20);
+    ctx.bezierCurveTo(0.46, 0.34, 0.55, 0.57, 0.40, 0.70);
+    ctx.bezierCurveTo(0.26, 0.82, -0.27, 0.82, -0.40, 0.70);
+    ctx.bezierCurveTo(-0.55, 0.57, -0.46, 0.34, -0.37, 0.20);
+    ctx.bezierCurveTo(-0.29, 0.08, -0.22, 0.01, 0, 0.02);
+    ctx.fill();
+
+    var belly = ctx.createRadialGradient(-0.10, 0.31, 0.02, 0, 0.43, 0.43);
+    belly.addColorStop(0, '#FFFCED');
+    belly.addColorStop(0.56, '#FFF6DE');
+    belly.addColorStop(1, '#E9CC91');
+    ctx.fillStyle = belly;
+    ctx.beginPath();
+    ctx.ellipse(0, 0.43, 0.34, 0.235, 0, 0, TWO_PI);
+    ctx.fill();
+
+    for (var arm = -1; arm <= 1; arm += 2) {
+      ctx.save();
+      ctx.scale(arm, 1);
+      var wrist = ctx.createLinearGradient(0.35, 0.31, 0.56, 0.68);
+      wrist.addColorStop(0, '#F0BB47');
+      wrist.addColorStop(0.32, '#FFE368');
+      wrist.addColorStop(0.59, '#E8B957');
+      wrist.addColorStop(0.76, '#9A8060');
+      wrist.addColorStop(0.90, '#66564B');
+      wrist.addColorStop(1, '#45392F');
+      ctx.fillStyle = wrist;
+      ctx.beginPath();
+      ctx.moveTo(0.28, 0.10);
+      ctx.bezierCurveTo(0.39, 0.065, 0.56, 0.22, 0.61, 0.36);
+      ctx.bezierCurveTo(0.665, 0.48, 0.649, 0.59, 0.57, 0.66);
+      ctx.bezierCurveTo(0.50, 0.72, 0.425, 0.67, 0.462, 0.60);
+      ctx.quadraticCurveTo(0.487, 0.56, 0.52, 0.55);
+      ctx.quadraticCurveTo(0.45, 0.575, 0.446, 0.514);
+      ctx.bezierCurveTo(0.45, 0.46, 0.35, 0.22, 0.28, 0.10);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 后脑发片压在双耳与脸的下方，发尾顺着下颌内收。
+    ctx.fillStyle = clayGrad(ctx, -0.015, -0.51, 0.67, chocolate);
+    ctx.beginPath();
+    ctx.moveTo(0.13, -0.91);
+    ctx.bezierCurveTo(0.04, -1.02, -0.30, -1.005, -0.45, -0.81);
+    ctx.bezierCurveTo(-0.62, -0.62, -0.59, -0.33, -0.58, -0.12);
+    ctx.quadraticCurveTo(-0.58, -0.035, -0.46, -0.041);
+    ctx.quadraticCurveTo(-0.02, -0.087, 0.40, -0.044);
+    ctx.quadraticCurveTo(0.54, -0.025, 0.53, -0.12);
+    ctx.bezierCurveTo(0.52, -0.31, 0.65, -0.54, 0.49, -0.77);
+    ctx.bezierCurveTo(0.40, -0.90, 0.24, -0.97, 0.13, -0.91);
+    ctx.fill();
+
+    for (var ear = -1; ear <= 1; ear += 2) {
+      var earX = ear < 0 ? -0.50 : 0.546;
+      var earY = ear < 0 ? -0.394 : -0.393;
+      var earWidth = ear < 0 ? 0.141 : 0.119;
+      ctx.fillStyle = clayGrad(ctx, earX, earY, 0.16, faceClay);
+      ctx.beginPath();
+      ctx.ellipse(earX, earY, earWidth, 0.104, ear * -0.13, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(200, 126, 52, 0.21)';
+      ctx.beginPath();
+      ctx.ellipse(earX + ear * 0.018, earY + 0.01, 0.049, 0.055, ear * -0.18, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = clayGrad(ctx, 0.035, -0.43, 0.59, faceClay);
+    ctx.beginPath();
+    ctx.moveTo(0.016, -0.84);
+    ctx.bezierCurveTo(0.30, -0.84, 0.53, -0.66, 0.54, -0.45);
+    ctx.bezierCurveTo(0.57, -0.22, 0.35, -0.069, 0.057, -0.063);
+    ctx.bezierCurveTo(-0.219, -0.055, -0.465, -0.172, -0.487, -0.40);
+    ctx.bezierCurveTo(-0.52, -0.63, -0.26, -0.85, 0.016, -0.84);
+    ctx.fill();
+
+    // 左缕覆过脸颊，右缕在露出的耳朵上方收束。
+    ctx.fillStyle = clayGrad(ctx, -0.25, -0.67, 0.68, chocolate);
+    ctx.beginPath();
+    ctx.moveTo(0.143, -0.905);
+    ctx.bezierCurveTo(0.046, -1.02, -0.26, -1.012, -0.437, -0.815);
+    ctx.bezierCurveTo(-0.61, -0.627, -0.624, -0.418, -0.579, -0.117);
+    ctx.quadraticCurveTo(-0.565, -0.067, -0.437, -0.071);
+    ctx.bezierCurveTo(-0.486, -0.243, -0.457, -0.47, -0.385, -0.578);
+    ctx.bezierCurveTo(-0.25, -0.752, -0.056, -0.77, 0.109, -0.763);
+    ctx.quadraticCurveTo(0.129, -0.824, 0.143, -0.905);
+    ctx.fill();
+
+    ctx.fillStyle = clayGrad(ctx, 0.31, -0.722, 0.40, chocolate);
+    ctx.beginPath();
+    ctx.moveTo(0.143, -0.905);
+    ctx.bezierCurveTo(0.266, -0.967, 0.475, -0.862, 0.544, -0.68);
+    ctx.bezierCurveTo(0.592, -0.551, 0.575, -0.439, 0.509, -0.391);
+    ctx.bezierCurveTo(0.522, -0.553, 0.312, -0.677, 0.109, -0.763);
+    ctx.quadraticCurveTo(0.129, -0.824, 0.143, -0.905);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(219, 171, 117, 0.21)';
+    ctx.lineWidth = 0.013;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-0.494, -0.604);
+    ctx.bezierCurveTo(-0.389, -0.828, -0.154, -0.939, 0.035, -0.914);
+    ctx.moveTo(0.131, -0.771);
+    ctx.quadraticCurveTo(0.157, -0.821, 0.167, -0.884);
+    ctx.moveTo(0.197, -0.877);
+    ctx.quadraticCurveTo(0.378, -0.886, 0.481, -0.716);
+    ctx.stroke();
+
+    for (var eyeSide = -1; eyeSide <= 1; eyeSide += 2) {
+      ctx.save();
+      ctx.translate(0.031 + eyeSide * 0.209, -0.432);
+      ctx.scale(eyeSide, 1);
+
+      var blush = ctx.createRadialGradient(0.082, 0.105, 0, 0.082, 0.105, 0.090);
+      blush.addColorStop(0, 'rgba(238, 120, 91, 0.41)');
+      blush.addColorStop(1, 'rgba(238, 120, 91, 0)');
+      ctx.fillStyle = blush;
+      ctx.fillRect(-0.008, 0.015, 0.18, 0.18);
+
+      ctx.strokeStyle = '#664128';
+      ctx.lineWidth = 0.021;
+      ctx.beginPath();
+      ctx.moveTo(-0.103, -0.114);
+      ctx.quadraticCurveTo(-0.007, -0.16, 0.091, -0.104);
+      ctx.stroke();
+
+      ctx.fillStyle = clayGrad(ctx, 0, 0.005, 0.111, {
+        hi: '#FFFEF9', mid: '#FFFCF1', warm: '#F4E5D4', deep: '#DABDA4'
+      });
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 0.098, 0.079, 0.06, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.fillStyle = clayGrad(ctx, -eyeSide * 0.008, 0.007, 0.074, {
+        hi: '#785335', mid: '#4D2D1F', warm: '#2A1C17', deep: '#1E1612'
+      });
+      ctx.beginPath();
+      ctx.ellipse(-eyeSide * 0.008, 0.004, 0.063, 0.071, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = '#231814';
+      ctx.beginPath();
+      ctx.ellipse(-eyeSide * 0.008, 0, 0.043, 0.051, 0, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.fillStyle = '#493025';
+      ctx.beginPath();
+      ctx.moveTo(-0.101, 0.009);
+      ctx.bezierCurveTo(-0.084, -0.095, 0.047, -0.107, 0.103, -0.051);
+      ctx.quadraticCurveTo(0.118, -0.04, 0.138, -0.057);
+      ctx.quadraticCurveTo(0.123, -0.021, 0.096, -0.025);
+      ctx.bezierCurveTo(0.047, -0.088, -0.051, -0.08, -0.101, 0.009);
+      ctx.fill();
+
+      ctx.strokeStyle = '#573325';
+      ctx.lineWidth = 0.009;
+      ctx.beginPath();
+      ctx.moveTo(0.086, -0.055);
+      ctx.lineTo(0.099, -0.074);
+      ctx.moveTo(0.053, 0.069);
+      ctx.lineTo(0.066, 0.081);
+      ctx.moveTo(0.078, 0.060);
+      ctx.lineTo(0.087, 0.069);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFEF6';
+      ctx.beginPath();
+      ctx.arc(-eyeSide * 0.024, -0.023, 0.017, 0, TWO_PI);
+      ctx.moveTo(eyeSide * 0.025 + 0.008, 0.027);
+      ctx.arc(eyeSide * 0.025, 0.027, 0.008, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    var nose = ctx.createRadialGradient(0.027, -0.324, 0.006, 0.036, -0.308, 0.068);
+    nose.addColorStop(0, 'rgba(255, 241, 150, 0.88)');
+    nose.addColorStop(0.55, 'rgba(238, 163, 69, 0.29)');
+    nose.addColorStop(1, 'rgba(189, 114, 46, 0)');
+    ctx.fillStyle = nose;
+    ctx.beginPath();
+    ctx.ellipse(0.038, -0.303, 0.060, 0.043, 0, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.strokeStyle = '#9A542C';
+    ctx.lineWidth = 0.014;
+    ctx.beginPath();
+    ctx.moveTo(-0.056, -0.238);
+    ctx.quadraticCurveTo(0.035, -0.194, 0.116, -0.237);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawDounai(ctx, r) {
+    var size = Math.max(4, Math.round(r / 2) * 2);
+    var sprite = dounaiSpriteCache[size];
+    if (!sprite) {
+      sprite = getCachedOffscreen(dounaiSpriteCache, size, Math.ceil(size * 1.03) + 1, function (gctx) {
+        renderDounaiSprite(gctx, size);
+      });
+    }
+    if (sprite) {
+      // 量化只用于缓存；屏幕上的尺寸仍使用实体原半径。
+      var half = sprite.half * r / size;
+      ctx.drawImage(sprite.canvas, -half, -half, half * 2, half * 2);
+    } else {
+      renderDounaiSprite(ctx, r);
+    }
+  }
+
   function drawEasterShape(ctx, id, r, time, facing, boss) {
     var isAlly = !!(boss && boss.isAllyDounai);
     var isRollingNaidan = !!(id === 'naidan' && boss && (boss.naidanRolling === true || boss.state === 'bull_roll' || boss.state === 'rolling'));
@@ -3904,124 +4155,9 @@
     if (facing < 0 && id !== 'naidan') ctx.scale(-1, 1);
 
     switch (id) {
-      case 'dounai': {
-        // 豆奶（严格参考《奶家族谱》重做）：
-        // 标志性深褐/黑色中分头发（包裹头顶与双颊两侧）+ 圆润奶白浅米色小人脸 + 呆萌黑豆眼 + 短手短脚小身板
-        var skinFill = clayGrad(ctx, 0, r * 0.12, r * 0.92, {
-          hi: '#FFFDF6', mid: '#F7E7C6', warm: '#DFC191', deep: '#B89262'
-        });
-        var faceFill = clayGrad(ctx, 0, -r * 0.42, r * 0.48, {
-          hi: '#FFFDF8', mid: '#FAF0D7', warm: '#E5CFA6', deep: '#C5A477'
-        });
-        var hairGrad = ctx.createRadialGradient(-r * 0.16, -r * 0.78, r * 0.08, 0, -r * 0.46, r * 0.66);
-        hairGrad.addColorStop(0, '#46382E');
-        hairGrad.addColorStop(0.45, '#292019');
-        hairGrad.addColorStop(1, '#14100D');
-
-        // 1) 短腿与深褐小鞋脚（站在最底层）
-        drawRoundedCapsule(ctx, -r * 0.19, r * 0.56, -r * 0.21, r * 0.82, r * 0.12, skinFill);
-        drawRoundedCapsule(ctx, r * 0.19, r * 0.56, r * 0.21, r * 0.82, r * 0.12, skinFill);
-        ctx.fillStyle = '#382B20';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.22, r * 0.86, r * 0.13, r * 0.075, 0, 0, TWO_PI);
-        ctx.ellipse(r * 0.22, r * 0.86, r * 0.13, r * 0.075, 0, 0, TWO_PI);
-        ctx.fill();
-
-        // 2) 短短外撇的小手臂
-        drawRoundedCapsule(ctx, -r * 0.34, r * 0.06, -r * 0.56, r * 0.36, r * 0.105, skinFill);
-        drawRoundedCapsule(ctx, r * 0.34, r * 0.06, r * 0.56, r * 0.36, r * 0.105, skinFill);
-
-        // 3) 可爱短胖梨形小身板 + 奶白圆肚皮
-        ctx.fillStyle = skinFill;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.08);
-        ctx.bezierCurveTo(r * 0.34, -r * 0.06, r * 0.5, r * 0.26, r * 0.44, r * 0.56);
-        ctx.bezierCurveTo(r * 0.36, r * 0.72, -r * 0.36, r * 0.72, -r * 0.44, r * 0.56);
-        ctx.bezierCurveTo(-r * 0.5, r * 0.26, -r * 0.34, -r * 0.06, 0, -r * 0.08);
-        ctx.fill();
-
-        ctx.fillStyle = bellyGrad(ctx, 0, r * 0.36, r * 0.34);
-        ctx.beginPath();
-        ctx.ellipse(0, r * 0.36, r * 0.29, r * 0.27, 0, 0, TWO_PI);
-        ctx.fill();
-
-        // 4) 深褐/黑色饱满后脑与双侧包裹发壳（绝不是普通黄球）
-        ctx.fillStyle = hairGrad;
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.98);
-        ctx.bezierCurveTo(r * 0.58, -r * 0.98, r * 0.62, -r * 0.36, r * 0.48, -r * 0.08);
-        ctx.quadraticCurveTo(r * 0.34, -r * 0.04, r * 0.22, -r * 0.1);
-        ctx.lineTo(-r * 0.22, -r * 0.1);
-        ctx.quadraticCurveTo(-r * 0.34, -r * 0.04, -r * 0.48, -r * 0.08);
-        ctx.bezierCurveTo(-r * 0.62, -r * 0.36, -r * 0.58, -r * 0.98, 0, -r * 0.98);
-        ctx.closePath();
-        ctx.fill();
-
-        // 5) 圆润奶白/浅米色小人脸（嵌在深色中分黑发中）
-        ctx.fillStyle = faceFill;
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.39, r * 0.39, r * 0.35, 0, 0, TWO_PI);
-        ctx.fill();
-
-        // 6) 标志性中分刘海（左右对称从头顶正中分开，顺着脸颊两侧弧形包覆）
-        ctx.fillStyle = hairGrad;
-        // 左片中分刘海
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.88);
-        ctx.quadraticCurveTo(-r * 0.08, -r * 0.62, -r * 0.36, -r * 0.44);
-        ctx.quadraticCurveTo(-r * 0.46, -r * 0.26, -r * 0.38, -r * 0.12);
-        ctx.quadraticCurveTo(-r * 0.58, -r * 0.28, -r * 0.52, -r * 0.64);
-        ctx.quadraticCurveTo(-r * 0.44, -r * 0.94, 0, -r * 0.94);
-        ctx.closePath();
-        ctx.fill();
-        // 右片中分刘海
-        ctx.beginPath();
-        ctx.moveTo(0, -r * 0.88);
-        ctx.quadraticCurveTo(r * 0.08, -r * 0.62, r * 0.36, -r * 0.44);
-        ctx.quadraticCurveTo(r * 0.46, -r * 0.26, r * 0.38, -r * 0.12);
-        ctx.quadraticCurveTo(r * 0.58, -r * 0.28, r * 0.52, -r * 0.64);
-        ctx.quadraticCurveTo(r * 0.44, -r * 0.94, 0, -r * 0.94);
-        ctx.closePath();
-        ctx.fill();
-
-        // 头发柔和丝滑高光弧
-        ctx.strokeStyle = 'rgba(255, 245, 225, 0.22)';
-        ctx.lineWidth = Math.max(1.5, r * 0.06);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(-r * 0.16, -r * 0.64, r * 0.22, Math.PI * 1.15, Math.PI * 1.55);
-        ctx.stroke();
-
-        // 7) 呆萌黑眼豆豆 + 小弯眉 + 淡粉腮红 + 乖巧微笑
-        ctx.strokeStyle = '#3B2B1E';
-        ctx.lineWidth = Math.max(1.4, r * 0.05);
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.24, -r * 0.5);
-        ctx.quadraticCurveTo(-r * 0.16, -r * 0.55, -r * 0.08, -r * 0.51);
-        ctx.moveTo(r * 0.08, -r * 0.51);
-        ctx.quadraticCurveTo(r * 0.16, -r * 0.55, r * 0.24, -r * 0.5);
-        ctx.stroke();
-
-        ctx.fillStyle = '#181412';
-        ctx.beginPath();
-        ctx.arc(-r * 0.16, -r * 0.4, r * 0.075, 0, TWO_PI);
-        ctx.arc(r * 0.16, -r * 0.4, r * 0.075, 0, TWO_PI);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.beginPath();
-        ctx.arc(-r * 0.18, -r * 0.42, r * 0.025, 0, TWO_PI);
-        ctx.arc(r * 0.14, -r * 0.42, r * 0.025, 0, TWO_PI);
-        ctx.fill();
-
-        ctx.fillStyle = 'rgba(244, 154, 134, 0.34)';
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.25, -r * 0.3, r * 0.07, r * 0.045, 0, 0, TWO_PI);
-        ctx.ellipse(r * 0.25, -r * 0.3, r * 0.07, r * 0.045, 0, 0, TWO_PI);
-        ctx.fill();
-
-        drawGentleSmile(ctx, 0, -r * 0.24, r * 0.2, r * 0.07, 1.7);
+      case 'dounai':
+        drawDounai(ctx, r);
         break;
-      }
 
       case 'naidan': {
         // 奶蛋：一阶段呆萌平底蛋；二/三阶段放大 + 裂纹/金红战气；双蛋融合巨化双环；
