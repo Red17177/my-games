@@ -812,7 +812,7 @@
         global.NaiwaAudio.playBossAlert('easter');
       }
       if (callbacks.onAlert) {
-        callbacks.onAlert('中立彩蛋', easterCfg.name + ' 现身草地！', easterCfg.alertSub, 'easter');
+        callbacks.onAlert(easterCfg.id === 'dounai' ? '中立 Boss' : '中立彩蛋', easterCfg.name + ' 现身草地！', easterCfg.alertSub, 'easter');
       }
     }
     return boss;
@@ -875,8 +875,8 @@
     boss.damage = 0;
     boss.allyInvulnTimer = 0.65;
     boss.allyAttackTimer = 0.35;
-    boss.shortName = '盟友·豆奶';
-    boss.name = '盟友彩蛋·豆奶';
+    boss.shortName = '豆奶';
+    boss.name = '豆奶';
     if (player && typeof player.moveSpeed === 'number') {
       boss.speed = Math.abs(player.moveSpeed);
     }
@@ -887,16 +887,16 @@
       W.spawnRing(boss.x, boss.y, (boss.radius || 33) * 3.4, '#F472B6', 7, 0.55);
       W.spawnRing(boss.x, boss.y, (boss.radius || 33) * 2.2, '#38BDF8', 5, 0.42);
       W.spawnBurst(boss.x, boss.y, 18, '#F9A8D4', 180, 'dot');
-      W.spawnFloatingText(boss.x, boss.y - (boss.radius || 33) - 18, '💗 豆奶加入我方阵营！', '#F9A8D4', true);
+      W.spawnFloatingText(boss.x, boss.y - (boss.radius || 33) - 18, '豆奶加入战斗！', '#F9A8D4', true);
     }
     if (global.NaiwaAudio && global.NaiwaAudio.playPickup) {
       global.NaiwaAudio.playPickup('relic');
     }
     if (callbacks.onAlert) {
       callbacks.onAlert(
-        '💗 隐藏盟友彩蛋',
-        '🥛 豆奶被敌方误伤，转投主角阵营！',
-        '豆奶成为战斗伙伴（HP ' + baseHp + '），吃奶糖可为其回血；阵亡后将留下双倍粉框圣物！',
+        '战况变化',
+        '豆奶加入了战斗！',
+        '战斗继续。',
         'easter'
       );
     }
@@ -930,7 +930,7 @@
     if (W) {
       W.spawnRing(ally.x, ally.y, (ally.radius || 33) * 4.0, '#F472B6', 9, 0.62);
       W.spawnBurst(ally.x, ally.y, 26, '#F9A8D4', 220, 'dot');
-      W.spawnFloatingText(ally.x, ally.y - (ally.radius || 33) - 16, '💗 盟友豆奶陨落！双倍羁绊传承！', '#F9A8D4', true);
+      W.spawnFloatingText(ally.x, ally.y - (ally.radius || 33) - 16, '全伤+32% / 冷却-16%', '#F9A8D4', true);
     }
     if (callbacks.onScreenShake) callbacks.onScreenShake(9);
     var S = global.NaiwaSkills;
@@ -939,12 +939,12 @@
     } else if (S && typeof S.applyRelic === 'function') {
       var fallenRelic = (ally.cfg && ally.cfg.ally && ally.cfg.ally.fallenRelic) || {
         id: 'relic_dounai',
-        name: '双倍豆奶圣杯',
+        name: '豆奶圣杯',
         icon: '💗',
         doubled: true,
         pinkFrame: true,
-        desc: '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%',
-        badgeText: '💗 全伤+32%/冷却-16%',
+        desc: '全伤+32% / 冷却-16%',
+        badgeText: '全伤+32%/冷却-16%',
         bannerSummary: '全伤+32% / 冷却-16%',
         effects: { damageMultAdd: 0.32, cooldownReduceAdd: 0.16 }
       };
@@ -952,9 +952,9 @@
     }
     if (callbacks.onAlert) {
       callbacks.onAlert(
-        '💗 双倍羁绊传承',
-        '🥛 盟友豆奶英勇阵亡！获得双倍粉框圣物！',
-        '永久效果升级：全伤害 +32% / 技能冷却 -16%！',
+        '豆奶倒下',
+        '全伤+32% / 冷却-16%',
+        '全伤害 +32% / 技能冷却 -16%',
         'easter'
       );
     }
@@ -1015,7 +1015,7 @@
     var p = Math.max(1, Math.min(3, Math.floor(targetPhase || 1)));
     var prevPhase = boss.naidanPhase || 1;
     var baseR = boss.naidanBaseRadius || cfg.radius || 35;
-    var fusionScale = boss.isFusedNaidan ? (fCfg.scaleMult || 2.0) : 1.0;
+    var isFused = !!boss.isFusedNaidan;
 
     var phaseScale = 1.0;
     var spdMult = 1.0;
@@ -1032,7 +1032,14 @@
 
     boss.naidanPhase = p;
     boss.naidanDmgMult = dmgMult;
-    var newR = Math.round(baseR * phaseScale) * fusionScale;
+    if (isFused) {
+      phaseScale = p === 1
+        ? (fCfg.scaleMult != null ? fCfg.scaleMult : 1.50)
+        : (p === 2
+          ? (fCfg.phase2Scale != null ? fCfg.phase2Scale : 1.72)
+          : (fCfg.phase3Scale != null ? fCfg.phase3Scale : 1.95));
+    }
+    var newR = isFused ? baseR * phaseScale : Math.round(baseR * phaseScale);
     boss.targetRadius = newR;
     boss.radius = newR;
     if (!boss.peaceful) {
@@ -1139,7 +1146,7 @@
       callbacks.onAlert(
         '🥚 双蛋融合进化',
         '两只奶蛋融合成【巨型融合奶蛋】！',
-        '合并双方剩余生命，体型翻倍并继承最快觉醒进度！死亡爆炸可造成 80% 当前生命值伤害！',
+        '合并双方剩余生命，融合体型提升并继承最快觉醒进度！死亡爆炸可造成 80% 当前生命值伤害！',
         'rage'
       );
     }
@@ -2987,13 +2994,14 @@
       boss.fusionGrowTime = 0;
       var heal = Math.min(boss.maxHp - boss.hp, boss.maxHp * tf.fusionHeal);
       boss.hp += heal;
-      boss.timers.trueSummon = Math.max(0, boss.timers.trueSummon - 1);
+      var summonInterval = Math.max(3, tf.summonCooldown - boss.fusions * 2);
+      boss.timers.trueSummon = Math.max(0, Math.min(summonInterval, boss.timers.trueSummon - 2));
       if (W) {
         W.spawnRing(boss.x, boss.y, boss.fusionTargetRadius * 1.65, '#FFD447', 10, 0.60);
         W.spawnBurst(boss.x, boss.y, 28, '#FF9D4D', 240, 'dot');
         W.spawnFloatingText(boss.x, boss.y - boss.radius, '+' + Math.ceil(heal) + ' HP', '#9EF39B', true);
       }
-      if (callbacks.onAlert) callbacks.onAlert('兄弟融合', '🔥 ' + soul.name + '融入大笑奶蛙！', '体型暴涨、回血，生肖召唤冷却缩短 1 秒！', 'rage');
+      if (callbacks.onAlert) callbacks.onAlert('兄弟融合', '🔥 ' + soul.name + '融入大笑奶蛙！', '体型成长、回血，生肖召唤大幅加速（-2秒）！', 'rage');
       if (callbacks.onScreenShake) callbacks.onScreenShake(13);
     }
   }
@@ -4465,7 +4473,7 @@
     var aim = boss.aimAngle;
     boss.timers.trueSummon -= dt;
     if (boss.timers.trueSummon <= 0) {
-      boss.timers.trueSummon += tf.summonCooldown - (boss.fusions || 0);
+      boss.timers.trueSummon += Math.max(3, tf.summonCooldown - (boss.fusions || 0) * 2);
       queueRearZodiacs(boss, Math.random() < 0.5 ? 1 : 2, true);
     }
     boss.timers.trueCombo -= dt;
@@ -5613,7 +5621,7 @@
         sonicProj.homing = bCfg.homing !== false;
         sonicProj.homingTurnRate = bCfg.sonicHomingTurnRate != null ? bCfg.sonicHomingTurnRate : 2.8;
         sonicProj.speed = sSpd;
-        sonicProj.invertControlDuration = bCfg.sonicInvertDuration != null ? bCfg.sonicInvertDuration : 2.8;
+        sonicProj.invertControlDuration = bCfg.sonicInvertDuration != null ? bCfg.sonicInvertDuration : 1.0;
         if (W) {
           W.spawnRing(sx, sy, 78, '#FFFFFF', 5, 0.24);
           W.spawnBurst(sx, sy, 10, '#F8FAFC', 220, 'dot');
@@ -5622,7 +5630,7 @@
       return;
     }
     if (boss.state === 'chase' && boss.timers.sonic <= 0 && dist >= 140 && dist <= 860) {
-      boss.timers.sonic = bCfg.sonicCooldown != null ? bCfg.sonicCooldown : 9.2;
+      boss.timers.sonic = bCfg.sonicCooldown != null ? bCfg.sonicCooldown : 12.0;
       boss.state = 'sonic_windup';
       boss.stateTimer = bCfg.sonicWindup != null ? bCfg.sonicWindup : 0.45;
       boss.jumpHeight = 0;
@@ -6333,7 +6341,9 @@
     var useBurrow = Math.random() < 0.45 && player && Math.hypot(player.x - burrow.x, player.y - burrow.y) < 1100;
     var anchorX = useBurrow ? burrow.x : tailSeg.x;
     var anchorY = useBurrow ? burrow.y : tailSeg.y;
-    var spawnRadius = (boostedCfg.radius || 38) * (isFusedNaidan ? (fusion.scaleMult || 2) : 1);
+    var spawnRadius = (boostedCfg.radius || 38) * (isFusedNaidan
+      ? (fusion.scaleMult != null ? fusion.scaleMult : 1.50)
+      : 1);
     var pos = (W && W.findSafeSpawnPos)
       ? W.findSafeSpawnPos(anchorX, anchorY, 40, 140, spawnRadius)
       : { x: anchorX, y: anchorY };
@@ -8095,7 +8105,7 @@
           applyPlayerSlow(player, ep.slowDuration, ep.slowFactor);
           if (W) W.spawnRing(player.x, player.y, 32, '#BAE6FD', 3, 0.55);
         }
-        if (projHitPlayer && (ep.type === 'kangaroo_sonic' || ep.projKind === 'kangaroo_sonic' || (ep.invertControlDuration || 0) > 0)) {
+        if (projHitPlayer && (ep.type === 'kangaroo_sonic' || ep.projKind === 'kangaroo_sonic')) {
           if (global.NaiwaAudio && global.NaiwaAudio.playKangarooVoice) {
             global.NaiwaAudio.playKangarooVoice();
           }

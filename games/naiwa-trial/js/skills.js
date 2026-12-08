@@ -994,10 +994,10 @@
       var baseFx = base.effects || {};
       var dmgAdd = Number(((baseFx.damageMultAdd != null ? baseFx.damageMultAdd : 0.16) * 2).toFixed(4));
       var cdAdd = Number(((baseFx.cooldownReduceAdd != null ? baseFx.cooldownReduceAdd : 0.08) * 2).toFixed(4));
-      var toastMsg = o.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%';
+      var toastMsg = o.toastText || '全伤+32% / 冷却-16%';
       base.id = 'relic_dounai';
       base.sourceId = 'dounai';
-      base.name = o.name || '双倍豆奶圣杯';
+      base.name = o.name || '豆奶圣杯';
       base.icon = o.icon || '💗';
       base.doubled = true;
       base.pinkFrame = o.pinkFrame !== false;
@@ -1026,7 +1026,7 @@
         W.spawnFloatingText(
           player.x,
           player.y - 34,
-          applied.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%',
+          applied.toastText || '全伤+32% / 冷却-16%',
           '#F9A8D4',
           true
         );

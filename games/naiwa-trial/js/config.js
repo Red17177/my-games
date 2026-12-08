@@ -850,7 +850,7 @@
   var EASTER_BOSSES = [
     {
       id: 'dounai',
-      name: '中立彩蛋·豆奶',
+      name: '中立 Boss·豆奶',
       shortName: '豆奶',
       tier: 'easter_neutral',
       neutral: true,
@@ -876,7 +876,7 @@
       freeUpgradeChoices: 1,
       rewardGoldOrbs: 14,
       rewardPurpleOrbs: 10,
-      alertSub: '一档彩蛋「豆奶」降临西北草坡！击败必得【全伤害 +16% & 冷却 -8%】+ 2 大血包 + 免费升级！',
+      alertSub: '豆奶现身西北草坡！击败可获得【全伤害 +16% & 冷却 -8%】、2 个大血包与 1 次免费升级！',
       relic: {
         id: 'relic_dounai',
         name: '豆奶圣杯',
@@ -900,12 +900,12 @@
         pinkFrame: true,               // 粉色边框特殊视觉标识
         fallenRelic: {
           id: 'relic_dounai_double',
-          name: '粉色双倍豆奶圣杯',
+          name: '豆奶圣杯',
           icon: '🥛',
           pinkFrame: true,
-          desc: '【豆奶羁绊遗志】双倍祝福！全伤害 +32%，技能冷却 -16%',
-          badgeText: '💗🥛 伤害+32%/冷却-16%',
-          bannerSummary: '全伤害+32% / 冷却-16%（双倍羁绊）',
+          desc: '全伤害 +32%，技能冷却 -16%',
+          badgeText: '伤害+32%/冷却-16%',
+          bannerSummary: '全伤害+32% / 冷却-16%',
           effects: { damageMultAdd: 0.32, cooldownReduceAdd: 0.16 }
         }
       }
@@ -1026,7 +1026,9 @@
         distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
         distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
         hpMult: 2.0,                   // 奶虫召唤的合体奶蛋额外血量倍率
-        scaleMult: 2.0,                // 融合体型 ×2
+        scaleMult: 1.50,               // 融合一阶段体型为单蛋基准的 1.50 倍
+        phase2Scale: 1.72,             // 融合二阶段为单蛋基准的 1.72 倍
+        phase3Scale: 1.95,             // 融合三阶段为单蛋基准的 1.95 倍
         inheritFastestAwakening: true, // 继承最快觉醒进度
         deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
         deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
@@ -1440,13 +1442,13 @@
       hp: 412500,
       speed: 162,
       contactDamage: 40,
-      sonicCooldown: 9.2,
+      sonicCooldown: 12.0,
       sonicWindup: 0.45,
       sonicSpeed: 980,
       sonicDamage: 15,
       sonicRadius: 16,
       sonicRange: 1180,
-      sonicInvertDuration: 2.8,
+      sonicInvertDuration: 1.0,
       homing: true,
       sonicHoming: true,
       sonicHomingTurnRate: 2.8,

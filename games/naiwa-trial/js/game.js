@@ -610,7 +610,7 @@
         if (rSlot) {
           rSlot.classList.toggle('relic-pink', isPinkRelic);
           if (isPinkRelic) {
-            rSlot.title = (rel.name || '双倍豆奶圣杯') + '：' + (rel.toastText || rel.desc || '全伤+32% / 冷却-16%');
+            rSlot.title = (rel.name || '豆奶圣杯') + '：' + (rel.toastText || rel.desc || '全伤+32% / 冷却-16%');
           }
         }
         if (isPinkRelic) {
