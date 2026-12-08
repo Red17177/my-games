@@ -4092,7 +4092,7 @@
   function drawEasterShape(ctx, id, r, time, facing, boss) {
     var isAlly = !!(boss && boss.isAllyDounai);
     var isRollingNaidan = !!(id === 'naidan' && boss && (boss.naidanRolling === true || boss.state === 'bull_roll' || boss.state === 'rolling'));
-    var bob = isRollingNaidan ? 0 : Math.sin(time * 6.5) * (r * 0.07);
+    var bob = isRollingNaidan || (boss && boss.roosterEggLocked) ? 0 : Math.sin(time * 6.5) * (r * 0.07);
 
     ctx.save();
     ctx.translate(0, bob);
@@ -7751,6 +7751,13 @@
       ctx.fillRect(-barW * 0.5, barY, barW, barH);
       ctx.fillStyle = isEaster ? '#FACC15' : '#EF4444';
       ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+      if (boss.roosterEggLocked) {
+        ctx.font = '700 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText('沉睡', 0, barY - 3);
+      }
     }
 
     ctx.restore();

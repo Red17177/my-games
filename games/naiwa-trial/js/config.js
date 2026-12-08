@@ -844,7 +844,7 @@
 
   /* ------------------------------------------------------------------------
      【三阶梯队】5 位中立彩蛋 Boss（按时间错峰刷新 · 永不消失 · 巨额奖励）
-     - 00:50 豆奶 | 01:55 奶蛋 | 03:15 奶茶 | 04:35 奶屎 | 05:50 西格玛奶
+     - 00:50 豆奶 | 01:55 奶茶 | 03:15 奶蛋 | 04:35 奶屎 | 05:50 西格玛奶
      - 刷新后永不自动消失，击败必掉 2~3 大血包 + 巨量经验 + 永久 Buff 圣物 + 1 次免费升级选择
      ------------------------------------------------------------------------ */
   var EASTER_BOSSES = [
@@ -911,79 +911,6 @@
       }
     },
     {
-      id: 'naidan',
-      name: '中立彩蛋·奶蛋',
-      shortName: '奶蛋',
-      tier: 'easter_neutral',
-      neutral: true,
-      aggroOnHit: true,
-      neverDespawn: true,
-      spawnTime: 115,       // 01:55
-      spawnZoneName: '西南暖阳花田',
-      spawnPos: { x: 2050, y: 3950 },
-      radius: 35,
-      hp: 62000,            // 中后期强化
-      wanderSpeed: 70,
-      aggroSpeed: 162,
-      fleeSpeed: 162,
-      fleeDetectRadius: 260,
-      deaggroRadius: 1250,
-      damage: 50,
-      counterDamage: 50,
-      counterType: 'shell_slam',
-      attackCooldown: 3.3,
-      chargeSpeed: 420,
-      chargeWindup: 0.74,
-      chargeDuration: 0.76,
-      ringRadius: 180,
-      medkitDrops: 3,
-      freeUpgradeChoices: 1,
-      rewardGoldOrbs: 18,
-      rewardPurpleOrbs: 12,
-      alertSub: '二档高坦彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +30% & 常驻减伤 12%】+ 3 大血包 + 免费升级！',
-      relic: {
-        id: 'relic_naidan',
-        name: '不碎奶蛋壳',
-        icon: '🥚',
-        desc: '【奶蛋永久祝福】最大生命值 +30%，常驻受到伤害降低 12%',
-        badgeText: '🥚 生命+30%/减伤12%',
-        bannerSummary: '最大生命+30% / 常驻减伤12%',
-        effects: { maxHpMultAdd: 0.30, damageReduceAdd: 0.12 }
-      },
-      // 奶蛋三阶段觉醒 + 死亡巨爆 + 双蛋融合机制配置
-      awakening: {
-        phase2Time: 20,                // 激活 20s 进二阶段
-        phase2SpeedMult: 1.25,         // 移速 +25%
-        phase2DamageMult: 1.30,        // 伤害 +30%
-        phase2Scale: 1.22,             // 体型 ×1.22
-        phase3Time: 50,                // 再过 30s（总 50s）进三阶段
-        phase3HealPct: 0.50,           // 进三阶段回血 50% 最大生命
-        phase3Scale: 1.45,             // 体型再放大至 ×1.45
-        phase3SpeedMult: 1.42,         // 三阶段常态移速提升
-        phase3ExtraDamageMult: 1.25,   // 普通技能伤较二阶段再 +25%
-        phase3SkillDamageMult: 1.625,  // 综合技能伤害倍率 (1.30 × 1.25)
-        bullRollCooldown: 4.2,         // 三阶段高速野牛式冲撞/滚动冷却
-        bullRollWindup: 0.55,          // 冲撞短蓄力
-        bullRollSpeed: 560,            // 高速滚动冲撞不遇停
-        bullRollDuration: 1.15,        // 不遇停持续滚动时长
-        bullRollKnockback: 420,        // 命中击退主角力度
-        bullRollDamageMult: 1.20       // 野牛冲撞伤害倍率
-      },
-      deathBlast: {
-        radius: 260,                   // 普通死亡瞬间大爆半径 260px
-        playerCurrentHpPct: 0.50       // 伤害等于主角当时血量的 50%
-      },
-      fusion: {
-        distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
-        distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
-        hpMult: 2.0,                   // 融合血量 ×2
-        scaleMult: 2.0,                // 融合体型 ×2
-        inheritFastestAwakening: true, // 继承最快觉醒进度
-        deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
-        deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
-      }
-    },
-    {
       id: 'naicha',
       name: '中立彩蛋·奶茶',
       shortName: '奶茶',
@@ -991,36 +918,36 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 195,       // 03:15
+      spawnTime: 115,       // 01:55
       spawnZoneName: '正南蜜糖草坪',
       spawnPos: { x: 3450, y: 4150 },
       radius: 36,
-      hp: 115000,           // 中后期加强 ~2.6x
+      hp: 50000,
       wanderSpeed: 76,
-      aggroSpeed: 170,
+      aggroSpeed: 158,
       fleeSpeed: 170,
       fleeDetectRadius: 275,
       deaggroRadius: 1300,
-      damage: 58,
-      counterDamage: 58,
+      damage: 46,
+      counterDamage: 46,
       counterType: 'boba_barrage',
       attackCooldown: 2.9,
       projectileCount: 4,   // 严格限弹 <= 4
       projectileSpeed: 335,
       acidPoolDuration: 4.8,
-      medkitDrops: 3,
+      medkitDrops: 2,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 22,
-      rewardPurpleOrbs: 14,
-      alertSub: '二档灵动彩蛋「奶茶」降临正南草坪！击败必得【冷却 -15% & 移速 +14% & 回血40%】+ 3 大血包 + 免费升级！',
+      rewardGoldOrbs: 16,
+      rewardPurpleOrbs: 10,
+      alertSub: '二档灵动彩蛋「奶茶」降临正南草坪！击败必得【冷却 -12% & 移速 +10% & 回复 30% 最大生命】+ 2 大血包 + 免费升级！',
       relic: {
         id: 'relic_naicha',
         name: '满杯珍珠奶茶',
         icon: '🧋',
-        desc: '【奶茶永久祝福】全技能冷却缩减 -15%，移速 +14%，立刻回复 40% 生命',
-        badgeText: '🧋 冷却-15%/移速+14%',
-        bannerSummary: '冷却-15% / 移速+14% / 回血40%',
-        effects: { cooldownReduceAdd: 0.15, speedMultAdd: 0.14, instantHealPct: 0.40 }
+        desc: '【奶茶永久祝福】全技能冷却减免 +12%，移速 +10%，立即回复 30% 最大生命',
+        badgeText: '🧋 冷却-12%/移速+10%',
+        bannerSummary: '冷却-12% / 移速+10% / 回复30%最大生命',
+        effects: { cooldownReduceAdd: 0.12, speedMultAdd: 0.10, instantHealPct: 0.30 }
       },
       // 奶茶香气光环：范围内敌怪狂暴（移速 +25%、伤害 +22%、略微提升血量与缓回）
       aromaAura: {
@@ -1031,6 +958,78 @@
         regenPctPerSec: 0.015,         // 范围内敌怪每秒缓回 1.5% 最大生命
         regenFlatPerSec: 4,            // 缓回保底 4 HP/s
         color: '#fbbf24'
+      }
+    },
+    {
+      id: 'naidan',
+      name: '中立彩蛋·奶蛋',
+      shortName: '奶蛋',
+      tier: 'easter_neutral',
+      neutral: true,
+      aggroOnHit: true,
+      neverDespawn: true,
+      spawnTime: 195,       // 03:15
+      spawnZoneName: '西南暖阳花田',
+      spawnPos: { x: 2050, y: 3950 },
+      radius: 35,
+      hp: 112000,
+      wanderSpeed: 70,
+      aggroSpeed: 170,
+      fleeSpeed: 162,
+      fleeDetectRadius: 260,
+      deaggroRadius: 1250,
+      damage: 58,
+      counterDamage: 58,
+      counterType: 'shell_slam',
+      attackCooldown: 3.3,
+      chargeSpeed: 420,
+      chargeWindup: 0.74,
+      chargeDuration: 0.76,
+      ringRadius: 180,
+      medkitDrops: 3,
+      freeUpgradeChoices: 1,
+      rewardGoldOrbs: 22,
+      rewardPurpleOrbs: 14,
+      alertSub: '三档高坦彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +32% & 常驻减伤 14%】+ 3 大血包 + 免费升级！',
+      relic: {
+        id: 'relic_naidan',
+        name: '不碎奶蛋壳',
+        icon: '🥚',
+        desc: '【奶蛋永久祝福】最大生命值 +32%，常驻受到伤害降低 14%',
+        badgeText: '🥚 生命+32%/减伤14%',
+        bannerSummary: '最大生命+32% / 常驻减伤14%',
+        effects: { maxHpMultAdd: 0.32, damageReduceAdd: 0.14 }
+      },
+      // 奶蛋三阶段觉醒 + 死亡巨爆 + 双蛋融合机制配置
+      awakening: {
+        phase2Time: 20,                // 激活 20s 进二阶段
+        phase2SpeedMult: 1.25,         // 移速 +25%
+        phase2DamageMult: 1.30,        // 伤害 +30%
+        phase2Scale: 1.22,             // 体型 ×1.22
+        phase3Time: 55,                // 激活后总计 55s（进入二阶段后 35s）
+        phase3Scale: 1.45,             // 体型再放大至 ×1.45
+        phase3SpeedMult: 1.42,         // 三阶段常态移速提升
+        phase3ExtraDamageMult: 1.25,   // 普通技能伤较二阶段再 +25%
+        phase3SkillDamageMult: 1.625,  // 综合技能伤害倍率 (1.30 × 1.25)
+        bullRollCooldown: 4.2,         // 三阶段奶蛋冲击冷却
+        bullRollWindup: 0.55,          // 冲撞短蓄力
+        bullRollSpeed: 560,            // 高速滚动冲撞不遇停
+        bullRollDuration: 1.15,        // 不遇停持续滚动时长
+        bullRollKnockback: 420,        // 命中击退主角力度
+        bullRollDamageMult: 1.20       // 奶蛋冲击伤害倍率
+      },
+      deathBlast: {
+        radius: 260,                   // 普通死亡瞬间大爆半径 260px
+        playerCurrentHpPct: 0.50       // 伤害等于主角当时血量的 50%
+      },
+      fusion: {
+        distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
+        distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
+        hpMult: 2.0,                   // 奶虫召唤的合体奶蛋额外血量倍率
+        scaleMult: 2.0,                // 融合体型 ×2
+        inheritFastestAwakening: true, // 继承最快觉醒进度
+        deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
+        deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
       }
     },
     {
@@ -1546,8 +1545,8 @@
       candyDropChance: 0.28,      // 小概率额外掉 1 颗奶糖
       scaling: {
         dounai:    { hpMult: 6.20, dmgMult: 1.35, speedMult: 1.12 }, // ~162,750 HP
-        naidan:    { hpMult: 3.10, dmgMult: 1.25, speedMult: 1.10 }, // ~192,200 HP
-        naicha:    { hpMult: 1.65, dmgMult: 1.15, speedMult: 1.10 }, // ~189,750 HP
+        naidan:    { hpMult: 1.72, dmgMult: 1.25, speedMult: 1.10 }, // 192,640 HP，合体后 385,280 HP
+        naicha:    { hpMult: 3.80, dmgMult: 1.32, speedMult: 1.12 }, // 190,000 HP
         naishi:    { hpMult: 1.35, dmgMult: 1.12, speedMult: 1.08 }, // ~209,250 HP
         sigma_nai: { hpMult: 1.12, dmgMult: 1.12, speedMult: 1.08 }  // ~240,800 HP
       }

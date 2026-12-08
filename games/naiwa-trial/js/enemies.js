@@ -28,6 +28,10 @@
   var naishiDefeated = false;
   var poopMerge = null;
   var pendingRoosterNaidans = [];
+  var regularNaidan = null;
+  var roosterEgg = null;
+  var regularNaidanUnlockTriggered = false;
+  var roosterEggDiedUnactivated = false;
   var allyDounai = null;
   var naidanRelicGranted = false;
   var brotherSouls = [];
@@ -218,6 +222,10 @@
     naishiDefeated = false;
     poopMerge = null;
     pendingRoosterNaidans = [];
+    regularNaidan = null;
+    roosterEgg = null;
+    regularNaidanUnlockTriggered = false;
+    roosterEggDiedUnactivated = false;
     allyDounai = null;
     naidanRelicGranted = false;
     brotherSouls = [];
@@ -323,7 +331,6 @@
     };
 
     ensureSleepingFinalEntity();
-    // 5 位中立彩蛋 Boss 改为按 00:40 / 01:25 / 02:10 / 02:55 / 03:40 定时错峰刷出
   }
 
   function ensureSleepingFinalEntity() {
@@ -710,6 +717,7 @@
     var W = global.NaiwaWorld;
     var o = opts || {};
     var r = easterCfg.radius || 34;
+    var hp = easterCfg.hp * (o.isRoosterEgg ? 2 : 1);
     var anchorX = o.homeX != null ? o.homeX : (player ? player.x + 650 : 1450);
     var anchorY = o.homeY != null ? o.homeY : (player ? player.y - 320 : 1450);
     var pos = o.pos || (W && W.findSafeSpawnPos
@@ -728,13 +736,15 @@
       aggroed: false,
       isMergedNaishi: !!o.isMergedNaishi,
       isNaichongSummon: !!o.isNaichongSummon,
-      fromRooster: !!o.fromRooster,
+      isRegularNaidan: !!o.isRegularNaidan,
+      isRoosterEgg: !!o.isRoosterEgg,
+      roosterEggLocked: !!o.isRoosterEgg,
       isAllyDounai: false,
       allyInvulnTimer: 0,
       allyAttackTimer: 0.4,
       naidanPhase: 1,
       naidanAwakenTimer: 0,
-      isFusedNaidan: false,
+      isFusedNaidan: !!o.isFusedNaidan,
       isMergedNaidan: false,
       naidanRolling: false,
       naidanRollAngle: 0,
@@ -761,8 +771,8 @@
       radius: easterCfg.radius || 28,
       targetRadius: easterCfg.radius || 28,
       bodyScale: easterCfg.bodyScale || 1,
-      hp: easterCfg.hp,
-      maxHp: easterCfg.hp,
+      hp: hp,
+      maxHp: hp,
       speed: Math.min(34, easterCfg.wanderSpeed || 28),
       damage: 0, // 中立彩蛋 Boss 未激怒前绝不主动攻击或碰伤玩家；受击后转为高危反击
       weight: 6,
@@ -792,7 +802,9 @@
       dead: false
     };
     enemies.push(boss);
-    if (!boss.isMergedNaishi && !boss.isNaichongSummon && !boss.fromRooster) spawnedEasterMap[boss.typeId] = true;
+    if (boss.isRegularNaidan) regularNaidan = boss;
+    if (boss.isRoosterEgg) roosterEgg = boss;
+    if (!boss.isMergedNaishi && !boss.isNaichongSummon && !boss.isRoosterEgg) spawnedEasterMap[boss.typeId] = true;
     if (boss.typeId === 'naishi' && !boss.isNaichongSummon) naishiBoss = boss;
 
     if (!o.silent) {
@@ -808,6 +820,7 @@
 
   function enrageEasterBoss(boss, fromTerritoryProvocation) {
     if (!boss || boss.dead || boss.bossCategory !== 'easter' || !boss.peaceful || boss.isAllyDounai) return false;
+    if (boss.roosterEggLocked) return false;
     var cfg = boss.cfg || {};
     boss.peaceful = false;
     boss.aggroed = true;
@@ -826,10 +839,12 @@
     var W = global.NaiwaWorld;
     if (W) {
       W.spawnRing(boss.x, boss.y, (boss.radius || 35) * 3.2, '#FF2A5F', 6, 0.45);
-      W.spawnFloatingText(boss.x, boss.y - (boss.radius || 35) - 14, '💢 暴怒反击！', '#FF4D6D', true);
+      W.spawnFloatingText(boss.x, boss.y - (boss.radius || 35) - 14,
+        boss.isRoosterEgg ? '🥚 感应共鸣！奶鸡遗留的巨型奶蛋苏醒了！' : '💢 暴怒反击！',
+        boss.isRoosterEgg ? '#FEF08A' : '#FF4D6D', true);
     }
 
-    if (!fromTerritoryProvocation) {
+    if (!fromTerritoryProvocation && !boss.isRoosterEgg) {
       if (global.NaiwaAudio && global.NaiwaAudio.playBossAlert) {
         global.NaiwaAudio.playBossAlert('rage');
       }
@@ -1017,7 +1032,7 @@
 
     boss.naidanPhase = p;
     boss.naidanDmgMult = dmgMult;
-    var newR = Math.round(baseR * phaseScale * fusionScale);
+    var newR = Math.round(baseR * phaseScale) * fusionScale;
     boss.targetRadius = newR;
     boss.radius = newR;
     if (!boss.peaceful) {
@@ -1035,14 +1050,17 @@
         }
         if (callbacks.onScreenShake) callbacks.onScreenShake(6);
       } else if (p >= 3) {
-        var healPct = aw.phase3HealPct != null ? aw.phase3HealPct : 0.50;
-        var healAmt = Math.round((boss.maxHp || 1) * healPct);
+        var healAmt = Math.round(boss.maxHp / 3);
+        var hpBeforeHeal = boss.hp;
         boss.hp = Math.min(boss.maxHp, boss.hp + healAmt);
         if (W) {
           W.spawnRing(boss.x, boss.y, newR * 3.6, '#EF4444', 10, 0.65);
           W.spawnRing(boss.x, boss.y, newR * 2.4, '#FACC15', 7, 0.48);
           W.spawnBurst(boss.x, boss.y, 28, '#FB923C', 250, 'dot');
-          W.spawnFloatingText(boss.x, boss.y - newR - 18, '🔥 奶蛋三阶段狂暴！回血50%！', '#FF4D6D', true);
+          W.spawnFloatingText(boss.x, boss.y - newR - 18, '🔥 奶蛋三阶段狂暴！', '#FF4D6D', true);
+          if (boss.hp > hpBeforeHeal) {
+            W.spawnFloatingText(boss.x, boss.y - newR - 42, '+' + (boss.hp - hpBeforeHeal) + ' HP', '#86EFAC', true);
+          }
         }
         if (global.NaiwaAudio && global.NaiwaAudio.playBossAlert) {
           global.NaiwaAudio.playBossAlert('rage');
@@ -1052,7 +1070,7 @@
           callbacks.onAlert(
             '🔥 奶蛋三阶段觉醒',
             '🥚 ' + (boss.isFusedNaidan ? '巨型融合奶蛋' : '奶蛋') + ' 进入狂暴滚撞形态！',
-            '瞬间回复 50% 生命并发动不遇停野牛冲撞，注意横向躲避！',
+            '瞬间回复约三分之一最大生命并发动奶蛋冲击，注意横向躲避！',
             'rage'
           );
         }
@@ -1060,91 +1078,75 @@
     }
   }
 
-  function checkNaidanFusion() {
-    var candidates = [];
-    for (var i = 0; i < enemies.length; i++) {
-      var e = enemies[i];
-      if (!e || e.dead || e.bossCategory !== 'easter' || e.typeId !== 'naidan') continue;
-      if (e.isNaichongSummon || e.isFusedNaidan) continue;
-      candidates.push(e);
+  function updateNaidanUnlock() {
+    if (!regularNaidanUnlockTriggered && regularNaidan) {
+      regularNaidanUnlockTriggered = regularNaidan.dead || regularNaidan.hp <= regularNaidan.maxHp * 0.5;
     }
-    if (candidates.length < 2) return;
+    if (!regularNaidanUnlockTriggered || roosterEggDiedUnactivated || !roosterEgg ||
+        roosterEgg.dead || !roosterEgg.roosterEggLocked) return;
+
+    roosterEgg.roosterEggLocked = false;
+    enrageEasterBoss(roosterEgg, false);
+  }
+
+  function checkNaidanFusion() {
+    var a = regularNaidan;
+    var b = roosterEgg;
+    if (!a || !b || a.dead || b.dead || b.roosterEggLocked ||
+        a.isFusedNaidan || b.isFusedNaidan || a.isNaichongSummon || b.isNaichongSummon) return;
 
     var W = global.NaiwaWorld;
-    var worldCfg = getCfg().WORLD || {};
+    var fCfg = a.cfg.fusion || {};
     var tileSize = (W && typeof W.getTileSize === 'function')
       ? W.getTileSize()
-      : (worldCfg.tileSize || 100);
-    var defaultFuseDist = Math.max(200, tileSize * 2);
+      : ((getCfg().WORLD || {}).tileSize || 120);
+    var fuseDist = fCfg.distanceTiles != null ? tileSize * fCfg.distanceTiles : (fCfg.distancePx || tileSize * 2);
+    if (Math.hypot(a.x - b.x, a.y - b.y) > fuseDist) return;
 
-    for (var aIdx = 0; aIdx < candidates.length; aIdx++) {
-      var a = candidates[aIdx];
-      if (a.dead || a.isFusedNaidan) continue;
-      for (var bIdx = aIdx + 1; bIdx < candidates.length; bIdx++) {
-        var b = candidates[bIdx];
-        if (b.dead || b.isFusedNaidan) continue;
-        var fCfg = (a.cfg && a.cfg.fusion) || {};
-        var fuseDist = (fCfg.distanceTiles != null)
-          ? Math.max(200, tileSize * fCfg.distanceTiles)
-          : (fCfg.distancePx || defaultFuseDist);
-        var dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist <= fuseDist) {
-          var primary = a;
-          var secondary = b;
-          var hpMult = fCfg.hpMult || 2.0;
-          var baseMax = Math.max(a.maxHp || 1, b.maxHp || 1);
-          var bestCurHp = Math.max(a.hp || 1, b.hp || 1);
-          var bestAwakenTimer = Math.max(a.naidanAwakenTimer || 0, b.naidanAwakenTimer || 0);
-          var bestPhase = Math.max(a.naidanPhase || 1, b.naidanPhase || 1);
-          var eitherAggro = !a.peaceful || !b.peaceful;
+    var baseHp = a.cfg.hp;
+    var fusedMaxHp = Math.min(baseHp * 3, Math.max(baseHp * 2, a.maxHp + b.maxHp));
+    b.dead = true;
+    b._fusedAway = true;
 
-          secondary.dead = true;
-          secondary._fusedAway = true;
+    a.isFusedNaidan = true;
+    a.isMergedNaidan = true;
+    a.isRegularNaidan = false;
+    a.x = (a.x + b.x) * 0.5;
+    a.y = (a.y + b.y) * 0.5;
+    a.maxHp = fusedMaxHp;
+    a.hp = Math.min(fusedMaxHp, a.hp + b.hp);
+    a.naidanAwakenTimer = Math.max(a.naidanAwakenTimer, b.naidanAwakenTimer);
+    a.naidanRolling = false;
+    a.shortName = '巨型融合奶蛋';
+    a.name = '融合彩蛋·巨型奶蛋';
+    a.peaceful = false;
+    a.aggroed = true;
+    if (a.state === 'idle' || a.state === 'stroll') a.state = 'chase';
+    applyNaidanPhaseStats(a, Math.max(a.naidanPhase, b.naidanPhase), false);
 
-          primary.isFusedNaidan = true;
-          primary.isMergedNaidan = true;
-          primary.x = (a.x + b.x) * 0.5;
-          primary.y = (a.y + b.y) * 0.5;
-          primary.maxHp = Math.round(baseMax * hpMult);
-          primary.hp = Math.min(primary.maxHp, Math.round(bestCurHp * hpMult));
-          primary.naidanAwakenTimer = bestAwakenTimer;
-          primary.naidanRolling = false;
-          primary.shortName = '巨型融合奶蛋';
-          primary.name = '融合彩蛋·巨型奶蛋';
-          if (eitherAggro) {
-            primary.peaceful = false;
-            primary.aggroed = true;
-            if (primary.state === 'idle' || primary.state === 'stroll') primary.state = 'chase';
-          }
-          applyNaidanPhaseStats(primary, bestPhase, false);
-
-          if (W) {
-            W.resolveObstacleCollision(primary, primary.radius * 0.85);
-            W.spawnRing(primary.x, primary.y, primary.radius * 3.8, '#FACC15', 11, 0.72);
-            W.spawnRing(primary.x, primary.y, primary.radius * 2.5, '#EF4444', 8, 0.55);
-            W.spawnBurst(primary.x, primary.y, 34, '#FDE047', 280, 'dot');
-            W.spawnFloatingText(primary.x, primary.y - primary.radius - 20, '🥚💥 双蛋融合进化！！', '#FACC15', true);
-          }
-          if (global.NaiwaAudio && global.NaiwaAudio.playBossAlert) {
-            global.NaiwaAudio.playBossAlert('rage');
-          }
-          if (callbacks.onScreenShake) callbacks.onScreenShake(12);
-          if (callbacks.onAlert) {
-            callbacks.onAlert(
-              '🥚 双蛋融合进化',
-              '两只奶蛋融合成【巨型融合奶蛋】！',
-              '血量与体型翻倍，继承最快觉醒阶段！警告：死亡瞬间大爆炸伤害高达 80% 当前血量！',
-              'rage'
-            );
-          }
-          return;
-        }
-      }
+    if (W) {
+      W.resolveObstacleCollision(a, a.radius * 0.85);
+      W.spawnRing(a.x, a.y, a.radius * 3.8, '#FACC15', 11, 0.72);
+      W.spawnRing(a.x, a.y, a.radius * 2.5, '#EF4444', 8, 0.55);
+      W.spawnBurst(a.x, a.y, 34, '#FDE047', 280, 'dot');
+      W.spawnFloatingText(a.x, a.y - a.radius - 20, '🥚💥 双蛋融合进化！！', '#FACC15', true);
+    }
+    if (global.NaiwaAudio && global.NaiwaAudio.playBossAlert) {
+      global.NaiwaAudio.playBossAlert('rage');
+    }
+    if (callbacks.onScreenShake) callbacks.onScreenShake(12);
+    if (callbacks.onAlert) {
+      callbacks.onAlert(
+        '🥚 双蛋融合进化',
+        '两只奶蛋融合成【巨型融合奶蛋】！',
+        '合并双方剩余生命，体型翻倍并继承最快觉醒进度！死亡爆炸可造成 80% 当前生命值伤害！',
+        'rage'
+      );
     }
   }
 
   function triggerNaidanDeathBlast(enemy, player) {
-    if (!enemy || enemy._fusedAway || enemy.isNaichongSummon) return;
+    if (!enemy || enemy._fusedAway) return;
     var cfg = enemy.cfg || {};
     var dbCfg = cfg.deathBlast || {};
     var fCfg = cfg.fusion || {};
@@ -1214,9 +1216,8 @@
       item.timer -= dt;
       if (item.timer <= 0) {
         pendingRoosterNaidans.splice(i, 1);
-        var pos = (W && W.findSafeSpawnPos)
-          ? W.findSafeSpawnPos(item.x, item.y, 0, 48, naidanCfg.radius || 35)
-          : { x: item.x, y: item.y };
+        if (roosterEgg || roosterEggDiedUnactivated) continue;
+        var pos = { x: item.x, y: item.y };
         var spawned = spawnEasterBoss(naidanCfg, player, {
           pos: pos,
           homeX: pos.x,
@@ -1224,8 +1225,9 @@
           leashRadius: 110,
           viewRect: viewRect,
           silent: true,
-          fromRooster: true
+          isRoosterEgg: true
         });
+        updateNaidanUnlock();
         if (W && spawned) {
           W.spawnRing(spawned.x, spawned.y, (spawned.radius || 35) * 3.0, '#FEF08A', 6, 0.55);
           W.spawnBurst(spawned.x, spawned.y, 16, '#FDE68A', 170, 'dot');
@@ -1238,7 +1240,9 @@
           callbacks.onAlert(
             '🥚 奶鸡遗蛋现世',
             '中立彩蛋「奶蛋」在奶鸡倒下之处诞生！',
-            '具备完整 3 阶段觉醒与死亡巨爆；若靠近另一只奶蛋将触发双蛋融合！',
+            spawned.roosterEggLocked
+              ? '沉睡中，受击亦不会苏醒。排期奶蛋降到半血或被击败时，存活的遗蛋才会苏醒。'
+              : '遗蛋已感应共鸣并苏醒，靠近排期奶蛋时可融合！',
             'easter'
           );
         }
@@ -2270,7 +2274,7 @@
       enemy.slowTimer = Math.max(enemy.slowTimer || 0, 1.35);
     }
 
-    if (kbX || kbY) {
+    if ((kbX || kbY) && !enemy.roosterEggLocked) {
       var baseResist = enemy.bossCategory === 'naichong' ? 0.01 : (enemy.bossCategory === 'final' ? 0.04 : (enemy.isBoss ? 0.16 : 1.0));
       var mobResist = 1 - (enemy.knockbackResist || 0);
       var effResist = baseResist * mobResist;
@@ -2336,6 +2340,7 @@
       killEnemy(enemy, elapsedSec);
       return true;
     }
+    if (enemy.isRegularNaidan) updateNaidanUnlock();
     return false;
   }
 
@@ -2626,6 +2631,8 @@
     }
     enemy.dead = true;
     enemy.naidanRolling = false;
+    if (enemy.isRoosterEgg && enemy.roosterEggLocked) roosterEggDiedUnactivated = true;
+    if (enemy.isRegularNaidan) updateNaidanUnlock();
     stats.kills++;
 
     var W = global.NaiwaWorld;
@@ -3911,11 +3918,11 @@
     }
 
     // B) 已激怒（aggroOnHit / 禁地暴走）：强力追击 + 专属高杀伤反击技能！
-    // 奶蛋三阶段觉醒计时（激活 20s 升二阶段，总 50s 升三阶段回血 50% + 高速野牛滚撞）
+    // 奶蛋觉醒按激活后的总时间计时：20s 进二阶段，55s 进三阶段。
     if (boss.typeId === 'naidan') {
       var awCfg = cfg.awakening || {};
       var p2Sec = awCfg.phase2Time != null ? awCfg.phase2Time : 20;
-      var p3Sec = awCfg.phase3Time != null ? awCfg.phase3Time : 50;
+      var p3Sec = awCfg.phase3Time != null ? awCfg.phase3Time : p2Sec + 35;
       boss.naidanAwakenTimer = (boss.naidanAwakenTimer || 0) + dt;
       if ((boss.naidanPhase || 1) < 2 && boss.naidanAwakenTimer >= p2Sec) {
         applyNaidanPhaseStats(boss, 2, true);
@@ -3969,7 +3976,7 @@
       }
     }
 
-    // 冲锋/野牛滚动前摇蓄力
+    // 冲锋与奶蛋冲击的蓄力
     if (boss.state === 'windup') {
       boss.stateTimer -= dt;
       boss.vx = 0;
@@ -3983,7 +3990,7 @@
           boss.naidanRollHitCooldown = 0;
           if (W) {
             W.spawnRing(boss.x, boss.y, (boss.radius || 50) * 2.2, '#F97316', 6, 0.35);
-            W.spawnFloatingText(boss.x, boss.y - (boss.radius || 50) - 14, '🐂 野牛狂滚！', '#FB923C', true);
+            W.spawnFloatingText(boss.x, boss.y - (boss.radius || 50) - 14, '🥚 奶蛋冲击！', '#FB923C', true);
           }
         } else {
           boss.state = 'action';
@@ -3993,7 +4000,7 @@
       return;
     }
 
-    // 奶蛋三阶段专属：高速野牛式滚动冲撞（不遇停 + 强击退主角）
+    // 三阶段奶蛋冲击：高速滚动并强力击退主角
     if (boss.state === 'bull_roll') {
       var awB = cfg.awakening || {};
       boss.stateTimer -= dt;
@@ -4109,7 +4116,7 @@
         if (W) W.spawnRing(boss.x, boss.y, 130, '#FEF08A', 5, 0.32);
         boss.attackTimer = cfg.attackCooldown || 3.1;
       } else if (cType === 'shell_slam') {
-        // 奶蛋：1~2 阶段铁壳冲撞；3 阶段野牛式高速滚动冲撞
+        // 奶蛋：1~2 阶段铁壳冲撞，3 阶段奶蛋冲击
         boss.actionDirX = dirX;
         boss.actionDirY = dirY;
         boss.comboLeft = 0;
@@ -6310,11 +6317,15 @@
     for (var k in baseDef) {
       if (Object.prototype.hasOwnProperty.call(baseDef, k)) boostedCfg[k] = baseDef[k];
     }
-    boostedCfg.hp = Math.round((baseDef.hp || 100000) * (sc.hpMult || 1.5));
+    var isFusedNaidan = baseDef.id === 'naidan';
+    var fusion = baseDef.fusion || {};
+    var hpMult = (sc.hpMult || 1.5) * (isFusedNaidan ? (fusion.hpMult || 2) : 1);
+    boostedCfg.hp = Math.round((baseDef.hp || 100000) * hpMult);
     boostedCfg.damage = Math.round((baseDef.damage || 50) * (sc.dmgMult || 1.15));
     boostedCfg.counterDamage = Math.round((baseDef.counterDamage || baseDef.damage || 50) * (sc.dmgMult || 1.15));
     boostedCfg.aggroSpeed = Math.round((baseDef.aggroSpeed || 170) * (sc.speedMult || 1.1));
-    boostedCfg.name = '禁忌召唤·' + (baseDef.shortName || baseDef.name);
+    if (isFusedNaidan) boostedCfg.shortName = '巨型融合奶蛋';
+    boostedCfg.name = '禁忌召唤·' + (boostedCfg.shortName || baseDef.name);
 
     var W = global.NaiwaWorld;
     var burrow = W && W.getNeBurrow ? W.getNeBurrow() : { x: 4950, y: 990 };
@@ -6322,13 +6333,15 @@
     var useBurrow = Math.random() < 0.45 && player && Math.hypot(player.x - burrow.x, player.y - burrow.y) < 1100;
     var anchorX = useBurrow ? burrow.x : tailSeg.x;
     var anchorY = useBurrow ? burrow.y : tailSeg.y;
+    var spawnRadius = (boostedCfg.radius || 38) * (isFusedNaidan ? (fusion.scaleMult || 2) : 1);
     var pos = (W && W.findSafeSpawnPos)
-      ? W.findSafeSpawnPos(anchorX, anchorY, 40, 140, boostedCfg.radius || 38)
+      ? W.findSafeSpawnPos(anchorX, anchorY, 40, 140, spawnRadius)
       : { x: anchorX, y: anchorY };
 
     var summoned = spawnEasterBoss(boostedCfg, player, {
       pos: pos,
       isNaichongSummon: true,
+      isFusedNaidan: isFusedNaidan,
       silent: true
     });
     if (summoned) {
@@ -6338,6 +6351,7 @@
       summoned.state = 'chase';
       summoned.damage = boostedCfg.counterDamage;
       summoned.speed = boostedCfg.aggroSpeed;
+      if (isFusedNaidan) applyNaidanPhaseStats(summoned, 1, false);
       summoned.attackTimer = randRange(1.2, 2.0);
       if (W) {
         W.spawnRing(summoned.x, summoned.y, (summoned.radius || 38) * 3.0, '#C084FC', 6, 0.52);
@@ -7690,10 +7704,12 @@
           homeY: sp.y,
           leashRadius: 110,
           viewRect: viewRect,
+          isRegularNaidan: ec.id === 'naidan',
           silent: false
         });
       }
     }
+    updateNaidanUnlock();
     updatePendingRoosterNaidans(dt, player, viewRect);
     checkNaidanFusion();
     updateNaichaAroma(dt);
@@ -7791,6 +7807,7 @@
       if (isRevivalScene && en !== finalBoss) continue;
       en.animPhase += dt * 7;
       if (en.hitFlash > 0) en.hitFlash = Math.max(0, en.hitFlash - dt);
+      if (en.roosterEggLocked) continue;
       if ((en.frenzyTimer || 0) > 0) en.frenzyTimer = Math.max(0, en.frenzyTimer - dt);
       if ((en.sprintDrTimer || 0) > 0) en.sprintDrTimer = Math.max(0, en.sprintDrTimer - dt);
       if (en.slowTimer > 0) {

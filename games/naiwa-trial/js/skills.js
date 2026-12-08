@@ -790,7 +790,7 @@
       if (enemyList) {
         for (var i = 0; i < enemyList.length; i++) {
           var en = enemyList[i];
-          if (!en || en.dead) continue;
+          if (!en || en.dead || en.roosterEggLocked) continue;
           var dx = en.x - player.x;
           var dy = en.y - player.y;
           var d = Math.hypot(dx, dy) || 1;
@@ -904,10 +904,10 @@
         sourceId: 'naidan',
         name: '不碎奶蛋壳',
         icon: '🥚',
-        desc: '【奶蛋永久祝福】最大生命值 +30%，常驻受到伤害降低 12%',
-        badgeText: '🥚 生命+30%/减伤12%',
-        bannerSummary: '最大生命+30% / 常驻减伤12%',
-        effects: { maxHpMultAdd: 0.30, damageReduceAdd: 0.12 }
+        desc: '【奶蛋永久祝福】最大生命值 +32%，常驻受到伤害降低 14%',
+        badgeText: '🥚 生命+32%/减伤14%',
+        bannerSummary: '最大生命+32% / 常驻减伤14%',
+        effects: { maxHpMultAdd: 0.32, damageReduceAdd: 0.14 }
       };
     }
     return null;
