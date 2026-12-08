@@ -88,6 +88,9 @@
         { label: '存活/速通', render: function (e) {
           var t = safeNum((e.meta && e.meta.timeSec) || e.timeSec, 0);
           var base = t > 0 ? formatDuration(t) : '--';
+          if (e.meta && (e.meta.naichongDefeated || e.meta.badge === '🐛弑神')) {
+            return '🐛弑神 · ' + base;
+          }
           if (e.meta && e.meta.trueEnding) {
             return '👑真结局 · ' + base;
           }
@@ -469,6 +472,8 @@
       '.pr-lb-table tr.is-best{background:rgba(199,250,104,0.10);}' +
       '.pr-lb-table tr.is-empty td{color:#64748b;}' +
       '.pr-lb-badge{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;background:#c7fa68;color:#090a10;font-size:10px;font-weight:800;}' +
+      '.pr-lb-badge-godslayer{background:linear-gradient(135deg,#7c3aed 0%,#f59e0b 100%);color:#fffbeb;border:1px solid #fde047;box-shadow:0 0 8px rgba(245,158,11,0.45);}' +
+      '.pr-lb-badge-true{background:linear-gradient(135deg,#b45309 0%,#facc15 100%);color:#1c1917;border:1px solid #fef08a;}' +
       '.pr-lb-foot{margin-top:14px;display:flex;justify-content:flex-end;gap:10px;}' +
       '.pr-lb-link{padding:7px 14px;border-radius:8px;background:rgba(199,250,104,0.15);border:1px solid rgba(199,250,104,0.4);color:#c7fa68;font-size:12px;font-weight:700;text-decoration:none;}';
     (document.head || document.body).appendChild(st);
@@ -576,6 +581,20 @@
       var tdName = document.createElement('td');
       if (entry) {
         tdName.textContent = entry.nickname;
+        if (cfg.id === 'naiwa-trial' && entry.meta) {
+          var isGodSlayer = !!(entry.meta.naichongDefeated || entry.meta.badge === '🐛弑神');
+          if (isGodSlayer) {
+            var gsBadge = document.createElement('span');
+            gsBadge.className = 'pr-lb-badge pr-lb-badge-godslayer';
+            gsBadge.textContent = '🐛弑神';
+            tdName.appendChild(gsBadge);
+          } else if (entry.meta.trueEnding) {
+            var teBadge = document.createElement('span');
+            teBadge.className = 'pr-lb-badge pr-lb-badge-true';
+            teBadge.textContent = '👑真结局';
+            tdName.appendChild(teBadge);
+          }
+        }
         if (entry.uid === myUid) {
           var badge = document.createElement('span');
           badge.className = 'pr-lb-badge';

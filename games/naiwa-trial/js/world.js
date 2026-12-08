@@ -12,6 +12,8 @@
 
   var TWO_PI = Math.PI * 2;
   var CELL_SIZE = 240;
+  // 地图棋盘草方格尺寸常量（与 renderer.js 背景草方格严格一致，供窗口 B 计算双奶蛋融合距离）
+  var TILE_SIZE = 160;
 
   // 对象池容量上限（预分配，杜绝后期 GC 卡顿）
   var PICKUP_POOL_SIZE = 900;
@@ -59,11 +61,21 @@
   var lastChestTierId = 'bronze';
   var wasFinalBossActive = false;
   var MAX_ACTIVE_MEDKITS = 6;
+  // 全阶段奶糖运行时状态（前期限量 2 颗 + 后期计时器永不卡停自动替换最远/最久那颗 + 盟友豆奶回血联动）
+  var milkCandies = [];
+  var earlyMilkCandySpawned = 0;
+  var MAX_EARLY_MILK_CANDIES = 2;
+  var EARLY_MILK_CANDY_TIMES = [100, 260]; // 01:40 与 04:20 各刷 1 颗，满 2 颗后前期不再刷
+  var lateMilkCandyTimer = 2.0;
+  var wasLateCandyStage = false;
+  var nextCandySeq = 1;
   var stats = {
     grassCut: 0,
     coinsCollected: 0,
     medkitsSpawned: 0,
-    chestsOpened: 0
+    chestsOpened: 0,
+    milkCandiesSpawned: 0,
+    milkCandiesCollected: 0
   };
 
   function getCfg() {
@@ -403,6 +415,10 @@
     var wCfg = cfg.WORLD || {};
     worldWidth = wCfg.width || 6000;
     worldHeight = wCfg.height || 6000;
+    TILE_SIZE = (wCfg.grassTileSize != null && wCfg.grassTileSize > 0) ? wCfg.grassTileSize : 160;
+    if (global.NaiwaWorld) {
+      global.NaiwaWorld.TILE_SIZE = TILE_SIZE;
+    }
     gridCols = Math.ceil(worldWidth / CELL_SIZE);
     gridRows = Math.ceil(worldHeight / CELL_SIZE);
 
@@ -411,6 +427,7 @@
     obstacles = [];
     grassList = [];
     chests = [];
+    milkCandies = [];
     bossTerritory = null;
     initGrid(obstacleGrid);
     initGrid(grassGrid);
@@ -421,6 +438,10 @@
     grassShatteredMode = false;
     globalMagnetTimer = 0;
     wasFinalBossActive = false;
+    earlyMilkCandySpawned = 0;
+    lateMilkCandyTimer = 2.0;
+    wasLateCandyStage = false;
+    nextCandySeq = 1;
     medkitSpawnTimer = randRange(medSettings.intervalMin, medSettings.intervalMax);
     chestSpawnTimer = cCfg.spawnInterval || 22;
     nextChestId = 1;
@@ -429,6 +450,8 @@
     stats.coinsCollected = 0;
     stats.medkitsSpawned = 0;
     stats.chestsOpened = 0;
+    stats.milkCandiesSpawned = 0;
+    stats.milkCandiesCollected = 0;
 
     // 0) 优先生成「大笑奶蛙领地」与外围巨石阵
     setNeBurrowState('closed');
@@ -910,6 +933,290 @@
       }
     }
     return spawned;
+  }
+
+  /* ========================================================================
+     5.2 全阶段奶糖刷新与盟友豆奶回血联动系统
+     - 前期（二阶段奶蛙登场前）：全局计数 earlyMilkCandySpawned 限刷 2 颗（01:40 / 04:20）
+     - 后期（二阶段奶蛙 / 三阶段 / 奶虫）：计时器永不暂停，满 2 颗定时奶糖自动淘汰最远/最久那 1 颗并在主角周围 150~370px 立刻补新糖
+     - 盟友豆奶回血联动：主角拾取或盟友豆奶触碰奶糖时调用 NaiwaEnemies.healAllyDounai(0.22)，不抢占主角奶糖收益
+     ======================================================================== */
+  function getTileSize() {
+    return TILE_SIZE;
+  }
+
+  function getMilkCandyCfg() {
+    var cfg = getCfg();
+    var E = global.NaiwaEnemies;
+    var isNaichong = !!(E && typeof E.isNaichongActive === 'function' && E.isNaichongActive());
+    var ncCandy = cfg.NAICHONG && cfg.NAICHONG.candy;
+    var fbCandy = cfg.FINAL_BOSS && cfg.FINAL_BOSS.candy;
+    var src = (isNaichong && ncCandy) ? ncCandy : (fbCandy || {});
+    return {
+      interval: src.interval != null ? src.interval : 7.5,
+      maxActive: src.maxActive != null ? src.maxActive : 2,
+      minDist: src.minDist != null ? src.minDist : 150,
+      maxDist: src.maxDist != null ? src.maxDist : 370,
+      instantHeal: src.instantHeal != null ? src.instantHeal : 0.30,
+      healPerSecond: src.healPerSecond != null ? src.healPerSecond : 0.08,
+      speedBoost: src.speedBoost != null ? src.speedBoost : 0.45,
+      buffDuration: src.buffDuration != null ? src.buffDuration : 4.5
+    };
+  }
+
+  function isLateMilkCandyStage() {
+    var E = global.NaiwaEnemies;
+    if (!E) return false;
+    if (typeof E.isNaichongActive === 'function' && E.isNaichongActive()) return true;
+    if (typeof E.isTrueBattleActive === 'function' && E.isTrueBattleActive()) return true;
+    if (typeof E.getFinalBoss === 'function') {
+      var fb = E.getFinalBoss();
+      if (fb && !fb.dead && ((fb.phase || 1) >= 2 || fb.trueForm)) return true;
+    }
+    if (typeof E.getFinalBossState === 'function') {
+      var fbs = E.getFinalBossState();
+      if (fbs && ((fbs.phase || 1) >= 2 || fbs.trueForm)) return true;
+    }
+    return false;
+  }
+
+  function getMilkCandies() {
+    return milkCandies;
+  }
+
+  function clearMilkCandies() {
+    milkCandies.length = 0;
+  }
+
+  function countTimedMilkCandies() {
+    var n = 0;
+    for (var i = 0; i < milkCandies.length; i++) {
+      if (milkCandies[i] && milkCandies[i].isTimed) n++;
+    }
+    return n;
+  }
+
+  function evictFarthestOrOldestTimedCandy(player, preferTimedOnly) {
+    if (milkCandies.length === 0) return null;
+    var bestIdx = -1;
+    var bestDist2 = -1;
+    var bestAge = -1;
+    var px = player ? player.x : worldWidth * 0.5;
+    var py = player ? player.y : worldHeight * 0.5;
+
+    for (var i = 0; i < milkCandies.length; i++) {
+      var c = milkCandies[i];
+      if (!c) continue;
+      if (preferTimedOnly && !c.isTimed) continue;
+      var dx = c.x - px;
+      var dy = c.y - py;
+      var d2 = dx * dx + dy * dy;
+      var age = c.age || 0;
+      // 优先销毁离主角最远的；距离接近时销毁存在最久（seq 更小 / age 更大）的那颗
+      if (bestIdx < 0 || d2 > bestDist2 + 576 || (Math.abs(d2 - bestDist2) <= 576 && age > bestAge)) {
+        bestIdx = i;
+        bestDist2 = d2;
+        bestAge = age;
+      }
+    }
+
+    if (bestIdx < 0 && preferTimedOnly) {
+      return evictFarthestOrOldestTimedCandy(player, false);
+    }
+    if (bestIdx < 0) return null;
+    var removed = milkCandies.splice(bestIdx, 1)[0];
+    if (removed) {
+      spawnBurst(removed.x, removed.y, 6, '#FEF08A', 85, 'dot');
+    }
+    return removed;
+  }
+
+  function spawnMilkCandyNearPlayer(player, opts) {
+    if (!player) return null;
+    var o = opts || {};
+    var cCfg = getMilkCandyCfg();
+    var isTimed = o.isTimed !== false;
+    var maxTimed = o.maxActive != null ? o.maxActive : (cCfg.maxActive || 2);
+
+    if (isTimed && countTimedMilkCandies() >= maxTimed) {
+      evictFarthestOrOldestTimedCandy(player, true);
+    } else if (!isTimed && milkCandies.length >= 6) {
+      evictFarthestOrOldestTimedCandy(player, false);
+    }
+
+    var minD = o.minDist != null ? o.minDist : (cCfg.minDist || 150);
+    var maxD = o.maxDist != null ? o.maxDist : (cCfg.maxDist || 370);
+    var pos = findSafeSpawnPos(player.x, player.y, minD, maxD, 22);
+    var candy = {
+      id: nextCandySeq++,
+      x: pos.x,
+      y: pos.y,
+      radius: 16,
+      phase: Math.random() * TWO_PI,
+      age: 0,
+      isTimed: isTimed,
+      isEarly: !!o.isEarly,
+      allyHealed: false
+    };
+    milkCandies.push(candy);
+    stats.milkCandiesSpawned++;
+    spawnRing(candy.x, candy.y, 78, '#FDE047', 4, 0.48);
+    spawnBurst(candy.x, candy.y, 10, '#FEF08A', 110, 'dot');
+    if (o.announceText) {
+      spawnFloatingText(candy.x, candy.y - 20, o.announceText, '#FDE047', true);
+    }
+    return candy;
+  }
+
+  function spawnMilkCandy(xOrPlayer, yOrOpts, extraOpts) {
+    if (xOrPlayer && typeof xOrPlayer === 'object' && typeof xOrPlayer.x === 'number') {
+      return spawnMilkCandyNearPlayer(xOrPlayer, yOrOpts);
+    }
+    var x = clamp(Number(xOrPlayer) || worldWidth * 0.5, 48, worldWidth - 48);
+    var y = clamp(Number(yOrOpts) || worldHeight * 0.5, 48, worldHeight - 48);
+    var o = extraOpts || {};
+    if (milkCandies.length >= 6) {
+      milkCandies.shift();
+    }
+    var candy = {
+      id: nextCandySeq++,
+      x: x,
+      y: y,
+      radius: 16,
+      phase: Math.random() * TWO_PI,
+      age: 0,
+      isTimed: !!o.isTimed,
+      isEarly: !!o.isEarly,
+      allyHealed: false
+    };
+    milkCandies.push(candy);
+    stats.milkCandiesSpawned++;
+    spawnRing(candy.x, candy.y, 72, '#FDE047', 3.5, 0.42);
+    return candy;
+  }
+
+  function getAliveAllyDounai() {
+    var E = global.NaiwaEnemies;
+    if (!E) return null;
+    if (typeof E.getAllyDounai === 'function') {
+      var a = E.getAllyDounai();
+      if (a && !a.dead && (a.hp == null || a.hp > 0)) return a;
+    }
+    if (E.allyDounai && !E.allyDounai.dead && (E.allyDounai.hp == null || E.allyDounai.hp > 0)) {
+      return E.allyDounai;
+    }
+    return null;
+  }
+
+  function triggerAllyDounaiCandyHeal(allyRef) {
+    var E = global.NaiwaEnemies;
+    if (!E || typeof E.healAllyDounai !== 'function') return false;
+    var healed = E.healAllyDounai(0.22);
+    var ally = allyRef || getAliveAllyDounai();
+    if (ally && healed !== false) {
+      spawnRing(ally.x, ally.y, (ally.radius || 30) * 1.9, '#F9A8D4', 4, 0.42);
+      spawnBurst(ally.x, ally.y, 8, '#FBCFE8', 110, 'dot');
+    }
+    return healed;
+  }
+
+  function updateMilkCandies(dt, player, elapsedSec) {
+    if (!player || player.dead) return;
+    var cCfg = getMilkCandyCfg();
+    var lateStage = isLateMilkCandyStage();
+    var tSec = Number(elapsedSec) || 0;
+
+    if (!lateStage) {
+      wasLateCandyStage = false;
+      // 前期奶糖：二阶段奶蛙登场前，地图总共只刷 2 颗（约 01:40 与 04:20 各 1 颗）
+      if (earlyMilkCandySpawned < MAX_EARLY_MILK_CANDIES) {
+        var nextTriggerSec = EARLY_MILK_CANDY_TIMES[earlyMilkCandySpawned];
+        if (nextTriggerSec != null && tSec >= nextTriggerSec) {
+          var spawnedEarly = spawnMilkCandyNearPlayer(player, {
+            isTimed: true,
+            isEarly: true,
+            minDist: 180,
+            maxDist: 360,
+            announceText: '🍬 奶糖补给！'
+          });
+          if (spawnedEarly) {
+            earlyMilkCandySpawned++;
+          }
+        }
+      }
+    } else {
+      // 后期奶糖（二阶段奶蛙 / 三阶段 / 奶虫）：计时器永不暂停，满 2 颗到点即销毁最远/最久那颗并立刻近身刷新
+      if (!wasLateCandyStage) {
+        wasLateCandyStage = true;
+        lateMilkCandyTimer = Math.min(lateMilkCandyTimer, 1.5);
+      }
+      lateMilkCandyTimer -= dt;
+      if (lateMilkCandyTimer <= 0) {
+        lateMilkCandyTimer = cCfg.interval || 7.5;
+        spawnMilkCandyNearPlayer(player, {
+          isTimed: true,
+          isEarly: false,
+          maxActive: cCfg.maxActive || 2,
+          minDist: cCfg.minDist || 150,
+          maxDist: cCfg.maxDist || 370
+        });
+      }
+    }
+
+    var ally = getAliveAllyDounai();
+    var pRadius = player.radius || 15;
+    for (var i = milkCandies.length - 1; i >= 0; i--) {
+      var candy = milkCandies[i];
+      if (!candy) {
+        milkCandies.splice(i, 1);
+        continue;
+      }
+      candy.age = (candy.age || 0) + dt;
+
+      // 盟友豆奶触碰奶糖：给她回复约 22% 最大生命，但不销毁奶糖、不抢占主角奶糖收益
+      if (ally && !candy.allyHealed) {
+        var allyTouchR = (candy.radius || 16) + (ally.radius || 28) + 8;
+        if (Math.hypot(ally.x - candy.x, ally.y - candy.y) <= allyTouchR) {
+          candy.allyHealed = true;
+          triggerAllyDounaiCandyHeal(ally);
+        }
+      }
+
+      // 主角拾取奶糖：主角吃满回血 + 狂飙加速，同时若场上存在存活盟友豆奶也同步给她回 22% 血
+      var playerTouchR = (candy.radius || 16) + pRadius + 7;
+      if (Math.hypot(player.x - candy.x, player.y - candy.y) > playerTouchR) continue;
+
+      milkCandies.splice(i, 1);
+      stats.milkCandiesCollected++;
+
+      var healAmt = Math.round((player.maxHp || 110) * (cCfg.instantHeal || 0.30));
+      player.hp = Math.min(player.maxHp, player.hp + healAmt);
+      player.candyTimer = cCfg.buffDuration || 4.5;
+      player.candyHealRate = cCfg.healPerSecond || 0.08;
+      player.candySpeedBoost = cCfg.speedBoost || 0.45;
+
+      spawnBurst(candy.x, candy.y, 12, '#FEF08A', 160, 'dot');
+      spawnRing(candy.x, candy.y, 110, '#FDE047', 4.5, 0.42);
+      spawnFloatingText(candy.x, candy.y - 16, '🍬 奶糖狂飙！', '#FDE047', true);
+      if (global.NaiwaAudio && global.NaiwaAudio.playCandyPickup) {
+        global.NaiwaAudio.playCandyPickup();
+      }
+
+      if (ally && !candy.allyHealed) {
+        triggerAllyDounaiCandyHeal(ally);
+      }
+    }
+  }
+
+  function getMilkCandyState() {
+    return {
+      earlyMilkCandySpawned: earlyMilkCandySpawned,
+      maxEarlyMilkCandies: MAX_EARLY_MILK_CANDIES,
+      lateMilkCandyTimer: lateMilkCandyTimer,
+      isLateStage: isLateMilkCandyStage(),
+      activeCount: milkCandies.length,
+      timedActiveCount: countTimedMilkCandies()
+    };
   }
 
   /* ========================================================================
@@ -1497,6 +1804,9 @@
           spawnChest(curTierId, player.x, player.y, { fx: true });
         }
       }
+
+      // 1.7) 全阶段奶糖刷新与拾取 / 盟友豆奶回血联动
+      updateMilkCandies(dt, player, elapsedSec);
     }
 
     // 2) 更新掉落物磁吸与拾取判定
@@ -1779,6 +2089,16 @@
         R.drawPickup(ctx, item, time);
       }
     }
+
+    // 3) 绘制视野内全阶段奶糖（复用 renderer.js 离屏奶糖贴图）
+    if (R && R.drawCandy) {
+      for (var ci = 0; ci < milkCandies.length; ci++) {
+        var candy = milkCandies[ci];
+        if (!candy) continue;
+        if (candy.x < minX || candy.x > maxX || candy.y < minY || candy.y > maxY) continue;
+        R.drawCandy(ctx, candy, time);
+      }
+    }
   }
 
   function renderObstacles(ctx, camX, camY, viewW, viewH, time) {
@@ -1895,6 +2215,10 @@
       coinsCollected: stats.coinsCollected,
       medkitsSpawned: stats.medkitsSpawned,
       chestsOpened: stats.chestsOpened,
+      milkCandiesSpawned: stats.milkCandiesSpawned,
+      milkCandiesCollected: stats.milkCandiesCollected,
+      earlyMilkCandySpawned: earlyMilkCandySpawned,
+      activeMilkCandies: milkCandies.length,
       activeChests: getActiveChests().length,
       activeMedkits: countActiveMedkits(),
       activePickups: activePickupCount,
@@ -1904,6 +2228,9 @@
   }
 
   global.NaiwaWorld = {
+    TILE_SIZE: TILE_SIZE,
+    getTileSize: getTileSize,
+    handlesMilkCandies: true,
     reset: reset,
     getDimensions: getDimensions,
     getBossTerritory: getBossTerritory,
@@ -1920,6 +2247,13 @@
     spawnMedkitNearPlayer: spawnMedkitNearPlayer,
     spawnArenaMedkits: spawnArenaMedkits,
     getMedkitSpawnSettings: getMedkitSpawnSettings,
+    getMilkCandies: getMilkCandies,
+    getCandies: getMilkCandies,
+    spawnMilkCandy: spawnMilkCandy,
+    spawnMilkCandyNearPlayer: spawnMilkCandyNearPlayer,
+    spawnCandyNearPlayer: spawnMilkCandyNearPlayer,
+    clearMilkCandies: clearMilkCandies,
+    getMilkCandyState: getMilkCandyState,
     getActiveChests: getActiveChests,
     getChests: getActiveChests,
     spawnChest: spawnChest,

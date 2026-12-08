@@ -48,6 +48,7 @@
 
   // 火柴人主角运行时状态
   var player = null;
+  var grantedRelicLocks = {};
 
   // 技能运行时实体与计时器
   var skillState = {
@@ -348,6 +349,11 @@
       activeOrder: [],
       passiveSkills: {},
       passiveOrder: [],
+      maxedActiveSkills: {},
+      maxedPassiveSkills: {},
+      maxedSkills: {},
+      skillMaxStates: { active: [], passive: [] },
+      grantedRelicLocks: grantedRelicLocks,
       relics: [],
       overflowBonus: {
         maxHpAdd: 0,
@@ -362,6 +368,245 @@
     p.activeOrder.push(startSkill);
 
     return p;
+  }
+
+  /* ========================================================================
+     2.5 技能上限（主动 Lv.13 / 被动 Lv.7 兼容配置）与满级破格微增查表
+     ======================================================================== */
+  function getSkillMaxLevel(def, isPassive) {
+    if (def && typeof def.maxLevel === 'number' && def.maxLevel > 0) {
+      return def.maxLevel;
+    }
+    if (def && def.levels && def.levels.length > 0) {
+      return def.levels.length;
+    }
+    return isPassive ? 7 : 13;
+  }
+
+  function cloneLevelData(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var out = {};
+    for (var k in raw) {
+      if (Object.prototype.hasOwnProperty.call(raw, k)) {
+        out[k] = raw[k];
+      }
+    }
+    return out;
+  }
+
+  function applyActiveMaxLevelBonus(skillId, raw) {
+    var out = cloneLevelData(raw);
+    if (!out) return null;
+    if (out.maxBonusApplied || out.isMaxLevelBonus || out.capstoneApplied) {
+      out.isMaxLevel = true;
+      return out;
+    }
+    if (typeof out.damage === 'number') {
+      out.damage = Math.max(out.damage + 6, Math.round(out.damage * 1.08));
+    }
+    if (typeof out.orbDamage === 'number') {
+      out.orbDamage = Math.max(out.orbDamage + 6, Math.round(out.orbDamage * 1.08));
+    }
+    if (typeof out.cooldown === 'number') {
+      out.cooldown = Number(Math.max(0.32, out.cooldown * 0.95).toFixed(2));
+    }
+    if (typeof out.tick === 'number') {
+      out.tick = Number(Math.max(0.12, out.tick * 0.94).toFixed(2));
+    }
+    if (typeof out.radius === 'number') {
+      out.radius = Math.round(out.radius * 1.05);
+    }
+    if (typeof out.range === 'number') {
+      out.range = Math.round(out.range * 1.06);
+    }
+    if (typeof out.aoeRadius === 'number') {
+      out.aoeRadius = Math.round(out.aoeRadius * 1.07);
+    }
+    if (typeof out.rotSpeed === 'number') {
+      out.rotSpeed = Number((out.rotSpeed + 0.25).toFixed(2));
+    }
+    if (typeof out.knockback === 'number') {
+      out.knockback = Math.round(out.knockback * 1.08);
+    }
+    out.isMaxLevel = true;
+    out.maxBonusApplied = true;
+    return out;
+  }
+
+  function applyPassiveMaxLevelBonus(skillId, raw) {
+    var out = cloneLevelData(raw);
+    if (!out) return null;
+    if (out.maxBonusApplied || out.isMaxLevelBonus || out.capstoneApplied) {
+      out.isMaxLevel = true;
+      return out;
+    }
+    if (typeof out.maxHpAdd === 'number') {
+      out.maxHpAdd = Math.round(out.maxHpAdd + 22);
+    }
+    if (typeof out.regenAdd === 'number') {
+      out.regenAdd = Number((out.regenAdd + 0.6).toFixed(1));
+    }
+    if (typeof out.instantHeal === 'number') {
+      out.instantHeal = Math.round(out.instantHeal + 18);
+    }
+    if (typeof out.speedMult === 'number') {
+      out.speedMult = Number((out.speedMult + 0.03).toFixed(2));
+    }
+    if (typeof out.damageMult === 'number') {
+      out.damageMult = Number((out.damageMult + 0.07).toFixed(2));
+    }
+    if (typeof out.cooldownReduce === 'number') {
+      out.cooldownReduce = Number(Math.min(0.64, out.cooldownReduce + 0.02).toFixed(2));
+    }
+    if (typeof out.pickupMult === 'number') {
+      out.pickupMult = Number((out.pickupMult + 0.15).toFixed(2));
+    }
+    if (typeof out.expMult === 'number') {
+      out.expMult = Number((out.expMult + 0.06).toFixed(2));
+    }
+    out.isMaxLevel = true;
+    out.maxBonusApplied = true;
+    return out;
+  }
+
+  function getActiveSkillStats(skillId, level) {
+    var cfg = getCfg();
+    var map = cfg.ACTIVE_SKILL_MAP || {};
+    var def = map[skillId];
+    var lv = Math.floor(level || 0);
+    if (!def || lv <= 0) return null;
+    var maxLv = getSkillMaxLevel(def, false);
+    var clampedLv = clamp(lv, 1, maxLv);
+    var raw = cfg.getActiveSkillLevelStats
+      ? cfg.getActiveSkillLevelStats(skillId, clampedLv)
+      : (def.levels && def.levels[Math.min(clampedLv, def.levels.length) - 1]);
+    if (!raw) return null;
+    if (clampedLv >= maxLv) {
+      return applyActiveMaxLevelBonus(skillId, raw);
+    }
+    return raw;
+  }
+
+  function getPassiveSkillStats(skillId, level) {
+    var cfg = getCfg();
+    var map = cfg.PASSIVE_SKILL_MAP || {};
+    var def = map[skillId];
+    var lv = Math.floor(level || 0);
+    if (!def || lv <= 0) return null;
+    var maxLv = getSkillMaxLevel(def, true);
+    var clampedLv = clamp(lv, 1, maxLv);
+    var raw = cfg.getPassiveSkillLevelStats
+      ? cfg.getPassiveSkillLevelStats(skillId, clampedLv)
+      : (def.levels && def.levels[Math.min(clampedLv, def.levels.length) - 1]);
+    if (!raw) return null;
+    if (clampedLv >= maxLv) {
+      return applyPassiveMaxLevelBonus(skillId, raw);
+    }
+    return raw;
+  }
+
+  function isSkillMaxed(skillId, sourceType) {
+    if (!player || !skillId) return false;
+    var cfg = getCfg();
+    var aMap = cfg.ACTIVE_SKILL_MAP || {};
+    var pMap = cfg.PASSIVE_SKILL_MAP || {};
+    if (sourceType !== 'passive' && aMap[skillId]) {
+      var aLv = player.activeSkills[skillId] || 0;
+      return aLv > 0 && aLv >= getSkillMaxLevel(aMap[skillId], false);
+    }
+    if (sourceType !== 'active' && pMap[skillId]) {
+      var pLv = player.passiveSkills[skillId] || 0;
+      return pLv > 0 && pLv >= getSkillMaxLevel(pMap[skillId], true);
+    }
+    return false;
+  }
+
+  function syncMaxedSkillFlags() {
+    if (!player) return;
+    var cfg = getCfg();
+    var aMap = cfg.ACTIVE_SKILL_MAP || {};
+    var pMap = cfg.PASSIVE_SKILL_MAP || {};
+    var maxActMap = {};
+    var maxPasMap = {};
+    var maxAllMap = {};
+    var actStates = [];
+    var pasStates = [];
+
+    for (var i = 0; i < player.activeOrder.length; i++) {
+      var aid = player.activeOrder[i];
+      var aDef = aMap[aid];
+      if (!aDef) continue;
+      var aLv = player.activeSkills[aid] || 0;
+      var aMax = getSkillMaxLevel(aDef, false);
+      var aMaxed = aLv >= aMax;
+      if (aMaxed) {
+        maxActMap[aid] = true;
+        maxAllMap[aid] = true;
+      }
+      actStates.push({
+        id: aid,
+        name: aDef.name,
+        icon: aDef.icon,
+        level: aLv,
+        maxLevel: aMax,
+        isMaxed: aMaxed,
+        isMaxLevel: aMaxed
+      });
+    }
+
+    for (var j = 0; j < player.passiveOrder.length; j++) {
+      var pid = player.passiveOrder[j];
+      var pDef = pMap[pid];
+      if (!pDef) continue;
+      var pLv = player.passiveSkills[pid] || 0;
+      var pMax = getSkillMaxLevel(pDef, true);
+      var pMaxed = pLv >= pMax;
+      if (pMaxed) {
+        maxPasMap[pid] = true;
+        maxAllMap[pid] = true;
+      }
+      pasStates.push({
+        id: pid,
+        name: pDef.name,
+        icon: pDef.icon,
+        level: pLv,
+        maxLevel: pMax,
+        isMaxed: pMaxed,
+        isMaxLevel: pMaxed
+      });
+    }
+
+    player.maxedActiveSkills = maxActMap;
+    player.maxedPassiveSkills = maxPasMap;
+    player.maxedSkills = maxAllMap;
+    player.skillMaxStates = {
+      active: actStates,
+      passive: pasStates
+    };
+  }
+
+  function getSkillSlotStates() {
+    if (!player) return { active: [], passive: [], relics: [] };
+    syncMaxedSkillFlags();
+    var relList = [];
+    for (var r = 0; r < player.relics.length; r++) {
+      var rel = player.relics[r];
+      relList.push({
+        id: rel.id,
+        sourceId: rel.sourceId || rel.id,
+        name: rel.name,
+        icon: rel.icon || '✨',
+        desc: rel.desc || '',
+        badgeText: rel.badgeText || '',
+        doubled: !!rel.doubled,
+        pinkFrame: !!rel.pinkFrame
+      });
+    }
+    return {
+      active: player.skillMaxStates.active.slice(),
+      passive: player.skillMaxStates.passive.slice(),
+      relics: relList
+    };
   }
 
   function recalcStats(keepHpRatio) {
@@ -389,16 +634,14 @@
     var areaMultAdd = player.overflowBonus.areaMultAdd;
     var shieldInterval = 0;
 
-    // 1) 汇总所有被动技能（支持 Lv.1~20）
+    // 1) 汇总所有被动技能（按配置 maxLevel 查表，满级触发破格微增）
     var pMap = cfg.PASSIVE_SKILL_MAP || {};
     for (var i = 0; i < player.passiveOrder.length; i++) {
       var pid = player.passiveOrder[i];
       var lv = player.passiveSkills[pid] || 0;
       var def = pMap[pid];
       if (!def || lv <= 0) continue;
-      var lvData = cfg.getPassiveSkillLevelStats
-        ? cfg.getPassiveSkillLevelStats(pid, lv)
-        : def.levels[Math.min(lv, def.levels.length) - 1];
+      var lvData = getPassiveSkillStats(pid, lv);
       if (!lvData) continue;
       if (lvData.maxHpAdd) maxHpAdd += lvData.maxHpAdd;
       if (lvData.regenAdd) regenAdd += lvData.regenAdd;
@@ -409,10 +652,11 @@
       if (lvData.expMult) expMultAdd += lvData.expMult;
     }
 
-    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾
+    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾，满级缩短至 8.5s
     var vitLv = player.passiveSkills.vitality || 0;
+    var vitMax = getSkillMaxLevel(pMap.vitality, true);
     if (vitLv >= 3) {
-      shieldInterval = vitLv >= 10 ? 8.5 : (vitLv >= 5 ? 11 : 15);
+      shieldInterval = vitLv >= vitMax ? 8.5 : (vitLv >= 5 ? 11 : 15);
     }
 
     // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
@@ -468,6 +712,7 @@
       player.hasShield = true;
     }
 
+    syncMaxedSkillFlags();
     updateHudSlots();
   }
 
@@ -480,6 +725,7 @@
 
     keys = {};
     resetJoystick();
+    grantedRelicLocks = {};
 
     player = createFreshPlayer(cb.startingSkill);
     skillState.orbitAngle = 0;
@@ -578,16 +824,152 @@
     return true;
   }
 
-  function applyRelic(relic, onTriggerBomb) {
-    if (!player || !relic) return;
-    // 防重复叠加同一彩蛋神装
-    for (var i = 0; i < player.relics.length; i++) {
-      if (player.relics[i].id === relic.id) return;
+  function normalizeRelicLockKey(relicOrId) {
+    var raw = '';
+    if (typeof relicOrId === 'string') {
+      raw = relicOrId;
+    } else if (relicOrId && typeof relicOrId === 'object') {
+      raw = relicOrId.id || relicOrId.sourceId || relicOrId.name || '';
     }
-    player.relics.push(relic);
+    var low = String(raw || '').toLowerCase();
+    if (!low) return '';
+    if (low === 'naidan' || low === 'relic_naidan' || low === 'fused_naidan' || low === 'naidan_fusion' || low === 'naidan_twin' || low === 'relic_fused_naidan' || low.indexOf('naidan') !== -1) {
+      return 'relic_naidan';
+    }
+    if (low === 'dounai' || low === 'ally_dounai' || low === 'relic_dounai' || low.indexOf('dounai') !== -1) {
+      return 'relic_dounai';
+    }
+    if (low === 'naicha' || low === 'relic_naicha') return 'relic_naicha';
+    if (low === 'naishi' || low === 'relic_naishi') return 'relic_naishi';
+    if (low === 'sigma_nai' || low === 'sigmanai' || low === 'relic_sigmanai') return 'relic_sigmanai';
+    if (low === 'naige' || low === 'mid_naige' || low === 'relic_naige_blessing') return 'relic_naige_blessing';
+    return raw;
+  }
+
+  function cloneRelic(relic) {
+    if (!relic || typeof relic !== 'object') return null;
+    var copy = {};
+    for (var k in relic) {
+      if (Object.prototype.hasOwnProperty.call(relic, k)) {
+        copy[k] = relic[k];
+      }
+    }
+    var fxCopy = {};
+    var srcFx = relic.effects || {};
+    for (var fk in srcFx) {
+      if (Object.prototype.hasOwnProperty.call(srcFx, fk)) {
+        fxCopy[fk] = srcFx[fk];
+      }
+    }
+    copy.effects = fxCopy;
+    return copy;
+  }
+
+  function resolveBaseRelicTemplate(sourceOrRelic) {
+    if (sourceOrRelic && typeof sourceOrRelic === 'object') {
+      return cloneRelic(sourceOrRelic);
+    }
+    var key = normalizeRelicLockKey(sourceOrRelic);
+    var cfg = getCfg();
+    var easters = cfg.EASTER_BOSSES || [];
+    for (var i = 0; i < easters.length; i++) {
+      var eb = easters[i];
+      if (!eb || !eb.relic) continue;
+      if (eb.id === sourceOrRelic || normalizeRelicLockKey(eb.relic.id) === key || normalizeRelicLockKey(eb.id) === key) {
+        var c = cloneRelic(eb.relic);
+        c.sourceId = eb.id;
+        return c;
+      }
+    }
+    if (cfg.MID_BOSS_NAIGE && cfg.MID_BOSS_NAIGE.relic && key === 'relic_naige_blessing') {
+      var nc = cloneRelic(cfg.MID_BOSS_NAIGE.relic);
+      nc.sourceId = 'naige';
+      return nc;
+    }
+    if (key === 'relic_dounai') {
+      return {
+        id: 'relic_dounai',
+        sourceId: 'dounai',
+        name: '豆奶圣杯',
+        icon: '🥛',
+        desc: '【豆奶永久祝福】全伤害 +16%，技能冷却 -8%',
+        badgeText: '🥛 伤害+16%/冷却-8%',
+        bannerSummary: '全伤害+16% / 冷却-8%',
+        effects: { damageMultAdd: 0.16, cooldownReduceAdd: 0.08 }
+      };
+    }
+    if (key === 'relic_naidan') {
+      return {
+        id: 'relic_naidan',
+        sourceId: 'naidan',
+        name: '不碎奶蛋壳',
+        icon: '🥚',
+        desc: '【奶蛋永久祝福】最大生命值 +30%，常驻受到伤害降低 12%',
+        badgeText: '🥚 生命+30%/减伤12%',
+        bannerSummary: '最大生命+30% / 常驻减伤12%',
+        effects: { maxHpMultAdd: 0.30, damageReduceAdd: 0.12 }
+      };
+    }
+    return null;
+  }
+
+  function hasRelic(relicOrId) {
+    var key = normalizeRelicLockKey(relicOrId);
+    if (!key) return false;
+    if (grantedRelicLocks[key]) return true;
+    if (!player || !player.relics) return false;
+    for (var i = 0; i < player.relics.length; i++) {
+      if (normalizeRelicLockKey(player.relics[i]) === key) return true;
+    }
+    return false;
+  }
+
+  function applyRelic(relic, onTriggerBomb, opts) {
+    if (!player || !relic) return false;
+    var o = opts || {};
+    var lockKey = normalizeRelicLockKey(relic);
+    var isDoubledDounai = (lockKey === 'relic_dounai') && !!(o.doubled || relic.doubled);
+
+    // 奶蛋（含多只奶蛋/合体奶蛋）等圣物全局防重锁：一局限发一次永久圣物 Buff
+    if (lockKey === 'relic_naidan') {
+      if (grantedRelicLocks.relic_naidan) return false;
+    } else if (isDoubledDounai) {
+      if (grantedRelicLocks.relic_dounai_doubled) return false;
+    } else if (lockKey && grantedRelicLocks[lockKey]) {
+      return false;
+    }
+
+    var cloned = cloneRelic(relic);
+    if (!cloned) return false;
+    if (lockKey && !cloned.id) cloned.id = lockKey;
+
+    var existingIdx = -1;
+    for (var i = 0; i < player.relics.length; i++) {
+      if (normalizeRelicLockKey(player.relics[i]) === lockKey) {
+        existingIdx = i;
+        break;
+      }
+    }
+
+    if (existingIdx >= 0) {
+      // 仅允许普通豆奶圣物在盟友豆奶陨落时升级为双倍粉框羁绊；其余一律防重拦截
+      if (isDoubledDounai && !player.relics[existingIdx].doubled) {
+        player.relics[existingIdx] = cloned;
+      } else {
+        if (lockKey) grantedRelicLocks[lockKey] = true;
+        return false;
+      }
+    } else {
+      player.relics.push(cloned);
+    }
+
+    if (lockKey) grantedRelicLocks[lockKey] = true;
+    if (isDoubledDounai) grantedRelicLocks.relic_dounai_doubled = true;
+    player.grantedRelicLocks = grantedRelicLocks;
+
     recalcStats(false);
 
-    var fx = relic.effects || {};
+    var fx = cloned.effects || {};
     if (fx.instantHealPct) {
       healPlayer(Math.round(player.maxHp * fx.instantHealPct));
     }
@@ -598,6 +980,62 @@
     if (fx.triggerBomb && typeof onTriggerBomb === 'function') {
       onTriggerBomb(560);
     }
+    return cloned;
+  }
+
+  function grantRelic(sourceOrRelic, opts) {
+    if (!player) return false;
+    var o = opts || {};
+    var lockKey = normalizeRelicLockKey(sourceOrRelic);
+    var base = resolveBaseRelicTemplate(sourceOrRelic);
+    if (!base) return false;
+
+    if (lockKey === 'relic_dounai' && o.doubled) {
+      var baseFx = base.effects || {};
+      var dmgAdd = Number(((baseFx.damageMultAdd != null ? baseFx.damageMultAdd : 0.16) * 2).toFixed(4));
+      var cdAdd = Number(((baseFx.cooldownReduceAdd != null ? baseFx.cooldownReduceAdd : 0.08) * 2).toFixed(4));
+      var toastMsg = o.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%';
+      base.id = 'relic_dounai';
+      base.sourceId = 'dounai';
+      base.name = o.name || '双倍豆奶圣杯';
+      base.icon = o.icon || '💗';
+      base.doubled = true;
+      base.pinkFrame = o.pinkFrame !== false;
+      base.desc = toastMsg;
+      base.toastText = toastMsg;
+      base.badgeText = o.badgeText || '💗 全伤+32%/冷却-16%';
+      base.bannerSummary = o.bannerSummary || '全伤+32% / 冷却-16%';
+      base.effects = {
+        damageMultAdd: dmgAdd,
+        cooldownReduceAdd: cdAdd
+      };
+    } else if (o.pinkFrame) {
+      base.pinkFrame = true;
+    }
+
+    var applied = applyRelic(base, o.onTriggerBomb, o);
+    if (!applied) return false;
+
+    if (applied.doubled && applied.pinkFrame) {
+      var W = global.NaiwaWorld;
+      var A = global.NaiwaAudio;
+      if (A && A.playPickup) A.playPickup('relic');
+      if (W) {
+        W.spawnRing(player.x, player.y, 195, '#F472B6', 7, 0.58);
+        W.spawnBurst(player.x, player.y, 18, '#F9A8D4', 180, 'dot');
+        W.spawnFloatingText(
+          player.x,
+          player.y - 34,
+          applied.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%',
+          '#F9A8D4',
+          true
+        );
+      }
+      if (global.NaiwaGame && typeof global.NaiwaGame.showRelicBadge === 'function') {
+        global.NaiwaGame.showRelicBadge(applied);
+      }
+    }
+    return applied;
   }
 
   function gainExp(baseAmount) {
@@ -670,15 +1108,17 @@
     var maxPas = pCfg.maxPassiveSkills || 6;
     var pool = [];
 
-    // 主动技能候选
+    // 主动技能候选（读取配置 maxLevel，默认兼容 Lv.13）
     var actives = cfg.ACTIVE_SKILLS || [];
     for (var i = 0; i < actives.length; i++) {
       var a = actives[i];
       var curLv = player.activeSkills[a.id] || 0;
-      if (curLv >= a.maxLevel) continue;
+      var aMaxLv = getSkillMaxLevel(a, false);
+      if (curLv >= aMaxLv) continue;
       if (curLv === 0 && player.activeOrder.length >= maxAct) continue;
       var nextLv = curLv + 1;
-      var lvInfo = a.levels[nextLv - 1];
+      var lvInfo = getActiveSkillStats(a.id, nextLv);
+      var isMaxUp = nextLv >= aMaxLv;
       pool.push({
         source: 'active',
         id: a.id,
@@ -687,22 +1127,26 @@
         category: a.category || 'active',
         kindLabel: a.kindLabel,
         nextLevel: nextLv,
+        maxLevel: aMaxLv,
+        isMaxUpgrade: isMaxUp,
         isNew: curLv === 0,
-        desc: lvInfo ? lvInfo.desc : '',
+        desc: lvInfo ? (lvInfo.desc || '') : '',
         // 已装备技能稍微提高权重，帮助玩家自然成型 2~3 个满级主力技能
         weight: curLv > 0 ? 1.55 : 1.0
       });
     }
 
-    // 被动技能候选
+    // 被动技能候选（读取配置 maxLevel，默认兼容 Lv.7）
     var passives = cfg.PASSIVE_SKILLS || [];
     for (var j = 0; j < passives.length; j++) {
       var ps = passives[j];
       var pLv = player.passiveSkills[ps.id] || 0;
-      if (pLv >= ps.maxLevel) continue;
+      var pMaxLv = getSkillMaxLevel(ps, true);
+      if (pLv >= pMaxLv) continue;
       if (pLv === 0 && player.passiveOrder.length >= maxPas) continue;
       var pNext = pLv + 1;
-      var pInfo = ps.levels[pNext - 1];
+      var pInfo = getPassiveSkillStats(ps.id, pNext);
+      var pIsMaxUp = pNext >= pMaxLv;
       pool.push({
         source: 'passive',
         id: ps.id,
@@ -711,8 +1155,10 @@
         category: ps.category || 'passive',
         kindLabel: ps.kindLabel,
         nextLevel: pNext,
+        maxLevel: pMaxLv,
+        isMaxUpgrade: pIsMaxUp,
         isNew: pLv === 0,
-        desc: pInfo ? pInfo.desc : '',
+        desc: pInfo ? (pInfo.desc || '') : '',
         weight: pLv > 0 ? 1.35 : 0.95
       });
     }
@@ -781,11 +1227,12 @@
 
       var tagText = opt.source === 'overflow' ? '突破'
         : opt.isNew ? 'NEW'
+        : opt.isMaxUpgrade ? ('MAX · LV.' + opt.nextLevel)
         : ('LV.' + opt.nextLevel);
 
       btn.innerHTML =
         '<span class="upgrade-hotkey">' + (i + 1) + '</span>' +
-        '<span class="upgrade-tag' + (opt.isNew ? ' is-new' : '') + '">' + escapeHtml(tagText) + '</span>' +
+        '<span class="upgrade-tag' + (opt.isNew ? ' is-new' : (opt.isMaxUpgrade ? ' is-max' : '')) + '">' + escapeHtml(tagText) + '</span>' +
         '<div class="upgrade-icon-circle">' + escapeHtml(opt.icon) + '</div>' +
         '<div class="upgrade-name">' + escapeHtml(opt.name) + '</div>' +
         '<div class="upgrade-kind">' + escapeHtml(opt.kindLabel) + '</div>' +
@@ -839,6 +1286,38 @@
     renderUpgradeCards();
   }
 
+  function clearNearbyEnemyProjectiles(radius) {
+    if (!player) return 0;
+    var E = global.NaiwaEnemies;
+    var clearR = radius != null ? radius : 520;
+    if (E && typeof E.clearEnemyProjectiles === 'function') {
+      return E.clearEnemyProjectiles(player.x, player.y, clearR);
+    }
+    if (E && typeof E.clearProjectiles === 'function') {
+      return E.clearProjectiles(player.x, player.y, clearR);
+    }
+    if (E && typeof E.getHazardState === 'function') {
+      var hz = E.getHazardState();
+      var list = hz && (hz.enemyProjectiles || hz.projectiles);
+      if (Array.isArray(list)) {
+        var r2 = clearR * clearR;
+        var removed = 0;
+        for (var i = list.length - 1; i >= 0; i--) {
+          var ep = list[i];
+          if (!ep) continue;
+          var dx = ep.x - player.x;
+          var dy = ep.y - player.y;
+          if (dx * dx + dy * dy <= r2) {
+            list.splice(i, 1);
+            removed++;
+          }
+        }
+        return removed;
+      }
+    }
+    return 0;
+  }
+
   function chooseUpgrade(index) {
     if (!levelUpState.open) return;
     var opt = levelUpState.options[index];
@@ -849,19 +1328,25 @@
     }
 
     var cfg = getCfg();
+    var reachedMax = false;
     if (opt.source === 'active') {
+      var aDef = cfg.ACTIVE_SKILL_MAP && cfg.ACTIVE_SKILL_MAP[opt.id];
+      var aMax = getSkillMaxLevel(aDef, false);
       if (!player.activeSkills[opt.id]) {
         player.activeOrder.push(opt.id);
       }
-      player.activeSkills[opt.id] = opt.nextLevel;
+      player.activeSkills[opt.id] = Math.min(aMax, opt.nextLevel);
+      reachedMax = player.activeSkills[opt.id] >= aMax;
     } else if (opt.source === 'passive') {
+      var pDef = cfg.PASSIVE_SKILL_MAP && cfg.PASSIVE_SKILL_MAP[opt.id];
+      var pMax = getSkillMaxLevel(pDef, true);
       if (!player.passiveSkills[opt.id]) {
         player.passiveOrder.push(opt.id);
       }
-      player.passiveSkills[opt.id] = opt.nextLevel;
-      // 生命恢复升级立刻回血
-      var pDef = cfg.PASSIVE_SKILL_MAP && cfg.PASSIVE_SKILL_MAP[opt.id];
-      var pLvData = pDef && pDef.levels[opt.nextLevel - 1];
+      player.passiveSkills[opt.id] = Math.min(pMax, opt.nextLevel);
+      reachedMax = player.passiveSkills[opt.id] >= pMax;
+      // 生命恢复升级立刻回血（满级自动包含破格微增）
+      var pLvData = getPassiveSkillStats(opt.id, player.passiveSkills[opt.id]);
       recalcStats(false);
       if (pLvData && pLvData.instantHeal) {
         healPlayer(pLvData.instantHeal);
@@ -874,6 +1359,16 @@
       if (ef.areaMultAdd) player.overflowBonus.areaMultAdd += ef.areaMultAdd;
       recalcStats(false);
       if (ef.healPct) healPlayer(Math.round(player.maxHp * ef.healPct));
+      // 极速脉冲兜底卡（overflow_speed）：真实触发一次清理常规敌弹并给脉冲反馈
+      if (opt.id === 'overflow_speed' || ef.clearProjectiles) {
+        var clearRad = ef.clearRadius || 520;
+        clearNearbyEnemyProjectiles(clearRad);
+        if (global.NaiwaWorld) {
+          global.NaiwaWorld.spawnRing(player.x, player.y, Math.min(460, clearRad), '#38BDF8', 7, 0.44);
+          global.NaiwaWorld.spawnBurst(player.x, player.y, 14, '#7DD3FC', 210, 'dot');
+          global.NaiwaWorld.spawnFloatingText(player.x, player.y - 46, '⚡ 极速清弹！', '#38BDF8', true);
+        }
+      }
     }
 
     if (opt.source === 'active') {
@@ -881,8 +1376,14 @@
     }
 
     if (global.NaiwaWorld) {
-      global.NaiwaWorld.spawnRing(player.x, player.y, 130, '#38BDF8', 5, 0.35);
-      global.NaiwaWorld.spawnFloatingText(player.x, player.y - 26, opt.name + ' UP!', '#FFE066', true);
+      global.NaiwaWorld.spawnRing(player.x, player.y, reachedMax ? 165 : 130, reachedMax ? '#FACC15' : '#38BDF8', reachedMax ? 6 : 5, reachedMax ? 0.45 : 0.35);
+      global.NaiwaWorld.spawnFloatingText(
+        player.x,
+        player.y - 26,
+        reachedMax ? ('★ ' + opt.name + ' MAX!') : (opt.name + ' UP!'),
+        reachedMax ? '#FDE047' : '#FFE066',
+        true
+      );
     }
 
     levelUpState.pendingCount = Math.max(0, levelUpState.pendingCount - 1);
@@ -912,8 +1413,11 @@
         if (id && aMap[id]) {
           var def = aMap[id];
           var lv = player.activeSkills[id] || 1;
-          var maxed = lv >= def.maxLevel;
-          html += '<div class="skill-slot' + (maxed ? ' maxed' : '') + '" title="' + escapeHtml(def.name + ' LV.' + lv) + '">' +
+          var aMax = getSkillMaxLevel(def, false);
+          var maxed = lv >= aMax;
+          html += '<div class="skill-slot' + (maxed ? ' maxed skill-slot-max' : '') + '"' +
+            (maxed ? ' data-maxed="true"' : '') +
+            ' title="' + escapeHtml(def.name + ' LV.' + lv + (maxed ? ' (MAX)' : '')) + '">' +
             escapeHtml(def.icon) +
             '<span class="skill-lv-tag">' + (maxed ? 'MAX' : lv) + '</span></div>';
         } else {
@@ -930,14 +1434,20 @@
         var pDef = pMap[pid];
         if (!pDef) continue;
         var pLv = player.passiveSkills[pid] || 1;
-        var pMax = pLv >= pDef.maxLevel;
-        pHtml += '<div class="skill-slot passive' + (pMax ? ' maxed' : '') + '" title="' + escapeHtml(pDef.name + ' LV.' + pLv) + '">' +
+        var pMaxLv = getSkillMaxLevel(pDef, true);
+        var pMax = pLv >= pMaxLv;
+        pHtml += '<div class="skill-slot passive' + (pMax ? ' maxed skill-slot-max' : '') + '"' +
+          (pMax ? ' data-maxed="true"' : '') +
+          ' title="' + escapeHtml(pDef.name + ' LV.' + pLv + (pMax ? ' (MAX)' : '')) + '">' +
           escapeHtml(pDef.icon) +
-          '<span class="skill-lv-tag">' + (pMax ? 'M' : pLv) + '</span></div>';
+          '<span class="skill-lv-tag">' + (pMax ? 'MAX' : pLv) + '</span></div>';
       }
       for (var r = 0; r < player.relics.length; r++) {
         var rel = player.relics[r];
-        pHtml += '<div class="skill-slot relic" title="' + escapeHtml(rel.name + '：' + rel.desc) + '">' +
+        var isPink = !!(rel && (rel.pinkFrame || rel.doubled));
+        pHtml += '<div class="skill-slot relic' + (isPink ? ' relic-pink' : '') + '"' +
+          (isPink ? ' data-pink-frame="true"' : '') +
+          ' title="' + escapeHtml(rel.name + '：' + (rel.toastText || rel.desc || '')) + '">' +
           escapeHtml(rel.icon || '✨') + '</div>';
       }
       dom.hudPassiveSkills.innerHTML = pHtml;
@@ -955,17 +1465,22 @@
       var aid = player.activeOrder[i];
       var ad = aMap[aid];
       if (!ad) continue;
-      out += '<span class="build-tag">' + escapeHtml(ad.icon + ' ' + ad.name + ' LV.' + player.activeSkills[aid]) + '</span>';
+      var aLv = player.activeSkills[aid] || 1;
+      var aMaxed = aLv >= getSkillMaxLevel(ad, false);
+      out += '<span class="build-tag' + (aMaxed ? ' maxed' : '') + '">' + escapeHtml(ad.icon + ' ' + ad.name + ' ' + (aMaxed ? ('MAX(LV.' + aLv + ')') : ('LV.' + aLv))) + '</span>';
     }
     for (var j = 0; j < player.passiveOrder.length; j++) {
       var pid = player.passiveOrder[j];
       var pd = pMap[pid];
       if (!pd) continue;
-      out += '<span class="build-tag">' + escapeHtml(pd.icon + ' ' + pd.name + ' LV.' + player.passiveSkills[pid]) + '</span>';
+      var pLv = player.passiveSkills[pid] || 1;
+      var pMaxed = pLv >= getSkillMaxLevel(pd, true);
+      out += '<span class="build-tag' + (pMaxed ? ' maxed' : '') + '">' + escapeHtml(pd.icon + ' ' + pd.name + ' ' + (pMaxed ? ('MAX(LV.' + pLv + ')') : ('LV.' + pLv))) + '</span>';
     }
     for (var r = 0; r < player.relics.length; r++) {
       var rel = player.relics[r];
-      out += '<span class="build-tag relic-tag">' + escapeHtml((rel.icon || '✨') + ' ' + rel.name) + '</span>';
+      var isPink = !!(rel && (rel.pinkFrame || rel.doubled));
+      out += '<span class="build-tag relic-tag' + (isPink ? ' relic-pink' : '') + '">' + escapeHtml((rel.icon || '✨') + ' ' + rel.name) + '</span>';
     }
     return out;
   }
@@ -995,20 +1510,99 @@
     return best;
   }
 
+  function estimateMitigatedDamage(target, baseDmg, srcX, srcY) {
+    if (!target) return baseDmg;
+    var est = baseDmg;
+    if ((target.hornShieldTimer || 0) > 0) {
+      var ax = srcX != null ? srcX : (player ? player.x : target.x);
+      var ay = srcY != null ? srcY : (player ? player.y : target.y);
+      var atkAngle = Math.atan2(ay - target.y, ax - target.x);
+      var diff = Math.abs(Math.atan2(Math.sin(atkAngle - (target.shieldAngle || 0)), Math.cos(atkAngle - (target.shieldAngle || 0))));
+      if (diff <= 1.047) {
+        var red = (target.cfg && target.cfg.shieldReduction != null) ? target.cfg.shieldReduction : 0.92;
+        est = Math.max(1, Math.round(est * (1 - red)));
+      } else if (target.typeId === 'sheep') {
+        est = Math.round(est * 1.20);
+      }
+    }
+    var isDashMitigated = !!(
+      (target.sprintDrTimer || 0) > 0 ||
+      target.dashDamageReduce ||
+      (target.typeId === 'horse' && ((target.horseSprintTimer || 0) > 0 || target.state === 'charge' || target.state === 'dash')) ||
+      (target.bossCategory === 'final' && (target.state === 'palm_dash' || target.state === 'belly_bounce' || target.trueHorseDash))
+    );
+    if (isDashMitigated) {
+      var dashRed = typeof target.dashDamageReduce === 'number' ? target.dashDamageReduce : 0.60;
+      est = Math.max(1, Math.round(est * (1 - dashRed)));
+    }
+    return est;
+  }
+
   function dealDamage(enemy, rawDamage, opts, callbacks) {
     if (!enemy || enemy.dead) return;
     var isCrit = Math.random() < player.critChance;
     var dmg = Math.max(1, Math.round(rawDamage * player.damageMult * (isCrit ? player.critMult : 1)));
 
+    var kbX = 0;
+    var kbY = 0;
+    var srcX = (opts && opts.originX != null) ? opts.originX : player.x;
+    var srcY = (opts && opts.originY != null) ? opts.originY : player.y;
+    if (opts && opts.knockback) {
+      var dx = enemy.x - srcX;
+      var dy = enemy.y - srcY;
+      var d = Math.hypot(dx, dy) || 1;
+      kbX = (dx / d) * opts.knockback;
+      kbY = (dy / d) * opts.knockback;
+    }
+
+    // 先完成实际扣血（含奶羊正面角盾 92% 减伤 / 背面 120% 增伤、马/奶蛙冲刺 60% 减伤等），再弹出真实扣血飘字
+    var hpTarget = (enemy.isNaichongSegment && enemy.parentNaichong) ? enemy.parentNaichong : enemy;
+    var hpBefore = (hpTarget && typeof hpTarget.hp === 'number') ? hpTarget.hp : null;
+    var wasSleepingFinal = !!enemy.isSleepingFinal;
+    if (hpTarget) hpTarget._lastActualDamage = undefined;
+
+    var actualDmg = dmg;
+    if (callbacks && callbacks.onDamageEnemy) {
+      var cbRet = callbacks.onDamageEnemy(enemy, dmg, isCrit, kbX, kbY, opts && opts.slow ? opts.slow : 0, srcX, srcY);
+      if (typeof cbRet === 'number' && isFinite(cbRet)) {
+        actualDmg = Math.max(0, Math.round(cbRet));
+      } else if (hpTarget && typeof hpTarget._lastActualDamage === 'number' && isFinite(hpTarget._lastActualDamage)) {
+        actualDmg = Math.max(0, Math.round(hpTarget._lastActualDamage));
+      } else if (hpBefore !== null && hpTarget && typeof hpTarget.hp === 'number') {
+        var delta = Math.round(hpBefore - hpTarget.hp);
+        if (enemy.isChest) {
+          actualDmg = delta > 0 ? dmg : 0;
+        } else if (delta > 0) {
+          actualDmg = delta;
+        } else if (wasSleepingFinal) {
+          actualDmg = dmg;
+        } else if (delta < 0) {
+          // 命中瞬间触发阶段回满血（如二阶段/真形态转换），按减伤公式估算当次真实伤害
+          actualDmg = estimateMitigatedDamage(hpTarget, dmg, srcX, srcY);
+        } else {
+          // delta === 0：目标无敌/钻地/多节短窗去重拦截，不弹假伤害飘字
+          actualDmg = 0;
+        }
+      }
+    }
+
+    if (actualDmg <= 0) return;
+
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
+    var floatColor = isCrit ? '#FACC15' : ((opts && opts.color) || '#FFFFFF');
+    if (actualDmg < dmg * 0.55) {
+      floatColor = '#CBD5E1';
+    } else if (!isCrit && actualDmg > dmg * 1.12) {
+      floatColor = '#FDE047';
+    }
 
     if (W) {
       W.spawnFloatingText(
         enemy.x,
         enemy.y - (enemy.radius || 16),
-        isCrit ? (dmg + '!') : String(dmg),
-        isCrit ? '#FACC15' : ((opts && opts.color) || '#FFFFFF'),
+        isCrit ? (actualDmg + '!') : String(actualDmg),
+        floatColor,
         isCrit
       );
     }
@@ -1016,37 +1610,12 @@
       if (isCrit && A.playCrit) A.playCrit();
       else if (A.playHit) A.playHit();
     }
-
-    var kbX = 0;
-    var kbY = 0;
-    if (opts && opts.knockback) {
-      var ox = opts.originX != null ? opts.originX : player.x;
-      var oy = opts.originY != null ? opts.originY : player.y;
-      var dx = enemy.x - ox;
-      var dy = enemy.y - oy;
-      var d = Math.hypot(dx, dy) || 1;
-      kbX = (dx / d) * opts.knockback;
-      kbY = (dy / d) * opts.knockback;
-    }
-
-    if (callbacks && callbacks.onDamageEnemy) {
-      var srcX = (opts && opts.originX != null) ? opts.originX : player.x;
-      var srcY = (opts && opts.originY != null) ? opts.originY : player.y;
-      callbacks.onDamageEnemy(enemy, dmg, isCrit, kbX, kbY, opts && opts.slow ? opts.slow : 0, srcX, srcY);
-    }
   }
 
   function getActiveLvCfg(skillId) {
     var lv = player.activeSkills[skillId] || 0;
     if (lv <= 0) return null;
-    var cfg = getCfg();
-    if (cfg.getActiveSkillLevelStats) {
-      return cfg.getActiveSkillLevelStats(skillId, lv);
-    }
-    var map = cfg.ACTIVE_SKILL_MAP;
-    var def = map && map[skillId];
-    if (!def) return null;
-    return def.levels[Math.min(lv, def.levels.length) - 1];
+    return getActiveSkillStats(skillId, lv);
   }
 
   function normalizeAngle(a) {
@@ -2037,9 +2606,16 @@
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
     getAverageWeaponHitDamage: getAverageWeaponHitDamage,
+    getSkillMaxLevel: getSkillMaxLevel,
+    getActiveSkillStats: getActiveSkillStats,
+    getPassiveSkillStats: getPassiveSkillStats,
+    isSkillMaxed: isSkillMaxed,
+    getSkillSlotStates: getSkillSlotStates,
     healPlayer: healPlayer,
     damagePlayer: damagePlayer,
     applyRelic: applyRelic,
+    grantRelic: grantRelic,
+    hasRelic: hasRelic,
     gainExp: gainExp,
     grantFreeUpgrade: grantFreeUpgrade,
     chooseUpgrade: chooseUpgrade,

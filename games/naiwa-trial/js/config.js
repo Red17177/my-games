@@ -8,9 +8,9 @@
   'use strict';
 
   /* ------------------------------------------------------------------------
-     【5 分钟快节奏非线性经验曲线设计说明（严禁硬性等级锁）】
-     1. 全构筑理论满配：6 主动 × 5 级 + 6 被动 × 5 级 = 59 次升级（Lv.60）。
-        适配 5 分钟（300 秒）快节奏单局，前期升级顺滑不卡手、中段构筑迅速成型、
+     【7 分钟快节奏非线性经验曲线设计说明（严禁硬性等级锁）】
+     1. 全构筑理论满配：6 主动 × 13 级 + 6 被动 × 7 级 = 119 次升级（满配后进入兜底祝福卡）。
+        适配 7 分钟（420 秒）快节奏单局，前期升级顺滑不卡手、中段构筑迅速成型、
         后段保持非线性爬坡以维持构筑策略感。
 
      2. 三段式非线性成长 getExpToNextLevel(level)：
@@ -396,6 +396,20 @@
       knockbackResist: 0.2,
       expTier: 'purple',
       weight: 1.4
+    },
+    // --- 禁忌终局（奶虫战专属刷新小怪）：小奶毒虫 ---
+    poison_worm: {
+      id: 'poison_worm',
+      name: '小奶毒虫',
+      tierStage: 'forbidden',
+      radius: 17,
+      hp: 1650,
+      speed: 205,
+      damage: 42,
+      knockbackResist: 0.35,
+      dashBurst: true,
+      expTier: 'purple',
+      weight: 1.4
     }
   };
 
@@ -564,8 +578,8 @@
 
   /* ------------------------------------------------------------------------
      【二阶梯队】十二生肖奶黄 Boss 7 分钟重排时间轴（全部 neverDespawn: true）
-     - 前期 (00:20 ~ 02:00)：奶牛 -> 奶蛇 -> 奶虎 -> 奶兔 -> 【奶鸡收尾】（击败奶鸡解锁 02:25 奶鸽）
-     - 中局高潮 (02:25 ~ 04:00)：中期大 Boss「奶鸽」专属 90s 大战（暂停主线生肖）
+     - 前期 (00:20 ~ 02:00)：奶牛 -> 奶蛇 -> 奶虎 -> 奶兔 -> 【奶鸡收尾】（击败奶鸡解锁 02:30 奶鸽）
+     - 中局高潮 (02:30 ~ 04:00)：中期大 Boss「奶鸽」专属 90s 大战（暂停主线生肖）
      - 后期 (04:10 ~ 06:34)：奶猴 -> 奶狗 -> 奶羊 -> 奶鼠 -> 奶猪 -> 奶马 -> 奶龙
      ------------------------------------------------------------------------ */
   var ZODIAC_BOSSES = [
@@ -727,8 +741,8 @@
       damage: 38,
       attackType: 'shock_ring',
       attackCooldown: 3.1,
-      shieldReduction: 0.83,
-      shieldTurnRate: 0.42,
+      shieldReduction: 0.92,
+      shieldTurnRate: 0.21,
       ringRadius: 175,
       rewardGoldOrbs: 5,
       rewardPurpleOrbs: 8,
@@ -795,13 +809,15 @@
       damage: 48,
       attackType: 'horse_dash',
       attackCooldown: 7.4,
-      chargeSpeed: 610,
+      chargeSpeed: 732,             // 原 610 再提速 +20%
       chargeWindup: 0.8,
       sprintBoostDuration: 2.5,
-      sprintBoostBonus: 1.55,
+      sprintBoostBonus: 2.05,       // 蓄力后加速冲刺移速再提升约 +20%
+      sprintSpeedCap: 3.60,         // 加速冲刺综合移速上限（匹配提速）
+      sprintDamageReduction: 0.60,  // 加速冲刺期间减伤 60%（大笑奶蛙马技同步复用）
       rewardGoldOrbs: 7,
       rewardPurpleOrbs: 11,
-      alertSub: '「奶马」顺势追击会持续加速，原地蓄力后将爆发极速冲刺追击！'
+      alertSub: '「奶马」顺势追击会持续加速，原地蓄力后将爆发极速冲刺追击并获得高额减伤！'
     },
     {
       id: 'dragon',
@@ -869,6 +885,29 @@
         badgeText: '🥛 伤害+16%/冷却-8%',
         bannerSummary: '全伤害+16% / 冷却-8%',
         effects: { damageMultAdd: 0.16, cooldownReduceAdd: 0.08 }
+      },
+      // 豆奶盟友彩蛋机制配置（和平收服/结盟）
+      ally: {
+        baseHp: 500,                   // 盟友基础血量 500
+        attackBase: 14,                // 基础攻击力（压在略低于主角同期单次输出）
+        attackPerPlayerLevel: 3.2,     // 按主角当前等级温和线性成长，绝不喧宾夺主
+        attackCooldown: 1.05,          // 协助攻击冷却
+        attackRange: 300,              // 协助索敌射程
+        projectileSpeed: 420,          // 盟友豆奶弹速度
+        matchPlayerSpeed: true,        // 移速实时等于主角当前移速
+        followDist: 95,                // 跟随主角距离
+        candyHealMult: 0.22,           // 吃奶糖单次回血倍率 0.22（低于主角 0.30）
+        pinkFrame: true,               // 粉色边框特殊视觉标识
+        fallenRelic: {
+          id: 'relic_dounai_double',
+          name: '粉色双倍豆奶圣杯',
+          icon: '🥛',
+          pinkFrame: true,
+          desc: '【豆奶羁绊遗志】双倍祝福！全伤害 +32%，技能冷却 -16%',
+          badgeText: '💗🥛 伤害+32%/冷却-16%',
+          bannerSummary: '全伤害+32% / 冷却-16%（双倍羁绊）',
+          effects: { damageMultAdd: 0.32, cooldownReduceAdd: 0.16 }
+        }
       }
     },
     {
@@ -910,6 +949,38 @@
         badgeText: '🥚 生命+30%/减伤12%',
         bannerSummary: '最大生命+30% / 常驻减伤12%',
         effects: { maxHpMultAdd: 0.30, damageReduceAdd: 0.12 }
+      },
+      // 奶蛋三阶段觉醒 + 死亡巨爆 + 双蛋融合机制配置
+      awakening: {
+        phase2Time: 20,                // 激活 20s 进二阶段
+        phase2SpeedMult: 1.25,         // 移速 +25%
+        phase2DamageMult: 1.30,        // 伤害 +30%
+        phase2Scale: 1.22,             // 体型 ×1.22
+        phase3Time: 50,                // 再过 30s（总 50s）进三阶段
+        phase3HealPct: 0.50,           // 进三阶段回血 50% 最大生命
+        phase3Scale: 1.45,             // 体型再放大至 ×1.45
+        phase3SpeedMult: 1.42,         // 三阶段常态移速提升
+        phase3ExtraDamageMult: 1.25,   // 普通技能伤较二阶段再 +25%
+        phase3SkillDamageMult: 1.625,  // 综合技能伤害倍率 (1.30 × 1.25)
+        bullRollCooldown: 4.2,         // 三阶段高速野牛式冲撞/滚动冷却
+        bullRollWindup: 0.55,          // 冲撞短蓄力
+        bullRollSpeed: 560,            // 高速滚动冲撞不遇停
+        bullRollDuration: 1.15,        // 不遇停持续滚动时长
+        bullRollKnockback: 420,        // 命中击退主角力度
+        bullRollDamageMult: 1.20       // 野牛冲撞伤害倍率
+      },
+      deathBlast: {
+        radius: 260,                   // 普通死亡瞬间大爆半径 260px
+        playerCurrentHpPct: 0.50       // 伤害等于主角当时血量的 50%
+      },
+      fusion: {
+        distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
+        distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
+        hpMult: 2.0,                   // 融合血量 ×2
+        scaleMult: 2.0,                // 融合体型 ×2
+        inheritFastestAwakening: true, // 继承最快觉醒进度
+        deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
+        deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
       }
     },
     {
@@ -950,6 +1021,16 @@
         badgeText: '🧋 冷却-15%/移速+14%',
         bannerSummary: '冷却-15% / 移速+14% / 回血40%',
         effects: { cooldownReduceAdd: 0.15, speedMultAdd: 0.14, instantHealPct: 0.40 }
+      },
+      // 奶茶香气光环：范围内敌怪狂暴（移速 +25%、伤害 +22%、略微提升血量与缓回）
+      aromaAura: {
+        radius: 250,                   // 香气半径 250px
+        speedMultAdd: 0.25,            // 范围内敌怪移速 +25%
+        damageMultAdd: 0.22,           // 范围内敌怪伤害 +22%
+        maxHpBonusPct: 0.12,           // 范围内敌怪最大生命略微提升 +12%
+        regenPctPerSec: 0.015,         // 范围内敌怪每秒缓回 1.5% 最大生命
+        regenFlatPerSec: 4,            // 缓回保底 4 HP/s
+        color: '#fbbf24'
       }
     },
     {
@@ -980,6 +1061,9 @@
       ringRadius: 225,
       stinkRadius: 108,
       mergeCount: 14,
+      absorbMaxHpGain: 2350,   // 每吸收 1 坨小奶屎增加的最大生命（由 1705 上调至 2350）
+      absorbHealAmount: 4650,  // 单次吸收回血同步小幅上调（原 3875 -> 4650）
+      absorbDamageGrowthPct: 0.012,
       acidPoolDuration: 5.5,
       medkitDrops: 3,
       freeUpgradeChoices: 1,
@@ -1007,8 +1091,8 @@
       spawnTime: 350,       // 05:50
       spawnZoneName: '东南硬汉岩台',
       spawnPos: { x: 4250, y: 3650 },
-      radius: 47,           // 体型半径与缩放增大约 20%（原 39）
-      bodyScale: 1.2,
+      radius: 57,           // 体型半径再增大约 +22%（原 47 -> 57）
+      bodyScale: 1.46,      // 体型缩放再增大约 +22%（原 1.2 -> 1.46）
       hp: 215000,
       wanderSpeed: 82,
       aggroSpeed: 180,
@@ -1049,9 +1133,9 @@
   ];
 
   /* ------------------------------------------------------------------------
-     【中期核心大 Boss】圣羽奶鸽（击杀前期压轴「奶鸡」后约 02:25~02:40 登场）
+     【中期核心大 Boss】圣羽奶鸽（击杀前期压轴「奶鸡」后约 02:30~02:40 登场）
      - 一阶段（粘土胖鸽）：高血量不可自动孵化奶蛋 + 羽刃扇射 + 肥鸽俯冲撞击
-     - 二阶段（半血圣翼觉醒）：全场剩蛋瞬间孵化为 Q 版篮球鸡仔 + 治疗光圈（<=5%自疗） + 圣翼裁决
+     - 二阶段（半血圣翼觉醒）：全场剩蛋瞬间孵化为 Q 版篮球鸡仔 + 治疗光圈（单次18%/累计上限50%自疗） + 圣翼裁决
      - 战斗时长锚定约 90 秒，兼顾高燃体验与 7 分钟数值平衡
      ------------------------------------------------------------------------ */
   var MID_BOSS_NAIGE = {
@@ -1060,7 +1144,7 @@
     shortName: '奶鸽',
     tier: 'mid_apex',
     requireZodiacId: 'rooster',
-    spawnTime: 145,           // 02:25（需先击杀「奶鸡」）
+    spawnTime: 150,           // 02:30（需先击杀「奶鸡」）
     neverDespawn: true,
     radius: 54,
     phase2Radius: 62,
@@ -1174,6 +1258,9 @@
     hp: 1050000,               // 顺应 7 分钟成长平滑校对（温和 ~1.24x）
     phase2Threshold: 0.5,
     rearZodiacInterval: 0.35,
+    horseDashSpeed: 612,       // 一/二阶段复刻奶马加速冲刺移速（原 510 提升 +20%）
+    trueHorseDashSpeed: 732,   // 三阶段复刻奶马加速冲刺移速（原 610 提升 +20%）
+    sprintDamageReduction: 0.60, // 大笑奶蛙释放马技能加速冲刺期间同步减伤 60%
     phase1: {
       badge: '一阶段 · 十二生肖合击',
       speed: 152,
@@ -1354,13 +1441,16 @@
       hp: 412500,
       speed: 162,
       contactDamage: 40,
-      sonicCooldown: 5.8,
+      sonicCooldown: 9.2,
       sonicWindup: 0.45,
       sonicSpeed: 980,
-      sonicDamage: 26,
+      sonicDamage: 15,
       sonicRadius: 16,
       sonicRange: 1180,
       sonicInvertDuration: 2.8,
+      homing: true,
+      sonicHoming: true,
+      sonicHomingTurnRate: 2.8,
       hopCooldown: 6.6,
       hopWindup: 0.60,
       hopCount: 3,
@@ -1392,42 +1482,42 @@
   };
 
   /* ------------------------------------------------------------------------
-     【隐藏禁忌终极 Boss】奶虫（三阶段三兄弟全灭 4 秒后从东北巨洞钻出）
-     - 定位：几乎无法战胜的隐藏禁忌存在，但保持合理血量与补给使极限操作存在理论通关可能
-     - 血量：1,560,000（约为三阶段完全体奶蛙 972,000 的 1.60 倍）
-     - 体型：头部基准半径 68px + 6 节平滑递减身体（总计 7 节，展开长度 ~403px ≈ 1/3 屏幕）
-     - AI：高速大惯性乱撞不锁头 + 3~4 技能高并发 + 7 大原创技能 + 18s 终局强化中立召唤
+     【隐藏禁忌终极 Boss】奶虫（三阶段三兄弟全灭 8 秒后从东北巨洞钻出）
+     - 定位：遮天蔽日的隐藏禁忌终极存在（全面 1.5 倍强化 + 2 大硬核新技能 + 小奶毒虫潮）
+     - 血量：2,340,000（原 1,560,000 × 1.5），全技能/接触伤害同步提升至 1.5 倍
+     - 体型：头部基准半径 102px（68 × 1.5）+ 13 节平滑递减身体（总计 14 节，1.5 倍粗、2 倍长）
+     - AI：高速大惯性乱撞不锁头 + 3~4 技能高并发 + 9 大原创技能 + 18s 终局强化中立召唤 + 1.45s 小奶毒虫
      ------------------------------------------------------------------------ */
   var NAICHONG = {
     id: 'naichong',
     name: '禁忌终极 Boss：奶虫',
     shortName: '奶虫',
     tier: 'forbidden_apex',
-    badgeNormal: '禁忌降临 · 十二足巨虫',
+    badgeNormal: '禁忌降临 · 遮天巨虫',
     badgeFrenzy: '狂乱暴走 · 触角超载',
 
-    // 血量与体型（7 节多段链式身躯）
-    hp: 1560000,                  // 三阶段完全体奶蛙 (972,000) × 1.605
+    // 血量与体型（14 节多段链式巨型身躯：1.5 倍粗、2 倍长）
+    hp: 2340000,                  // 1,560,000 × 1.5
     frenzyThreshold: 0.50,
-    radius: 68,                   // 头部基准半径（66~72px 区间）
-    headRadius: 68,
-    segmentCount: 7,              // 1 头 + 6 节平滑递减身躯
-    segmentRadii: [68, 62, 56, 50, 44, 38, 30],
-    segmentSpacing: [66, 60, 54, 48, 42, 35],
-    legPairs: 6,                  // 十二足
+    radius: 102,                  // 头部基准半径（68 × 1.5）
+    headRadius: 102,
+    segmentCount: 14,             // 1 头 + 13 节平滑递减身躯（原 7 节扩展至 14 节）
+    segmentRadii: [102, 98, 94, 90, 86, 82, 78, 74, 70, 66, 61, 56, 51, 45],
+    segmentSpacing: [94, 90, 86, 82, 78, 74, 70, 66, 62, 58, 54, 49, 44],
+    legPairs: 12,                 // 对应巨型 14 节身躯的 12 对（二十四足）
 
-    // 触发与钻出演出时间轴
-    preludeDuration: 4.0,         // 三兄弟全灭后喘息时间
-    burrowCrackAt: 2.5,           // 2.5s 时东北巨洞开始开裂
-    emergeDuration: 2.2,          // 2.2s 逐节钻出动画（霸体免疫偷刀）
+    // 触发与钻出演出时间轴（延迟再晚 4 秒：6.0s 裂开、8.0s 钻出）
+    preludeDuration: 8.0,         // 三兄弟全灭后喘息时间（原 4.0s -> 8.0s）
+    burrowCrackAt: 6.0,           // 6.0s 时东北巨洞开始开裂
+    emergeDuration: 2.6,          // 2.6s 逐节钻出动画（霸体免疫偷刀，适配 14 节巨躯）
     preludeCandies: 1,
     preludeMedkits: 2,
 
-    // 高速乱撞不锁头移动参数
+    // 高速乱撞不锁头移动参数（接触伤害统一 ×1.5）
     speed: 288,
     frenzySpeed: 338,
-    contactDamage: 76,
-    frenzyContactDamage: 88,
+    contactDamage: 114,           // 76 × 1.5
+    frenzyContactDamage: 132,     // 88 × 1.5
     turnRate: 2.35,               // 大惯性弧线转向（弧度/秒）
     frenzyTurnRate: 2.75,
     slitherFreq: 3.8,             // 正弦蛇形摆动频率
@@ -1463,7 +1553,35 @@
       }
     },
 
-    // 7 大奶虫专属原创技能参数（完全不复用 12 生肖技能）
+    // 小奶毒虫（poison_worm）持续刷新配置（比奶鸽刷蛋更快）
+    poisonWorm: {
+      id: 'poison_worm',
+      name: '小奶毒虫',
+      spawnInterval: 1.45,        // 持续刷新间隔 1.45s
+      frenzySpawnInterval: 1.25,
+      maxActive: 12,              // 场上软上限 12 只防卡死
+      hp: 1650,                   // 偏小怪血量，便于清杂同时保持威胁
+      radius: 17,
+      segmentCount: 4,            // 4 节迷你毒虫造型
+      segmentRadii: [17, 14, 11, 8],
+      speed: 205,                 // 较快移速
+      damage: 42,
+      knockbackResist: 0.35,
+      dashCooldown: 4.2,          // 削弱版短蓄力冲刺冷却
+      dashWindup: 0.50,           // 短蓄力 0.50s
+      dashDuration: 0.45,         // 短暂冲刺时长
+      dashSpeed: 460,             // 冲刺速度
+      dashInvincible: true,       // 冲刺期间短暂无敌
+      dashReflect: false,         // 无反伤
+      deathPoolRadius: 68,        // 死亡在原地留下小半径减速毒滩（68px）
+      deathPoolSlow: 0.35,        // 减速 35%
+      deathPoolSlowFactor: 0.65,
+      deathPoolDuration: 2.2,     // 减速持续 2.2s
+      deathPoolDamagePerSec: 18,
+      maxActivePools: 14
+    },
+
+    // 9 大奶虫专属原创技能参数（全部旧技能伤害统一 ×1.5 + 新增 2 个硬核技能）
     skills: {
       // 1. 触角高压电网
       antenna_grid: {
@@ -1477,7 +1595,7 @@
         beamWidth: 22,
         rotSpeed: 0.36,
         frenzyRotSpeed: 0.48,
-        damage: 52,
+        damage: 78,               // 52 × 1.5
         tickInterval: 0.36,
         maxActiveBeams: 8
       },
@@ -1488,7 +1606,7 @@
         segmentInterval: 0.15,
         waveRadius: 158,
         waveSpeed: 295,
-        damage: 40,
+        damage: 60,               // 40 × 1.5
         thickness: 12
       },
       // 3. 巨尾横扫
@@ -1500,7 +1618,7 @@
         bladeCountNormal: 5,
         bladeCountFrenzy: 6,
         bladeSpeed: 470,
-        bladeDamage: 50,
+        bladeDamage: 75,          // 50 × 1.5
         bladeRadius: 16,
         bladeLife: 2.1
       },
@@ -1513,7 +1631,7 @@
         spread: 118,
         flightSpeed: 540,
         arcHeight: 82,
-        impactDamage: 30,
+        impactDamage: 45,         // 30 × 1.5
         webRadius: 96,
         webDuration: 7.0,
         slowDuration: 0.40,
@@ -1533,11 +1651,11 @@
         trailInterval: 0.11,
         trailLife: 0.95,
         eruptRadius: 124,
-        eruptDamage: 58,
+        eruptDamage: 87,          // 58 × 1.5
         eruptProjNormal: 10,
         eruptProjFrenzy: 12,
         eruptProjSpeed: 365,
-        eruptProjDamage: 46,
+        eruptProjDamage: 69,      // 46 × 1.5
         eruptProjRadius: 10
       },
       // 6. 蜕壳延迟地雷
@@ -1553,7 +1671,7 @@
         mineRadius: 24,
         crossLength: 235,
         crossWidth: 44,
-        damage: 54,
+        damage: 81,               // 54 × 1.5
         blastVisualDuration: 0.45,
         maxActiveMines: 12
       },
@@ -1569,9 +1687,44 @@
         attractStrength: 215,
         repelStrength: 205,
         coreRadius: 48,
-        coreDamage: 34,
+        coreDamage: 51,           // 34 × 1.5
         tickInterval: 0.52,
         maxActiveVortices: 4
+      },
+      // 8. 无敌反伤冲锋（硬核新技 1：短蓄力 0.7s 后极高速冲锋，途中完全无敌并按西格玛规则反伤）
+      carapace_reflect_dash: {
+        cooldown: 10.8,
+        frenzyCooldown: 8.6,
+        windupDuration: 0.7,
+        dashDuration: 1.05,
+        dashSpeed: 920,
+        frenzyDashSpeed: 1040,
+        turnRate: 1.35,
+        damage: 138,
+        invincible: true,
+        reflectDamage: true,
+        reflectHitCooldown: 0.45,
+        reflectDamageMin: 9,
+        reflectDamageMax: 15,
+        reflectDamageRatio: 0.08
+      },
+      // 9. 绝境缩圈·毒牙合围（硬核新技 2：大半径刷出带 2 个狭小缺口的毒牙光球环高速向心收缩）
+      shrinking_fang_cage: {
+        cooldown: 12.2,
+        frenzyCooldown: 9.8,
+        warnDuration: 0.72,
+        startRadius: 430,
+        minRadius: 36,
+        shrinkSpeed: 215,
+        frenzyShrinkSpeed: 255,
+        orbCount: 28,
+        gapCount: 2,
+        gapWidthDeg: 26,
+        orbRadius: 13,
+        damage: 84,
+        rotSpeed: 0.28,
+        frenzyRotSpeed: 0.42,
+        duration: 2.35
       }
     },
 
@@ -1591,7 +1744,7 @@
   };
 
   /* ------------------------------------------------------------------------
-     6 种 Q 版软萌/美食奶蛙风主动武器（保留兼容 ID，Lv.1 独立可用，上限提升至 20 级）
+     6 种 Q 版软萌/美食奶蛙风主动武器（保留兼容 ID，Lv.1 独立可用，上限调整为 13 级）
      ------------------------------------------------------------------------ */
   var ACTIVE_SKILLS = [
     {
@@ -1602,7 +1755,7 @@
       kindLabel: '主动 · 环绕糯米球',
       shortTag: '环绕防身·稳健割草',
       color: '#fde68a',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { count: 2, damage: 24, radius: 84,  rotSpeed: 3.3, bladeSize: 22, desc: '召唤 2 颗带萌眼高光的 Q 弹小汤圆环绕奶蛙，稳定撞击贴身敌人并割草。' },
         { count: 3, damage: 32, radius: 92,  rotSpeed: 3.7, bladeSize: 24, desc: '汤圆增至 3 颗，转速与撞击伤害提升，形成饱满甜糯护盾圈。' },
@@ -1619,7 +1772,7 @@
       kindLabel: '主动 · 糖果近战横扫',
       shortTag: '宽幅扇扫·强力击退',
       color: '#f472b6',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { slashes: 1, damage: 44,  cooldown: 1.05, range: 124, arcDeg: 135, slashInterval: 0.13,  knockback: 235, cutGrass: true, desc: '挥舞巨无霸糖果棒棒糖拍出粉嫩弧光大扇面，高伤近战横扫并强力击退。' },
         { slashes: 2, damage: 56,  cooldown: 0.96, range: 138, arcDeg: 150, slashInterval: 0.12,  knockback: 275, cutGrass: true, desc: '升级为正反 2 连拍击，糖果扇面更大、挥拍速度更快。' },
@@ -1636,7 +1789,7 @@
       kindLabel: '主动 · 冒泡熔岩环',
       shortTag: '贴身融化·拉丝足迹',
       color: '#fb923c',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { radius: 102, damage: 14, tick: 0.40, knockback: 22, desc: '周身涌起咕嘟冒泡的拉丝芝士泡，并在移动身后留下滚烫芝士烫伤地面。' },
         { radius: 118, damage: 20, tick: 0.36, knockback: 26, desc: '芝士熔岩圈半径扩大至 118，气泡炸裂频率与伤害提高。' },
@@ -1653,7 +1806,7 @@
       kindLabel: '主动 · 弹射黑糖珍珠',
       shortTag: '弹壁撞怪·冰沙减速',
       color: '#a16207',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { count: 1, damage: 22, orbDamage: 28, orbCount: 1, radius: 106, duration: 2.8, cooldown: 3.3, slow: 0.32, desc: '发射 Q 弹挤压变形的黑糖珍珠在视野内疯狂弹射，并唤起冰沙奶茶区减速 32%。' },
         { count: 2, damage: 28, orbDamage: 36, orbCount: 2, radius: 118, duration: 3.0, cooldown: 3.0, slow: 0.38, desc: '黑糖珍珠增至 2 颗同时弹射，伴随 2 团奶茶冰沙稳健控场。' },
@@ -1670,7 +1823,7 @@
       kindLabel: '主动 · 萌云天雷爆发',
       shortTag: '锁敌直劈·高爆对单',
       color: '#facc15',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { strikes: 2, damage: 52,  aoeRadius: 60, cooldown: 1.75, desc: '怪物头顶鼓起 Q 版小乌云，瞬间劈下 2 道明黄可爱小闪电并炸出火花。' },
         { strikes: 3, damage: 68,  aoeRadius: 68, cooldown: 1.60, desc: '奶云小闪电增至 3 道，优先轰炸高威胁 Boss 目标。' },
@@ -1687,7 +1840,7 @@
       kindLabel: '主动 · 弹软烤年糕回旋',
       shortTag: '穿透折返·双段砸击',
       color: '#fef08a',
-      maxLevel: 20,
+      maxLevel: 13,
       levels: [
         { count: 1, damage: 38, cooldown: 1.40, speed: 410, size: 22, maxDist: 295, desc: '向最近敌人掷出胖乎乎的微焦烤年糕，穿透往返双段砸击并爆出米香星星。' },
         { count: 2, damage: 50, cooldown: 1.30, speed: 430, size: 24, maxDist: 325, desc: '双份烤年糕齐飞，Q 弹回旋射程更远、双段打击超解压。' },
@@ -1699,7 +1852,7 @@
   ];
 
   /* ------------------------------------------------------------------------
-     6 种防御与辅助被动技能（上限统一提升至 20 级，1~5 级为主档，6~20 级动态成长）
+     6 种防御与辅助被动技能（上限统一调整为 7 级，1~5 级为主档，6~7 级动态成长）
      ------------------------------------------------------------------------ */
   var PASSIVE_SKILLS = [
     {
@@ -1708,7 +1861,7 @@
       icon: '❤️',
       category: 'passive',
       kindLabel: '被动 · 生命与恢复',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
         { maxHpAdd: 28,  regenAdd: 0.9, instantHeal: 30, desc: '最大生命 +28，每秒自然回血 +0.9，并立刻恢复 30 点生命。' },
         { maxHpAdd: 60,  regenAdd: 1.8, instantHeal: 38, desc: '累计最大生命 +60，每秒回血 +1.8，立刻恢复 38 点生命。' },
@@ -1723,7 +1876,7 @@
       icon: '👟',
       category: 'utility',
       kindLabel: '被动 · 移速拉扯',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
         { speedMult: 0.10, desc: '移动速度 +10%，走位躲避生肖冲锋更从容。' },
         { speedMult: 0.20, desc: '累计移动速度 +20%，有效拉扯奶兔与奶马追击。' },
@@ -1738,7 +1891,7 @@
       icon: '💪',
       category: 'active',
       kindLabel: '被动 · 全局增伤',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
         { damageMult: 0.15, desc: '所有美食武器伤害 +15%。' },
         { damageMult: 0.30, desc: '累计所有武器伤害 +30%。' },
@@ -1753,7 +1906,7 @@
       icon: '⏱️',
       category: 'utility',
       kindLabel: '被动 · 冷却缩减',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
         { cooldownReduce: 0.08, desc: '所有主动技能冷却 -8%（小汤圆转速与棒棒糖挥拍攻速同步提升）。' },
         { cooldownReduce: 0.16, desc: '累计技能冷却 -16%，斩击与珍珠弹射更紧凑。' },
@@ -1768,7 +1921,7 @@
       icon: '🧲',
       category: 'passive',
       kindLabel: '被动 · 拾取范围',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
         { pickupMult: 0.35, desc: '经验球与血包吸附范围 +35%。' },
         { pickupMult: 0.75, desc: '累计吸附范围 +75%，走位与开箱时不再漏吃经验。' },
@@ -1783,23 +1936,28 @@
       icon: '📘',
       category: 'passive',
       kindLabel: '被动 · 经验成长',
-      maxLevel: 20,
+      maxLevel: 7,
       levels: [
-        { expMult: 0.12, desc: '所有途径获取的经验值 +12%，加快冲破 20 级技能成长上限。' },
+        { expMult: 0.12, desc: '所有途径获取的经验值 +12%，加快冲破技能成长上限。' },
         { expMult: 0.24, desc: '累计经验值获取 +24%，更快突破前期发育节奏。' },
         { expMult: 0.36, desc: '累计经验值获取 +36%，配合宝箱与彩蛋讨伐迅速滚雪球。' },
-        { expMult: 0.50, desc: '累计经验值获取 +50%，助力决战前把主力武器叠到极高星级！' },
-        { expMult: 0.65, desc: '【5级突破】累计经验值获取 +65%，冲向 Lv.40+ 极限构筑！' }
+        { expMult: 0.50, desc: '累计经验值获取 +50%，助力决战前把主力武器叠到满级！' },
+        { expMult: 0.65, desc: '【5级突破】累计经验值获取 +65%，冲向满配极限构筑！' }
       ]
     }
   ];
 
   /* ------------------------------------------------------------------------
-     程序化生成 Lv.6 ~ Lv.20 成长数值表（保证 20 级平滑递增且兼容 levels[lv - 1]）
+     程序化生成递推成长数值表（主动 Lv.6~13，被动 Lv.6~7）
+     - 最后一级（主动 Lv.13 / 被动 Lv.7）单级增量比常规高出约 20%~30%（满级突破微增）
      ------------------------------------------------------------------------ */
   function buildExtraActiveLevel(skill, lv) {
     var prev = skill.levels[lv - 2];
     var step = lv - 5;
+    var maxLv = skill.maxLevel || 13;
+    var isFinal = (lv === maxLv);
+    var capBoost = isFinal ? 1.25 : 1.0; // 满级最后一级增幅约 +25%
+    var capTag = isFinal ? '【满级突破】' : '';
     var milestoneCount = (lv % 5 === 0) ? 1 : 0;
     var id = skill.id;
     var next = {};
@@ -1808,53 +1966,58 @@
     }
 
     if (id === 'orbit_blade') {
-      next.damage = Math.round(prev.damage * 1.14 + 5);
-      next.count = Math.min(10, prev.count + (lv === 10 || lv === 15 || lv === 20 ? 1 : 0));
-      next.radius = Math.min(160, prev.radius + (step <= 6 ? 4 : 2));
-      next.rotSpeed = Number((prev.rotSpeed + 0.16).toFixed(2));
-      next.bladeSize = Math.min(40, prev.bladeSize + (lv % 4 === 0 ? 1 : 0));
-      next.desc = 'Lv.' + lv + ' 护体小汤圆：伤害提升至 ' + next.damage + '，转速与护圈同步强化' +
+      next.damage = Math.round(prev.damage + (prev.damage * 0.14 + 5) * capBoost);
+      next.count = Math.min(10, prev.count + (lv === 10 || isFinal ? 1 : 0));
+      var rStep = step <= 6 ? 4 : 2;
+      next.radius = Math.min(160, prev.radius + Math.round(rStep * capBoost));
+      next.rotSpeed = Number((prev.rotSpeed + 0.16 * capBoost).toFixed(2));
+      next.bladeSize = Math.min(40, prev.bladeSize + (lv % 4 === 0 || isFinal ? 1 : 0));
+      next.desc = capTag + 'Lv.' + lv + ' 护体小汤圆：伤害提升至 ' + next.damage + '，转速与护圈同步强化' +
         (next.count > prev.count ? '，汤圆数量 +1（共 ' + next.count + ' 颗）！' : '。');
     } else if (id === 'gale_slash') {
-      next.damage = Math.round(prev.damage * 1.15 + 7);
-      next.cooldown = Number(Math.max(0.38, prev.cooldown * 0.96).toFixed(2));
-      next.range = Math.min(265, prev.range + (step <= 8 ? 5 : 3));
-      next.arcDeg = Math.min(270, prev.arcDeg + (lv % 3 === 0 ? 6 : 0));
-      next.slashes = Math.min(6, prev.slashes + (lv === 10 || lv === 16 ? 1 : 0));
-      next.knockback = Math.min(540, prev.knockback + 10);
-      next.desc = 'Lv.' + lv + ' 棒棒糖挥拍：伤害升至 ' + next.damage + '，冷却降至 ' + next.cooldown + 's' +
+      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 7) * capBoost);
+      next.cooldown = Number(Math.max(0.38, prev.cooldown * (1 - 0.04 * capBoost)).toFixed(2));
+      var gRangeStep = step <= 8 ? 5 : 3;
+      next.range = Math.min(265, prev.range + Math.round(gRangeStep * capBoost));
+      next.arcDeg = Math.min(270, prev.arcDeg + (isFinal ? 8 : (lv % 3 === 0 ? 6 : 0)));
+      next.slashes = Math.min(6, prev.slashes + (lv === 10 ? 1 : 0));
+      next.knockback = Math.min(540, prev.knockback + Math.round(10 * capBoost));
+      next.desc = capTag + 'Lv.' + lv + ' 棒棒糖挥拍：伤害升至 ' + next.damage + '，冷却降至 ' + next.cooldown + 's' +
         (next.slashes > prev.slashes ? '，连拍段数 +1！' : '。');
     } else if (id === 'flame_ring') {
-      next.damage = Math.round(prev.damage * 1.15 + 4);
-      next.radius = Math.min(245, prev.radius + (step <= 8 ? 6 : 3));
-      next.tick = Number(Math.max(0.14, prev.tick * 0.96).toFixed(2));
-      next.knockback = Math.min(72, prev.knockback + 2);
-      next.desc = 'Lv.' + lv + ' 滚烫芝士泡：每次灼烧伤害 ' + next.damage + '，熔池半径扩至 ' + next.radius + '！';
+      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 4) * capBoost);
+      var fRadiusStep = step <= 8 ? 6 : 3;
+      next.radius = Math.min(245, prev.radius + Math.round(fRadiusStep * capBoost));
+      next.tick = Number(Math.max(0.14, prev.tick * (1 - 0.04 * capBoost)).toFixed(2));
+      next.knockback = Math.min(72, prev.knockback + Math.round(2 * capBoost));
+      next.desc = capTag + 'Lv.' + lv + ' 滚烫芝士泡：每次灼烧伤害 ' + next.damage + '，熔池半径扩至 ' + next.radius + '！';
     } else if (id === 'blizzard') {
-      next.damage = Math.round(prev.damage * 1.14 + 5);
-      next.orbDamage = Math.round((prev.orbDamage || prev.damage) * 1.15 + 6);
-      next.count = Math.min(7, prev.count + (lv === 10 || lv === 15 || lv === 20 ? 1 : 0));
-      next.orbCount = Math.min(6, (prev.orbCount || prev.count) + (lv === 10 || lv === 15 || lv === 20 ? 1 : 0));
-      next.radius = Math.min(210, prev.radius + (step <= 8 ? 4 : 2));
-      next.cooldown = Number(Math.max(1.05, prev.cooldown * 0.95).toFixed(2));
-      next.slow = Number(Math.min(0.72, prev.slow + 0.015).toFixed(2));
-      next.desc = 'Lv.' + lv + ' QQ 弹力珍珠：珍珠弹伤 ' + next.orbDamage + '，减速 ' + Math.round(next.slow * 100) + '%' +
+      next.damage = Math.round(prev.damage + (prev.damage * 0.14 + 5) * capBoost);
+      var prevOrbDmg = prev.orbDamage || prev.damage;
+      next.orbDamage = Math.round(prevOrbDmg + (prevOrbDmg * 0.15 + 6) * capBoost);
+      next.count = Math.min(7, prev.count + (lv === 10 || isFinal ? 1 : 0));
+      next.orbCount = Math.min(6, (prev.orbCount || prev.count) + (lv === 10 || isFinal ? 1 : 0));
+      var bRadiusStep = step <= 8 ? 4 : 2;
+      next.radius = Math.min(210, prev.radius + Math.round(bRadiusStep * capBoost));
+      next.cooldown = Number(Math.max(1.05, prev.cooldown * (1 - 0.05 * capBoost)).toFixed(2));
+      next.slow = Number(Math.min(0.72, prev.slow + 0.015 * capBoost).toFixed(3));
+      next.desc = capTag + 'Lv.' + lv + ' QQ 弹力珍珠：珍珠弹伤 ' + next.orbDamage + '，减速 ' + Math.round(next.slow * 100) + '%' +
         (next.orbCount > (prev.orbCount || 1) ? '，珍珠数量 +1！' : '。');
     } else if (id === 'thunder_strike') {
-      next.damage = Math.round(prev.damage * 1.15 + 10);
-      next.strikes = Math.min(12, prev.strikes + (lv === 8 || lv === 12 || lv === 16 || lv === 20 ? 1 : 0));
-      next.aoeRadius = Math.min(138, prev.aoeRadius + 3);
-      next.cooldown = Number(Math.max(0.55, prev.cooldown * 0.95).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 奶云小闪电：单道雷伤 ' + next.damage + '，冷却 ' + next.cooldown + 's' +
+      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 10) * capBoost);
+      next.strikes = Math.min(12, prev.strikes + (lv === 8 || lv === 12 ? 1 : 0));
+      next.aoeRadius = Math.min(138, prev.aoeRadius + Math.round(3 * capBoost));
+      next.cooldown = Number(Math.max(0.55, prev.cooldown * (1 - 0.05 * capBoost)).toFixed(2));
+      next.desc = capTag + 'Lv.' + lv + ' 奶云小闪电：单道雷伤 ' + next.damage + '，冷却 ' + next.cooldown + 's' +
         (next.strikes > prev.strikes ? '，额外再降 1 朵小乌云！' : '。');
     } else if (id === 'boomerang') {
-      next.damage = Math.round(prev.damage * 1.15 + 8);
-      next.count = Math.min(9, prev.count + (lv === 9 || lv === 13 || lv === 17 || lv === 20 ? 1 : 0));
-      next.speed = Math.min(640, prev.speed + 10);
-      next.size = Math.min(46, prev.size + (milestoneCount ? 2 : 1));
-      next.maxDist = Math.min(540, prev.maxDist + 8);
-      next.cooldown = Number(Math.max(0.52, prev.cooldown * 0.95).toFixed(2));
-      next.desc = 'Lv.' + lv + ' Q 弹爆打年糕：往返伤害 ' + next.damage + '，飞行更远更快' +
+      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 8) * capBoost);
+      next.count = Math.min(9, prev.count + (lv === 9 || isFinal ? 1 : 0));
+      next.speed = Math.min(640, prev.speed + Math.round(10 * capBoost));
+      next.size = Math.min(46, prev.size + (milestoneCount || isFinal ? 2 : 1));
+      next.maxDist = Math.min(540, prev.maxDist + Math.round(8 * capBoost));
+      next.cooldown = Number(Math.max(0.52, prev.cooldown * (1 - 0.05 * capBoost)).toFixed(2));
+      next.desc = capTag + 'Lv.' + lv + ' Q 弹爆打年糕：往返伤害 ' + next.damage + '，飞行更远更快' +
         (next.count > prev.count ? '，年糕数量 +1！' : '。');
     }
     return next;
@@ -1863,27 +2026,31 @@
   function buildExtraPassiveLevel(skill, lv) {
     var prev = skill.levels[lv - 2];
     var id = skill.id;
+    var maxLv = skill.maxLevel || 7;
+    var isFinal = (lv === maxLv);
+    var capTag = isFinal ? '【满级突破】' : '';
     var next = {};
     if (id === 'vitality') {
-      next.maxHpAdd = prev.maxHpAdd + 38;
-      next.regenAdd = Number((prev.regenAdd + 1.1).toFixed(1));
-      next.instantHeal = Math.round(prev.instantHeal + 10);
-      next.desc = 'Lv.' + lv + ' 棉花糖体魄：累计最大生命 +' + next.maxHpAdd + '，回血 +' + next.regenAdd + '/s，立刻回复 ' + next.instantHeal + ' 血。';
+      next.maxHpAdd = prev.maxHpAdd + (isFinal ? 48 : 38);       // 满级增量 +26.3%
+      next.regenAdd = Number((prev.regenAdd + (isFinal ? 1.4 : 1.1)).toFixed(1)); // 满级增量 +27.3%
+      next.instantHeal = Math.round(prev.instantHeal + (isFinal ? 13 : 10));      // 满级增量 +30%
+      next.desc = capTag + 'Lv.' + lv + ' 棉花糖体魄：累计最大生命 +' + next.maxHpAdd + '，回血 +' + next.regenAdd + '/s，立刻回复 ' + next.instantHeal + ' 血。';
     } else if (id === 'swiftness') {
-      next.speedMult = Number((prev.speedMult + 0.05).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 轻盈蛙跳步：累计移动速度 +' + Math.round(next.speedMult * 100) + '%。';
+      next.speedMult = Number((prev.speedMult + (isFinal ? 0.06 : 0.05)).toFixed(2)); // 满级增量 +20%
+      next.desc = capTag + 'Lv.' + lv + ' 轻盈蛙跳步：累计移动速度 +' + Math.round(next.speedMult * 100) + '%。';
     } else if (id === 'might') {
-      next.damageMult = Number((prev.damageMult + 0.14).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 加倍炼乳火力：累计全部武器伤害 +' + Math.round(next.damageMult * 100) + '%。';
+      next.damageMult = Number((prev.damageMult + (isFinal ? 0.18 : 0.14)).toFixed(2)); // 满级增量 +28.6%
+      next.desc = capTag + 'Lv.' + lv + ' 加倍炼乳火力：累计全部武器伤害 +' + Math.round(next.damageMult * 100) + '%。';
     } else if (id === 'haste') {
-      next.cooldownReduce = Number(Math.min(0.62, prev.cooldownReduce + 0.02).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 气泡加速施法：累计主动技能冷却缩减 -' + Math.round(next.cooldownReduce * 100) + '%。';
+      next.cooldownReduce = Number(Math.min(0.62, prev.cooldownReduce + (isFinal ? 0.025 : 0.02)).toFixed(3)); // 满级增量 +25%
+      var cdText = isFinal ? (next.cooldownReduce * 100).toFixed(1) : String(Math.round(next.cooldownReduce * 100));
+      next.desc = capTag + 'Lv.' + lv + ' 气泡加速施法：累计主动技能冷却缩减 -' + cdText + '%。';
     } else if (id === 'magnet') {
-      next.pickupMult = Number((prev.pickupMult + 0.25).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 奶香吸铁石：累计拾取吸附范围 +' + Math.round(next.pickupMult * 100) + '%。';
+      next.pickupMult = Number((prev.pickupMult + (isFinal ? 0.32 : 0.25)).toFixed(2)); // 满级增量 +28%
+      next.desc = capTag + 'Lv.' + lv + ' 奶香吸铁石：累计拾取吸附范围 +' + Math.round(next.pickupMult * 100) + '%。';
     } else if (id === 'wisdom') {
-      next.expMult = Number((prev.expMult + 0.10).toFixed(2));
-      next.desc = 'Lv.' + lv + ' 小吃货经验簿：累计经验值获取 +' + Math.round(next.expMult * 100) + '%。';
+      next.expMult = Number((prev.expMult + (isFinal ? 0.13 : 0.10)).toFixed(2)); // 满级增量 +30%
+      next.desc = capTag + 'Lv.' + lv + ' 小吃货经验簿：累计经验值获取 +' + Math.round(next.expMult * 100) + '%。';
     }
     return next;
   }
@@ -1891,14 +2058,14 @@
   function expandSkillLevelsToMax() {
     for (var i = 0; i < ACTIVE_SKILLS.length; i++) {
       var a = ACTIVE_SKILLS[i];
-      var maxLv = a.maxLevel || 20;
+      var maxLv = a.maxLevel || 13;
       while (a.levels.length < maxLv) {
         a.levels.push(buildExtraActiveLevel(a, a.levels.length + 1));
       }
     }
     for (var j = 0; j < PASSIVE_SKILLS.length; j++) {
       var p = PASSIVE_SKILLS[j];
-      var pMax = p.maxLevel || 20;
+      var pMax = p.maxLevel || 7;
       while (p.levels.length < pMax) {
         p.levels.push(buildExtraPassiveLevel(p, p.levels.length + 1));
       }
@@ -1922,7 +2089,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     突破全满配（Lv.60+）后的兜底祝福卡片（确保无硬性等级锁）
+     突破全满配（主动 Lv.13 / 被动 Lv.7 全满）后的兜底祝福卡片（确保无硬性等级锁）
      ------------------------------------------------------------------------ */
   var OVERFLOW_UPGRADES = [
     {
@@ -1939,8 +2106,8 @@
       name: '奶黄极限之力',
       icon: '👑',
       category: 'max',
-      kindLabel: '极限突破 · 无尽增伤',
-      desc: '永久增加 +8% 全局攻击伤害，无上限叠加！',
+      kindLabel: '极限突破 · 极限增伤',
+      desc: '永久增加 +8% 全局攻击伤害，满配后可重复叠加！',
       effect: { damageMultAdd: 0.08 }
     },
     {
@@ -1950,7 +2117,7 @@
       category: 'max',
       kindLabel: '极限突破 · 极速祝福',
       desc: '永久增加 +4% 移速与 +5% 技能范围，并清空附近弹幕。',
-      effect: { speedMultAdd: 0.04, areaMultAdd: 0.05 }
+      effect: { speedMultAdd: 0.04, areaMultAdd: 0.05, clearProjectiles: true, clearRadius: 520 }
     }
   ];
 

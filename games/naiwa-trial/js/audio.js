@@ -439,13 +439,48 @@
   }
 
   function resumeFinaleLaugh() {
-    if (!finalePlaying || !finalePausedByGame) return;
+    if (!finalePlaying) {
+      finalePausedByGame = false;
+      finalePausedBySuspend = false;
+      return;
+    }
+    var wasPaused = !!(finalePausedByGame || finalePausedBySuspend || (finaleAudio && finaleAudio.paused));
     finalePausedByGame = false;
-    if (!muted && finaleAudio && finaleAudio.paused && !finaleUsingFallback) {
+    finalePausedBySuspend = false;
+    if (!wasPaused) return;
+    if (muted) return;
+
+    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try {
-        var fp = finaleAudio.play();
-        if (fp && typeof fp.catch === 'function') fp.catch(function () {});
+        var cp = ctx.resume();
+        if (cp && typeof cp.catch === 'function') cp.catch(function () {});
       } catch (e) {}
+    }
+
+    if (finaleUsingFallback) {
+      startFallbackLaughLoop(finaleLoopDesired);
+      return;
+    }
+
+    if (finaleAudio) {
+      try {
+        finaleAudio.loop = finaleLoopDesired;
+        finaleAudio.muted = false;
+        var fp = finaleAudio.play();
+        if (fp && typeof fp.catch === 'function') {
+          fp.catch(function () {
+            if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+              startFallbackLaughLoop(finaleLoopDesired);
+            }
+          });
+        }
+      } catch (e) {
+        if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+          startFallbackLaughLoop(finaleLoopDesired);
+        }
+      }
+    } else {
+      startFallbackLaughLoop(finaleLoopDesired);
     }
   }
 
@@ -540,8 +575,9 @@
   }
 
   function resume() {
-    if (!muted && finalePlaying && !finalePausedByGame && (finalePausedBySuspend || (finaleAudio && finaleAudio.paused))) {
-      finalePausedBySuspend = false;
+    var wasSuspended = finalePausedBySuspend;
+    finalePausedBySuspend = false;
+    if (!muted && finalePlaying && !finalePausedByGame && (wasSuspended || (finaleAudio && finaleAudio.paused))) {
       if (finaleUsingFallback) {
         startFallbackLaughLoop(finaleLoopDesired);
       } else if (finaleAudio) {
@@ -549,8 +585,18 @@
           finaleAudio.loop = finaleLoopDesired;
           finaleAudio.muted = false;
           var fp = finaleAudio.play();
-          if (fp && typeof fp.catch === 'function') fp.catch(function () {});
-        } catch (e) {}
+          if (fp && typeof fp.catch === 'function') {
+            fp.catch(function () {
+              if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+                startFallbackLaughLoop(finaleLoopDesired);
+              }
+            });
+          }
+        } catch (e) {
+          if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+            startFallbackLaughLoop(finaleLoopDesired);
+          }
+        }
       }
     }
     if (!muted && ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {

@@ -121,6 +121,7 @@
       'hudKills', 'hudZodiacDefeated',
       'hudLevelBadge', 'hudHpText', 'hudHpDelayed', 'hudHpFill',
       'hudTimer', 'hudWaveLabel', 'hudRelicBadges',
+      'hudActiveSkills', 'hudPassiveSkills',
       'midBossBar', 'midBossPhaseBadge', 'midBossName',
       'midBossHpText', 'midBossHpDelayed', 'midBossHpFill', 'midBossMeta',
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
@@ -462,15 +463,25 @@
     cam.shakeY = 0;
   }
 
+  var shownPinkRelicKeys = {};
+  var lastLeftHudFrameSig = '';
+
   function showRelicBadge(relic) {
     var row = dom.hudRelicBadges;
     if (!row || !relic) return;
+    var isPink = !!(relic.pinkFrame || relic.doubled);
     var badge = document.createElement('span');
-    badge.className = 'relic-badge-pill';
-    badge.title = relic.desc || relic.name;
-    badge.textContent = relic.badgeText || ((relic.icon || '✨') + ' ' + relic.name);
+    badge.className = isPink ? 'relic-badge-pill relic-pink' : 'relic-badge-pill';
+    badge.title = relic.toastText || relic.desc || relic.name || '';
+    if (isPink) {
+      badge.textContent = relic.badgeText || relic.toastText || '💗 全伤+32% / 冷却-16%';
+    } else {
+      badge.textContent = relic.badgeText || ((relic.icon || '✨') + ' ' + relic.name);
+    }
     row.replaceChildren(badge);
-    var duration = Number(getComputedStyle(badge).animationDuration.replace('s', '')) * 1000;
+    var rawDur = getComputedStyle(badge).animationDuration || '5.8s';
+    var duration = Number(rawDur.replace('s', '')) * 1000;
+    if (!isFinite(duration) || duration <= 0) duration = 5800;
     var cleanup = setTimeout(function () { badge.remove(); }, duration + 100);
     badge.addEventListener('animationend', function () {
       clearTimeout(cleanup);
@@ -478,8 +489,145 @@
     }, { once: true });
   }
 
+  function syncLeftHudSkillFrames(player) {
+    if (!player) return;
+    var cfg = global.NaiwaConfig || {};
+    var aMap = cfg.ACTIVE_SKILL_MAP || {};
+    var pMap = cfg.PASSIVE_SKILL_MAP || {};
+    var S = global.NaiwaSkills;
+
+    var actOrder = player.activeOrder || [];
+    var pasOrder = player.passiveOrder || [];
+    var relics = player.relics || [];
+
+    var sigParts = ['A'];
+    for (var ai = 0; ai < actOrder.length; ai++) {
+      var aid = actOrder[ai];
+      sigParts.push(aid + ':' + (player.activeSkills ? (player.activeSkills[aid] || 0) : 0));
+    }
+    sigParts.push('P');
+    for (var pi = 0; pi < pasOrder.length; pi++) {
+      var pid = pasOrder[pi];
+      sigParts.push(pid + ':' + (player.passiveSkills ? (player.passiveSkills[pid] || 0) : 0));
+    }
+    sigParts.push('R');
+    for (var ri = 0; ri < relics.length; ri++) {
+      var rl = relics[ri];
+      sigParts.push((rl.id || ri) + ':' + (rl.pinkFrame ? '1' : '0') + ':' + (rl.doubled ? '1' : '0'));
+    }
+
+    var activeRow = dom.hudActiveSkills || document.getElementById('hudActiveSkills');
+    var passiveRow = dom.hudPassiveSkills || document.getElementById('hudPassiveSkills');
+    var curActDomCount = activeRow ? activeRow.children.length : 0;
+    var curPasDomCount = passiveRow ? passiveRow.children.length : 0;
+    var sig = sigParts.join('|') + '#' + curActDomCount + ':' + curPasDomCount;
+
+    // 即使签名相同，也确认一下关键槽位 class 未被 skills.js 重绘冲掉
+    var needPatch = (sig !== lastLeftHudFrameSig);
+    if (!needPatch && activeRow) {
+      for (var c1 = 0; c1 < actOrder.length; c1++) {
+        var cid1 = actOrder[c1];
+        var cLv1 = (player.activeSkills && player.activeSkills[cid1]) || 0;
+        var cDef1 = aMap[cid1];
+        var cMax1 = (cDef1 && typeof cDef1.maxLevel === 'number' && cDef1.maxLevel <= 13) ? cDef1.maxLevel : 13;
+        var isM1 = cLv1 >= cMax1 || !!(S && S.isSkillMaxed && S.isSkillMaxed(cid1, 'active'));
+        var slotEl1 = activeRow.children[c1];
+        if (isM1 && slotEl1 && !slotEl1.classList.contains('skill-slot-max')) {
+          needPatch = true;
+          break;
+        }
+      }
+    }
+    if (!needPatch && passiveRow) {
+      for (var c2 = 0; c2 < pasOrder.length; c2++) {
+        var cid2 = pasOrder[c2];
+        var cLv2 = (player.passiveSkills && player.passiveSkills[cid2]) || 0;
+        var cDef2 = pMap[cid2];
+        var cMax2 = (cDef2 && typeof cDef2.maxLevel === 'number' && cDef2.maxLevel <= 7) ? cDef2.maxLevel : 7;
+        var isM2 = cLv2 >= cMax2 || !!(S && S.isSkillMaxed && S.isSkillMaxed(cid2, 'passive'));
+        var slotEl2 = passiveRow.children[c2];
+        if (isM2 && slotEl2 && !slotEl2.classList.contains('skill-slot-max')) {
+          needPatch = true;
+          break;
+        }
+      }
+      if (!needPatch) {
+        var relicSlotsCheck = passiveRow.querySelectorAll('.skill-slot.relic');
+        for (var cr = 0; cr < relics.length; cr++) {
+          if ((relics[cr].pinkFrame || relics[cr].doubled) && relicSlotsCheck[cr] && !relicSlotsCheck[cr].classList.contains('relic-pink')) {
+            needPatch = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!needPatch) return;
+    lastLeftHudFrameSig = sig;
+
+    // 1) 同步左侧主动技能满级黄框（Lv.13 或配置 maxLevel）
+    if (activeRow) {
+      for (var i = 0; i < actOrder.length; i++) {
+        var id = actOrder[i];
+        var slot = activeRow.children[i];
+        if (!slot || slot.classList.contains('empty')) continue;
+        var def = aMap[id];
+        var lv = (player.activeSkills && player.activeSkills[id]) || 0;
+        var maxLv = (def && typeof def.maxLevel === 'number' && def.maxLevel <= 13) ? def.maxLevel : 13;
+        var maxed = lv >= maxLv || !!(S && S.isSkillMaxed && S.isSkillMaxed(id, 'active'));
+        slot.classList.toggle('skill-slot-max', maxed);
+        slot.classList.toggle('maxed', maxed);
+        if (maxed) {
+          var tag = slot.querySelector('.skill-lv-tag');
+          if (tag) tag.textContent = 'MAX';
+        }
+      }
+    }
+
+    // 2) 同步左侧被动技能满级黄框（Lv.7 或配置 maxLevel）与盟友豆奶阵亡粉色框
+    if (passiveRow) {
+      var pasSlots = passiveRow.querySelectorAll('.skill-slot.passive');
+      for (var j = 0; j < pasOrder.length; j++) {
+        var pid2 = pasOrder[j];
+        var pSlot = pasSlots[j];
+        if (!pSlot) continue;
+        var pDef = pMap[pid2];
+        var pLv = (player.passiveSkills && player.passiveSkills[pid2]) || 0;
+        var pMax = (pDef && typeof pDef.maxLevel === 'number' && pDef.maxLevel <= 7) ? pDef.maxLevel : 7;
+        var pMaxed = pLv >= pMax || !!(S && S.isSkillMaxed && S.isSkillMaxed(pid2, 'passive'));
+        pSlot.classList.toggle('skill-slot-max', pMaxed);
+        pSlot.classList.toggle('maxed', pMaxed);
+        if (pMaxed) {
+          var pTag = pSlot.querySelector('.skill-lv-tag');
+          if (pTag) pTag.textContent = 'MAX';
+        }
+      }
+
+      var relicSlots = passiveRow.querySelectorAll('.skill-slot.relic');
+      for (var r = 0; r < relics.length; r++) {
+        var rel = relics[r];
+        var rSlot = relicSlots[r];
+        var isPinkRelic = !!(rel && (rel.pinkFrame || rel.doubled));
+        if (rSlot) {
+          rSlot.classList.toggle('relic-pink', isPinkRelic);
+          if (isPinkRelic) {
+            rSlot.title = (rel.name || '双倍豆奶圣杯') + '：' + (rel.toastText || rel.desc || '全伤+32% / 冷却-16%');
+          }
+        }
+        if (isPinkRelic) {
+          var pinkKey = (rel.id || 'relic_dounai') + '_pink';
+          if (!shownPinkRelicKeys[pinkKey]) {
+            shownPinkRelicKeys[pinkKey] = true;
+            showRelicBadge(rel);
+          }
+        }
+      }
+    }
+  }
+
   function startNewRun() {
     hideAllModals();
+    shownPinkRelicKeys = {};
+    lastLeftHudFrameSig = '';
     if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     if (global.NaiwaAudio) {
       if (global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
@@ -671,8 +819,39 @@
           if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
           showRelicBadge(boss.cfg.relic);
         },
-        onEasterBossKilled: function (boss) {
-          showRelicBadge(boss.cfg.relic);
+        onEasterBossKilled: function (boss, relicOverride) {
+          var rel = relicOverride || (boss && boss.cfg && boss.cfg.relic);
+          if (rel && rel.id && global.NaiwaSkills && global.NaiwaSkills.getPlayer) {
+            var curP = global.NaiwaSkills.getPlayer();
+            if (curP && curP.relics) {
+              for (var ri = 0; ri < curP.relics.length; ri++) {
+                if (curP.relics[ri].id === rel.id) {
+                  rel = curP.relics[ri];
+                  break;
+                }
+              }
+            }
+          }
+          if (rel) {
+            if (rel.pinkFrame || rel.doubled) {
+              shownPinkRelicKeys[(rel.id || 'relic_dounai') + '_pink'] = true;
+            }
+            showRelicBadge(rel);
+          }
+        },
+        onAllyDounaiDefeated: function (relic) {
+          if (relic) {
+            shownPinkRelicKeys[(relic.id || 'relic_dounai') + '_pink'] = true;
+            showRelicBadge(relic);
+          }
+        },
+        onRelicGranted: function (relic) {
+          if (relic) {
+            if (relic.pinkFrame || relic.doubled) {
+              shownPinkRelicKeys[(relic.id || 'relic_dounai') + '_pink'] = true;
+            }
+            showRelicBadge(relic);
+          }
         },
         onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
           finalCountdownActive = false;
@@ -718,7 +897,7 @@
         showAlert(
           stP.startingWasRandom ? '🎲 随机开局' : '🎁 初始武器',
           '获得初始武器：' + (stDef.icon || '') + ' ' + stDef.name + ' (LV.1)',
-          stDef.shortDesc || stDef.shortTag || '全自动释放，拾取经验球自由升级最高 Lv.20！',
+          stDef.shortDesc || stDef.shortTag || '全自动释放，拾取经验球自由升级最高 Lv.13！',
           'easter'
         );
       }
@@ -768,6 +947,8 @@
 
   function backToMenu() {
     hideAllModals();
+    shownPinkRelicKeys = {};
+    lastLeftHudFrameSig = '';
     if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     state = 'menu';
     if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
@@ -908,7 +1089,7 @@
     }
     if (dom.resultSub) {
       dom.resultSub.textContent = isNaichongDefeated
-        ? '不可思议的奇迹！你横扫三兄弟并正面击溃了从东北巨洞破土而出的十二足禁忌存在「奶虫」，独占【🐛弑神】至高荣誉！'
+        ? '不可思议的奇迹！你横扫三兄弟并正面击溃了从东北巨洞破土而出的超巨型多节禁忌存在「奶虫」，独占【🐛弑神】至高荣誉！'
         : (isHonorableNaichongLoss
           ? '你已完美击败完全体大笑奶蛙与「牛来」「袋鼠」三兄弟并直面禁忌隐藏 Boss「奶虫」，三兄弟通关成绩与排行榜荣誉完整保留！'
           : (isTrueEnding
@@ -1143,6 +1324,9 @@
       dom.hudHpFill.classList.toggle('danger', hpPct <= 25);
     }
     if (dom.hudHpDelayed) dom.hudHpDelayed.style.width = hpPct.toFixed(1) + '%';
+
+    // 同步左侧满级黄框（主动 Lv.13 / 被动 Lv.7）与盟友豆奶阵亡粉色框
+    syncLeftHudSkillFrames(player);
 
     // 击杀与生肖击败统计
     var eStats = E ? E.getStats() : { kills: 0, zodiacDefeated: 0 };
@@ -1382,7 +1566,9 @@
       minimapCtx.stroke();
     }
 
-    var candies = E ? E.getCandies() : [];
+    var eCandies = (E && E.getCandies) ? E.getCandies() : [];
+    var wCandies = (W && W.getMilkCandies) ? W.getMilkCandies() : [];
+    var candies = wCandies.length > 0 ? eCandies.concat(wCandies) : eCandies;
     for (var ci = 0; ci < candies.length; ci++) {
       var candy = candies[ci];
       var cx = clamp((candy.x / worldW) * mw, 5, mw - 5);
@@ -1481,7 +1667,9 @@
         if (ab.bossCategory === 'easter' && ab.peaceful) continue;
         indicatorBosses.push(ab);
       }
-      var candies = E.getCandies();
+      var eIndCandies = (E && E.getCandies) ? E.getCandies() : [];
+      var wIndCandies = (W && W.getMilkCandies) ? W.getMilkCandies() : [];
+      var candies = wIndCandies.length > 0 ? eIndCandies.concat(wIndCandies) : eIndCandies;
       for (var ci = 0; ci < candies.length; ci++) {
         indicatorBosses.push({
           x: candies[ci].x,
@@ -1672,6 +1860,8 @@
     pauseGame: pauseGame,
     resumeGame: resumeGame,
     backToMenu: backToMenu,
+    showRelicBadge: showRelicBadge,
+    syncLeftHudSkillFrames: syncLeftHudSkillFrames,
     getState: function () { return state; },
     getElapsedSec: function () { return elapsedSec; }
   };
