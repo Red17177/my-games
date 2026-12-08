@@ -144,6 +144,11 @@
     for (var i = 0; i < ids.length; i++) {
       dom[ids[i]] = document.getElementById(ids[i]);
     }
+    var finalDivider = dom.finalBossBar && dom.finalBossBar.querySelector('.boss-phase-divider');
+    if (finalDivider) {
+      var finalCfg = global.NaiwaConfig.FINAL_BOSS;
+      finalDivider.title = '半血或登场 ' + finalCfg.phase1.forcePhase2Time + ' 秒后进入狂暴二阶段';
+    }
     canvas = dom.gameCanvas;
     if (canvas) {
       ctx = canvas.getContext('2d');
@@ -683,6 +688,11 @@
       if (freshPlayer) {
         freshPlayer.invertControlTimer = 0;
         freshPlayer.milkWebSlowTimer = 0;
+        freshPlayer.rootTimer = 0;
+        freshPlayer.rootImmunityTimer = 0;
+        freshPlayer.mudSlowTimer = 0;
+        freshPlayer.dragonSlowTimer = 0;
+        freshPlayer.daishuSlowTimer = 0;
         freshPlayer.vortexPullX = 0;
         freshPlayer.vortexPullY = 0;
       }
@@ -1001,6 +1011,11 @@
     if (p) {
       p.fakeCelebrateTimer = 0;
       p.milkWebSlowTimer = 0;
+      p.rootTimer = 0;
+      p.rootImmunityTimer = 0;
+      p.mudSlowTimer = 0;
+      p.dragonSlowTimer = 0;
+      p.daishuSlowTimer = 0;
       p.vortexPullX = 0;
       p.vortexPullY = 0;
     }
@@ -1134,83 +1149,65 @@
     var activeChests = (W && W.getActiveChests) ? W.getActiveChests() : [];
     var skillTargets = activeChests.length > 0 ? allEnemies.concat(activeChests) : allEnemies;
 
-    // 1) 更新主角移动 + 6 大自动技能（含反转控制、奶丝粘网 -45% 减速、自动割草、打破宝箱与敌人伤害触发）
-    if (typeof player.invertControlTimer !== 'number') {
-      player.invertControlTimer = 0;
+    // 1) 更新主角移动与自动技能
+    var cfg = global.NaiwaConfig;
+    var web = cfg.NAICHONG.skills.milk_web;
+    var rooted = player.rootTimer > 0;
+    var slowFactor = 1;
+    if (player.milkWebSlowTimer > 0) slowFactor = web.slowFactor;
+    if (player.mudSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.niulai.mudSlowFactor);
+    if (player.dragonSlowTimer > 0) {
+      var dragon = cfg.ZODIAC_BOSSES.find(function (boss) { return boss.id === 'dragon'; });
+      slowFactor = Math.min(slowFactor, dragon.breath.slowFactor);
     }
-    if (typeof player.milkWebSlowTimer !== 'number') {
-      player.milkWebSlowTimer = 0;
-    }
-    if (typeof player.vortexPullX !== 'number') {
-      player.vortexPullX = 0;
-    }
-    if (typeof player.vortexPullY !== 'number') {
-      player.vortexPullY = 0;
-    }
-    var invertActive = player.invertControlTimer > 0;
-    var webSlowActive = player.milkWebSlowTimer > 0;
-    var speedFactor = (invertActive ? -1 : 1) * (webSlowActive ? 0.55 : 1);
-    if (S) {
-      var savedMoveSpeed = player.moveSpeed;
-      var prevWalkPhase = player.walkPhase;
-      if (speedFactor !== 1) {
-        player.moveSpeed = Math.abs(savedMoveSpeed) * speedFactor;
-      }
-      try {
-        S.update(dt, skillTargets, viewRect, elapsedSec, {
-          onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
-            if (enemy && enemy.isChest) {
-              if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
-              return;
-            }
-            if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
-          }
-        });
-      } finally {
-        if (speedFactor !== 1) {
-          player.moveSpeed = Math.abs(savedMoveSpeed);
-          if (invertActive) {
-            if (Math.abs(player.vx) > 4) {
-              player.facing = player.vx < 0 ? -1 : 1;
-            }
-            if (player.isMoving && player.walkPhase < prevWalkPhase) {
-              player.walkPhase = prevWalkPhase + (prevWalkPhase - player.walkPhase);
-            }
-          }
+    if (player.daishuSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.daishu.slowFactor);
+
+    S.update(dt, skillTargets, viewRect, elapsedSec, {
+      rooted: rooted,
+      invertMovement: player.invertControlTimer > 0,
+      slowFactor: slowFactor,
+      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
+        if (enemy && enemy.isChest) {
+          if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
+          return;
         }
+        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
       }
-    }
-    if (player.invertControlTimer > 0) {
-      player.invertControlTimer = Math.max(0, player.invertControlTimer - dt);
-    }
-    if (player.milkWebSlowTimer > 0) {
-      player.milkWebSlowTimer = Math.max(0, player.milkWebSlowTimer - dt);
+    });
+
+    player.invertControlTimer = Math.max(0, (player.invertControlTimer || 0) - dt);
+    player.milkWebSlowTimer = Math.max(0, (player.milkWebSlowTimer || 0) - dt);
+    player.mudSlowTimer = Math.max(0, (player.mudSlowTimer || 0) - dt);
+    player.dragonSlowTimer = Math.max(0, (player.dragonSlowTimer || 0) - dt);
+    player.daishuSlowTimer = Math.max(0, (player.daishuSlowTimer || 0) - dt);
+    player.rootImmunityTimer = Math.max(0, (player.rootImmunityTimer || 0) - dt);
+    // 2) 更新敌人与场地技能
+    if (E) E.update(dt, elapsedSec, player, viewRect);
+
+    if (rooted) {
+      player.rootTimer = Math.max(0, player.rootTimer - dt);
+      if (player.rootTimer <= 1e-9) {
+        player.rootTimer = 0;
+        player.rootImmunityTimer = Math.max(player.rootImmunityTimer, web.rootImmunity);
+      }
     }
 
-    // 2) 更新敌人波次、12 生肖 Boss、5 驻守彩蛋 Boss、终极奶蛙与隐藏禁忌 Boss「奶虫」AI
-    if (E) {
-      E.update(dt, elapsedSec, player, viewRect);
+    // 2.5) 禁锢时丢弃外力，防止解禁后积累的推拉突然生效
+    if (rooted || player.rootTimer > 0) {
+      player.vx = 0;
+      player.vy = 0;
+      player.isMoving = false;
+    } else if (player.vortexPullX || player.vortexPullY) {
+      var pxVel = player.vortexPullX || 0;
+      var pyVel = player.vortexPullY || 0;
+      var pullMag = Math.hypot(pxVel, pyVel);
+      var pullScale = Math.min(1, 360 / pullMag);
+      player.x += pxVel * pullScale * dt;
+      player.y += pyVel * pullScale * dt;
+      if (W && W.resolveObstacleCollision) W.resolveObstacleCollision(player, player.radius);
     }
-
-    // 2.5) 消费触角乱流漩涡写入的推拉位移向量并做防穿墙边界碰撞校正
-    if (player.vortexPullX !== 0 || player.vortexPullY !== 0) {
-      var pullMag = Math.hypot(player.vortexPullX, player.vortexPullY);
-      var maxPullSpeed = 360;
-      var pxVel = player.vortexPullX;
-      var pyVel = player.vortexPullY;
-      if (pullMag > maxPullSpeed) {
-        var scaleP = maxPullSpeed / pullMag;
-        pxVel *= scaleP;
-        pyVel *= scaleP;
-      }
-      player.x += pxVel * dt;
-      player.y += pyVel * dt;
-      if (W && W.resolveObstacleCollision) {
-        W.resolveObstacleCollision(player, player.radius);
-      }
-      player.vortexPullX = 0;
-      player.vortexPullY = 0;
-    }
+    player.vortexPullX = 0;
+    player.vortexPullY = 0;
 
     // 3) 更新世界高草丛再生、固定宝箱阶段刷新、掉落物拾取、粒子与飘字对象池
     if (W) {

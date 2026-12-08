@@ -41,6 +41,7 @@
   var candies = [];
 
   var spawnedZodiacMap = {};
+  var defeatedZodiacMap = {};
   var spawnedEasterMap = {};
   var dynamicZodiacTimes = {};
   var dynamicNaigeTime = 150;
@@ -235,6 +236,7 @@
     candies = [];
 
     spawnedZodiacMap = {};
+    defeatedZodiacMap = {};
     spawnedEasterMap = {};
     dynamicZodiacTimes = {};
     var cfgReset = getCfg();
@@ -793,6 +795,7 @@
       reflectTimer: 0,
       reflectCooldown: easterCfg.reflectCooldown ? easterCfg.reflectCooldown * 0.45 : 3.8,
       reflectHitCooldown: 0,
+      reflectFlashTimer: 0,
       wanderAngle: Math.random() * TWO_PI,
       wanderTimer: randRange(1.4, 2.8),
       idleTimer: randRange(1.6, 3.4), // 平时大概率原地休息，偶尔慢悠悠走几步
@@ -1757,6 +1760,7 @@
     if (!fCfg) return null;
     var spawnOpts = opts || {};
 
+    if (finalBossSpawned) return finalBoss;
     prepPhaseActive = false;
     prepPhaseTimer = 0;
     clearTerritorySleepingState();
@@ -1777,6 +1781,10 @@
       cfg: fCfg,
       phase: 1,
       phase2TransitionTimer: 0,
+      p1ElapsedTimer: 0,
+      fusionCount: 0,
+      fullFusionElapsed: 0,
+      fullFusionStacks: 0,
       rage: 0,
       rageMax: 100,
       crazyLaughTimer: 0,
@@ -1852,6 +1860,15 @@
 
     enemies.push(finalBoss);
     finalBossSpawned = true;
+    finalBoss.arrivalEnragedEasters = 0;
+    for (var ei = 0; ei < enemies.length; ei++) {
+      var en = enemies[ei];
+      if (en.dead || en.bossCategory !== 'easter' || en.isAllyDounai) continue;
+      en.roosterEggLocked = false;
+      en.forcedGlobalChase = true;
+      en.aggro = true;
+      if (enrageEasterBoss(en, true)) finalBoss.arrivalEnragedEasters++;
+    }
 
     // 终极决战开始立刻在场地四周补给 2 个血包，并切换为 3 倍刷新率
     if (W && W.spawnArenaMedkits && player) {
@@ -1907,14 +1924,7 @@
 
     var summonedZodiacCount = boss ? boss.arrivalZodiacs : 0;
 
-    // 3) 把当前场上所有存活的中立彩蛋 Boss 全部强制变为敌对状态追杀主角（跳过已结盟的豆奶）
-    var enragedEasterCount = 0;
-    for (var ei = 0; ei < enemies.length; ei++) {
-      var en = enemies[ei];
-      if (!en.dead && en.bossCategory === 'easter' && en.peaceful && !en.isAllyDounai) {
-        if (enrageEasterBoss(en, true)) enragedEasterCount++;
-      }
-    }
+    var enragedEasterCount = boss ? boss.arrivalEnragedEasters : 0;
 
     // 4) 全屏红光警报与剧烈震屏回调
     if (W && boss) {
@@ -2134,6 +2144,21 @@
     if (callbacks.onFakeDeathStart) callbacks.onFakeDeathStart(boss);
   }
 
+  function reflectPlayerDamage(enemy, reflect, x, y, isNaichong) {
+    var S = global.NaiwaSkills;
+    var player = S && S.getPlayer();
+    if (!player || player.dead || enemy.reflectHitCooldown > 0) return;
+    var damage = clamp(Math.round(player.maxHp * reflect.pctMaxHp), reflect.minDmg, reflect.maxDmg);
+    enemy.reflectHitCooldown = reflect.icd;
+    enemy.reflectFlashTimer = 0.25;
+    var hit = S.damagePlayer(damage, x, y, enemies, { pierceDrRatio: reflect.pierceDrRatio, isReflect: true });
+
+    var W = global.NaiwaWorld;
+    if (W && hit) {
+      W.spawnFloatingText(x, y - enemy.radius - 14, isNaichong ? '🛡️无敌反伤' : '🪞 反伤', '#E879F9', true);
+    }
+  }
+
   function damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY) {
     if (!enemy || enemy.dead || enemy.isAllyDounai) return false;
 
@@ -2149,29 +2174,12 @@
     }
     if (!enemy || enemy.dead) return false;
 
-    // 奶虫「无敌反伤狂飙冲锋」期间：完全无敌免伤，且受击立刻按西格玛规则反伤主角（0.45s 内置冷却）
+    // 奶虫无敌冲锋期间免伤，头部和身体共用反伤冷却。
     if (enemy.bossCategory === 'naichong' && enemy.naichongInvulnReflect) {
       enemy._lastActualDamage = 0;
-      if (enemy.burrowState === 'underground') return false;
-      var ncDashCfg = (enemy.cfg && enemy.cfg.skills && enemy.cfg.skills.carapace_reflect_dash) || {};
-      var WRef = global.NaiwaWorld;
-      var hx = hitSegObj ? hitSegObj.x : enemy.x;
-      var hy = hitSegObj ? hitSegObj.y : enemy.y;
-      if ((enemy.reflectHitCooldown || 0) <= 0 && (dmg || 0) > 0) {
-        var nrMin = ncDashCfg.reflectDamageMin != null ? ncDashCfg.reflectDamageMin : 9;
-        var nrMax = ncDashCfg.reflectDamageMax != null ? ncDashCfg.reflectDamageMax : 15;
-        var nrRatio = ncDashCfg.reflectDamageRatio != null ? ncDashCfg.reflectDamageRatio : 0.08;
-        var ncReflectDmg = Math.round(clamp((dmg || 0) * nrRatio, nrMin, nrMax));
-        enemy.reflectHitCooldown = ncDashCfg.reflectHitCooldown != null ? ncDashCfg.reflectHitCooldown : 0.45;
-        if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
-          global.NaiwaSkills.damagePlayer(ncReflectDmg, hx, hy, enemies);
-        }
-        if (WRef) {
-          WRef.spawnRing(hx, hy, (enemy.headRadius || 102) * 1.4, '#C084FC', 6, 0.32);
-          WRef.spawnFloatingText(hx, hy - (enemy.headRadius || 102) * 0.85, '🛡️无敌反伤 ' + ncReflectDmg, '#FDE047', true);
-        }
-      } else if (WRef && Math.random() < 0.25) {
-        WRef.spawnBurst(hx, hy, 2, '#FDE047', 120, 'dot');
+      if (enemy.burrowState !== 'underground' && dmg > 0) {
+        reflectPlayerDamage(enemy, enemy.cfg.skills.carapace_reflect_dash.reflect,
+          hitSegObj ? hitSegObj.x : enemy.x, hitSegObj ? hitSegObj.y : enemy.y, true);
       }
       return false;
     }
@@ -2257,21 +2265,9 @@
     enemy.hitFlash = 0.12;
     if (enemy.typeId === 'rat' && enemy.hp > 0) recordRatDamage(enemy, actualDmg, elapsedSec);
 
-    // 西格玛奶主动反伤期间：受击反弹 6~10 点伤害给玩家，内置 0.45s 冷却防高频秒杀
-    if ((enemy.reflectTimer || 0) > 0 && (enemy.reflectHitCooldown || 0) <= 0 && actualDmg > 0) {
-      var rCfg = enemy.cfg || {};
-      var rMin = rCfg.reflectDamageMin != null ? rCfg.reflectDamageMin : 6;
-      var rMax = rCfg.reflectDamageMax != null ? rCfg.reflectDamageMax : 10;
-      var rRatio = rCfg.reflectDamageRatio != null ? rCfg.reflectDamageRatio : 0.08;
-      var reflectDmg = Math.round(clamp(actualDmg * rRatio, rMin, rMax));
-      enemy.reflectHitCooldown = rCfg.reflectHitCooldown != null ? rCfg.reflectHitCooldown : 0.45;
-      if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
-        global.NaiwaSkills.damagePlayer(reflectDmg, enemy.x, enemy.y, enemies);
-      }
-      if (W) {
-        W.spawnRing(enemy.x, enemy.y, (enemy.radius || 57) * 1.9, '#C084FC', 5, 0.30);
-        W.spawnFloatingText(enemy.x, enemy.y - (enemy.radius || 57) - 14, '🪞 反伤 ' + reflectDmg, '#E879F9', true);
-      }
+    // 西格玛奶的反伤基于主角生命上限。
+    if (enemy.reflectTimer > 0 && actualDmg > 0 && enemy.cfg.reflect) {
+      reflectPlayerDamage(enemy, enemy.cfg.reflect, enemy.x, enemy.y, false);
     }
 
     if (slowRatio && slowRatio > 0) {
@@ -2393,13 +2389,14 @@
     if (W) W.spawnFloatingText(boss.x, boss.y - boss.radius, '⚡受惊狂暴', '#FB7185', true);
   }
 
-  function triggerFinalBossPhase2(boss) {
-    if (!boss || boss.phase === 2) return;
+  function triggerFinalBossPhase2(boss, forced) {
+    if (!boss || boss.phase !== 1) return;
     boss.phase = 2;
     boss.state = 'chase';
     boss.stateTimer = 0;
     boss.activeMoveSkill = '';
     boss.bouncesLeft = 0;
+    boss.jumpHeight = 0;
     boss.pendingSkills = [];
     boss.laughTimer = 4.5;
 
@@ -2426,7 +2423,7 @@
     }
 
     // 爆发冲击波安全弹开贴脸玩家与周边单位（纯击退脱离贴脸）
-    if (player && !player.dead) {
+    if (player && !player.dead && !(player.rootTimer > 0)) {
       var pdx = player.x - boss.x;
       var pdy = player.y - boss.y;
       var pDist = Math.hypot(pdx, pdy) || 1;
@@ -2446,7 +2443,7 @@
       else if (global.NaiwaAudio.playNaiwaLaugh) global.NaiwaAudio.playNaiwaLaugh(2);
     }
 
-    // 半血开场排入十二生肖，并启动首轮狂笑。
+    // 二阶段开场排入十二生肖，并启动首轮狂笑。
     queueRearZodiacs(boss, ZODIAC_ROLL_CALL_ORDER.length);
     var queuedCount = boss.rearZodiacQueue.length;
     candySpawnTimer = 0.5;
@@ -2456,7 +2453,7 @@
     if (callbacks.onAlert) {
       callbacks.onAlert(
         '二阶段狂暴',
-        '⚠️ 终极觉醒 · 大笑奶蛙召唤十二生肖！',
+        forced ? '🐸 戏耍时间结束！大笑奶蛙强行进入二阶段！' : '⚠️ 终极觉醒 · 大笑奶蛙召唤十二生肖！',
         '全 ' + queuedCount + ' 位后期生肖将从奶蛙身后依次走出！',
         'phase2_crimson'
       );
@@ -2464,7 +2461,7 @@
     if (callbacks.onFinalBossPhase2) callbacks.onFinalBossPhase2(boss);
 
     // 转阶段瞬间向外爆发一道低伤压血声波环（已应用 70% 减伤基线）
-    spawnSonicWave(boss.x, boss.y, p2.laughWaveSpeed || 395, p2.laughWaveMaxRadius || 1520, p2.laughWaveDamage || 20, true, 13, true);
+    spawnFinalLaughWave(boss, p2.laughWaveSpeed, p2.laughWaveMaxRadius, p2.laughWaveDamage, 13);
   }
 
   function handleMainBossKilledPacing(deadBoss, elapsedSec, player) {
@@ -2476,7 +2473,6 @@
     var zodiacs = cfg.ZODIAC_BOSSES || [];
     var minGap = pacing.minGapToCompress != null ? pacing.minGapToCompress : 15;
     var compGap = pacing.compressedGap != null ? pacing.compressedGap : 14;
-    var chestThreshold = pacing.bonusChestThresholdSec != null ? pacing.bonusChestThresholdSec : 25;
 
     // 1) 找到下一位尚未登场的主线 Boss（若奶鸡已倒且奶鸽未出，则下一位就是奶鸽）
     var nextKey = null;
@@ -2515,48 +2511,21 @@
           }
         }
 
-        // 速杀等值经验补偿 + 大幅缩窗额外宝箱
-        var bonusExp = Math.max(180, Math.round(skippedSec * (32 + tNow * 0.16)));
-        if (W && deadBoss) {
-          var golds = Math.min(8, Math.floor(bonusExp / 180));
-          var rem = bonusExp - golds * 180;
-          var purples = Math.min(12, Math.max(2, Math.round(rem / 55)));
-          for (var g = 0; g < golds; g++) {
-            W.spawnExpOrb(deadBoss.x + randRange(-55, 55), deadBoss.y + randRange(-55, 55), 'gold', 180);
-          }
-          for (var p = 0; p < purples; p++) {
-            W.spawnExpOrb(deadBoss.x + randRange(-65, 65), deadBoss.y + randRange(-65, 65), 'purple', 55);
-          }
-          W.spawnFloatingText(deadBoss.x, deadBoss.y - 36, '⚡ 速杀赏金 +' + bonusExp + ' EXP', '#FACC15', true);
-
-          if (skippedSec >= chestThreshold && W.spawnChest) {
-            var tierId = tNow >= 240 ? 'gold' : 'silver';
-            W.spawnChest(tierId, player ? player.x : deadBoss.x, player ? player.y : deadBoss.y, { fx: true });
-          }
-        }
         if (callbacks.onAlert) {
-          callbacks.onAlert(
-            '⚡ 速杀赏金',
-            '⚡ 速杀赏金！额外掉落大量经验' + (skippedSec >= chestThreshold ? '与补给宝箱' : ''),
-            '击杀飞快！下一位强敌已提前至 ' + Math.round(compGap) + ' 秒后压境，抓紧舔包强化！',
-            'easter'
-          );
+          callbacks.onAlert('排期提前', '下一位主线 Boss 提前登场！',
+            '距离下一场战斗还有 ' + Math.round(compGap) + ' 秒。', 'easter');
         }
-        return { compressed: true, skippedSec: skippedSec, bonusExp: bonusExp, bonusChest: skippedSec >= chestThreshold };
+        return { compressed: true, skippedSec: skippedSec };
       }
       return { compressed: false, skippedSec: 0 };
     }
 
-    // 2) 若全部 12 生肖 + 奶鸽都已被提前清完，且距终战 > 40s，立刻开启【25秒终极狂欢备战期】→ 15秒预警 → 终极决战
-    var allZodiacsDone = true;
-    for (var zi = 0; zi < zodiacs.length; zi++) {
-      if (!spawnedZodiacMap[zodiacs[zi].id]) { allZodiacsDone = false; break; }
-    }
-    var hasAliveMain = hasAliveMainStoryBoss();
-    if (allZodiacsDone && midBossNaigeDefeated && !hasAliveMain && !finalBossSpawned) {
-      var warnSec = (cfg.FINAL_BOSS && cfg.FINAL_BOSS.countdownWarningSec != null) ? cfg.FINAL_BOSS.countdownWarningSec : 15;
-      var prepDur = pacing.finalPrepDuration != null ? pacing.finalPrepDuration : 25;
-      if (effectiveFinalTime - tNow > prepDur + warnSec) {
+    // 全部主线 Boss 已击败，且有足够时间安排备战与预警。
+    if (midBossNaigeDefeated && zodiacs.every(function (zodiac) { return defeatedZodiacMap[zodiac.id]; })) {
+      var warnSec = cfg.FINAL_BOSS.countdownWarningSec;
+      var prepDur = pacing.finalPrepDuration;
+      var remainingSec = cfg.FINAL_BOSS.spawnTime - tNow;
+      if (remainingSec > prepDur + warnSec) {
         prepPhaseActive = true;
         prepPhaseTimer = prepDur;
         effectiveFinalTime = tNow + prepDur + warnSec;
@@ -2564,7 +2533,20 @@
 
         var pAnchor = player || deadBoss;
         if (W && pAnchor) {
-          if (W.spawnChest) W.spawnChest('gold', pAnchor.x, pAnchor.y, { fx: true });
+          var bonus = pacing.fullClearPrepBonus;
+          var expRemaining = Math.floor(remainingSec * bonus.expPerSec);
+          var goldValue = cfg.EXP.orbs.gold.value;
+          var purpleValue = cfg.EXP.orbs.purple.value;
+          var goldCount = Math.min(bonus.maxGoldOrbs, Math.floor(expRemaining / goldValue));
+          for (var gi = 0; gi < goldCount; gi++) {
+            W.spawnExpOrb(pAnchor.x + randRange(-55, 55), pAnchor.y + randRange(-55, 55), 'gold', goldValue);
+            expRemaining -= goldValue;
+          }
+          for (var pi = 0; pi < bonus.maxPurpleOrbs && expRemaining > 0; pi++) {
+            var orbValue = Math.min(purpleValue, expRemaining);
+            W.spawnExpOrb(pAnchor.x + randRange(-65, 65), pAnchor.y + randRange(-65, 65), 'purple', orbValue);
+            expRemaining -= orbValue;
+          }
           if (W.spawnArenaMedkits) W.spawnArenaMedkits(pAnchor, pacing.finalPrepMedkits || 2);
           var wCfg = getCurrentWave(tNow);
           var eliteN = pacing.finalPrepElites || 6;
@@ -2580,7 +2562,7 @@
           callbacks.onAlert(
             '🔥 全生肖制霸',
             '🔥 全生肖制霸！' + prepDur + '秒后开启终极决战预警',
-            '战场刷出大金箱、急救血包与黄金精英怪潮，极速狂飙发育！',
+            '战场刷出一次全清经验补给、急救血包与黄金备战精英！',
             'easter'
           );
         }
@@ -2659,6 +2641,7 @@
     if (enemy.bossCategory === 'zodiac') {
       if (enemy.monkeyFamily && splitMonkey(enemy, curPlayer, !enemy.blastArmed)) return;
       if (!enemy.isRollCallMini) {
+        defeatedZodiacMap[enemy.typeId] = true;
         stats.zodiacDefeated++;
         if (enemy.typeId === 'rooster') {
           roosterDefeated = true;
@@ -2988,13 +2971,13 @@
       }
       brotherSouls.splice(i, 1);
       var tf = boss.cfg.trueForm;
-      boss.fusions = (boss.fusions || 0) + 1;
+      boss.fusionCount++;
       boss.fusionStartRadius = boss.radius;
-      boss.fusionTargetRadius = tf.radius * (1 + tf.fusionGrowth * boss.fusions);
+      boss.fusionTargetRadius = tf.radius * (1 + tf.fusionGrowth * boss.fusionCount);
       boss.fusionGrowTime = 0;
       var heal = Math.min(boss.maxHp - boss.hp, boss.maxHp * tf.fusionHeal);
       boss.hp += heal;
-      var summonInterval = Math.max(3, tf.summonCooldown - boss.fusions * 2);
+      var summonInterval = Math.max(3, tf.summonCooldown - boss.fusionCount * 2);
       boss.timers.trueSummon = Math.max(0, Math.min(summonInterval, boss.timers.trueSummon - 2));
       if (W) {
         W.spawnRing(boss.x, boss.y, boss.fusionTargetRadius * 1.65, '#FFD447', 10, 0.60);
@@ -3138,10 +3121,32 @@
       isPhase2: !!isPhase2,
       thickness: thickness || (isPhase2 ? 12 : 9),
       isFrenzyWave: !!(extra && extra.isFrenzyWave),
+      laughSpeedBonus: (extra && extra.laughSpeedBonus) || 0,
+      laughSpeedDuration: (extra && extra.laughSpeedDuration) || 0,
       owner: (extra && extra.owner) || null,
       buffedIds: {},
       hitPlayer: false
     });
+  }
+
+  function spawnFinalLaughWave(boss, speed, radius, damage, thickness) {
+    var phase2 = boss.cfg.phase2;
+    var tf = boss.cfg.trueForm;
+    var phase3 = boss.phase === 3;
+    var stacks = boss.fullFusionStacks;
+    var ramp = tf.fullFusionRamp;
+    spawnSonicWave(boss.x, boss.y, speed, radius, damage, boss.phase >= 2, thickness, true, {
+      owner: boss,
+      isFrenzyWave: phase3,
+      laughSpeedBonus: phase3 ? tf.zodiacLaughBurstBonus + ramp.laughSpeedBonusPerStack * stacks : (boss.phase === 2 ? phase2.laughSpeedBonus : 0),
+      laughSpeedDuration: phase3 ? tf.zodiacLaughBurstDuration + ramp.laughDurationBonusPerStack * stacks : phase2.laughSpeedDuration
+    });
+  }
+
+  function enemySpeedBuff(enemy) {
+    var frenzyBonus = enemy.frenzyTimer > 0 ? 0.30 : 0;
+    var laughBonus = enemy.laughBurstTimer > 0 ? enemy.laughBurstBonus : 0;
+    return 1 + Math.max(frenzyBonus, laughBonus);
   }
 
   function spawnEnemyProjectile(x, y, vx, vy, damage, radius, color, leavesAcid, acidDur, projKind, maxRange) {
@@ -3169,6 +3174,7 @@
     ep.slowDuration = 0;
     ep.slowFactor = 1;
     ep.invertControlDuration = 0;
+    ep.brotherId = '';
     ep.homing = false;
     ep.homingTurnRate = 0;
     ep.speed = Math.hypot(vx, vy);
@@ -3206,6 +3212,15 @@
     if (a === 0 || b >= 0 || disc < 0) return Infinity;
     var t = (-b - Math.sqrt(disc)) / a;
     return t <= 1 ? t : Infinity;
+  }
+
+  function applyBrotherHitSlow(player, brotherId) {
+    var cfg = getCfg().BROTHER_BOSSES;
+    if (brotherId === 'niulai') {
+      player.mudSlowTimer = Math.max(player.mudSlowTimer || 0, cfg.niulai.mudSlowDuration);
+    } else if (brotherId === 'daishu') {
+      player.daishuSlowTimer = Math.max(player.daishuSlowTimer || 0, cfg.daishu.slowDuration);
+    }
   }
 
   function applyPlayerSlow(player, duration, factor) {
@@ -3401,25 +3416,37 @@
     });
   }
 
-  function spawnDragonBeam(boss, startAngle, damage) {
+  function spawnDragonBeam(boss, aim, breath, damage) {
     if (dragonBeams.length >= 4) dragonBeams.shift();
     var dir = Math.random() < 0.5 ? 1 : -1;
-    var span = 1.25; // ~72°
+    var halfArc = breath.arc * 0.5;
     dragonBeams.push({
       owner: boss,
       x: boss.x,
       y: boss.y,
-      startAngle: startAngle - dir * (span * 0.5),
-      endAngle: startAngle + dir * (span * 0.5),
-      curAngle: startAngle - dir * (span * 0.5),
-      length: 365,
+      startAngle: aim - dir * halfArc,
+      endAngle: aim + dir * halfArc,
+      curAngle: aim - dir * halfArc,
+      arc: breath.arc,
+      length: breath.length,
+      width: breath.width,
       warnTimer: 0.85,
       warnTotal: 0.85,
-      sweepTimer: 1.45,
-      sweepTotal: 1.45,
-      tickTimer: 0.1,
-      damage: damage || 28
+      sweepTimer: breath.duration,
+      sweepTotal: breath.duration,
+      tickInterval: breath.tickInterval,
+      tickTimer: 0,
+      hitCooldowns: {},
+      damage: Math.round(damage),
+      slowDuration: breath.slowDuration
     });
+  }
+
+  function dragonBeamHits(beam, unit, dx, dy) {
+    var ox = unit.x - beam.x;
+    var oy = unit.y - beam.y;
+    var along = clamp(ox * dx + oy * dy, 0, beam.length);
+    return Math.hypot(ox - along * dx, oy - along * dy) <= beam.width * 0.5 + unit.radius;
   }
 
   function spawnCandy(player, cfg) {
@@ -3488,31 +3515,24 @@
     var frenzy = (boss.frenzyTimer || 0) > 0;
     var naichaSpd = (boss.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (boss.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var frenzySpd = (frenzy ? 1.30 : 1.0) * naichaSpd;
+    var frenzySpd = enemySpeedBuff(boss) * naichaSpd;
     var frenzyFreq = frenzy ? 1.30 : 1.0;
     var frenzyDmg = (frenzy ? 1.20 : 1.0) * naichaDmg;
     boss.splitBoost = Math.max(0, (boss.splitBoost || 0) - dt);
     boss.panicTimer = Math.max(0, (boss.panicTimer || 0) - dt);
     boss.breathBoost = Math.max(0, (boss.breathBoost || 0) - dt);
     boss.horseSprintTimer = Math.max(0, (boss.horseSprintTimer || 0) - dt);
-    boss.laughBurstTimer = Math.max(0, (boss.laughBurstTimer || 0) - dt);
-    var laughBurstMult = 1.0;
-    if (boss.laughBurstTimer > 0) {
-      var lbDur = boss.laughBurstDuration || 2.0;
-      var lbBonus = boss.laughBurstBonus != null ? boss.laughBurstBonus : 0.35;
-      laughBurstMult = 1 + lbBonus * clamp(boss.laughBurstTimer / Math.max(0.1, lbDur), 0, 1);
-    }
     var panicBonus = cfg.panicSpeedBonus != null ? cfg.panicSpeedBonus : 1.275;
     var splitBonus = cfg.splitBurstBonus != null ? cfg.splitBurstBonus : 1.275;
     var burst = 1 + panicBonus * (boss.panicTimer / (cfg.panicDuration || 1))
       + splitBonus * (boss.splitBoost / (cfg.splitBoostDuration || 1))
       + 0.5 * (boss.breathBoost / (cfg.breathBoostDuration || 1));
-    var slowMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1) * frenzySpd * burst * laughBurstMult;
+    var slowMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1) * frenzySpd * burst;
 
     if (boss.typeId === 'dog') updateDogPoop(boss, dt);
     if (boss.rearEntryTimer > 0) {
       boss.rearEntryTimer = Math.max(0, boss.rearEntryTimer - dt);
-      var rearSpd = boss.speed * frenzySpd * laughBurstMult;
+      var rearSpd = boss.speed * frenzySpd;
       boss.vx = Math.cos(boss.rearEntryAngle) * rearSpd;
       boss.vy = Math.sin(boss.rearEntryAngle) * rearSpd;
       boss.x += boss.vx * dt;
@@ -3851,7 +3871,7 @@
           spawnEnemyProjectile(boss.x, boss.y, Math.cos(da) * dSpd, Math.sin(da) * dSpd, boss.damage * 0.9, 9.5, '#F97316', false);
         }
         boss.breathBoost = cfg.breathBoostDuration;
-        spawnDragonBeam(boss, aimAngle, boss.damage * 0.55);
+        spawnDragonBeam(boss, aimAngle, cfg.breath, boss.damage * cfg.breath.damageMult);
         boss.attackTimer = cfg.attackCooldown || 3.4;
       } else {
         boss.attackTimer = 3.5;
@@ -3875,7 +3895,7 @@
     var slowMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1) * naichaSpd;
 
     // A) 未激怒：固定驻守自己据点极小区域（leashRadius ≈ 95px），停顿为主、偶尔慢步转悠
-    if (boss.peaceful) {
+    if (boss.peaceful && !boss.forcedGlobalChase) {
       boss.fleePhase += dt * 1.8;
       boss.jumpHeight = 0;
       boss.naidanRolling = false;
@@ -3913,7 +3933,7 @@
             moveAngle = Math.atan2(hdy, hdx);
             boss.wanderAngle = moveAngle;
           }
-          var strollSpd = Math.min(28, (cfg.wanderSpeed || 72) * 0.34) * slowMult;
+          var strollSpd = Math.min(28, (cfg.wanderSpeed || 72) * 0.34) * slowMult * enemySpeedBuff(boss);
           boss.vx = Math.cos(moveAngle) * strollSpd;
           boss.vy = Math.sin(moveAngle) * strollSpd;
           if (Math.abs(boss.vx) > 1.5) boss.facing = boss.vx < 0 ? -1 : 1;
@@ -4013,7 +4033,7 @@
       var awB = cfg.awakening || {};
       boss.stateTimer -= dt;
       boss.naidanRolling = true;
-      var rollSpd = (awB.bullRollSpeed || 560) * slowMult;
+      var rollSpd = (awB.bullRollSpeed || 560) * slowMult * enemySpeedBuff(boss);
       boss.vx = boss.actionDirX * rollSpd;
       boss.vy = boss.actionDirY * rollSpd;
       boss.x += boss.vx * dt;
@@ -4042,10 +4062,12 @@
         var pushX = boss.actionDirX * 0.65 + pnx * 0.35;
         var pushY = boss.actionDirY * 0.65 + pny * 0.35;
         var pushLen = Math.hypot(pushX, pushY) || 1;
-        player.x += (pushX / pushLen) * kbPush;
-        player.y += (pushY / pushLen) * kbPush;
+        if (!(player.rootTimer > 0)) {
+          player.x += (pushX / pushLen) * kbPush;
+          player.y += (pushY / pushLen) * kbPush;
+          if (W) W.resolveObstacleCollision(player, player.radius || 15);
+        }
         if (W) {
-          W.resolveObstacleCollision(player, player.radius || 15);
           W.spawnRing(player.x, player.y, 75, '#FB923C', 5, 0.30);
           W.spawnFloatingText(player.x, player.y - 32, '💥 猛撞击飞！', '#FB923C', true);
         }
@@ -4067,7 +4089,7 @@
     if (boss.state === 'action') {
       boss.stateTimer -= dt;
       boss.naidanRolling = false;
-      var cSpd = (cfg.chargeSpeed || 480) * slowMult;
+      var cSpd = (cfg.chargeSpeed || 480) * slowMult * enemySpeedBuff(boss);
       boss.vx = boss.actionDirX * cSpd;
       boss.vy = boss.actionDirY * cSpd;
       boss.x += boss.vx * dt;
@@ -4103,7 +4125,7 @@
     // 常规高速追击
     boss.naidanRolling = false;
     var baseChaseSpd = boss.speed > 40 ? boss.speed : (cfg.aggroSpeed || 180);
-    var aggroSpd = baseChaseSpd * slowMult;
+    var aggroSpd = baseChaseSpd * slowMult * enemySpeedBuff(boss);
     boss.vx = dirX * aggroSpd;
     boss.vy = dirY * aggroSpd;
     boss.x += (boss.vx + boss.kbVx) * dt;
@@ -4280,7 +4302,7 @@
       if (A && A.playNaiwaLaugh && boss.phase === 1) A.playNaiwaLaugh(1);
       if (callbacks.onScreenShake) callbacks.onScreenShake(boss.phase === 2 ? 8 : 5);
       // 波动技已于 config 削弱 70% (alreadyScaled = true)
-      spawnSonicWave(boss.x, boss.y, pCfg.laughWaveSpeed, pCfg.laughWaveMaxRadius, pCfg.laughWaveDamage, boss.phase === 2, boss.phase === 2 ? 11 : 9, true);
+      spawnFinalLaughWave(boss, pCfg.laughWaveSpeed, pCfg.laughWaveMaxRadius, pCfg.laughWaveDamage, boss.phase === 2 ? 11 : 9);
     } else if (skillId === 'acid_rain') {
       boss.laughTimer = Math.max(boss.laughTimer, 0.9);
       var rainCount = (boss.phase === 2 ? (pCfg.acidRainCount || 10) : (pCfg.acidRainCount || 7)) + 2;
@@ -4403,7 +4425,8 @@
       boss.trueFartTick = 0;
     } else if (skill === 'dragon') {
       boss.breathBoost = cfg.breathBoostDuration;
-      spawnDragonBeam(boss, aim, 31);
+      var stitchedBreath = boss.cfg.trueForm.dragonBreath;
+      spawnDragonBeam(boss, aim, Object.assign({}, cfg.breath, stitchedBreath), stitchedBreath.damage);
     } else if (skill === 'sheep') {
       boss.hornShieldTimer = 2.5;
       boss.shieldAngle = aim;
@@ -4466,19 +4489,19 @@
     return ep;
   }
 
-  function updateTrueFormSkills(boss, dt, player, canStartMovement) {
+  function updateTrueFormSkills(boss, dt, player, canStartMovement, cooldownMult) {
     if (trueFightState !== 'true_battle') return;
     var tf = boss.cfg.trueForm;
     var W = global.NaiwaWorld;
     var aim = boss.aimAngle;
     boss.timers.trueSummon -= dt;
     if (boss.timers.trueSummon <= 0) {
-      boss.timers.trueSummon += Math.max(3, tf.summonCooldown - (boss.fusions || 0) * 2);
+      boss.timers.trueSummon += Math.max(3, tf.summonCooldown - boss.fusionCount * 2) * cooldownMult;
       queueRearZodiacs(boss, Math.random() < 0.5 ? 1 : 2, true);
     }
     boss.timers.trueCombo -= dt;
     if (boss.timers.trueCombo <= 0) {
-      boss.timers.trueCombo += tf.comboCooldown;
+      boss.timers.trueCombo += tf.comboCooldown * cooldownMult;
       var choices = TRUE_FORM_SKILLS.slice();
       var count = Math.random() < 0.55 ? 3 : 2;
       var batch = [];
@@ -4530,13 +4553,13 @@
     }
   }
 
-  function startTrueLeap(boss, player, radius) {
+  function startTrueLeap(boss, player, radius, cooldownMult) {
     var tf = boss.cfg.trueForm;
     var W = global.NaiwaWorld;
     var leadX = player.x + (player.vx || 0) * 0.12;
     var leadY = player.y + (player.vy || 0) * 0.12;
     var dest = W ? W.findSafeSpawnPos(leadX, leadY, 0, 62, boss.radius * 0.9) : {x: leadX, y: leadY};
-    boss.timers.trueJump = tf.jumpCooldown;
+    boss.timers.trueJump = tf.jumpCooldown * cooldownMult;
     boss.state = 'true_jump_windup';
     boss.stateTimer = tf.jumpWindup;
     boss.leapStartX = boss.x;
@@ -4581,6 +4604,14 @@
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
     var tf = (cfg && cfg.trueForm) || {};
+
+    if (boss.phase === 1 && trueFightState === 'none') {
+      boss.p1ElapsedTimer += dt;
+      var atHalfHp = boss.hp <= boss.maxHp * cfg.phase2Threshold;
+      if (atHalfHp || boss.p1ElapsedTimer + 1e-9 >= cfg.phase1.forcePhase2Time) {
+        triggerFinalBossPhase2(boss, !atHalfHp);
+      }
+    }
 
     // A) 真·最终彩蛋阶段 1：诈死 10 秒（0~8s 晕厥 + 主角庆祝；8~10s 手指抽动 + 地面裂纹预警）
     if (trueFightState === 'fake_death') {
@@ -4792,29 +4823,28 @@
       var slowM = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.45) : 1;
       var brosDead = (!brotherNiulai || brotherNiulai.dead) && (!brotherDaishu || brotherDaishu.dead);
       var lastStand = brosDead ? 1.12 : 1.0;
+      var ramp = tf.fullFusionRamp;
+      if (boss.fusionCount >= 2 && boss.fullFusionStacks < ramp.maxStacks) {
+        boss.fullFusionElapsed = Math.min(ramp.interval * ramp.maxStacks, boss.fullFusionElapsed + dt);
+        boss.fullFusionStacks = Math.min(ramp.maxStacks, Math.floor((boss.fullFusionElapsed + 1e-9) / ramp.interval));
+      }
+      var cooldownMult = 1 - ramp.cdReductionPerStack * boss.fullFusionStacks;
 
       // 周期扩散金红狂暴笑声音波（同时强化场上小怪与牛来、袋鼠！）
       boss.timers.frenzyWave -= dt;
       if (boss.timers.frenzyWave <= 0) {
-        boss.timers.frenzyWave = randRange(tf.rageWaveIntervalMin || 2.2, tf.rageWaveIntervalMax || 2.8);
-        spawnSonicWave(
-          boss.x, boss.y,
-          tf.rageWaveSpeed || 340,
-          tf.rageWaveRadius || 390,
-          tf.rageWaveDamage || 14,
-          true, 12, true,
-          { isFrenzyWave: true, owner: boss }
-        );
+        boss.timers.frenzyWave = randRange(tf.rageWaveIntervalMin, tf.rageWaveIntervalMax) * cooldownMult;
+        spawnFinalLaughWave(boss, tf.rageWaveSpeed, tf.rageWaveRadius, tf.rageWaveDamage, 12);
         if (W) W.spawnFloatingText(boss.x, boss.y - boss.radius - 14, '😂 狂暴哈哈波！', '#FDE047', true);
       }
 
       boss.timers.trueJump -= dt;
       var inLeap = boss.state === 'true_jump_windup' || boss.state === 'true_jump';
       if (!inLeap && boss.timers.trueJump <= 0 && dist > tf.jumpThreshold) {
-        startTrueLeap(boss, player, tf.jumpRadius);
+        startTrueLeap(boss, player, tf.jumpRadius, cooldownMult);
         inLeap = true;
       }
-      updateTrueFormSkills(boss, dt, player, !inLeap && boss.state === 'chase');
+      updateTrueFormSkills(boss, dt, player, !inLeap && boss.state === 'chase', cooldownMult);
       if (inLeap) {
         updateTrueLeap(boss, dt, player);
         return;
@@ -4859,7 +4889,7 @@
 
       boss.timers.palmDash -= dt * lastStand;
       if (boss.timers.palmDash <= 0 && dist < 620) {
-        boss.timers.palmDash = tf.palmDashCooldown || 5.5;
+        boss.timers.palmDash = tf.palmDashCooldown * cooldownMult;
         boss.bounceDirX = dirX;
         boss.bounceDirY = dirY;
         boss.state = 'palm_windup';
@@ -4871,7 +4901,7 @@
       // 金色笑声扇形弹幕（留有清晰走位缝隙）
       boss.timers.laughBarrage -= dt * lastStand;
       if (boss.timers.laughBarrage <= 0 && dist < 760) {
-        boss.timers.laughBarrage = tf.laughBarrageCooldown || 3.4;
+        boss.timers.laughBarrage = tf.laughBarrageCooldown * cooldownMult;
         var aimA = Math.atan2(dy, dx);
         var bCount = brosDead ? 6 : 5;
         for (var bi = 0; bi < bCount; bi++) {
@@ -4929,7 +4959,7 @@
 
     var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.55) : 1;
 
-    // 二阶段狂笑怒气系统（50% 以下解锁，满格触发 5.5s 疯狂大笑加速狂追 + 中小范围声波震荡）
+    // 二阶段狂笑怒气系统（满格触发 5.5s 疯狂大笑加速狂追 + 中小范围声波震荡）
     var crazySpeedMult = 1.0;
     if (boss.phase === 2) {
       if (boss.crazyLaughTimer > 0) {
@@ -4941,16 +4971,7 @@
         boss.crazyLaughPulseTimer -= dt;
         if (boss.crazyLaughPulseTimer <= 0) {
           boss.crazyLaughPulseTimer = pCfg.crazyLaughPulseInterval || 0.80;
-          spawnSonicWave(
-            boss.x,
-            boss.y,
-            340,
-            pCfg.crazyLaughWaveRadius || 195,
-            pCfg.laughWaveDamage || 20,
-            true,
-            10,
-            true
-          );
+          spawnFinalLaughWave(boss, 340, pCfg.crazyLaughWaveRadius, pCfg.laughWaveDamage, 10);
         }
       } else {
         var rGain = pCfg.rageGainPerSec != null ? pCfg.rageGainPerSec : 12;
@@ -5094,7 +5115,7 @@
         boss.state = 'chase';
         boss.activeMoveSkill = '';
         if (callbacks.onScreenShake) callbacks.onScreenShake(10);
-        spawnSonicWave(boss.x, boss.y, pCfg.laughWaveSpeed * 1.05, pCfg.laughWaveMaxRadius, pCfg.laughWaveDamage, true, 12, true);
+        spawnFinalLaughWave(boss, pCfg.laughWaveSpeed * 1.05, pCfg.laughWaveMaxRadius, pCfg.laughWaveDamage, 12);
       }
       return;
     }
@@ -5145,7 +5166,7 @@
     var dy = player.y - chick.y;
     var dist = Math.hypot(dx, dy) || 1;
     chick.facing = dx < 0 ? -1 : 1;
-    var slowMult = chick.slowTimer > 0 ? (1 - chick.slowAmount) : 1;
+    var slowMult = (chick.slowTimer > 0 ? (1 - chick.slowAmount) : 1) * enemySpeedBuff(chick);
 
     // 滑稽弹跳趋近至中近投篮射程 (~180px)
     if (dist > 165) {
@@ -5401,7 +5422,7 @@
     boss.facing = dx < 0 ? -1 : 1;
 
     var frenzy = (boss.frenzyTimer || 0) > 0;
-    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * (frenzy ? 1.30 : 1.0);
+    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * enemySpeedBuff(boss);
     var freqMult = frenzy ? 1.30 : 1.0;
     var dmgMult = frenzy ? 1.20 : 1.0;
 
@@ -5476,7 +5497,7 @@
         boss.stateTimer = 0.56;
         boss.slamWavesLeft = (bCfg.slamWaves || 3) - 1;
         boss.slamWaveTimer = 0.24;
-        spawnSonicWave(boss.x, boss.y, 260, bCfg.slamMaxRadius || 290, Math.round((bCfg.slamDamage || 24) * dmgMult), true, 10, true);
+        spawnSonicWave(boss.x, boss.y, 260, bCfg.slamMaxRadius || 290, Math.round((bCfg.slamDamage || 24) * dmgMult), true, 10, true, { owner: boss });
         if (callbacks.onScreenShake) callbacks.onScreenShake(9);
         if (W) W.spawnBurst(boss.x, boss.y + boss.radius * 0.5, 14, '#FACC15', 175, 'dot');
       }
@@ -5489,7 +5510,7 @@
         if (boss.slamWaveTimer <= 0) {
           boss.slamWavesLeft--;
           boss.slamWaveTimer = 0.24;
-          spawnSonicWave(boss.x, boss.y, 280, (bCfg.slamMaxRadius || 290) + 30, Math.round((bCfg.slamDamage || 24) * dmgMult), true, 9, true);
+          spawnSonicWave(boss.x, boss.y, 280, (bCfg.slamMaxRadius || 290) + 30, Math.round((bCfg.slamDamage || 24) * dmgMult), true, 9, true, { owner: boss });
         }
       }
       if (boss.stateTimer <= 0) {
@@ -5547,7 +5568,7 @@
       var rDmg = Math.round((bCfg.roarProjDamage || 34) * dmgMult);
       for (var ri = 0; ri < rCount; ri++) {
         var ra = aimA + (ri - (rCount - 1) * 0.5) * 0.25;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ra) * rSpd, Math.sin(ra) * rSpd, rDmg, 15, '#D97706', false, 0, 'rock_wave');
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(ra) * rSpd, Math.sin(ra) * rSpd, rDmg, 15, '#D97706', false, 0, 'rock_wave').brotherId = boss.brotherId;
       }
       return;
     }
@@ -5578,7 +5599,7 @@
     var frenzy = (boss.frenzyTimer || 0) > 0;
     var naichaSpd = (boss.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (boss.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * (frenzy ? 1.30 : 1.0) * naichaSpd;
+    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * enemySpeedBuff(boss) * naichaSpd;
     var freqMult = frenzy ? 1.30 : 1.0;
     var dmgMult = (frenzy ? 1.20 : 1.0) * naichaDmg;
 
@@ -5593,7 +5614,7 @@
       return;
     }
 
-    boss.timers.sonic = (boss.timers.sonic != null ? boss.timers.sonic : 4.2) - dt * freqMult;
+    boss.timers.sonic = (boss.timers.sonic != null ? boss.timers.sonic : 4.2) - dt;
     if (boss.state === 'sonic_windup') {
       boss.stateTimer -= dt;
       boss.vx = boss.vy = 0;
@@ -5604,8 +5625,7 @@
         boss.state = 'chase';
         // 注意：不在发射时播袋鼠语音，改在追踪音波实际命中主角时触发 playKangarooVoice()
         var sSpd = bCfg.sonicSpeed || 980;
-        var baseSonicDmg = bCfg.sonicDamage != null ? bCfg.sonicDamage : 15;
-        var sDmg = Math.round(baseSonicDmg * dmgMult);
+        var sDmg = bCfg.sonicDamage;
         var sRad = bCfg.sonicRadius || 16;
         var sRange = bCfg.sonicRange || 1180;
         var sAng = boss.sonicAimAngle != null ? boss.sonicAimAngle : Math.atan2(dy, dx);
@@ -5621,7 +5641,7 @@
         sonicProj.homing = bCfg.homing !== false;
         sonicProj.homingTurnRate = bCfg.sonicHomingTurnRate != null ? bCfg.sonicHomingTurnRate : 2.8;
         sonicProj.speed = sSpd;
-        sonicProj.invertControlDuration = bCfg.sonicInvertDuration != null ? bCfg.sonicInvertDuration : 1.0;
+        sonicProj.invertControlDuration = bCfg.sonicInvertDuration;
         if (W) {
           W.spawnRing(sx, sy, 78, '#FFFFFF', 5, 0.24);
           W.spawnBurst(sx, sy, 10, '#F8FAFC', 220, 'dot');
@@ -5630,7 +5650,7 @@
       return;
     }
     if (boss.state === 'chase' && boss.timers.sonic <= 0 && dist >= 140 && dist <= 860) {
-      boss.timers.sonic = bCfg.sonicCooldown != null ? bCfg.sonicCooldown : 12.0;
+      boss.timers.sonic = bCfg.sonicCooldown;
       boss.state = 'sonic_windup';
       boss.stateTimer = bCfg.sonicWindup != null ? bCfg.sonicWindup : 0.45;
       boss.jumpHeight = 0;
@@ -5660,7 +5680,7 @@
       return;
     }
     if (boss.state === 'hop') {
-      boss.stateTimer -= dt;
+      boss.stateTimer -= dt * enemySpeedBuff(boss);
       var hProg = clamp(1 - boss.stateTimer / Math.max(0.05, boss.hopDuration || 0.56), 0, 1);
       boss.x = boss.hopStartX + (boss.hopTargetX - boss.hopStartX) * hProg;
       boss.y = boss.hopStartY + (boss.hopTargetY - boss.hopStartY) * hProg;
@@ -5678,7 +5698,9 @@
         }
         if (callbacks.onScreenShake) callbacks.onScreenShake(7);
         if (Math.hypot(player.x - boss.x, player.y - boss.y) <= lRad + player.radius * 0.75) {
-          if (global.NaiwaSkills) global.NaiwaSkills.damagePlayer(lDmg, boss.x, boss.y, enemies);
+          if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer(lDmg, boss.x, boss.y, enemies)) {
+            applyBrotherHitSlow(player, boss.brotherId);
+          }
         }
         if (frenzy) {
           var pCount = bCfg.hopFrenzyPuffCount || 3;
@@ -5687,7 +5709,7 @@
           var baseP = Math.atan2(player.y - boss.y, player.x - boss.x);
           for (var pi = 0; pi < pCount; pi++) {
             var pa = baseP + (TWO_PI / pCount) * pi;
-            spawnEnemyProjectile(boss.x, boss.y, Math.cos(pa) * pSpd, Math.sin(pa) * pSpd, pDmg, 11, '#FDE047', false, 0, 'air_puff');
+            spawnEnemyProjectile(boss.x, boss.y, Math.cos(pa) * pSpd, Math.sin(pa) * pSpd, pDmg, 11, '#FDE047', false, 0, 'air_puff').brotherId = boss.brotherId;
           }
         }
 
@@ -5719,13 +5741,17 @@
         var tDmg = Math.round((bCfg.tailBladeDamage || 34) * dmgMult);
         var aimT = Math.atan2(dy, dx);
         var tbSpd = bCfg.tailBladeSpeed || 330;
-        spawnEnemyProjectile(boss.x, boss.y, Math.cos(aimT) * tbSpd, Math.sin(aimT) * tbSpd, tDmg, 18, '#FACC15', false, 0, 'tail_blade');
+        spawnEnemyProjectile(boss.x, boss.y, Math.cos(aimT) * tbSpd, Math.sin(aimT) * tbSpd, tDmg, 18, '#FACC15', false, 0, 'tail_blade').brotherId = boss.brotherId;
         var tRange = bCfg.tailRange || 175;
         if (W) W.spawnRing(boss.x, boss.y, tRange, '#FACC15', 5, 0.30);
         if (dist <= tRange + player.radius && global.NaiwaSkills) {
-          global.NaiwaSkills.damagePlayer(tDmg, boss.x, boss.y, enemies);
-          player.x += dirX * 42;
-          player.y += dirY * 42;
+          if (global.NaiwaSkills.damagePlayer(tDmg, boss.x, boss.y, enemies)) {
+            applyBrotherHitSlow(player, boss.brotherId);
+          }
+          if (!(player.rootTimer > 0)) {
+            player.x += dirX * 42;
+            player.y += dirY * 42;
+          }
         }
       }
       return;
@@ -5838,7 +5864,7 @@
     var dist = Math.hypot(dx, dy) || 1;
     var naichaSpd = (mob.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (mob.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * ((mob.frenzyTimer || 0) > 0 ? 1.30 : 1.0) * naichaSpd;
+    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * enemySpeedBuff(mob) * naichaSpd;
     var freqMult = (mob.frenzyTimer || 0) > 0 ? 1.30 : 1.0;
 
     // 冲刺型小怪（milk_rat / cape_general）周期性短促冲锋加速
@@ -6035,7 +6061,7 @@
     mob.dashInvuln = mob.wormInvulnTimer > 0;
 
     var naichaSpd = (mob.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
-    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * ((mob.frenzyTimer || 0) > 0 ? 1.30 : 1.0) * naichaSpd;
+    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * enemySpeedBuff(mob) * naichaSpd;
 
     if (mob.wormDashState === 'windup') {
       mob.state = 'windup';
@@ -6062,7 +6088,7 @@
 
     if (mob.wormDashState === 'dash') {
       mob.state = 'dash';
-      var dSpd = (pwCfg.dashSpeed || 460) * naichaSpd;
+      var dSpd = (pwCfg.dashSpeed || 460) * naichaSpd * (mob.laughBurstTimer > 0 ? 1 + mob.laughBurstBonus : 1);
       mob.vx = mob.wormDashDirX * dSpd;
       mob.vy = mob.wormDashDirY * dSpd;
       mob.x += mob.vx * dt;
@@ -6467,6 +6493,7 @@
       naichongDashWidth: Math.max(200, headR * 2.15),
       naichongInvulnReflect: false,
       reflectHitCooldown: 0,
+      reflectFlashTimer: 0,
       antennaCharge: 0,
       tailCharge: 0,
       slitherPhase: 0,
@@ -6669,7 +6696,8 @@
           timer: sCfg.webDuration || 7.0,
           maxTimer: sCfg.webDuration || 7.0,
           impactDamage: sCfg.impactDamage || 30,
-          slowDuration: sCfg.slowDuration || 0.40,
+          slowDuration: sCfg.slowDuration,
+          rootDuration: sCfg.rootDuration,
           pullStrength: sCfg.pullStrength || 62,
           rot: Math.random() * TWO_PI,
           seed: Math.random() * 10
@@ -7192,7 +7220,7 @@
       boss.naichongInvulnReflect = false;
       boss.damage = boss.isFrenzy ? (ncCfg.frenzyContactDamage || 132) : (ncCfg.contactDamage || 114);
       var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1;
-      var moveSpd = (boss.isFrenzy ? (ncCfg.frenzySpeed || 338) : (ncCfg.speed || 288)) * slowMult;
+      var moveSpd = (boss.isFrenzy ? (ncCfg.frenzySpeed || 338) : (ncCfg.speed || 288)) * slowMult * enemySpeedBuff(boss);
       var turnRate = boss.isFrenzy ? (ncCfg.frenzyTurnRate || 2.75) : (ncCfg.turnRate || 2.35);
 
       boss.retargetTimer -= dt;
@@ -7506,7 +7534,11 @@
         var wdy = wb.y - player.y;
         var wDist = Math.hypot(wdx, wdy);
         if (wDist <= wb.radius + player.radius * 0.45) {
-          player.milkWebSlowTimer = Math.max(player.milkWebSlowTimer || 0, wb.slowDuration || 0.40);
+          player.milkWebSlowTimer = Math.max(player.milkWebSlowTimer || 0, wb.slowDuration);
+          if (!(player.rootTimer > 0) && !(player.rootImmunityTimer > 0)) {
+            player.rootTimer = wb.rootDuration;
+            if (W) W.spawnFloatingText(player.x, player.y - 32, '🕸️禁锢!', '#FFFBEB', false);
+          }
           if (wDist > 12) {
             var webPull = wb.pullStrength || 62;
             player.vortexPullX = (player.vortexPullX || 0) + (wdx / wDist) * webPull;
@@ -7814,11 +7846,13 @@
         continue;
       }
 
+      if (en.reflectFlashTimer > 0) en.reflectFlashTimer = Math.max(0, en.reflectFlashTimer - dt);
       if (isRevivalScene && en !== finalBoss) continue;
       en.animPhase += dt * 7;
       if (en.hitFlash > 0) en.hitFlash = Math.max(0, en.hitFlash - dt);
       if (en.roosterEggLocked) continue;
       if ((en.frenzyTimer || 0) > 0) en.frenzyTimer = Math.max(0, en.frenzyTimer - dt);
+      if (en.laughBurstTimer > 0) en.laughBurstTimer = Math.max(0, en.laughBurstTimer - dt);
       if ((en.sprintDrTimer || 0) > 0) en.sprintDrTimer = Math.max(0, en.sprintDrTimer - dt);
       if (en.slowTimer > 0) {
         en.slowTimer = Math.max(0, en.slowTimer - dt);
@@ -7892,13 +7926,16 @@
           }
         }
       } else if (!en.peaceful && !en.isAllyDounai && !en.invulnerable && !en.blastArmed && (en.jumpHeight || 0) < 26 && en.damage > 0) {
-        var touchDmg = en.damage * ((en.frenzyTimer || 0) > 0 ? 1.20 : 1.0) * ((en.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0);
+        var contactDamage = en.damage;
+        if (en.brotherId === 'niulai' && en.state === 'charge') contactDamage = en.cfg.chargeDamage;
+        if (en.brotherId === 'daishu' && en.state === 'slide') contactDamage = en.cfg.bellySlideDamage;
+        var touchDmg = contactDamage * ((en.frenzyTimer || 0) > 0 ? 1.20 : 1.0) * ((en.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0);
         var touchR = (en.radius || 14) * 0.85 + player.radius;
         var tdx = player.x - en.x;
         var tdy = player.y - en.y;
         if (tdx * tdx + tdy * tdy <= touchR * touchR) {
-          if (global.NaiwaSkills) {
-            global.NaiwaSkills.damagePlayer(touchDmg, en.x, en.y, enemies);
+          if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer(touchDmg, en.x, en.y, enemies) && en.brotherId) {
+            applyBrotherHitSlow(player, en.brotherId);
           }
         }
         // 敌方接触也可命中和平态豆奶（触发转盟友）或扣减盟友豆奶血量
@@ -7979,41 +8016,22 @@
     for (i = sonicWaves.length - 1; i >= 0; i--) {
       var sw = sonicWaves[i];
       sw.prevRadius = sw.radius;
-      sw.radius += sw.speed * dt;
-      if (sw.radius >= sw.maxRadius) {
-        sonicWaves.splice(i, 1);
-        continue;
-      }
-      if (sw.isFrenzyWave) {
-        var frenzyDur = (fCfg.trueForm && fCfg.trueForm.frenzyDuration) || 6.0;
-        var zodiacBurstDur = (fCfg.trueForm && fCfg.trueForm.zodiacLaughBurstDuration) || 2.0;
-        var zodiacBurstBonus = (fCfg.trueForm && fCfg.trueForm.zodiacLaughBurstBonus != null)
-          ? fCfg.trueForm.zodiacLaughBurstBonus
-          : 0.35;
+      sw.radius = Math.min(sw.maxRadius, sw.radius + sw.speed * dt);
+      if (sw.laughSpeedBonus > 0) {
         for (var fi = 0; fi < enemies.length; fi++) {
           var targetEn = enemies[fi];
-          if (!targetEn || targetEn.dead || targetEn === sw.owner || targetEn.isSleepingFinal || targetEn.isNaigeEgg || targetEn.bossCategory === 'final') continue;
-          if (sw.buffedIds && sw.buffedIds[targetEn.uid]) continue;
+          if (targetEn.dead || targetEn === sw.owner || targetEn.isSleepingFinal || targetEn.isAllyDounai) continue;
+          if (sw.buffedIds[targetEn.uid]) continue;
           var eDist = Math.hypot(targetEn.x - sw.x, targetEn.y - sw.y);
-          var eBand = (targetEn.radius || 20) + 24;
-          if (eDist >= sw.prevRadius - eBand && eDist <= sw.radius + eBand) {
-            if (sw.buffedIds) sw.buffedIds[targetEn.uid] = true;
-            var wasFrenzy = (targetEn.frenzyTimer || 0) > 0;
-            targetEn.frenzyTimer = frenzyDur;
-            if (targetEn.bossCategory === 'zodiac') {
-              targetEn.laughBurstDuration = zodiacBurstDur;
-              targetEn.laughBurstTimer = zodiacBurstDur;
-              targetEn.laughBurstBonus = zodiacBurstBonus;
-              if (W) {
-                W.spawnRing(targetEn.x, targetEn.y, (targetEn.radius || 28) * 2.1, '#FF6B4A', 5, 0.36);
-                W.spawnBurst(targetEn.x, targetEn.y, 6, '#FDE047', 135, 'dot');
-                W.spawnFloatingText(targetEn.x, targetEn.y - (targetEn.radius || 28) - 14, '⚡狂笑疾冲!', '#FDE047', true);
-              }
-            } else if (!wasFrenzy && W) {
-              W.spawnRing(targetEn.x, targetEn.y, (targetEn.radius || 20) * 1.75, '#FACC15', 4, 0.34);
-              W.spawnFloatingText(targetEn.x, targetEn.y - (targetEn.radius || 20) - 10, '⚡狂暴!', '#FDE047', true);
-            }
+          var eBand = (targetEn.radius || 20) + sw.thickness;
+          if (eDist < sw.prevRadius - eBand || eDist > sw.radius + eBand) continue;
+          sw.buffedIds[targetEn.uid] = true;
+          if (sw.isFrenzyWave) targetEn.frenzyTimer = fCfg.trueForm.frenzyDuration;
+          if (!(targetEn.laughBurstTimer > 0) || sw.laughSpeedBonus >= targetEn.laughBurstBonus) {
+            targetEn.laughBurstBonus = sw.laughSpeedBonus;
+            targetEn.laughBurstTimer = sw.laughSpeedDuration;
           }
+          if (W) W.spawnRing(targetEn.x, targetEn.y, (targetEn.radius || 20) * 1.75, '#FACC15', 4, 0.34);
         }
       }
       if (!sw.hitPlayer) {
@@ -8021,8 +8039,8 @@
         var band = (sw.thickness || 10) + player.radius * 0.85;
         if (pd >= sw.prevRadius - band && pd <= sw.radius + band) {
           sw.hitPlayer = true;
-          if (global.NaiwaSkills) {
-            global.NaiwaSkills.damagePlayer(sw.damage, sw.x, sw.y, enemies);
+          if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer(sw.damage, sw.x, sw.y, enemies) && sw.owner && sw.owner.brotherId) {
+            applyBrotherHitSlow(player, sw.owner.brotherId);
           }
         }
       }
@@ -8040,6 +8058,7 @@
           }
         }
       }
+      if (sw.radius >= sw.maxRadius) sonicWaves.splice(i, 1);
     }
 
     // 9) 更新敌方投射物（回收进对象池；支持追踪锁定主角弹道与敌弹命中豆奶判定）
@@ -8101,6 +8120,7 @@
       var hitDounaiNow = !hitPlayerNow && hitDounaiFrac <= 1 && hitDounaiFrac < wallFraction && hitDounaiTarget;
       if (hitPlayerNow && global.NaiwaSkills) {
         var projHitPlayer = global.NaiwaSkills.damagePlayer(ep.damage, ep.x, ep.y, enemies);
+        if (projHitPlayer && ep.brotherId) applyBrotherHitSlow(player, ep.brotherId);
         if (projHitPlayer && ep.slowDuration) {
           applyPlayerSlow(player, ep.slowDuration, ep.slowFactor);
           if (W) W.spawnRing(player.x, player.y, 32, '#BAE6FD', 3, 0.55);
@@ -8109,8 +8129,7 @@
           if (global.NaiwaAudio && global.NaiwaAudio.playKangarooVoice) {
             global.NaiwaAudio.playKangarooVoice();
           }
-          var invDur = ep.invertControlDuration != null ? ep.invertControlDuration : 2.8;
-          player.invertControlTimer = Math.max(player.invertControlTimer || 0, invDur);
+          player.invertControlTimer = Math.max(player.invertControlTimer || 0, ep.invertControlDuration);
           if (W) {
             W.spawnRing(player.x, player.y, 54, '#FFFFFF', 5, 0.36);
             W.spawnFloatingText(player.x, player.y - 34, '🌀 方向颠倒!', '#E2E8F0', true);
@@ -8193,7 +8212,7 @@
       var vdx = vxObj.x - player.x;
       var vdy = vxObj.y - player.y;
       var vDist = Math.hypot(vdx, vdy) || 1;
-        if (vDist < vxObj.radius && vDist > 42) {
+        if (!(player.rootTimer > 0) && vDist < vxObj.radius && vDist > 42) {
         var falloff = 1 - (vDist / vxObj.radius) * 0.45;
         var pull = vxObj.pullStrength * falloff * dt;
         player.x += (vdx / vDist) * pull;
@@ -8399,32 +8418,25 @@
       db.sweepTimer -= dt;
       var swProg = clamp(1 - db.sweepTimer / Math.max(0.05, db.sweepTotal), 0, 1);
       db.curAngle = db.startAngle + (db.endAngle - db.startAngle) * swProg;
-      db.tickTimer -= dt;
-      if (db.tickTimer <= 0) {
-        db.tickTimer = 0.32;
-        var bdx = player.x - db.x;
-        var bdy = player.y - db.y;
-        var bDist = Math.hypot(bdx, bdy);
-        if (bDist <= db.length) {
-          var bAng = Math.atan2(bdy, bdx);
-          var bDiff = Math.abs(Math.atan2(Math.sin(bAng - db.curAngle), Math.cos(bAng - db.curAngle)));
-          if (bDiff <= 0.16) {
-            if (global.NaiwaSkills) global.NaiwaSkills.damagePlayer(db.damage, db.x, db.y, enemies);
-          }
+      var beamX = Math.cos(db.curAngle);
+      var beamY = Math.sin(db.curAngle);
+      db.tickTimer = Math.max(0, db.tickTimer - dt);
+      if (!player.dead && dragonBeamHits(db, player, beamX, beamY)) {
+        player.dragonSlowTimer = Math.max(player.dragonSlowTimer || 0, db.slowDuration);
+        if (db.tickTimer <= 0 && global.NaiwaSkills) {
+          db.tickTimer = db.tickInterval;
+          global.NaiwaSkills.damagePlayer(db.damage, db.x, db.y, enemies);
         }
-        for (var dbi = 0; dbi < kwDounaiList.length; dbi++) {
-          var dbdt = kwDounaiList[dbi];
-          if (!dbdt || dbdt.dead) continue;
-          var dbdx = dbdt.x - db.x;
-          var dbdy = dbdt.y - db.y;
-          if (Math.hypot(dbdx, dbdy) <= db.length) {
-            var dbAng = Math.atan2(dbdy, dbdx);
-            var dbDiff = Math.abs(Math.atan2(Math.sin(dbAng - db.curAngle), Math.cos(dbAng - db.curAngle)));
-            if (dbDiff <= 0.16) {
-              hitNeutralOrAllyDounai(dbdt, db.damage, db.x, db.y, player);
-            }
-          }
+      }
+      for (var dbi = 0; dbi < kwDounaiList.length; dbi++) {
+        var dbdt = kwDounaiList[dbi];
+        if (!dbdt || dbdt.dead) continue;
+        var beamHitCd = Math.max(0, (db.hitCooldowns[dbdt.uid] || 0) - dt);
+        if (beamHitCd <= 0 && dragonBeamHits(db, dbdt, beamX, beamY)) {
+          beamHitCd = db.tickInterval;
+          hitNeutralOrAllyDounai(dbdt, db.damage, db.x, db.y, player);
         }
+        db.hitCooldowns[dbdt.uid] = beamHitCd;
       }
       if (db.sweepTimer <= 0) dragonBeams.splice(i, 1);
     }
@@ -8485,38 +8497,9 @@
       R.drawSmallPoop(ctx, poop.x, poop.y);
     }
 
-    // 奶龙扫射龙息扇形预警 & 扫射火柱
-    for (i = 0; i < dragonBeams.length; i++) {
-      var db = dragonBeams[i];
-      ctx.save();
-      if (db.warnTimer > 0) {
-        ctx.fillStyle = 'rgba(249, 115, 22, 0.20)';
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.80)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(db.x, db.y);
-        var a0 = Math.min(db.startAngle, db.endAngle);
-        var a1 = Math.max(db.startAngle, db.endAngle);
-        ctx.arc(db.x, db.y, db.length, a0, a1);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'rgba(249, 115, 22, 0.88)';
-        ctx.lineWidth = 26;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(db.x, db.y);
-        ctx.lineTo(db.x + Math.cos(db.curAngle) * db.length, db.y + Math.sin(db.curAngle) * db.length);
-        ctx.stroke();
-        ctx.strokeStyle = '#FEF08A';
-        ctx.lineWidth = 10;
-        ctx.beginPath();
-        ctx.moveTo(db.x, db.y);
-        ctx.lineTo(db.x + Math.cos(db.curAngle) * db.length, db.y + Math.sin(db.curAngle) * db.length);
-        ctx.stroke();
-      }
-      ctx.restore();
+    // 奶龙与三阶段奶蛙共用龙息渲染。
+    for (i = 0; R && i < dragonBeams.length; i++) {
+      R.drawDragonBeam(ctx, dragonBeams[i], time);
     }
 
     for (i = 0; R && i < candies.length; i++) {

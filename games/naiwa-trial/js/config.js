@@ -828,17 +828,27 @@
       spawnTime: 394,       // 06:34
       neverDespawn: true,
       radius: 42,
-      hp: 92000,
+      hp: 108000,
       speed: 192,
-      damage: 54,
+      damage: 62,
       breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
+      breath: {
+        length: 660,
+        width: 42,
+        arc: 1.85,
+        duration: 1.75,
+        tickInterval: 0.26,
+        damageMult: 1.20,
+        slowFactor: 0.50,
+        slowDuration: 2.0
+      },
       attackCooldown: 2.6,
       projectileCount: 4,
       projectileSpeed: 355,
       rewardGoldOrbs: 9,
       rewardPurpleOrbs: 13,
-      alertSub: '十二生肖最强压轴「奶龙」降世！喷吐 4 道高伤旋转龙息弹！'
+      alertSub: '十二生肖最强压轴「奶龙」降世！横扫巨型灼烧龙息，命中后大幅减速！'
     }
   ];
 
@@ -1111,10 +1121,7 @@
       reflectCooldown: 8.5,
       reflectTelegraph: 0.6,
       reflectDuration: 3.0,
-      reflectHitCooldown: 0.45,
-      reflectDamageMin: 6,
-      reflectDamageMax: 10,
-      reflectDamageRatio: 0.08,
+      reflect: { pctMaxHp: 0.14, minDmg: 30, maxDmg: 55, icd: 0.35, pierceDrRatio: 0.50 },
       medkitDrops: 3,
       bonusGoldChest: 1,
       freeUpgradeChoices: 1,
@@ -1264,6 +1271,7 @@
     sprintDamageReduction: 0.60, // 大笑奶蛙释放马技能加速冲刺期间同步减伤 60%
     phase1: {
       badge: '一阶段 · 十二生肖合击',
+      forcePhase2Time: 50.0,
       speed: 152,
       contactDamage: 66,
       concurrentCooldown: 2.25,   // 并发调度器周期（每轮同时释放 2 个不同技能）
@@ -1292,6 +1300,8 @@
     },
     phase2: {
       badge: '二阶段 · 生肖列队狂笑',
+      laughSpeedBonus: 0.55,
+      laughSpeedDuration: 3.2,
       speed: 192,
       contactDamage: 82,
       concurrentCooldown: 1.65,   // 二阶段高频并发调度（每轮同时释放 2~3 个不同技能）
@@ -1351,8 +1361,16 @@
       frenzyFreqMult: 1.30,
       frenzyDmgMult: 1.20,
       frenzyScale: 1.12,
-      zodiacLaughBurstDuration: 2.0,
-      zodiacLaughBurstBonus: 0.35,
+      zodiacLaughBurstDuration: 3.2,
+      zodiacLaughBurstBonus: 0.55,
+      fullFusionRamp: {
+        interval: 10.0,
+        maxStacks: 5,
+        cdReductionPerStack: 0.05,
+        laughSpeedBonusPerStack: 0.04,
+        laughDurationBonusPerStack: 0.6
+      },
+      dragonBreath: { length: 520, width: 32, damage: 52, slowDuration: 1.6 },
       cudgelSpeed: 580,
       cudgelDamage: 42,
       cudgelRadius: 18,
@@ -1392,7 +1410,7 @@
   var DYNAMIC_PACING = {
     minGapToCompress: 15,
     compressedGap: 14,
-    bonusChestThresholdSec: 25,
+    fullClearPrepBonus: { expPerSec: 16, maxGoldOrbs: 5, maxPurpleOrbs: 6 },
     finalPrepDuration: 25,
     finalPrepElites: 6,
     finalPrepMedkits: 2
@@ -1417,6 +1435,8 @@
       chargeTurnRate: 1.85,
       chargeDuration: 0.78,
       chargeDamage: 56,
+      mudSlowFactor: 0.48,
+      mudSlowDuration: 2.2,
       slamCooldown: 7.4,
       slamWindup: 0.72,
       slamWaves: 3,
@@ -1442,13 +1462,15 @@
       hp: 412500,
       speed: 162,
       contactDamage: 40,
-      sonicCooldown: 12.0,
+      sonicCooldown: 8.0,
       sonicWindup: 0.45,
       sonicSpeed: 980,
       sonicDamage: 15,
       sonicRadius: 16,
       sonicRange: 1180,
-      sonicInvertDuration: 1.0,
+      sonicInvertDuration: 1.5,
+      slowFactor: 0.62,
+      slowDuration: 1.7,
       homing: true,
       sonicHoming: true,
       sonicHomingTurnRate: 2.8,
@@ -1637,6 +1659,8 @@
         webDuration: 7.0,
         slowDuration: 0.40,
         slowFactor: 0.55,         // 踩入减速 -45%
+        rootDuration: 1.0,
+        rootImmunity: 3.8,
         pullStrength: 62,         // 轻微粘滞拉拽
         maxActiveWebs: 9
       },
@@ -1704,10 +1728,7 @@
         damage: 138,
         invincible: true,
         reflectDamage: true,
-        reflectHitCooldown: 0.45,
-        reflectDamageMin: 9,
-        reflectDamageMax: 15,
-        reflectDamageRatio: 0.08
+        reflect: { pctMaxHp: 0.21, minDmg: 45, maxDmg: 80, icd: 0.32, pierceDrRatio: 0.50 }
       },
       // 9. 绝境缩圈·毒牙合围（硬核新技 2：大半径刷出带 2 个狭小缺口的毒牙光球环高速向心收缩）
       shrinking_fang_cage: {

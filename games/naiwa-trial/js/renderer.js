@@ -1305,6 +1305,73 @@
      3. 极简黑色线条火柴人主角（缩小约 28% 更利落 + attackAnim 技能动作联动）
         支持 player.attackAnim = { type: 'slash'|'throw'|'cast'|'spin', timer, duration, angle, color, sweepDir }
      ======================================================================== */
+  function drawPlayerGroundStatus(ctx, player, time) {
+    if (player.mudSlowTimer > 0) {
+      ctx.fillStyle = 'rgba(75, 39, 24, 0.86)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 26, 9, 0, 0, TWO_PI);
+      ctx.fill();
+      for (var i = 0; i < 7; i++) {
+        var x = (i - 3) * 7;
+        var rise = (time * 1.55 + i * 0.37) % 1;
+        ctx.fillStyle = i % 2 ? '#A06B48' : '#663D2B';
+        ctx.beginPath();
+        ctx.arc(x, 18 + Math.sin(i * 2.4) * 3 - rise * 8, 1 + rise * 2, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+    if (player.dragonSlowTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 163, 59, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 25 + Math.sin(time * 12) * 2, 9, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.strokeStyle = '#FFE9A5';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+
+  function drawPlayerControlStatus(ctx, player, time) {
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (player.mudSlowTimer > 0) {
+      ctx.fillStyle = '#4A271B';
+      ctx.fillRect(-23, 26, 46, 15);
+      ctx.fillStyle = '#FFEDD5';
+      ctx.fillText('🟤泥潭', 0, 34);
+    }
+    if (player.rootTimer > 0) {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var i = 0; i < 5; i++) {
+        var y = -16 + i * 7;
+        var sway = Math.sin(time * 9 + i) * 2;
+        ctx.moveTo(-17 + sway, y - 6);
+        ctx.bezierCurveTo(-7, y + 12, 9, y - 8, 17 + sway, y + 4);
+        ctx.moveTo(14 - sway, y - 9);
+        ctx.quadraticCurveTo(8, y + 5, -15 - sway, y + 7);
+      }
+      ctx.strokeStyle = 'rgba(122, 96, 142, 0.72)';
+      ctx.lineWidth = 4.4;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFCF3';
+      ctx.lineWidth = 2.3;
+      ctx.stroke();
+
+      var tagY = player.invertControlTimer > 0 ? -71 : -45;
+      ctx.fillStyle = '#30263C';
+      ctx.fillRect(-24, tagY - 8, 48, 16);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('🕸️禁锢', 0, tagY);
+    }
+    ctx.restore();
+  }
+
   function drawPlayer(ctx, player, time) {
     var x = player.x;
     var y = player.y;
@@ -1332,6 +1399,8 @@
 
     ctx.save();
     ctx.translate(x, y);
+
+    drawPlayerGroundStatus(ctx, player, time);
 
     // 奶鸽专属「圣羽庇护」每 7 秒柔和金白圣羽治疗光环
     if ((player.holyFeatherWaveTimer || 0) > 0) {
@@ -1802,6 +1871,7 @@
       ctx.fillText('🌀反向', 0, invTagY + 0.5);
       ctx.restore();
     }
+    if (player.rootTimer > 0 || player.mudSlowTimer > 0) drawPlayerControlStatus(ctx, player, time);
 
     ctx.restore();
   }
@@ -5104,6 +5174,36 @@
     ctx.restore();
   }
 
+  function drawFullFusionAura(ctx, radius, stacks, time) {
+    ctx.save();
+    var spin = time * (1.5 + stacks * 0.75);
+    for (var i = 0; i < stacks; i++) {
+      var spread = radius * (1.04 + i * 0.095);
+      var angle = spin + i * 1.28;
+      ctx.beginPath();
+      ctx.ellipse(0, radius * 0.76, spread, spread * 0.34, 0, angle, angle + 4.6);
+      ctx.strokeStyle = '#9B243E';
+      ctx.globalAlpha = 0.36 + stacks * 0.105;
+      ctx.lineWidth = 4 + stacks * 0.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, radius * 0.76, spread + 2, spread * 0.34, 0, angle, angle + 2.2);
+      ctx.strokeStyle = '#E4A347';
+      ctx.lineWidth = 2.7;
+      ctx.stroke();
+    }
+    for (var j = 0; j < stacks * 4; j++) {
+      var rise = (time * (0.7 + stacks * 0.12) + j * 0.19) % 1;
+      var sparkAngle = spin * 0.7 + j * 2.4;
+      var x = Math.cos(sparkAngle) * radius * (1.02 + rise * 0.4);
+      var y = radius * (0.77 + Math.sin(sparkAngle) * 0.34 - rise * 1.08);
+      ctx.globalAlpha = 1 - rise;
+      ctx.fillStyle = j % 2 ? '#FBC35B' : '#FF5D64';
+      ctx.fillRect(x, y, 2 + stacks * 0.3, 3 + stacks * 0.9);
+    }
+    ctx.restore();
+  }
+
   function drawFinalBoss(ctx, boss, time) {
     var x = boss.x;
     var y = boss.y;
@@ -5267,6 +5367,7 @@
       ctx.save();
       ctx.translate(x, y);
       drawGroundShadow(ctx, 0, r * 0.88, r * 1.04, r * 0.42, 0.39);
+      if (isPhase3 && boss.fullFusionStacks > 0) drawFullFusionAura(ctx, r, boss.fullFusionStacks, time);
 
       var aura = 1 - Math.min(1, Math.abs(tilt) / 1.43);
       var auraRadius = r * (1.56 + Math.sin(time * 8) * 0.09 + mp3Amp * 0.12);
@@ -6554,6 +6655,33 @@
     ctx.restore();
   }
 
+  function drawReflectFlash(ctx, x, y, radius, timer) {
+    if (!(timer > 0)) return;
+    var alpha = Math.min(1, timer / 0.25);
+    var outer = radius * (1.55 + (1 - alpha) * 0.55);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (var i = 0; i < 32; i++) {
+      var angle = i * TWO_PI / 32;
+      var r = i % 2 ? outer * 0.72 : outer;
+      var px = Math.cos(angle) * r;
+      var py = Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#A855F7';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.strokeStyle = '#FAF1FF';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSigmaReflectOverlay(ctx, boss, time) {
     if (!boss) return;
     var tele = boss.reflectTelegraphTimer || 0;
@@ -7598,6 +7726,7 @@
         drawNaichongInvulnBadge(ctx, segs[0].x, segs[0].y, (segs[0].radius || boss.headRadius || 102) * naichongVisScalesBuf[0], t);
       }
     }
+    if (segs[0]) drawReflectFlash(ctx, segs[0].x, segs[0].y, segs[0].radius, boss.reflectFlashTimer);
   }
 
   function drawBoss(ctx, boss, time) {
@@ -7695,6 +7824,7 @@
     ctx.restore();
 
     drawSigmaReflectOverlay(ctx, boss, time);
+    drawReflectFlash(ctx, 0, -jumpZ, r, boss.reflectFlashTimer);
     if (!isAlly && (boss.naichaBuffTimer || 0) > 0) drawNaichaBuffOverlay(ctx, boss, time);
     if ((boss.sprintDrTimer || 0) > 0) drawSprintDrShield(ctx, boss, r, time);
     drawFrenzyOverlay(ctx, boss, time);
@@ -8112,6 +8242,72 @@
       ctx.beginPath();
       ctx.arc(wave.x, wave.y, wave.radius - 18, 0, TWO_PI);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDragonBeam(ctx, beam, time) {
+    var length = beam.length;
+    var width = beam.width;
+    ctx.save();
+    ctx.translate(beam.x, beam.y);
+    if (beam.warnTimer > 0) {
+      var first = Math.min(beam.startAngle, beam.endAngle);
+      var end = first + beam.arc;
+      var warn = 1 - beam.warnTimer / beam.warnTotal;
+      ctx.fillStyle = 'rgba(244, 74, 27, ' + (0.14 + warn * 0.16) + ')';
+      ctx.strokeStyle = '#F69C51';
+      ctx.lineWidth = Math.max(2, width * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, length, first, end);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#FFCE85';
+      ctx.lineWidth = Math.max(1, width * 0.045);
+      ctx.beginPath();
+      ctx.arc(0, 0, length + width * 0.5, first, end);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    ctx.rotate(beam.curAngle);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(length, 0);
+    ctx.strokeStyle = 'rgba(211, 30, 37, 0.55)';
+    ctx.lineWidth = width * 1.30;
+    ctx.stroke();
+    ctx.strokeStyle = '#F04723';
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFC150';
+    ctx.lineWidth = width * 0.72;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFF7D1';
+    ctx.lineWidth = width * (0.32 + Math.sin(time * 29) * 0.05);
+    ctx.stroke();
+
+    var mouth = beam.owner.radius * 0.8;
+    var pulse = 0.9 + Math.sin(time * 23) * 0.1;
+    ctx.lineWidth = width * 0.11;
+    ctx.strokeStyle = '#FB923C';
+    ctx.beginPath();
+    ctx.ellipse(mouth, 0, width * 0.39, width * 0.71 * pulse, 0, 0, TWO_PI);
+    ctx.stroke();
+    ctx.lineWidth = width * 0.055;
+    ctx.strokeStyle = '#FFF4B9';
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFE182';
+    for (var i = 0; i < 16; i++) {
+      var progress = (time * (0.85 + (i % 4) * 0.14) + i * 0.13) % 1;
+      var sparkY = Math.sin(i * 2.6 + progress * 6) * width * (0.37 + progress * 0.55);
+      ctx.globalAlpha = 1 - progress * 0.79;
+      ctx.fillRect(length * progress, sparkY, 5 + width * 0.14, 2 + width * 0.028);
     }
     ctx.restore();
   }
@@ -10736,6 +10932,7 @@
     drawSonicWave: drawSonicWave,
     drawStompWave: drawStompWave,
     drawTelegraph: drawTelegraph,
+    drawDragonBeam: drawDragonBeam,
     drawAcidPool: drawAcidPool,
     drawHealZone: drawHealZone,
     drawAllyProjectile: drawAllyProjectile,
