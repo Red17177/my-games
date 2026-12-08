@@ -603,6 +603,7 @@
       projectileCount: 3,
       projectileSpeed: 280,
       acidPoolDuration: 4.5,
+      venomRange: 520,
       rewardGoldOrbs: 2,
       rewardPurpleOrbs: 4,
       alertSub: '「奶蛇」出洞！喷吐 3 道腐蚀毒弹，注意拉开走位！'
@@ -639,6 +640,8 @@
       damage: 26,
       attackType: 'hop_volley',
       attackCooldown: 2.8,
+      leapRadius: 76,
+      leapWindup: 0.32,
       projectileCount: 4,
       projectileSpeed: 305,
       rewardGoldOrbs: 3,
@@ -676,13 +679,12 @@
       hp: 24000,
       speed: 164,
       damage: 34,
-      attackType: 'orbit_throw',
-      attackCooldown: 2.4,
-      projectileCount: 3,
-      projectileSpeed: 335,
+      attackType: 'staff_spin',
+      splitGenerations: 4,
+      splitBoostDuration: 1.8,
       rewardGoldOrbs: 4,
       rewardPurpleOrbs: 7,
-      alertSub: '灵巧强韧的「奶猴」绕位游走，连抛 3 颗高伤奶黄弹！'
+      alertSub: '「奶猴」挥舞金箍棒！击倒时炸开并分裂，清除全族才算击败！'
     },
     {
       id: 'dog',
@@ -719,6 +721,8 @@
       damage: 38,
       attackType: 'shock_ring',
       attackCooldown: 3.1,
+      shieldReduction: 0.83,
+      shieldTurnRate: 0.42,
       ringRadius: 175,
       rewardGoldOrbs: 5,
       rewardPurpleOrbs: 8,
@@ -739,6 +743,10 @@
       attackType: 'summon_dash',
       attackCooldown: 3.1,
       summonCount: 4,
+      panicWindow: 1.5,
+      panicThreshold: 0.09,
+      panicDuration: 2.75,
+      panicCooldown: 4.5,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 9,
       alertSub: '大耳统领「奶鼠」极速突袭并召唤鼠群，顺手清场收割经验！'
@@ -757,6 +765,8 @@
       damage: 44,
       attackType: 'roll_crush',
       attackCooldown: 2.9,
+      fartRadius: 63,
+      fartLife: 9.2,
       chargeSpeed: 425,
       chargeWindup: 0.72,
       chargeDuration: 0.88,
@@ -776,14 +786,14 @@
       hp: 68000,
       speed: 180,
       damage: 48,
-      attackType: 'triple_charge',
-      attackCooldown: 3.1,
-      chargeSpeed: 495,
-      chargeWindup: 0.62,
-      chargeDuration: 0.58,
+      attackType: 'horse_dash',
+      attackCooldown: 7.4,
+      chargeSpeed: 610,
+      chargeWindup: 0.9,
+      chargeDuration: 0.62,
       rewardGoldOrbs: 7,
       rewardPurpleOrbs: 11,
-      alertSub: '烈火战神「奶马」三段极速连冲，保持横向走位切勿硬抗！'
+      alertSub: '「奶马」顺势追击会加速，刨地蓄力后将沿红金轨迹冲刺！'
     },
     {
       id: 'dragon',
@@ -795,8 +805,9 @@
       neverDespawn: true,
       radius: 42,
       hp: 92000,
-      speed: 164,
+      speed: 192,
       damage: 54,
+      breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
       attackCooldown: 2.6,
       projectileCount: 4,
@@ -809,8 +820,7 @@
 
   /* ------------------------------------------------------------------------
      【三阶梯队】5 位中立彩蛋 Boss（按时间错峰刷新 · 永不消失 · 巨额奖励）
-     - 00:40 豆奶 | 01:25 奶蛋 | 02:10 奶茶 | 02:55 西格玛奶 | 03:40 奶屎
-     - 血量整体上调至 2.5~3 倍（26,250 ~ 72,000）
+     - 00:50 豆奶 | 01:55 奶蛋 | 03:15 奶茶 | 04:35 奶屎 | 05:50 西格玛奶
      - 刷新后永不自动消失，击败必掉 2~3 大血包 + 巨量经验 + 永久 Buff 圣物 + 1 次免费升级选择
      ------------------------------------------------------------------------ */
   var EASTER_BOSSES = [
@@ -935,6 +945,49 @@
       }
     },
     {
+      id: 'naishi',
+      name: '中立彩蛋·奶屎',
+      shortName: '奶屎',
+      tier: 'easter_neutral',
+      neutral: true,
+      aggroOnHit: true,
+      neverDespawn: true,
+      spawnTime: 275,       // 04:35
+      spawnZoneName: '正西秘境蘑菇林',
+      spawnPos: { x: 1650, y: 2950 },
+      radius: 40,
+      hp: 155000,
+      wanderSpeed: 78,
+      aggroSpeed: 178,
+      fleeSpeed: 178,
+      fleeDetectRadius: 295,
+      deaggroRadius: 1400,
+      damage: 64,
+      counterDamage: 64,
+      counterType: 'toxic_nova',
+      attackCooldown: 2.9,
+      projectileCount: 4,   // 严格限弹 <= 4
+      projectileSpeed: 325,
+      ringRadius: 225,
+      stinkRadius: 108,
+      mergeCount: 14,
+      acidPoolDuration: 5.5,
+      medkitDrops: 3,
+      freeUpgradeChoices: 1,
+      rewardGoldOrbs: 28,
+      rewardPurpleOrbs: 16,
+      alertSub: '中后期彩蛋「奶屎」降临正西蘑菇林！击败必得【全伤害+22% & 移速+16% & 拾取+45% & 毒抗+25%】+ 急救血包 + 免费升级！',
+      relic: {
+        id: 'relic_naishi',
+        name: '黄金奶屎冠',
+        icon: '💩',
+        desc: '【奶屎巅峰祝福】全伤害 +22%，移速 +16%，拾取范围 +45%，毒伤减免 +25%',
+        badgeText: '💩 伤+22%/速+16%/吸+45%',
+        bannerSummary: '全伤害+22% / 移速+16% / 拾取+45% / 毒抗+25%',
+        effects: { damageMultAdd: 0.22, speedMultAdd: 0.16, pickupMultAdd: 0.45, poisonResistAdd: 0.25 }
+      }
+    },
+    {
       id: 'sigmanai',
       name: '中立彩蛋·西格玛奶',
       shortName: '西格玛奶',
@@ -942,18 +995,18 @@
       neutral: true,
       aggroOnHit: true,
       neverDespawn: true,
-      spawnTime: 275,       // 04:35
+      spawnTime: 350,       // 05:50
       spawnZoneName: '东南硬汉岩台',
       spawnPos: { x: 4250, y: 3650 },
       radius: 39,
-      hp: 155000,           // 中后期加强 ~2.8x
+      hp: 215000,
       wanderSpeed: 82,
       aggroSpeed: 180,
       fleeSpeed: 180,
       fleeDetectRadius: 285,
       deaggroRadius: 1350,
-      damage: 64,
-      counterDamage: 64,
+      damage: 68,
+      counterDamage: 68,
       counterType: 'sigma_dash',
       attackCooldown: 3.0,
       chargeSpeed: 475,
@@ -963,8 +1016,8 @@
       medkitDrops: 3,
       bonusGoldChest: 1,
       freeUpgradeChoices: 1,
-      rewardGoldOrbs: 28,
-      rewardPurpleOrbs: 16,
+      rewardGoldOrbs: 34,
+      rewardPurpleOrbs: 18,
       alertSub: '顶级强敌彩蛋「西格玛奶」降临东南岩台！击败必得【暴击+20% & 暴伤+35% & 范围+20%】+ 金箱 + 免费升级！',
       relic: {
         id: 'relic_sigmanai',
@@ -974,48 +1027,6 @@
         badgeText: '🗿 暴击+20%/暴伤+35%/范围+20%',
         bannerSummary: '暴击+20% / 暴伤+35% / 技能范围+20%',
         effects: { critChanceAdd: 0.20, critDamageAdd: 0.35, areaMultAdd: 0.20 }
-      }
-    },
-    {
-      id: 'naishi',
-      name: '中立彩蛋·奶屎',
-      shortName: '奶屎',
-      tier: 'easter_neutral',
-      neutral: true,
-      aggroOnHit: true,
-      neverDespawn: true,
-      spawnTime: 350,       // 05:50
-      spawnZoneName: '正西秘境蘑菇林',
-      spawnPos: { x: 1650, y: 2950 },
-      radius: 40,
-      hp: 215000,           // 后期最强彩蛋加强 ~3.0x
-      wanderSpeed: 78,
-      aggroSpeed: 178,
-      fleeSpeed: 178,
-      fleeDetectRadius: 295,
-      deaggroRadius: 1400,
-      damage: 68,
-      counterDamage: 68,
-      counterType: 'toxic_nova',
-      attackCooldown: 2.9,
-      projectileCount: 4,   // 严格限弹 <= 4
-      projectileSpeed: 325,
-      ringRadius: 225,
-      acidPoolDuration: 5.5,
-      medkitDrops: 3,
-      bonusGoldChest: 1,
-      freeUpgradeChoices: 1,
-      rewardGoldOrbs: 34,
-      rewardPurpleOrbs: 18,
-      alertSub: '终极彩蛋强敌「奶屎」降临正西蘑菇林！击败必得【全伤害+22% & 移速+16% & 拾取+45% & 毒抗+25%】+ 金箱 + 免费升级！',
-      relic: {
-        id: 'relic_naishi',
-        name: '黄金奶屎冠',
-        icon: '💩',
-        desc: '【奶屎巅峰祝福】全伤害 +22%，移速 +16%，拾取范围 +45%，毒伤减免 +25%',
-        badgeText: '💩 伤+22%/速+16%/吸+45%',
-        bannerSummary: '全伤害+22% / 移速+16% / 拾取+45% / 毒抗+25%',
-        effects: { damageMultAdd: 0.22, speedMultAdd: 0.16, pickupMultAdd: 0.45, poisonResistAdd: 0.25 }
       }
     }
   ];
@@ -1041,27 +1052,29 @@
     hp: 64000,
     phase2Threshold: 0.5,
     egg: {
-      hp: 1250,
+      hp: 2500,
       radius: 22,
       maxActive: 8,
       phase1IntervalMin: 4.5,
       phase1IntervalMax: 5.5,
       phase1CountMin: 1,
       phase1CountMax: 2,
-      phase2IntervalMin: 2.5,
-      phase2IntervalMax: 3.2,
-      phase2HatchSec: 7.2
+      phase2IntervalMin: 1.9,
+      phase2IntervalMax: 2.4,
+      phase2HatchSec: 3.6
     },
     chick: {
-      hp: 2500,               // 固定约 2.0 倍奶蛋血量
+      hp: 5000,
       radius: 20,
       speed: 122,
       contactDamage: 22,
       maxActive: 9,
       throwCooldownMin: 2.2,
       throwCooldownMax: 2.8,
-      ballSpeed: 285,
+      ballSpeed: 380,
       ballDamage: 18,
+      ballSlowDuration: 1.5,
+      ballSlowFactor: 0.70,
       ballRadius: 10,
       maxConcurrentBalls: 4
     },
@@ -1141,7 +1154,8 @@
     finaleLaughAudioPath: '../laughing-naiwa/assets/finale-laugh.mp3',
     WAVE_DAMAGE_MULT: 0.30,    // 全屏/扩散波动技能伤害统一乘以 0.30（削弱 70%）
     hp: 1050000,               // 顺应 7 分钟成长平滑校对（温和 ~1.24x）
-    phase2Threshold: 0.5,      // 425,000 HP 以下进入【狂暴二阶段 · 12生肖全员包围】
+    phase2Threshold: 0.5,
+    rearZodiacInterval: 0.35,
     phase1: {
       badge: '一阶段 · 十二生肖合击',
       speed: 152,
@@ -1171,7 +1185,7 @@
       summonCount: 5
     },
     phase2: {
-      badge: '二阶段 · 十二生肖包围狂笑',
+      badge: '二阶段 · 生肖列队狂笑',
       speed: 192,
       contactDamage: 82,
       concurrentCooldown: 1.65,   // 二阶段高频并发调度（每轮同时释放 2~3 个不同技能）
@@ -1207,7 +1221,7 @@
     },
     trueForm: {
       badge: '真·完全体 · 狂暴音波',
-      hp: 540000,
+      hp: 972000,
       radius: 118,
       speed: 158,
       contactDamage: 72,
@@ -1228,22 +1242,34 @@
       frenzyDmgMult: 1.20,
       frenzyScale: 1.12,
       medkitRateMult: 3.5,
+      summonCooldown: 7,
+      summonFuse: 7.5,
+      summonWindup: 0.85,
+      summonBlastDamage: 40,
+      summonBlastRadius: 119,
+      comboCooldown: 3.4,
+      jumpThreshold: 440,
+      jumpCooldown: 4.8,
+      jumpWindup: 0.42,
+      jumpDuration: 0.64,
+      jumpRadius: 174,
+      jumpDamage: 58,
+      fusionHeal: 0.16,
+      fusionGrowth: 0.18,
       palmDashCooldown: 5.5,
       palmDashSpeed: 490,
       palmDashDamage: 54,
       laughBarrageCooldown: 3.4
     },
-    counterItem: {
-      intervalMin: 12,
-      intervalMax: 16,
-      phase3IntervalMin: 15,
-      phase3IntervalMax: 19,
+    candy: {
+      interval: 7.5,
       maxActive: 2,
-      minDist: 180,
-      maxDist: 420,
-      dmgMultMin: 2.2,
-      dmgMultMax: 3.0,
-      missileSpeed: 780
+      minDist: 150,
+      maxDist: 370,
+      instantHeal: 0.30,
+      healPerSecond: 0.08,
+      speedBoost: 0.45,
+      buffDuration: 4.5
     }
   };
 
@@ -1266,12 +1292,13 @@
       shortName: '牛来',
       icon: '🐂',
       radius: 62,
-      hp: 270000,
-      speed: 148,
+      hp: 445500,
+      speed: 214,
       contactDamage: 46,
-      chargeCooldown: 6.2,
-      chargeWindup: 0.75,
-      chargeSpeed: 480,
+      chargeCooldown: 4.1,
+      chargeWindup: 0.58,
+      chargeSpeed: 640,
+      chargeTurnRate: 1.85,
       chargeDuration: 0.78,
       chargeDamage: 56,
       slamCooldown: 7.4,
@@ -1296,9 +1323,15 @@
       shortName: '袋鼠',
       icon: '🦘',
       radius: 56,
-      hp: 250000,
+      hp: 412500,
       speed: 162,
       contactDamage: 40,
+      rockCooldown: 6.5,
+      rockWindup: 0.8,
+      rockSpeed: 365,
+      rockDamage: 48,
+      rockRadius: 19,
+      rockSplashRadius: 94,
       hopCooldown: 6.6,
       hopWindup: 0.60,
       hopCount: 3,

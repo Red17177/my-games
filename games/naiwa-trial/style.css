@@ -2372,17 +2372,16 @@ body {
   line-height: 1.15;
 }
 
-.relic-badges-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
+.relic-badges-row:empty {
+  display: none;
 }
 
 .relic-badge-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 2px;
+  animation: relicBadgeFade 5.8s linear forwards;
   padding: 2px 7px;
   border-radius: 999px;
   background: rgba(120, 53, 15, 0.72);
@@ -2390,7 +2389,12 @@ body {
   font-size: 10px;
   font-weight: 800;
   color: #fef08a;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+@keyframes relicBadgeFade {
+  0%, 86.2069% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 @media (max-width: 640px), (max-height: 540px) {

@@ -462,8 +462,25 @@
     cam.shakeY = 0;
   }
 
+  function showRelicBadge(relic) {
+    var row = dom.hudRelicBadges;
+    if (!row || !relic) return;
+    var badge = document.createElement('span');
+    badge.className = 'relic-badge-pill';
+    badge.title = relic.desc || relic.name;
+    badge.textContent = relic.badgeText || ((relic.icon || '✨') + ' ' + relic.name);
+    row.replaceChildren(badge);
+    var duration = Number(getComputedStyle(badge).animationDuration.replace('s', '')) * 1000;
+    var cleanup = setTimeout(function () { badge.remove(); }, duration + 100);
+    badge.addEventListener('animationend', function () {
+      clearTimeout(cleanup);
+      badge.remove();
+    }, { once: true });
+  }
+
   function startNewRun() {
     hideAllModals();
+    if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     if (global.NaiwaAudio) {
       if (global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
       if (global.NaiwaAudio.stopNaigeJi) global.NaiwaAudio.stopNaigeJi();
@@ -555,7 +572,7 @@
           if (dom.finalBossBar) dom.finalBossBar.classList.add('phase-2');
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
-            dom.finalBossPhaseBadge.textContent = '二阶段 · 十二生肖包围狂笑';
+            dom.finalBossPhaseBadge.textContent = '二阶段 · 生肖列队狂笑';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
@@ -606,8 +623,12 @@
             dom.midBossPhaseBadge.textContent = '二阶段 · 圣翼觉醒';
           }
         },
-        onMidBossDefeated: function () {
+        onMidBossDefeated: function (boss) {
           if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+          showRelicBadge(boss.cfg.relic);
+        },
+        onEasterBossKilled: function (boss) {
+          showRelicBadge(boss.cfg.relic);
         },
         onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
           finalCountdownActive = false;
@@ -700,6 +721,7 @@
 
   function backToMenu() {
     hideAllModals();
+    if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     state = 'menu';
     if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
       global.NaiwaAudio.stopFinaleLaugh();
@@ -1066,7 +1088,7 @@
 
     // 活跃生肖与已激怒彩蛋 Boss 紧凑芯片栏（未激怒驻守彩蛋及三联兄弟不在额外芯片重复占格）
     if (dom.activeBossChips && E) {
-      var bosses = E.getActiveBosses();
+      var bosses = E.getBossHudEntries();
       var html = '';
       var chipCount = 0;
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
@@ -1084,21 +1106,6 @@
       dom.activeBossChips.innerHTML = html;
     }
 
-    // 同步彩蛋永久圣物 Buff 徽章栏
-    if (dom.hudRelicBadges) {
-      var relics = player.relics || [];
-      if (relics.length === 0) {
-        if (dom.hudRelicBadges.innerHTML !== '') dom.hudRelicBadges.innerHTML = '';
-      } else {
-        var rHtml = '';
-        for (var ri = 0; ri < relics.length; ri++) {
-          var rel = relics[ri];
-          rHtml += '<span class="relic-badge-pill" title="' + escapeHtml(rel.desc || rel.name) + '">' +
-            escapeHtml(rel.badgeText || ((rel.icon || '✨') + ' ' + rel.name)) + '</span>';
-        }
-        if (dom.hudRelicBadges.innerHTML !== rHtml) dom.hudRelicBadges.innerHTML = rHtml;
-      }
-    }
   }
 
   /* ========================================================================
@@ -1132,14 +1139,14 @@
     minimapCtx.lineWidth = 1;
     minimapCtx.strokeRect(camMx, camMy, camMw, camMh);
 
-    // 0) 东北「大笑奶蛙领地」边界与未开宝箱方框标记
+    // 0) 沉睡时标记东北领地，苏醒后只追踪真实实体。
     var terr = W && W.getBossTerritory ? W.getBossTerritory() : null;
-    if (terr) {
+    if (terr && W.isFinalBossSleeping()) {
       var tx = (terr.x / worldW) * mw;
       var ty = (terr.y / worldH) * mh;
       var tr = Math.max(5, ((terr.radius || 560) / worldW) * mw);
       minimapCtx.save();
-      minimapCtx.strokeStyle = terr.awakened ? 'rgba(255, 77, 95, 0.65)' : 'rgba(250, 204, 21, 0.55)';
+      minimapCtx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
       minimapCtx.lineWidth = 1.2;
       minimapCtx.setLineDash([2.5, 2]);
       minimapCtx.beginPath();
@@ -1221,14 +1228,17 @@
       minimapCtx.stroke();
     }
 
-    // 3.5) 终极 Boss 二/三阶段战术反击道具：金星标记
-    var cItems = (E && E.getCounterItems) ? E.getCounterItems() : [];
-    for (var cik = 0; cik < cItems.length; cik++) {
-      var cit = cItems[cik];
-      var cix = clamp((cit.x / worldW) * mw, 3, mw - 3);
-      var ciy = clamp((cit.y / worldH) * mh, 3, mh - 3);
-      minimapCtx.fillStyle = '#FACC15';
-      minimapCtx.fillRect(cix - 2.4, ciy - 2.4, 4.8, 4.8);
+    var candies = E ? E.getCandies() : [];
+    for (var ci = 0; ci < candies.length; ci++) {
+      var candy = candies[ci];
+      var cx = clamp((candy.x / worldW) * mw, 5, mw - 5);
+      var cy = clamp((candy.y / worldH) * mh, 5, mh - 5);
+      minimapCtx.fillStyle = '#FB9DBB';
+      minimapCtx.fillRect(cx - 4.5, cy - 1.5, 9, 3);
+      minimapCtx.fillStyle = '#FFF2A3';
+      minimapCtx.beginPath();
+      minimapCtx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      minimapCtx.fill();
     }
 
     // 4) 主角：亮绿点（置顶绘制确保始终清晰可见）
@@ -1317,14 +1327,13 @@
         if (ab.bossCategory === 'easter' && ab.peaceful) continue;
         indicatorBosses.push(ab);
       }
-      var cItemsInd = E.getCounterItems ? E.getCounterItems() : [];
-      for (var ciInd = 0; ciInd < cItemsInd.length; ciInd++) {
+      var candies = E.getCandies();
+      for (var ci = 0; ci < candies.length; ci++) {
         indicatorBosses.push({
-          x: cItemsInd[ciInd].x,
-          y: cItemsInd[ciInd].y,
-          bossCategory: 'counter',
-          shortName: '⭐反击',
-          dead: false
+          x: candies[ci].x,
+          y: candies[ci].y,
+          bossCategory: 'candy',
+          shortName: '🍬奶糖'
         });
       }
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);

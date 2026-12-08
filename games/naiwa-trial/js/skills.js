@@ -1214,7 +1214,14 @@
       player.slowPitTimer = Math.max(0, player.slowPitTimer - dt);
     }
     var pitSlow = player.slowPitTimer > 0 ? (player.slowPitFactor || 0.65) : 1.0;
-    var spd = player.moveSpeed * grassSlow * pitSlow;
+    var candyTime = Math.min(dt, player.candyTimer || 0);
+    var candySpeed = 1;
+    if (candyTime > 0) {
+      candySpeed += player.candySpeedBoost;
+      player.candyTimer = Math.max(0, player.candyTimer - dt);
+      player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.candyHealRate * candyTime);
+    }
+    var spd = player.moveSpeed * grassSlow * pitSlow * candySpeed;
 
     player.vx = mx * spd;
     player.vy = my * spd;

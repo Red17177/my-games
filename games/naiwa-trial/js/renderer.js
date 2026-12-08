@@ -11,6 +11,8 @@
 
   var TWO_PI = Math.PI * 2;
   var trueBattleVignetteCanvas = null;
+  var smallPoopCanvas = null;
+  var candyCanvas = null;
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
@@ -25,13 +27,6 @@
   function easeInOutCubic(t) {
     var x = Math.max(0, Math.min(1, t));
     return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-  }
-
-  function easeOutBack(t) {
-    var x = Math.max(0, Math.min(1, t));
-    var c1 = 1.70158;
-    var c3 = c1 + 1;
-    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
   }
 
   function drawFrenzyOverlay(ctx, entity, time) {
@@ -954,6 +949,20 @@
     }
 
     // 彩蛋 / 奶鸽祝福小徽记环绕微光点（绝不挡视野）
+    if (player.candyTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = '#FFF0B0';
+      var direction = Math.atan2(player.vy || 0, player.vx || 0);
+      for (var sparkle = 0; sparkle < 5; sparkle++) {
+        var trail = (time * 4 + sparkle / 5) % 1;
+        var tx = -Math.cos(direction) * trail * 38 + Math.sin(sparkle * 2) * 9;
+        var ty = -Math.sin(direction) * trail * 38 - 10 + Math.cos(sparkle * 3) * 7;
+        ctx.globalAlpha = 1 - trail;
+        ctx.fillRect(tx - 4, ty - 1, 8, 2);
+        ctx.fillRect(tx - 1, ty - 4, 2, 8);
+      }
+      ctx.restore();
+    }
     if (player.relics && player.relics.length > 0) {
       ctx.save();
       var rDots = Math.min(6, player.relics.length);
@@ -3019,144 +3028,19 @@
   /* ========================================================================
      7. 终极 Boss：双阶段 + 真结局彩蛋形态「大笑奶蛙」（层级骨骼动画：图1招架 / 图2前倾 / 图3后仰）
      ======================================================================== */
-  function drawMartialStanceSkeleton(ctx, r, bodyFill, poseTime, time, dir, flash) {
-    var ease = easeOutBack(Math.min(1, poseTime / 0.24));
-    var sink = lerp(0, r * 0.08, ease);
-    var stanceW = r * lerp(0.44, 0.56, ease);
-
-    ctx.save();
-    ctx.scale(dir, 1);
-
-    // 脚下破风扬尘与金光护体弧
-    if (poseTime < 0.55) {
-      var wAlpha = Math.max(0, 1 - poseTime / 0.55);
-      ctx.strokeStyle = 'rgba(250, 204, 21, ' + (wAlpha * 0.85).toFixed(2) + ')';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.1, r * (1.05 + poseTime * 0.9), -0.9, 0.9);
-      ctx.stroke();
-    }
-
-    // 1) 骨盆锚点：宽马步双腿与扁平橄榄灰鸭蹼脚
-    ctx.fillStyle = '#564E3D';
-    ctx.beginPath();
-    ctx.ellipse(-stanceW * 1.12, r * 0.96, r * 0.28, r * 0.10, -0.05, 0, TWO_PI);
-    ctx.ellipse(stanceW * 1.08, r * 0.96, r * 0.28, r * 0.10, 0.05, 0, TWO_PI);
-    ctx.fill();
-    // 膝盖微外展马步弯腿
-    drawRoundedCapsule(ctx, -r * 0.28, r * 0.56 + sink, -stanceW * 1.05, r * 0.74 + sink * 0.5, r * 0.17, bodyFill);
-    drawRoundedCapsule(ctx, -stanceW * 1.05, r * 0.74 + sink * 0.5, -stanceW * 0.96, r * 0.94, r * 0.14, bodyFill);
-    drawRoundedCapsule(ctx, r * 0.28, r * 0.56 + sink, stanceW * 1.02, r * 0.74 + sink * 0.5, r * 0.17, bodyFill);
-    drawRoundedCapsule(ctx, stanceW * 1.02, r * 0.74 + sink * 0.5, stanceW * 0.92, r * 0.94, r * 0.14, bodyFill);
-
-    // 2) 后臂与躯干锚点（图1后侧手伸向斜前上方立掌，或前侧手拳收腹）
-    ctx.save();
-    ctx.translate(0, sink);
-    ctx.rotate(lerp(0, 0.06, ease));
-
-    // 后伸直臂：斜前上方伸直立掌格挡（方向 +x 朝前，图1右伸长臂 + 竖立五指棕灰手掌）
-    var armExtend = ease;
-    var shX = r * 0.52;
-    var shY = -r * 0.26;
-    var palmX = shX + r * lerp(0.32, 0.74, armExtend);
-    var palmY = shY - r * lerp(0.06, 0.34, armExtend);
-    drawRoundedCapsule(ctx, shX, shY, palmX, palmY, r * 0.17, bodyFill);
-
-    // 竖立五指格挡手掌（图1招牌棕灰手掌）
-    ctx.save();
-    ctx.translate(palmX + r * 0.04, palmY - r * 0.05);
-    ctx.rotate(-0.35);
-    ctx.fillStyle = '#5F5642';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 0.15, r * 0.19, 0, 0, TWO_PI);
-    ctx.fill();
-    for (var fi = -1; fi <= 2; fi++) {
-      drawRoundedCapsule(ctx, fi * r * 0.055, -r * 0.10, fi * r * 0.065, -r * 0.25, r * 0.036, '#5F5642');
-    }
-    drawRoundedCapsule(ctx, -r * 0.10, -r * 0.02, -r * 0.20, -r * 0.12, r * 0.038, '#5F5642');
-    ctx.restore();
-
-    // 2) 圆润梨形躯干 + 奶白圆肚皮
-    ctx.fillStyle = bodyFill;
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.96);
-    ctx.bezierCurveTo(r * 0.34, -r * 0.96, r * 0.46, -r * 0.56, r * 0.58, -r * 0.32);
-    ctx.bezierCurveTo(r * 0.96, -r * 0.04, r * 0.98, r * 0.56, r * 0.64, r * 0.78);
-    ctx.bezierCurveTo(r * 0.32, r * 0.92, -r * 0.32, r * 0.92, -r * 0.64, r * 0.78);
-    ctx.bezierCurveTo(-r * 0.98, r * 0.56, -r * 0.96, -r * 0.04, -r * 0.58, -r * 0.32);
-    ctx.bezierCurveTo(-r * 0.46, -r * 0.56, -r * 0.34, -r * 0.96, 0, -r * 0.96);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = bellyGrad(ctx, r * 0.06, r * 0.16, r * 0.60);
-    ctx.beginPath();
-    ctx.ellipse(r * 0.06, r * 0.18, r * 0.54, r * 0.46, 0, 0, TWO_PI);
-    ctx.fill();
-
-    // 3) 头部表情（严格图1：笃定死鱼眼 + 薄荷绿眼圈 + 一文字紧抿自信嘴）
-    var eyeSpecs = [
-      { ex: r * 0.02, ey: -r * 0.73, er: r * 0.125 },
-      { ex: r * 0.36, ey: -r * 0.73, er: r * 0.115 }
-    ];
-    for (var ei = 0; ei < eyeSpecs.length; ei++) {
-      var es = eyeSpecs[ei];
-      ctx.fillStyle = '#9CD3A4';
-      ctx.beginPath();
-      ctx.arc(es.ex, es.ey, es.er * 1.15, 0, TWO_PI);
-      ctx.fill();
-      ctx.fillStyle = '#141514';
-      ctx.beginPath();
-      ctx.arc(es.ex + r * 0.02, es.ey, es.er * 0.65, 0, TWO_PI);
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(es.ex - r * 0.01, es.ey - es.er * 0.25, es.er * 0.20, 0, TWO_PI);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#3E2712';
-    ctx.lineWidth = Math.max(2.2, r * 0.032);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.04, -r * 0.56);
-    ctx.lineTo(r * 0.28, -r * 0.57);
-    ctx.stroke();
-
-    // 4) 前手握拳收于腹前（严格图1近侧弯曲手臂 + 握拳）
-    drawRoundedCapsule(ctx, -r * 0.62, -r * 0.18, -r * 0.72, r * 0.16, r * 0.18, bodyFill);
-    drawRoundedCapsule(ctx, -r * 0.72, r * 0.16, -r * 0.24, r * 0.16, r * 0.16, bodyFill);
-    ctx.fillStyle = '#5F5642';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.20, r * 0.16, r * 0.15, r * 0.13, 0.12, 0, TWO_PI);
-    ctx.fill();
-
-    drawClayGloss(ctx, -r * 0.16, -r * 0.85, r * 0.16, r * 0.07, -0.3, 0.34);
-
-    if (flash > 0) {
-      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.65, flash * 4.5) + ')';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.96, 0, TWO_PI);
-      ctx.fill();
-    }
-    ctx.restore();
-    ctx.restore();
-  }
-
-  function drawTrueFormLaughSkeleton(ctx, boss, r, time, mp3Amp, flash) {
+  function drawTrueFormLaughSkeleton(ctx, r, time, mp3Amp, flash, pose) {
     // 连续顺滑前仰后合曲线：bend < 0 为图2（前倾弯腰捂肚），bend > 0 为图3（后仰仰天捧腹）
-    var rawWave = Math.sin(boss.laughCyclePhase || time * 4.2);
-    var sign = rawWave < 0 ? -1 : 1;
-    var easedMag = easeInOutCubic(Math.abs(rawWave));
-    var bend = sign * easedMag;
+    var bend = pose.bend;
     var fwd = Math.max(0, -bend);
     var back = Math.max(0, bend);
 
-    var jiggle = Math.sin(time * 24) * (0.04 + mp3Amp * 0.045);
+    var jiggle = Math.sin(time * 24) * (0.04 + mp3Amp * 0.045) * pose.laugh;
     var bodyFill = rageClayGrad(ctx, 0, -r * 0.06, r * 1.2);
 
     // 1) 骨盆锚点与外八稳扎蹬地双脚
     var splay = r * (0.38 + back * 0.10);
-    var stompL = Math.max(0, Math.sin(time * 18)) * r * 0.07;
-    var stompR = Math.max(0, Math.sin(time * 18 + Math.PI)) * r * 0.07;
+    var stompL = Math.max(0, Math.sin(time * 18)) * r * 0.07 * pose.laugh;
+    var stompR = Math.max(0, Math.sin(time * 18 + Math.PI)) * r * 0.07 * pose.laugh;
     ctx.fillStyle = '#564E3D';
     ctx.beginPath();
     ctx.ellipse(-splay * 1.15, r * 0.94 - stompL, r * 0.25, r * 0.10, -0.18 - back * 0.12, 0, TWO_PI);
@@ -3211,7 +3095,7 @@
     ctx.quadraticCurveTo(r * 0.22, -r * 0.24, r * 0.34, -r * 0.12);
     ctx.stroke();
 
-    var mouthOpen = 1.15 + mp3Amp * 0.35 + Math.abs(Math.sin(time * 22)) * 0.12;
+    var mouthOpen = lerp(0.08, 1.15 + mp3Amp * 0.35 + Math.abs(Math.sin(time * 22)) * 0.12, pose.laugh);
     var mouthW = r * 0.34;
     var mouthH = r * 0.28 * mouthOpen;
     var mY = r * 0.06;
@@ -3254,18 +3138,24 @@
     // 5) 双臂锚定肩关节紧贴肚皮
     var handTargetX = lerp(r * 0.14, r * 0.38, back);
     var handTargetY = bellyOffY + r * lerp(0.12, -0.02, back);
+    var leftParry = Math.max(0, -pose.parry);
+    var rightParry = Math.max(0, pose.parry);
+    var leftX = -lerp(handTargetX, r * 1.22, leftParry);
+    var rightX = lerp(handTargetX, r * 1.22, rightParry);
+    var leftY = lerp(handTargetY, -r * 0.50, leftParry);
+    var rightY = lerp(handTargetY, -r * 0.50, rightParry);
     var elbowX = r * lerp(0.84, 0.90, back);
     var elbowY = r * lerp(0.16, 0.06, back);
 
     drawRoundedCapsule(ctx, -r * 0.64, -r * 0.18, -elbowX, elbowY, r * 0.19, bodyFill);
-    drawRoundedCapsule(ctx, -elbowX, elbowY, -handTargetX, handTargetY, r * 0.17, bodyFill);
+    drawRoundedCapsule(ctx, -elbowX, elbowY, leftX, leftY, r * 0.17, bodyFill);
     drawRoundedCapsule(ctx, r * 0.64, -r * 0.18, elbowX, elbowY, r * 0.19, bodyFill);
-    drawRoundedCapsule(ctx, elbowX, elbowY, handTargetX, handTargetY, r * 0.17, bodyFill);
+    drawRoundedCapsule(ctx, elbowX, elbowY, rightX, rightY, r * 0.17, bodyFill);
 
     ctx.fillStyle = '#5F5642';
     ctx.beginPath();
-    ctx.ellipse(-handTargetX, handTargetY, r * 0.16, r * 0.12, 0.22, 0, TWO_PI);
-    ctx.ellipse(handTargetX, handTargetY, r * 0.16, r * 0.12, -0.22, 0, TWO_PI);
+    ctx.ellipse(leftX, leftY, r * lerp(0.16, 0.12, leftParry), r * lerp(0.12, 0.22, leftParry), 0.22, 0, TWO_PI);
+    ctx.ellipse(rightX, rightY, r * lerp(0.16, 0.12, rightParry), r * lerp(0.12, 0.22, rightParry), -0.22, 0, TWO_PI);
     ctx.fill();
 
     if (flash > 0) {
@@ -3280,7 +3170,7 @@
   function drawFinalBoss(ctx, boss, time) {
     var x = boss.x;
     var y = boss.y;
-    var r = boss.radius || 62;
+    var r = Number.isFinite(boss.radius) && boss.radius > 0 ? boss.radius : 62;
     var phase = boss.phase || 1;
     var isPhase2 = (phase === 2);
     var isPhase3 = (phase >= 3);
@@ -3289,227 +3179,114 @@
     var facing = (boss.facing || 1);
 
     var A = global.NaiwaAudio;
-    var mp3Amp = ((isPhase2 || isPhase3) && A && A.getFinaleLaughAmplitude) ? A.getFinaleLaughAmplitude() : 0;
+    var audioValue = A && A.getFinaleLaughAmplitude ? A.getFinaleLaughAmplitude() : 0;
+    var mp3Amp = Number.isFinite(audioValue) ? Math.max(0, Math.min(1, audioValue)) : 0;
 
-    if (boss.state === 'fake_death') {
-      var fTime = boss.fakeDeathTime || 0;
-      var glitching = fTime >= 8.0;
-      var jitterX = glitching ? Math.sin(time * 68) * 5.5 : 0;
-      var twitch = glitching ? Math.sin(time * 42) * 0.16 : 0;
-
-      ctx.save();
-      ctx.translate(x + jitterX, y + r * 0.22);
-
-      if (glitching) {
-        var crackAlpha = Math.min(1, (fTime - 8.0) / 1.5);
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 42, 95, ' + (crackAlpha * 0.85).toFixed(2) + ')';
-        ctx.lineWidth = 3.2;
-        for (var ci = 0; ci < 6; ci++) {
-          var ca = ci * (TWO_PI / 6) + 0.3;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(Math.cos(ca) * r * 0.9, Math.sin(ca) * r * 0.45);
-          ctx.lineTo(Math.cos(ca + 0.18) * r * 1.45, Math.sin(ca + 0.18) * r * 0.65);
-          ctx.stroke();
-        }
-        ctx.restore();
+    if (isPhase2 || isPhase3 || boss.state === 'fake_death') {
+      var tf = boss.cfg.trueForm;
+      var pose = { bend: boss.poseBend || 0, parry: 0, laugh: 1 };
+      var tilt = 0;
+      var squashY = 1;
+      var lift = Number.isFinite(boss.jumpHeight) ? Math.max(0, boss.jumpHeight) : 0;
+      var crack = 0;
+      if (boss.state === 'fake_death') {
+        var down = boss.fakeDeathTime || 0;
+        var fall = easeInOutCubic(down / 0.55);
+        crack = easeInOutCubic((down - tf.glitchStartSec) / 1.5);
+        var jitter = crack * easeInOutCubic((tf.fakeDeathDuration - down) / 0.25);
+        var priorMove = boss.fallMovePose || 0;
+        tilt = lerp(-(boss.fallDirection || 0) * priorMove * 0.11, 1.43, fall) + Math.sin(down * 42) * 0.026 * jitter;
+        squashY = lerp(1, 0.74, fall);
+        lift = Math.max(0, Number.isFinite(boss.fallHeight) ? boss.fallHeight : 0) * (1 - fall);
+        pose.bend = lerp(lerp(boss.fallBend || 0, -0.50, priorMove), 0, fall);
+        pose.laugh = (1 - priorMove * 0.45) * (1 - fall);
+      } else if (boss.state === 'revive_stance') {
+        var stanceTime = boss.stanceTime || 0;
+        var rise = easeInOutCubic(stanceTime / tf.stanceLeftStart);
+        tilt = lerp(1.43, 0, rise);
+        squashY = lerp(0.74, 1, rise);
+        var left = easeInOutCubic((stanceTime - tf.stanceLeftStart) / 0.29) * easeInOutCubic((tf.stanceRightStart - stanceTime) / 0.30);
+        var right = easeInOutCubic((stanceTime - tf.stanceRightStart) / 0.27) * easeInOutCubic((2 - stanceTime) / 0.30);
+        pose.parry = right - left;
+        pose.laugh = easeInOutCubic((stanceTime - 2) / (tf.stanceDuration - 2));
+        pose.bend = 0;
+        crack = 1 - rise;
+      } else {
+        var poseWeight = boss.movePose || 0;
+        var facingDir = boss.poseDirection || 0;
+        pose.bend = lerp(pose.bend, -0.50, poseWeight);
+        pose.parry = (boss.parryPose || 0) * facingDir;
+        pose.laugh = 1 - poseWeight * 0.45;
+        tilt = -facingDir * poseWeight * 0.11;
       }
 
-      drawGroundShadow(ctx, 0, r * 0.34, r * 1.15, r * 0.42, 0.35);
-
-      ctx.save();
-      ctx.rotate(Math.PI * 0.46 + twitch * 0.25);
-      var fBody = clayGrad(ctx, 0, 0, r * 1.12, {
-        hi: '#FFF18A', mid: '#F4C942', warm: '#D99318', deep: '#A7600E'
-      });
-      ctx.fillStyle = fBody;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 0.78, r * 0.94, 0, 0, TWO_PI);
-      ctx.fill();
-      ctx.fillStyle = bellyGrad(ctx, 0, r * 0.14, r * 0.56);
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.16, r * 0.50, r * 0.44, 0, 0, TWO_PI);
-      ctx.fill();
-
-      drawRoundedCapsule(ctx, -r * 0.66, -r * 0.12, -r * 0.92, r * (0.28 + twitch), r * 0.16, fBody);
-      drawRoundedCapsule(ctx, r * 0.66, -r * 0.12, r * 0.92, r * (0.28 - twitch), r * 0.16, fBody);
-      ctx.fillStyle = '#5F5642';
-      ctx.beginPath();
-      ctx.arc(-r * 0.92, r * (0.30 + twitch), r * 0.13, 0, TWO_PI);
-      ctx.arc(r * 0.92, r * (0.30 - twitch), r * 0.13, 0, TWO_PI);
-      ctx.fill();
-
-      ctx.strokeStyle = '#3E2712';
-      ctx.lineWidth = 2.6;
-      for (var ex = -1; ex <= 1; ex += 2) {
-        ctx.beginPath();
-        for (var st = 0; st < 16; st++) {
-          var sa = st * 0.72 + (glitching ? time * 12 : time * 3);
-          var sr = st * r * 0.008;
-          var sx = ex * r * 0.24 + Math.cos(sa) * sr;
-          var sy = -r * 0.58 + Math.sin(sa) * sr;
-          if (st === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.restore();
-      return;
-    }
-
-    if (isPhase3) {
       ctx.save();
       ctx.translate(x, y);
-
-      ctx.save();
-      ctx.rotate(time * 0.85);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([20, 12]);
+      drawGroundShadow(ctx, 0, r * 0.86, r * 1.02, r * 0.42, 0.39);
+      var aura = 1 - Math.min(1, Math.abs(tilt) / 1.43);
+      var auraRadius = r * (1.56 + Math.sin(time * 8) * 0.09 + mp3Amp * 0.12);
+      var wash = ctx.createRadialGradient(0, 0, r * 0.30, 0, 0, auraRadius);
+      wash.addColorStop(0, 'rgba(250, 204, 21, ' + (0.31 * aura) + ')');
+      wash.addColorStop(0.58, 'rgba(255, 42, 95, ' + (0.23 * aura) + ')');
+      wash.addColorStop(1, 'rgba(255, 42, 95, 0)');
+      ctx.fillStyle = wash;
       ctx.beginPath();
-      ctx.ellipse(0, r * 0.86, r * 1.48, r * 0.62, 0, 0, TWO_PI);
-      ctx.stroke();
-      ctx.rotate(-time * 1.7);
-      ctx.strokeStyle = 'rgba(255, 42, 95, 0.78)';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([12, 10]);
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.86, r * 1.24, r * 0.50, 0, 0, TWO_PI);
-      ctx.stroke();
-      ctx.restore();
-
-      var tAuraR = r * (1.58 + Math.sin(time * 8) * 0.1 + mp3Amp * 0.14);
-      var tag = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, tAuraR);
-      tag.addColorStop(0, 'rgba(250, 204, 21, 0.32)');
-      tag.addColorStop(0.55, 'rgba(255, 42, 95, 0.22)');
-      tag.addColorStop(1, 'rgba(255, 42, 95, 0)');
-      ctx.fillStyle = tag;
-      ctx.beginPath();
-      ctx.arc(0, 0, tAuraR, 0, TWO_PI);
+      ctx.arc(0, 0, auraRadius, 0, TWO_PI);
       ctx.fill();
-
-      ctx.save();
-      ctx.font = '900 14px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FEF08A';
-      for (var hi = 0; hi < 4; hi++) {
-        var ht = (time * 0.85 + hi * 0.25) % 1;
-        var hx = Math.sin(hi * 1.8 + time * 2) * r * 1.05;
-        var hy = r * 0.2 - ht * r * 1.55;
-        ctx.globalAlpha = Math.sin(ht * Math.PI) * 0.85;
-        ctx.fillText('哈！', hx, hy);
-      }
-      ctx.restore();
-
-      drawGroundShadow(ctx, 0, r * 0.94, r * 1.05, r * 0.42, 0.40);
-
-      var trueBodyFill = rageClayGrad(ctx, 0, -r * 0.06, r * 1.2);
-      if (boss.state === 'revive_stance') {
-        var stPose = boss.stancePose || 'parry_left';
-        var stDir = stPose === 'parry_right' ? 1 : -1;
-        if (stPose === 'rise') {
-          var rp = easeOutCubic(Math.min(1, (boss.stancePoseTime || 0) / 0.45));
-          ctx.save();
-          ctx.scale(lerp(1.2, 1.0, rp), lerp(0.55, 1.0, rp));
-          drawMartialStanceSkeleton(ctx, r, trueBodyFill, 0, time, -1, flash);
-          ctx.restore();
-        } else if (stPose === 'belly_slap') {
-          ctx.save();
-          var slapS = 1 + Math.sin((boss.stancePoseTime || 0) * 28) * 0.08;
-          ctx.scale(slapS, 1 / Math.sqrt(slapS));
-          drawTrueFormLaughSkeleton(ctx, boss, r, time, 0.8, flash);
-          ctx.restore();
-        } else {
-          drawMartialStanceSkeleton(ctx, r, trueBodyFill, boss.stancePoseTime || 0, time, stDir, flash);
+      if (crack > 0) {
+        ctx.strokeStyle = 'rgba(255, 64, 108, ' + (0.78 * crack) + ')';
+        ctx.lineWidth = 3;
+        for (var c = 0; c < 6; c++) {
+          var angle = c * TWO_PI / 6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(angle) * r * 0.9, Math.sin(angle) * r * 0.48);
+          ctx.lineTo(Math.cos(angle + 0.18) * r * 1.52, Math.sin(angle + 0.18) * r * 0.68);
+          ctx.stroke();
         }
-      } else if (boss.state === 'palm_windup' || boss.state === 'palm_dash') {
-        drawMartialStanceSkeleton(ctx, r, trueBodyFill, 0.3, time, facing, flash);
-      } else {
-        drawTrueFormLaughSkeleton(ctx, boss, r, time, mp3Amp, flash);
       }
-
+      if (boss.trueStaffTimer > 0) drawMonkeyStaff(ctx, boss);
+      if (boss.trueRush > 0) {
+        ctx.strokeStyle = 'rgba(255, 90, 121, 0.74)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.4, r * 1.13, r * 0.6, 0, 0, TWO_PI);
+        ctx.stroke();
+      }
+      ctx.translate(0, -lift);
+      ctx.rotate(tilt);
+      ctx.scale(1, squashY);
+      drawTrueFormLaughSkeleton(ctx, r, time, mp3Amp, flash, pose);
       ctx.restore();
       return;
     }
 
-    // 捂肚颤动节奏：二阶段配合真实 MP3 笑声振幅剧烈颤肚蹬腿
-    var laughFreq = isPhase2 ? 22 : (laughing ? 14 : 7);
-    var shakeAmp = isPhase2 ? (5.5 + mp3Amp * 5.2) : (laughing ? 3.2 : 1.4);
+    // 第一阶段的原始粘土模型。
+    var laughFreq = laughing ? 14 : 7;
+    var shakeAmp = laughing ? 3.2 : 1.4;
     var shakeX = Math.sin(time * laughFreq * 1.3) * shakeAmp;
-    var squash = 1 + Math.sin(time * laughFreq) * (isPhase2 ? (0.095 + mp3Amp * 0.055) : 0.055);
+    var squash = 1 + Math.sin(time * laughFreq) * 0.055;
     var stretch = 1 / Math.sqrt(squash);
 
     ctx.save();
     ctx.translate(x + shakeX, y);
 
-    // 二阶段狂暴赤红气场光晕 + 沸腾气浪环 + 0.6s 转场冲击光环
-    if (isPhase2) {
-      var auraR = r * (1.58 + Math.sin(time * 9) * 0.12 + mp3Amp * 0.15);
-      var ag = ctx.createRadialGradient(0, 0, r * 0.45, 0, 0, auraR);
-      ag.addColorStop(0, 'rgba(255, 42, 95, 0.42)');
-      ag.addColorStop(0.62, 'rgba(255, 68, 51, 0.24)');
-      ag.addColorStop(1, 'rgba(255, 42, 95, 0)');
-      ctx.fillStyle = ag;
-      ctx.beginPath();
-      ctx.arc(0, 0, auraR, 0, TWO_PI);
-      ctx.fill();
-
-      // 周身沸腾气浪环（双层交替旋转虚线弧）
-      ctx.save();
-      ctx.rotate(time * 2.8);
-      ctx.strokeStyle = 'rgba(255, 110, 64, 0.68)';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([22, 14]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.24, 0, TWO_PI);
-      ctx.stroke();
-      ctx.rotate(-time * 5.2);
-      ctx.strokeStyle = 'rgba(255, 224, 102, 0.72)';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([12, 16]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.36, 0, TWO_PI);
-      ctx.stroke();
-      ctx.restore();
-
-      if (boss.crazyLaughTimer > 0) {
-        var pulseR = r * (1.28 + ((time * 3.5) % 0.65));
-        ctx.strokeStyle = 'rgba(251, 146, 60, 0.82)';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, pulseR, 0, TWO_PI);
-        ctx.stroke();
-      }
-
-      if (boss.phase2TransitionTimer > 0) {
-        var tp = 1 - Math.min(1, boss.phase2TransitionTimer / 0.6);
-        ctx.strokeStyle = 'rgba(255, 212, 71, ' + (1 - tp).toFixed(2) + ')';
-        ctx.lineWidth = 6 * (1 - tp) + 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * (1.1 + tp * 1.8), 0, TWO_PI);
-        ctx.stroke();
-      }
-    }
-
     // 地面厚重阴影
     drawGroundShadow(ctx, 0, r * 0.92, r * 0.92, r * 0.38, 0.38);
+    if (boss.trueStaffTimer > 0) drawMonkeyStaff(ctx, boss);
 
     // 跳压腾空高度偏移
     var jumpZ = boss.jumpHeight || 0;
     ctx.translate(0, -jumpZ);
     ctx.scale(facing * squash, stretch);
 
-    var bodyFill = isPhase2
-      ? rageClayGrad(ctx, 0, -r * 0.08, r * 1.18)
-      : clayGrad(ctx, 0, -r * 0.08, r * 1.18, {
-          hi: '#FFF18A', mid: '#FFD444', warm: '#F2A318', deep: '#CE760E'
-        });
+    var bodyFill = clayGrad(ctx, 0, -r * 0.08, r * 1.18, {
+      hi: '#FFF18A', mid: '#FFD444', warm: '#F2A318', deep: '#CE760E'
+    });
 
     // 1) 双腿与深橄榄灰鸭蹼脚（二阶段剧烈双脚蹬地）
-    var stompL = isPhase2 ? Math.max(0, Math.sin(time * 18)) * r * 0.16 : Math.sin(time * 6) * r * 0.04;
-    var stompR = isPhase2 ? Math.max(0, Math.sin(time * 18 + Math.PI)) * r * 0.16 : -Math.sin(time * 6) * r * 0.04;
+    var stompL = Math.sin(time * 6) * r * 0.04;
+    var stompR = -Math.sin(time * 6) * r * 0.04;
 
     drawRoundedCapsule(ctx, -r * 0.34, r * 0.54, -r * 0.42, r * 0.92 - stompL, r * 0.18, bodyFill);
     drawRoundedCapsule(ctx, r * 0.34, r * 0.54, r * 0.42, r * 0.92 - stompR, r * 0.18, bodyFill);
@@ -3533,14 +3310,14 @@
     ctx.fill();
 
     // 3) 奶油大肚皮（捂肚狂笑时随 MP3 振幅剧烈震颤）
-    var bellyJiggle = Math.sin(time * laughFreq * 1.5) * (isPhase2 ? r * (0.055 + mp3Amp * 0.04) : r * 0.025);
+    var bellyJiggle = Math.sin(time * laughFreq * 1.5) * r * 0.025;
     ctx.fillStyle = bellyGrad(ctx, 0, r * 0.14 + bellyJiggle, r * 0.64);
     ctx.beginPath();
     ctx.ellipse(0, r * 0.16 + bellyJiggle, r * 0.56, r * 0.5, 0, 0, TWO_PI);
     ctx.fill();
 
     // 4) 肥嘟嘟双臂环抱捂肚 + 标志性深灰手掌
-    var pat = Math.sin(time * laughFreq) * (isPhase2 ? r * (0.07 + mp3Amp * 0.05) : r * 0.035);
+    var pat = Math.sin(time * laughFreq) * r * 0.035;
     drawRoundedCapsule(ctx, -r * 0.66, -r * 0.16, -r * 0.84, r * 0.18 + pat, r * 0.2, bodyFill);
     drawRoundedCapsule(ctx, -r * 0.84, r * 0.18 + pat, -r * 0.34, r * 0.24 + pat, r * 0.18, bodyFill);
     drawRoundedCapsule(ctx, r * 0.66, -r * 0.16, r * 0.84, r * 0.18 - pat, r * 0.2, bodyFill);
@@ -3554,12 +3331,10 @@
     ctx.fill();
 
     // 5) 仰天狂笑表情（弯弯笑眼 + 巨张深红大嘴 + 白牙 + 颤动红舌）
-    var mouthOpen = isPhase2
-      ? (1.26 + mp3Amp * 0.36 + Math.sin(time * 24) * 0.12)
-      : (laughing ? 1.12 + Math.sin(time * 14) * 0.1 : 0.92 + Math.sin(time * 7) * 0.08);
+    var mouthOpen = laughing ? 1.12 + Math.sin(time * 14) * 0.1 : 0.92 + Math.sin(time * 7) * 0.08;
 
     // 笑眯眯弯弯眼眉
-    ctx.strokeStyle = isPhase2 ? '#590D22' : '#4A2B0A';
+    ctx.strokeStyle = '#4A2B0A';
     ctx.lineWidth = Math.max(2.6, r * 0.052);
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -3570,7 +3345,7 @@
     ctx.stroke();
 
     // 大张魔性口腔
-    var mouthW = r * 0.33 * (isPhase2 ? 1.14 : 1.0);
+    var mouthW = r * 0.33;
     var mouthH = r * 0.28 * mouthOpen;
     var mouthY = -r * 0.56;
     var mg = ctx.createRadialGradient(0, mouthY + mouthH * 0.2, mouthW * 0.1, 0, mouthY, mouthW * 1.2);
@@ -3604,15 +3379,6 @@
 
     // 头部柔和粘土高光
     drawClayGloss(ctx, -r * 0.18, -r * 0.86, r * 0.18, r * 0.08, -0.3, 0.36);
-
-    // 二阶段额头狂暴红光脉冲环
-    if (isPhase2) {
-      ctx.strokeStyle = 'rgba(255, 68, 102, 0.75)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.1, r * (1.06 + Math.sin(time * 16) * 0.05), 0, TWO_PI);
-      ctx.stroke();
-    }
 
     // 受击闪白
     if (flash > 0) {
@@ -3831,6 +3597,48 @@
     ctx.restore();
   }
 
+  function drawGoldenRock(ctx, radius) {
+    ctx.fillStyle = clayGrad(ctx, 0, 0, radius * 1.2, { hi: '#FFDF82', mid: '#EDBB52', warm: '#CA8A30', deep: '#805329' });
+    ctx.beginPath();
+    for (var i = 0; i < 7; i++) {
+      var angle = i * TWO_PI / 7;
+      var r = radius * (i % 2 ? 0.86 : 1.02);
+      if (!i) ctx.moveTo(Math.cos(angle) * r, Math.sin(angle) * r);
+      else ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    drawClayGloss(ctx, -radius * 0.24, -radius * 0.40, radius * 0.40, radius * 0.10, -0.22, 0.43);
+  }
+
+  function drawBrotherSoul(ctx, soul) {
+    ctx.save();
+    ctx.translate(soul.x, soul.y);
+    var target = soul.target;
+    ctx.rotate(Math.atan2(target.y - soul.y, target.x - soul.x));
+    var trail = ctx.createLinearGradient(-110, 0, 10, 0);
+    trail.addColorStop(0, 'rgba(255, 61, 55, 0)');
+    trail.addColorStop(0.62, 'rgba(255, 128, 56, 0.72)');
+    trail.addColorStop(1, '#FFF2A5');
+    ctx.fillStyle = trail;
+    ctx.beginPath();
+    ctx.moveTo(-110, 0);
+    ctx.quadraticCurveTo(-20, -22, 12, -8);
+    ctx.quadraticCurveTo(25, 0, 12, 8);
+    ctx.quadraticCurveTo(-20, 22, -110, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawExplosiveWarning(ctx, guard, time) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(248, 50, 37, ' + (0.3 + Math.sin(time * 32) * 0.22) + ')';
+    ctx.beginPath();
+    ctx.ellipse(guard.x, guard.y, guard.radius * 1.1, guard.radius * 1.14, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawBrotherDaishu(ctx, boss, time) {
     var r = boss.radius || 56;
     var facing = boss.facing || 1;
@@ -3920,9 +3728,27 @@
     ctx.ellipse(r * 0.04, r * 0.28, r * 0.58, r * 0.48, 0, 0, TWO_PI);
     ctx.fill();
 
-    // 5) 贴身肥萌小短手
-    drawRoundedCapsule(ctx, -r * 0.60, r * 0.02, -r * 0.52, r * 0.34, r * 0.14, clayBody);
-    drawRoundedCapsule(ctx, r * 0.60, r * 0.02, r * 0.52, r * 0.34, r * 0.14, clayBody);
+    // 育儿袋和投掷前的双手动作共用躯干坐标。
+    ctx.fillStyle = '#D69429';
+    ctx.beginPath();
+    ctx.ellipse(r * 0.07, r * 0.43, r * 0.38, r * 0.22, -0.06, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = '#9A581D';
+    ctx.lineWidth = 2.7;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.07, r * 0.43, r * 0.37, r * 0.08, -0.06, 0, TWO_PI);
+    ctx.stroke();
+    var rockLift = boss.state === 'rock_windup' ? easeInOutCubic(1 - boss.stateTimer / boss.cfg.rockWindup) : 0;
+    var handY = lerp(r * 0.34, -r * 1.20, rockLift);
+    var gripX = lerp(0.52, 0.27, rockLift) * r;
+    drawRoundedCapsule(ctx, -r * 0.60, r * 0.02, -gripX, handY, r * 0.14, clayBody);
+    drawRoundedCapsule(ctx, r * 0.60, r * 0.02, gripX, handY, r * 0.14, clayBody);
+    if (boss.state === 'rock_windup' && rockLift > 0.12) {
+      ctx.save();
+      ctx.translate(0, handY - 8);
+      drawGoldenRock(ctx, boss.cfg.rockRadius * lerp(0.4, 1, rockLift));
+      ctx.restore();
+    }
 
     // 6) 一对高高竖起微向外撇的圆润黄袋鼠耳
     drawRoundedCapsule(ctx, -r * 0.22, -r * 0.66, -r * 0.34, -r * 1.18, r * 0.14, clayBody);
@@ -4446,6 +4272,146 @@
   /* ========================================================================
      统一 Boss 绘制入口（生肖 Boss / 彩蛋 Boss / 奶鸽 / 终极奶蛙 + 头顶名字与血条）
      ======================================================================== */
+  function drawCandy(ctx, candy, time) {
+    if (!candyCanvas) {
+      candyCanvas = global.document.createElement('canvas');
+      candyCanvas.width = 98;
+      candyCanvas.height = 62;
+      var sprite = candyCanvas.getContext('2d');
+      sprite.translate(49, 31);
+      for (var side = -1; side <= 1; side += 2) {
+        sprite.save();
+        sprite.scale(side, 1);
+        var wrapper = sprite.createLinearGradient(22, -14, 44, 13);
+        wrapper.addColorStop(0, '#FFD69ACC');
+        wrapper.addColorStop(0.46, '#F9A5B9ED');
+        wrapper.addColorStop(1, '#FFF7D6A0');
+        sprite.fillStyle = wrapper;
+        sprite.beginPath();
+        sprite.moveTo(19, -5);
+        sprite.bezierCurveTo(30, -6, 34, -17, 45, -15);
+        sprite.quadraticCurveTo(40, 1, 45, 13);
+        sprite.quadraticCurveTo(32, 16, 19, 6);
+        sprite.closePath();
+        sprite.fill();
+        sprite.strokeStyle = '#FFF1DBAE';
+        sprite.lineWidth = 1.8;
+        for (var crease = -1; crease <= 1; crease++) {
+          sprite.beginPath();
+          sprite.moveTo(22, crease * 2);
+          sprite.quadraticCurveTo(32, crease * 4 - 1, 41, crease * 10);
+          sprite.stroke();
+        }
+        sprite.restore();
+      }
+      sprite.save();
+      sprite.beginPath();
+      sprite.ellipse(0, 0, 26, 16, 0, 0, TWO_PI);
+      sprite.clip();
+      sprite.fillStyle = clayGrad(sprite, 0, 0, 31, { hi: '#FFFDF3', mid: '#FFF3BF', warm: '#EBC274', deep: '#C98942' });
+      sprite.fillRect(-27, -17, 54, 34);
+      sprite.strokeStyle = '#D48B4F';
+      sprite.lineWidth = 5;
+      for (var stripe = -1; stripe <= 1; stripe++) {
+        sprite.beginPath();
+        sprite.moveTo(stripe * 16 - 8, 17);
+        sprite.quadraticCurveTo(stripe * 16 + 6, 0, stripe * 16 + 11, -17);
+        sprite.stroke();
+      }
+      drawClayGloss(sprite, -6, -8, 14, 3, -0.12, 0.60);
+      sprite.restore();
+    }
+    var pulse = 1 + Math.sin(time * 4 + candy.phase) * 0.12;
+    ctx.save();
+    ctx.translate(candy.x, candy.y);
+    ctx.fillStyle = 'rgba(255, 232, 162, 0.17)';
+    ctx.strokeStyle = 'rgba(255, 239, 194, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 25 * pulse, 15 * pulse, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.stroke();
+    ctx.translate(0, -7 + Math.sin(time * 4 + candy.phase) * 2);
+    ctx.rotate(-0.22);
+    ctx.drawImage(candyCanvas, -32, -20, 64, 40);
+    ctx.restore();
+  }
+
+  function drawStinkCloud(ctx, x, y, radius, time, alpha, isAura) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = isAura ? 'rgba(203, 162, 82, 0.20)' : 'rgba(245, 228, 120, 0.23)';
+    ctx.strokeStyle = isAura ? 'rgba(235, 198, 111, 0.65)' : 'rgba(245, 228, 120, 0.40)';
+    ctx.lineWidth = isAura ? 2.5 : 1.5;
+    ctx.beginPath();
+    for (var i = 0; i <= 28; i++) {
+      var angle = i / 28 * TWO_PI;
+      var edge = radius * (0.97 + Math.sin(angle * 7 + time * 3) * 0.03);
+      if (i === 0) ctx.moveTo(Math.cos(angle) * edge, Math.sin(angle) * edge);
+      else ctx.lineTo(Math.cos(angle) * edge, Math.sin(angle) * edge);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 243, 166, 0.51)';
+    for (var b = 0; b < 4; b++) {
+      var phase = (time * 0.6 + b * 0.39) % 1;
+      ctx.beginPath();
+      ctx.arc(Math.cos(b * 2.4 + time) * radius * 0.61, Math.sin(b * 2.4) * radius * 0.56 - phase * 9, 2 + phase * 3, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSmallPoop(ctx, x, y) {
+    if (!smallPoopCanvas) {
+      smallPoopCanvas = global.document.createElement('canvas');
+      smallPoopCanvas.width = smallPoopCanvas.height = 48;
+      var sprite = smallPoopCanvas.getContext('2d');
+      sprite.translate(24, 23);
+      drawGroundShadow(sprite, 0, 15, 18, 6, 0.55);
+      sprite.fillStyle = clayGrad(sprite, 0, 0, 21, { hi: '#F5D793', mid: '#C68947', warm: '#9B5729', deep: '#592D20' });
+      for (var i = 0; i < 3; i++) {
+        sprite.beginPath();
+        sprite.ellipse(0, 8 - i * 8, 17 - i * 4.5, 6.8 - i, 0, 0, TWO_PI);
+        sprite.fill();
+      }
+      sprite.fillStyle = '#432820';
+      sprite.beginPath();
+      sprite.arc(-5, 3, 1.6, 0, TWO_PI);
+      sprite.arc(5, 3, 1.6, 0, TWO_PI);
+      sprite.fill();
+    }
+    ctx.drawImage(smallPoopCanvas, x - 18, y - 19, 36, 36);
+  }
+
+  function drawMonkeyStaff(ctx, boss) {
+    var angle = boss.staffAngle || 0;
+    var reach = boss.radius * 2.35;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 225, 113, 0.60)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, reach - 2, angle - 1.35, angle);
+    ctx.stroke();
+    ctx.rotate(angle);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#AF3725';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(boss.radius * 0.4, 0);
+    ctx.lineTo(reach, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#FFE267';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(boss.radius * 0.58, 0);
+    ctx.lineTo(reach - 7, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBoss(ctx, boss, time) {
     if (boss.isSleepingFinal || boss.bossCategory === 'sleeping_final') {
       drawSleepingFinalBoss(ctx, {
@@ -4490,6 +4456,23 @@
     }
 
     drawGroundShadow(ctx, 0, r * 0.82, r * 0.92, r * 0.4, 0.34);
+    if (boss.typeId === 'monkey') drawMonkeyStaff(ctx, boss);
+    if (boss.panicTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 56, 78, ' + (0.60 + Math.sin(time * 23) * 0.29) + ')';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.22, r * 1.24, r * 0.69, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.beginPath();
+      for (var streak = 0; streak < 3; streak++) {
+        var sy = (streak - 1) * r * 0.55;
+        ctx.moveTo(-facing * r * 0.70, sy);
+        ctx.lineTo(-facing * r * 1.78, sy + 3);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 腾空偏移（例如奶虎飞扑 / 奶兔连跳）
     var jumpZ = boss.jumpHeight || 0;
@@ -4730,8 +4713,8 @@
       ctx.fillRect(0, -w * 0.5, len, w);
       ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
       ctx.fillRect(0, -w * 0.5, len * progress, w);
-      ctx.strokeStyle = 'rgba(255, 110, 110, 0.88)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = t.goldTrim ? '#FFD268' : 'rgba(255, 110, 110, 0.88)';
+      ctx.lineWidth = t.goldTrim ? 3 : 2;
       ctx.setLineDash([8, 6]);
       ctx.strokeRect(0, -w * 0.5, len, w);
     } else {
@@ -4775,8 +4758,8 @@
     ctx.translate(pool.x, pool.y);
 
     var g = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
-    g.addColorStop(0, 'rgba(190, 242, 100, 0.72)');
-    g.addColorStop(0.68, 'rgba(101, 163, 13, 0.56)');
+    g.addColorStop(0, pool.venomMist ? 'rgba(202, 246, 142, 0.44)' : 'rgba(190, 242, 100, 0.72)');
+    g.addColorStop(0.68, pool.venomMist ? 'rgba(128, 200, 81, 0.39)' : 'rgba(101, 163, 13, 0.56)');
     g.addColorStop(1, 'rgba(63, 98, 18, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -4842,6 +4825,16 @@
     ctx.save();
     ctx.translate(proj.x, proj.y);
     var r = proj.radius || 7;
+    if (proj.arcDuration) {
+      drawGroundShadow(ctx, 0, 0, r, r * 0.45, 0.42 - Math.min(0.27, proj.height * 0.003));
+      ctx.translate(0, -proj.height);
+    }
+    if (proj.projKind === 'daishu_rock') {
+      ctx.rotate((proj.arcDuration - proj.life) * 8);
+      drawGoldenRock(ctx, r);
+      ctx.restore();
+      return;
+    }
     if (proj.projKind === 'basketball') {
       var bSp = getBasketballProjSprite(r);
       var spin = ((proj.x + proj.y) * 0.04) % TWO_PI;
@@ -5586,7 +5579,7 @@
       var isEaster = (b.bossCategory === 'easter');
       var isFinal = (b.bossCategory === 'final');
       var isBrother = (b.bossCategory === 'brother');
-      var isCounter = (b.bossCategory === 'counter');
+      var isCandy = (b.bossCategory === 'candy');
       var pulse = 1 + Math.sin(time * (isFinal || isBrother ? 10 : 6)) * 0.08;
       var distM = Math.round(Math.hypot(dx, dy) / 28);
 
@@ -5594,13 +5587,13 @@
       ctx.translate(ix, iy);
 
       // 小巧半透明脉冲方向胶囊提示（绝不遮挡主视野）
-      var labelPrefix = isCounter ? '⭐反击' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4));
-      var pillW = isBrother ? 72 : (isCounter ? 56 : 52);
+      var labelPrefix = isCandy ? '🍬奶糖' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4));
+      var pillW = isBrother ? 72 : (isCandy ? 56 : 52);
       var pillH = 22;
 
-      ctx.fillStyle = isCounter ? 'rgba(66, 32, 6, 0.82)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)'));
-      ctx.strokeStyle = isCounter ? '#FDE047' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171')));
-      ctx.lineWidth = isFinal || isBrother || isCounter ? 2 : 1.5;
+      ctx.fillStyle = isCandy ? 'rgba(66, 32, 6, 0.82)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)'));
+      ctx.strokeStyle = isCandy ? '#FDE047' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171')));
+      ctx.lineWidth = isFinal || isBrother || isCandy ? 2 : 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
       else ctx.rect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
@@ -5610,7 +5603,7 @@
       // 外侧指向箭头
       ctx.save();
       ctx.rotate(angle);
-      ctx.fillStyle = isCounter ? '#FDE047' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171')));
+      ctx.fillStyle = isCandy ? '#FDE047' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171')));
       ctx.beginPath();
       ctx.moveTo((pillW * 0.5 + 9) * pulse, 0);
       ctx.lineTo((pillW * 0.5 + 1) * pulse, -5.5);
@@ -5622,7 +5615,7 @@
       ctx.font = '800 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isCounter || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
+      ctx.fillStyle = isCandy || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
       ctx.fillText(labelPrefix + ' ' + distM + 'm', 0, 0.5);
 
       ctx.restore();
@@ -5651,6 +5644,11 @@
     drawAcidPool: drawAcidPool,
     drawHealZone: drawHealZone,
     drawEnemyProjectile: drawEnemyProjectile,
+    drawStinkCloud: drawStinkCloud,
+    drawSmallPoop: drawSmallPoop,
+    drawBrotherSoul: drawBrotherSoul,
+    drawExplosiveWarning: drawExplosiveWarning,
+    drawCandy: drawCandy,
     drawPlayerSkillEffects: drawPlayerSkillEffects,
     drawPhase2Vignette: drawPhase2Vignette,
     drawTrueBattleVignette: drawTrueBattleVignette,

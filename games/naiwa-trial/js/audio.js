@@ -1256,8 +1256,8 @@
     o.stop(t + 0.28);
   }
 
-  function playCounterLaunch() {
-    if (!canPlay('counter_launch', 120)) return;
+  function playCandyPickup() {
+    if (!canPlay('candy_pickup', 120)) return;
     var t = ctx.currentTime;
     var o = ctx.createOscillator();
     var og = ctx.createGain();
@@ -1337,7 +1337,7 @@
     playMartialWhoosh: playMartialWhoosh,
     playBullRoar: playBullRoar,
     playBoingJump: playBoingJump,
-    playCounterLaunch: playCounterLaunch,
+    playCandyPickup: playCandyPickup,
     playResult: playResult
   };
 })(window);

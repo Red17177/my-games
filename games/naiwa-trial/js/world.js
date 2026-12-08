@@ -229,16 +229,7 @@
   }
 
   function isFinalBossSleeping() {
-    if (!bossTerritory) return false;
-    if (bossTerritory.awakened) return false;
-    var E = global.NaiwaEnemies;
-    if (E && E.getStats) {
-      var st = E.getStats();
-      if (st && (st.finalBossSpawned || st.finalBossDefeated)) {
-        return false;
-      }
-    }
-    return true;
+    return !!(bossTerritory && !bossTerritory.awakened);
   }
 
   function setTerritoryAwakened(val) {
