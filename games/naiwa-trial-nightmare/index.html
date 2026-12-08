@@ -6,8 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#3c6b31" />
-  <title>奶蛙的试炼 // Naiwa's Trial</title>
+  <meta name="theme-color" content="#0d051a" />
+  <title>奶蛙的试炼：噩梦难度</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -95,7 +95,7 @@
               <div class="skill-slot empty"></div>
             </div>
             <div id="hudPassiveSkills" class="skill-slot-row passive-row" title="被动属性与彩蛋神装"></div>
-            <div id="hudRelicBadges" class="relic-badges-row" aria-label="彩蛋永久圣物加成"></div>
+            <div id="hudRelicBadges" class="relic-badges-row" role="status" aria-live="polite" aria-atomic="true"></div>
           </div>
         </div>
 
@@ -187,23 +187,19 @@
       </div>
     </div>
 
+    <div id="nightmareCornerTag">💀 噩梦</div>
+
     <!-- 开始界面弹窗 -->
     <div id="startModal" class="modal-backdrop poster-modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
-      <div class="poster-top-bar">
-        <div class="brand-badge">ROGUELIKE 割草生存 · 7分钟史诗试炼</div>
-        <h1 id="startTitle" class="game-title">奶蛙的试炼</h1>
-        <p class="game-subtitle">击败奶鸡唤醒 02:25 圣羽奶鸽与篮球鸡仔潮，收割 12 生肖与 5 圣物，决战 07:00 终极大笑奶蛙！</p>
+      <div class="nightmare-poster-panel">
+        <h1 id="startTitle" class="visually-hidden">奶蛙的试炼：噩梦难度</h1>
+        <p class="nightmare-poster-intro">选择初始武器，迎战深渊奶虫。</p>
         <div class="best-record-bar">
-          <span>🏆 最佳生存：<strong id="startBestTime">00:00</strong></span>
-          <span>🔥 通关：<strong id="startClears">0 次</strong></span>
-          <span>💀 最高击杀：<strong id="startBestKills">0</strong></span>
+          <span>最佳生存 <strong id="startBestTime">00:00</strong></span>
+          <span>通关 <strong id="startClears">0 次</strong></span>
+          <span>最高击杀 <strong id="startBestKills">0</strong></span>
         </div>
-      </div>
-
-      <div class="poster-stage-window" aria-hidden="true"></div>
-
-      <div class="poster-bottom-dock">
-        <div class="weapon-picker-section" id="startWeaponPicker" role="radiogroup" aria-label="选择初始武器">
+        <div class="weapon-picker-section" id="startWeaponPicker" role="group" aria-label="选择初始武器">
           <div class="weapon-picker-grid" id="weaponPickerGrid">
             <button type="button" class="weapon-pick-btn active" data-weapon="random">
               <span class="weapon-pick-ico">🎲</span>
@@ -212,10 +208,9 @@
             </button>
           </div>
         </div>
-        <div class="poster-tip-row">💻 WASD/方向键 · 📱 左手任意拖拽摇杆 · ⚡ 全技能自动瞄准</div>
         <div class="modal-actions">
-          <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始试炼！</button>
-          <button type="button" id="btnStartBoard" class="btn-secondary">🏆 排行榜</button>
+          <button type="button" id="btnStartGame" class="btn-primary">开始噩梦试炼</button>
+          <button type="button" id="btnStartBoard" class="btn-secondary">🏆 噩梦排行榜</button>
           <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
         </div>
       </div>
@@ -263,14 +258,17 @@
 
     <!-- 通关 / 失败结算弹窗 -->
     <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
-      <div class="modal-card result-card">
+      <div class="modal-card result-card" tabindex="0">
         <div id="resultBadge" class="brand-badge over-badge">TRIAL ENDED</div>
         <h2 id="resultTitle" class="modal-title">火柴人倒下了！</h2>
         <p id="resultSub" class="modal-desc">大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑再来复仇！</p>
+        <div id="nightmareHonor" class="nightmare-honor hidden">
+          <strong>【深渊弑神者 · 噩梦制霸】</strong>
+          <span>荣耀验证短码 <code id="nightmareHonorCode"></code></span>
+        </div>
 
         <div id="victoryLaughStage" class="victory-laugh-stage hidden">
           <canvas id="victoryLaughCanvas" width="220" height="142"></canvas>
-          <div class="victory-laugh-caption">😂 主角赢麻了，捧腹狂笑停不下来！</div>
         </div>
 
         <div class="result-metrics">
@@ -291,25 +289,28 @@
             <strong id="finalZodiacVal" class="num-tabular">0 / 12</strong>
           </div>
           <div class="metric-row">
-            <span>捕获奶家族谱彩蛋</span>
-            <strong id="finalEasterVal" class="num-tabular">0 / 5</strong>
+            <span>击败中立 Boss</span>
+            <strong id="finalEasterVal" class="num-tabular">0</strong>
           </div>
+          <div id="nightmareRunMetrics" class="nightmare-run-metrics"></div>
           <div class="metric-row metric-best">
             <span>历史最佳生存</span>
             <strong id="finalBestTimeVal" class="num-tabular">00:00</strong>
           </div>
           <div class="metric-row metric-rank">
-            <span>排行榜名次 (UID <span id="finalUidVal">------------</span>)</span>
+            <span>🏆 噩梦实时榜 <small>UID <span id="finalUidVal">------------</span></small></span>
             <strong id="finalRankVal">未上榜</strong>
           </div>
         </div>
 
+        <span id="nightmareWitness" class="nightmare-witness hidden">💗 神秘羁绊见证</span>
+        <h3 class="nightmare-build-heading">终局构筑</h3>
         <div id="resultBuildTags" class="result-build-tags"></div>
 
         <div class="modal-actions">
           <button type="button" id="btnRetry" class="btn-primary btn-lg">再来一局！</button>
           <button type="button" id="btnResultMenu" class="btn-secondary">返回封面</button>
-          <button type="button" id="btnLocalBoard" class="btn-secondary">🏆 本游戏榜单</button>
+          <button type="button" id="btnLocalBoard" class="btn-secondary">🏆 噩梦排行榜</button>
           <a class="btn-ghost" href="../../index.html#leaderboard">总榜</a>
           <a class="btn-ghost" href="../../index.html">返回大厅</a>
         </div>

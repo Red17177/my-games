@@ -13,7 +13,7 @@
   var MAX_FRAME_DT = 0.08;
   var MIN_FRAME_INTERVAL = 1000 / 60;
   var IS_MOBILE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
-  var RECORD_STORAGE_KEY = 'naiwa_trial_records_v1';
+  var RECORD_STORAGE_KEY = 'naiwa_trial_nightmare_records_v1';
 
   var canvas = null;
   var ctx = null;
@@ -27,6 +27,9 @@
   // 游戏状态：'menu' | 'playing' | 'levelup' | 'paused' | 'gameover' | 'victory'
   var state = 'menu';
   var elapsedSec = 0;
+  var runStats = null;
+  var nightmareVictoryAt = null;
+  var reportNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
   var visualTime = 0;
   var accumulator = 0;
   var lastFrameTs = 0;
@@ -121,6 +124,7 @@
       'hudKills', 'hudZodiacDefeated',
       'hudLevelBadge', 'hudHpText', 'hudHpDelayed', 'hudHpFill',
       'hudTimer', 'hudWaveLabel', 'hudRelicBadges',
+      'hudActiveSkills', 'hudPassiveSkills',
       'midBossBar', 'midBossPhaseBadge', 'midBossName',
       'midBossHpText', 'midBossHpDelayed', 'midBossHpFill', 'midBossMeta',
       'finalBossBar', 'finalBossPhaseBadge', 'finalBossName',
@@ -138,10 +142,16 @@
       'victoryLaughStage', 'victoryLaughCanvas',
       'finalTimeVal', 'finalLevelVal', 'finalKillsVal', 'finalZodiacVal', 'finalEasterVal',
       'finalBestTimeVal', 'finalUidVal', 'finalRankVal', 'resultBuildTags',
+      'nightmareHonor', 'nightmareHonorCode', 'nightmareRunMetrics', 'nightmareWitness',
       'btnRetry', 'btnResultMenu', 'btnLocalBoard'
     ];
     for (var i = 0; i < ids.length; i++) {
       dom[ids[i]] = document.getElementById(ids[i]);
+    }
+    var finalDivider = dom.finalBossBar && dom.finalBossBar.querySelector('.boss-phase-divider');
+    if (finalDivider) {
+      var finalCfg = global.NaiwaConfig.FINAL_BOSS;
+      finalDivider.title = '半血或登场 ' + finalCfg.phase1.forcePhase2Time + ' 秒后进入狂暴二阶段';
     }
     canvas = dom.gameCanvas;
     if (canvas) {
@@ -245,7 +255,7 @@
     if (!grid) return;
     var cfg = global.NaiwaConfig || {};
     var actives = cfg.ACTIVE_SKILLS || [];
-    var html = '<button type="button" class="weapon-pick-btn' + (selectedStartWeapon === 'random' ? ' active' : '') + '" data-weapon="random">' +
+    var html = '<button type="button" class="weapon-pick-btn' + (selectedStartWeapon === 'random' ? ' active' : '') + '" data-weapon="random" aria-pressed="' + (selectedStartWeapon === 'random') + '">' +
       '<span class="weapon-pick-ico">🎲</span>' +
       '<span class="weapon-pick-name">随机开局</span>' +
       '<span class="weapon-pick-tag">随机 1 件美食武器</span>' +
@@ -253,7 +263,7 @@
     for (var i = 0; i < actives.length; i++) {
       var a = actives[i];
       var isAct = selectedStartWeapon === a.id;
-      html += '<button type="button" class="weapon-pick-btn' + (isAct ? ' active' : '') + '" data-weapon="' + escapeHtml(a.id) + '">' +
+      html += '<button type="button" class="weapon-pick-btn' + (isAct ? ' active' : '') + '" data-weapon="' + escapeHtml(a.id) + '" aria-pressed="' + isAct + '">' +
         '<span class="weapon-pick-ico">' + escapeHtml(a.icon || '✨') + '</span>' +
         '<span class="weapon-pick-name">' + escapeHtml(a.name) + '</span>' +
         '<span class="weapon-pick-tag">' + escapeHtml(a.shortTag || a.kindLabel || '') + '</span>' +
@@ -271,7 +281,9 @@
         }
         var all = grid.querySelectorAll('.weapon-pick-btn');
         for (var k = 0; k < all.length; k++) {
-          all[k].classList.toggle('active', all[k].getAttribute('data-weapon') === wid);
+          var isSelected = all[k].getAttribute('data-weapon') === wid;
+          all[k].classList.toggle('active', isSelected);
+          all[k].setAttribute('aria-pressed', String(isSelected));
         }
       });
     }
@@ -312,7 +324,7 @@
     if (dom.btnStartBoard) {
       dom.btnStartBoard.addEventListener('click', function () {
         if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
-          global.PlayroomStore.openModal('naiwa-trial');
+          global.PlayroomStore.openModal('naiwa-trial-nightmare');
         }
       });
     }
@@ -366,7 +378,7 @@
     if (dom.btnLocalBoard) {
       dom.btnLocalBoard.addEventListener('click', function () {
         if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
-          global.PlayroomStore.openModal('naiwa-trial');
+          global.PlayroomStore.openModal('naiwa-trial-nightmare');
         }
       });
     }
@@ -462,14 +474,194 @@
     cam.shakeY = 0;
   }
 
+  var shownPinkRelicKeys = {};
+  var lastLeftHudFrameSig = '';
+
+  function showRelicBadge(relic) {
+    var row = dom.hudRelicBadges;
+    if (!row || !relic) return;
+    var isPink = !!(relic.pinkFrame || relic.doubled);
+    var badge = document.createElement('span');
+    badge.className = isPink ? 'relic-badge-pill relic-pink' : 'relic-badge-pill';
+    badge.title = relic.toastText || relic.desc || relic.name || '';
+    if (isPink) {
+      badge.textContent = relic.badgeText || relic.toastText || '💗 全伤+32% / 冷却-16%';
+    } else {
+      badge.textContent = relic.badgeText || ((relic.icon || '✨') + ' ' + relic.name);
+    }
+    row.replaceChildren(badge);
+    var rawDur = getComputedStyle(badge).animationDuration || '5.8s';
+    var duration = Number(rawDur.replace('s', '')) * 1000;
+    if (!isFinite(duration) || duration <= 0) duration = 5800;
+    var cleanup = setTimeout(function () { badge.remove(); }, duration + 100);
+    badge.addEventListener('animationend', function () {
+      clearTimeout(cleanup);
+      badge.remove();
+    }, { once: true });
+  }
+
+  function syncLeftHudSkillFrames(player) {
+    if (!player) return;
+    var cfg = global.NaiwaConfig || {};
+    var aMap = cfg.ACTIVE_SKILL_MAP || {};
+    var pMap = cfg.PASSIVE_SKILL_MAP || {};
+    var S = global.NaiwaSkills;
+
+    var actOrder = player.activeOrder || [];
+    var pasOrder = player.passiveOrder || [];
+    var relics = player.relics || [];
+
+    var sigParts = ['A'];
+    for (var ai = 0; ai < actOrder.length; ai++) {
+      var aid = actOrder[ai];
+      sigParts.push(aid + ':' + (player.activeSkills ? (player.activeSkills[aid] || 0) : 0));
+    }
+    sigParts.push('P');
+    for (var pi = 0; pi < pasOrder.length; pi++) {
+      var pid = pasOrder[pi];
+      sigParts.push(pid + ':' + (player.passiveSkills ? (player.passiveSkills[pid] || 0) : 0));
+    }
+    sigParts.push('R');
+    for (var ri = 0; ri < relics.length; ri++) {
+      var rl = relics[ri];
+      sigParts.push((rl.id || ri) + ':' + (rl.pinkFrame ? '1' : '0') + ':' + (rl.doubled ? '1' : '0'));
+    }
+
+    var activeRow = dom.hudActiveSkills || document.getElementById('hudActiveSkills');
+    var passiveRow = dom.hudPassiveSkills || document.getElementById('hudPassiveSkills');
+    var curActDomCount = activeRow ? activeRow.children.length : 0;
+    var curPasDomCount = passiveRow ? passiveRow.children.length : 0;
+    var sig = sigParts.join('|') + '#' + curActDomCount + ':' + curPasDomCount;
+
+    // 即使签名相同，也确认一下关键槽位 class 未被 skills.js 重绘冲掉
+    var needPatch = (sig !== lastLeftHudFrameSig);
+    if (!needPatch && activeRow) {
+      for (var c1 = 0; c1 < actOrder.length; c1++) {
+        var cid1 = actOrder[c1];
+        var cLv1 = (player.activeSkills && player.activeSkills[cid1]) || 0;
+        var cDef1 = aMap[cid1];
+        var cMax1 = (cDef1 && typeof cDef1.maxLevel === 'number' && cDef1.maxLevel <= 13) ? cDef1.maxLevel : 13;
+        var isM1 = cLv1 >= cMax1 || !!(S && S.isSkillMaxed && S.isSkillMaxed(cid1, 'active'));
+        var slotEl1 = activeRow.children[c1];
+        if (isM1 && slotEl1 && !slotEl1.classList.contains('skill-slot-max')) {
+          needPatch = true;
+          break;
+        }
+      }
+    }
+    if (!needPatch && passiveRow) {
+      for (var c2 = 0; c2 < pasOrder.length; c2++) {
+        var cid2 = pasOrder[c2];
+        var cLv2 = (player.passiveSkills && player.passiveSkills[cid2]) || 0;
+        var cDef2 = pMap[cid2];
+        var cMax2 = (cDef2 && typeof cDef2.maxLevel === 'number' && cDef2.maxLevel <= 7) ? cDef2.maxLevel : 7;
+        var isM2 = cLv2 >= cMax2 || !!(S && S.isSkillMaxed && S.isSkillMaxed(cid2, 'passive'));
+        var slotEl2 = passiveRow.children[c2];
+        if (isM2 && slotEl2 && !slotEl2.classList.contains('skill-slot-max')) {
+          needPatch = true;
+          break;
+        }
+      }
+      if (!needPatch) {
+        var relicSlotsCheck = passiveRow.querySelectorAll('.skill-slot.relic');
+        for (var cr = 0; cr < relics.length; cr++) {
+          if ((relics[cr].pinkFrame || relics[cr].doubled) && relicSlotsCheck[cr] && !relicSlotsCheck[cr].classList.contains('relic-pink')) {
+            needPatch = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!needPatch) return;
+    lastLeftHudFrameSig = sig;
+
+    // 1) 同步左侧主动技能满级黄框（Lv.13 或配置 maxLevel）
+    if (activeRow) {
+      for (var i = 0; i < actOrder.length; i++) {
+        var id = actOrder[i];
+        var slot = activeRow.children[i];
+        if (!slot || slot.classList.contains('empty')) continue;
+        var def = aMap[id];
+        var lv = (player.activeSkills && player.activeSkills[id]) || 0;
+        var maxLv = (def && typeof def.maxLevel === 'number' && def.maxLevel <= 13) ? def.maxLevel : 13;
+        var maxed = lv >= maxLv || !!(S && S.isSkillMaxed && S.isSkillMaxed(id, 'active'));
+        slot.classList.toggle('skill-slot-max', maxed);
+        slot.classList.toggle('maxed', maxed);
+        if (maxed) {
+          var tag = slot.querySelector('.skill-lv-tag');
+          if (tag) tag.textContent = 'MAX';
+        }
+      }
+    }
+
+    // 2) 同步左侧被动技能满级黄框（Lv.7 或配置 maxLevel）与盟友豆奶阵亡粉色框
+    if (passiveRow) {
+      var pasSlots = passiveRow.querySelectorAll('.skill-slot.passive');
+      for (var j = 0; j < pasOrder.length; j++) {
+        var pid2 = pasOrder[j];
+        var pSlot = pasSlots[j];
+        if (!pSlot) continue;
+        var pDef = pMap[pid2];
+        var pLv = (player.passiveSkills && player.passiveSkills[pid2]) || 0;
+        var pMax = (pDef && typeof pDef.maxLevel === 'number' && pDef.maxLevel <= 7) ? pDef.maxLevel : 7;
+        var pMaxed = pLv >= pMax || !!(S && S.isSkillMaxed && S.isSkillMaxed(pid2, 'passive'));
+        pSlot.classList.toggle('skill-slot-max', pMaxed);
+        pSlot.classList.toggle('maxed', pMaxed);
+        if (pMaxed) {
+          var pTag = pSlot.querySelector('.skill-lv-tag');
+          if (pTag) pTag.textContent = 'MAX';
+        }
+      }
+
+      var relicSlots = passiveRow.querySelectorAll('.skill-slot.relic');
+      for (var r = 0; r < relics.length; r++) {
+        var rel = relics[r];
+        var rSlot = relicSlots[r];
+        var isPinkRelic = !!(rel && (rel.pinkFrame || rel.doubled));
+        if (rSlot) {
+          rSlot.classList.toggle('relic-pink', isPinkRelic);
+          if (isPinkRelic) {
+            rSlot.title = (rel.name || '豆奶圣杯') + '：' + (rel.toastText || rel.desc || '全伤+32% / 冷却-16%');
+          }
+        }
+        if (isPinkRelic) {
+          var pinkKey = (rel.id || 'relic_dounai') + '_pink';
+          if (!shownPinkRelicKeys[pinkKey]) {
+            shownPinkRelicKeys[pinkKey] = true;
+            showRelicBadge(rel);
+          }
+        }
+      }
+    }
+  }
+
   function startNewRun() {
     hideAllModals();
+    shownPinkRelicKeys = {};
+    lastLeftHudFrameSig = '';
+    if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     if (global.NaiwaAudio) {
       if (global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
       if (global.NaiwaAudio.stopNaigeJi) global.NaiwaAudio.stopNaigeJi();
+      if (global.NaiwaAudio.stopKangarooVoice) global.NaiwaAudio.stopKangarooVoice();
       if (global.NaiwaAudio.preloadNaigeJi) global.NaiwaAudio.preloadNaigeJi();
+      if (global.NaiwaAudio.preloadKangarooVoice) global.NaiwaAudio.preloadKangarooVoice();
     }
     elapsedSec = 0;
+    nightmareVictoryAt = null;
+    runStats = {
+      totalDamageDealt: 0,
+      maxSingleHit: 0,
+      totalDamageTaken: 0,
+      shieldBlocks: 0,
+      milkCandiesEaten: 0,
+      bossesDefeated: {
+        zodiac: 0, neutral: 0, naige: false, naichongP1: false, naichongP2: false,
+        brothers: { naiwa: false, niulai: false, daishu: false }
+      },
+      maxNaichongP2Ramp: 0,
+      allyDounaiWitnessed: false
+    };
     accumulator = 0;
     alertTimer = 0;
     redAlarmTimer = 0;
@@ -498,6 +690,7 @@
 
     if (global.NaiwaSkills) {
       global.NaiwaSkills.reset({
+        runStats: runStats,
         startingSkill: selectedStartWeapon,
         onLevelUpOpen: function () {
           if (state === 'playing') {
@@ -512,10 +705,23 @@
         },
         onDamageShake: addScreenShake
       });
+      var freshPlayer = global.NaiwaSkills.getPlayer();
+      if (freshPlayer) {
+        freshPlayer.invertControlTimer = 0;
+        freshPlayer.milkWebSlowTimer = 0;
+        freshPlayer.rootTimer = 0;
+        freshPlayer.rootImmunityTimer = 0;
+        freshPlayer.mudSlowTimer = 0;
+        freshPlayer.dragonSlowTimer = 0;
+        freshPlayer.daishuSlowTimer = 0;
+        freshPlayer.vortexPullX = 0;
+        freshPlayer.vortexPullY = 0;
+      }
     }
 
     if (global.NaiwaEnemies) {
       global.NaiwaEnemies.reset({
+        runStats: runStats,
         onAlert: showAlert,
         onScreenShake: addScreenShake,
         onWaveChange: function (waveCfg) {
@@ -544,7 +750,7 @@
       dom.midBossBar.classList.remove('phase-2');
     }
     if (dom.finalBossBar) {
-            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.remove('hidden', 'phase-2', 'phase-3');
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
@@ -555,7 +761,7 @@
           if (dom.finalBossBar) dom.finalBossBar.classList.add('phase-2');
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-2';
-            dom.finalBossPhaseBadge.textContent = '二阶段 · 十二生肖包围狂笑';
+            dom.finalBossPhaseBadge.textContent = '二阶段 · 生肖列队狂笑';
           }
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
         },
@@ -590,6 +796,41 @@
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
           showAlert('⚡ 三兄弟总攻', '🐂 牛来 & 🦘 袋鼠从屏幕外压境进场！', '击败大笑奶蛙三兄弟全部成员才算真正通关！', 'rage');
         },
+        onTriBrothersCleared: function () {
+          if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.remove('active');
+        },
+        onNaichongCrack: function () {
+          addScreenShake(10);
+        },
+        onNaichongEmergeStart: function () {
+          if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.add('phase-3');
+          }
+          if (dom.finalBossName) dom.finalBossName.textContent = '🐛 禁忌终极 Boss：奶虫';
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          addScreenShake(16);
+        },
+        onNaichongBattleStart: function () {
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.add('phase-3');
+          }
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          addScreenShake(18);
+        },
+        onNaichongFrenzy: function () {
+          if (dom.finalBossName) dom.finalBossName.textContent = '🐛 禁忌狂乱：奶虫';
+          addScreenShake(16);
+        },
+        onNaichongDefeated: function (boss) {
+          finishRun(true, { trueEnding: true, naichongDefeated: true });
+        },
         onMidBossSpawn: function () {
           if (dom.midBossBar) {
             dom.midBossBar.classList.remove('hidden', 'phase-2');
@@ -606,8 +847,43 @@
             dom.midBossPhaseBadge.textContent = '二阶段 · 圣翼觉醒';
           }
         },
-        onMidBossDefeated: function () {
+        onMidBossDefeated: function (boss) {
           if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+          showRelicBadge(boss.cfg.relic);
+        },
+        onEasterBossKilled: function (boss, relicOverride) {
+          var rel = relicOverride || (boss && boss.cfg && boss.cfg.relic);
+          if (rel && rel.id && global.NaiwaSkills && global.NaiwaSkills.getPlayer) {
+            var curP = global.NaiwaSkills.getPlayer();
+            if (curP && curP.relics) {
+              for (var ri = 0; ri < curP.relics.length; ri++) {
+                if (curP.relics[ri].id === rel.id) {
+                  rel = curP.relics[ri];
+                  break;
+                }
+              }
+            }
+          }
+          if (rel) {
+            if (rel.pinkFrame || rel.doubled) {
+              shownPinkRelicKeys[(rel.id || 'relic_dounai') + '_pink'] = true;
+            }
+            showRelicBadge(rel);
+          }
+        },
+        onAllyDounaiDefeated: function (relic) {
+          if (relic) {
+            shownPinkRelicKeys[(relic.id || 'relic_dounai') + '_pink'] = true;
+            showRelicBadge(relic);
+          }
+        },
+        onRelicGranted: function (relic) {
+          if (relic) {
+            if (relic.pinkFrame || relic.doubled) {
+              shownPinkRelicKeys[(relic.id || 'relic_dounai') + '_pink'] = true;
+            }
+            showRelicBadge(relic);
+          }
         },
         onEarlyProvocation: function (boss, summonedZodiacCount, enragedEasterCount) {
           finalCountdownActive = false;
@@ -620,7 +896,7 @@
       dom.midBossBar.classList.remove('phase-2');
     }
     if (dom.finalBossBar) {
-            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.remove('hidden', 'phase-2', 'phase-3');
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
@@ -653,7 +929,7 @@
         showAlert(
           stP.startingWasRandom ? '🎲 随机开局' : '🎁 初始武器',
           '获得初始武器：' + (stDef.icon || '') + ' ' + stDef.name + ' (LV.1)',
-          stDef.shortDesc || stDef.shortTag || '全自动释放，拾取经验球自由升级最高 Lv.20！',
+          stDef.shortDesc || stDef.shortTag || '全自动释放，拾取经验球自由升级最高 Lv.13！',
           'easter'
         );
       }
@@ -669,6 +945,9 @@
     }
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
+    }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
     }
 
     var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : { kills: 0 };
@@ -700,12 +979,18 @@
 
   function backToMenu() {
     hideAllModals();
+    shownPinkRelicKeys = {};
+    lastLeftHudFrameSig = '';
+    if (dom.hudRelicBadges) dom.hudRelicBadges.replaceChildren();
     state = 'menu';
     if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) {
       global.NaiwaAudio.stopFinaleLaugh();
     }
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
+    }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
     }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
@@ -728,8 +1013,16 @@
 
   function finishRun(isVictory, opts) {
     if (state === 'gameover' || state === 'victory') return;
-    state = isVictory ? 'victory' : 'gameover';
-    var isTrueEnding = !!(isVictory && ((opts && opts.trueEnding) || (global.NaiwaEnemies && global.NaiwaEnemies.getStats && global.NaiwaEnemies.getStats().trueEndingAchieved)));
+    var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : {
+      kills: 0, zodiacDefeated: 0, easterDefeated: 0
+    };
+    var triCleared = !!(eStats.triBrothersCleared || eStats.trueEndingAchieved);
+    var isNaichongDefeated = !!(isVictory && runStats && runStats.bossesDefeated.naichongP2 && eStats.naichongDefeated);
+    var isHonorableNaichongLoss = !!(!isVictory && triCleared);
+    var effectiveVictory = !!(isVictory || isHonorableNaichongLoss);
+    var isTrueEnding = !!(effectiveVictory && ((opts && opts.trueEnding) || triCleared || isNaichongDefeated));
+
+    state = effectiveVictory ? 'victory' : 'gameover';
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
@@ -737,13 +1030,31 @@
     if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
 
     var p = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
-    if (p) p.fakeCelebrateTimer = 0;
+    if (p) {
+      p.fakeCelebrateTimer = 0;
+      p.milkWebSlowTimer = 0;
+      p.rootTimer = 0;
+      p.rootImmunityTimer = 0;
+      p.mudSlowTimer = 0;
+      p.dragonSlowTimer = 0;
+      p.daishuSlowTimer = 0;
+      p.vortexPullX = 0;
+      p.vortexPullY = 0;
+    }
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
+    }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
-    if (isVictory) {
+    nightmareVictoryAt = isNaichongDefeated ? visualTime : null;
+    if (isNaichongDefeated) {
+      if (p) p.victoryLaugh = false;
+      if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
+      if (global.NaiwaAudio && global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
+    } else if (effectiveVictory && !isHonorableNaichongLoss) {
       if (p) p.victoryLaugh = true;
       if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
       if (global.NaiwaAudio && global.NaiwaAudio.playFinaleLaugh) {
@@ -758,72 +1069,86 @@
         global.NaiwaAudio.stopFinaleLaugh();
       }
     }
-    var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : {
-      kills: 0, zodiacDefeated: 0, easterDefeated: 0
-    };
 
-    // 更新历史记录
+    // 更新历史记录（死于奶虫但已击败三兄弟，仍计入通关纪录）
     var secInt = Math.floor(elapsedSec);
     if (secInt > records.bestTime) records.bestTime = secInt;
     if (eStats.kills > records.bestKills) records.bestKills = eStats.kills;
-    if (isVictory) records.clears += 1;
+    if (effectiveVictory) records.clears += 1;
     saveRecords();
     refreshStartRecordsUI();
 
     if (global.NaiwaAudio && global.NaiwaAudio.playResult) {
-      global.NaiwaAudio.playResult(isVictory);
+      global.NaiwaAudio.playResult(effectiveVictory, isNaichongDefeated);
     }
+    renderNightmareReport(isNaichongDefeated);
 
-    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋与通关/真结局奖励）
-    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (isVictory ? 5000 : 0) + (isTrueEnding ? 8000 : 0);
+    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋 + 通关/三兄弟/弑神奖励）
+    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (effectiveVictory ? 5000 : 0) + (isTrueEnding ? 8000 : 0) + (isNaichongDefeated ? 20000 : 0);
     var uidText = '------------';
     var rankText = '未上榜';
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       try {
         var submitMeta = {
           kills: eStats.kills,
-          timeSec: secInt,
-          victory: isVictory
+          timeSec: Math.round(elapsedSec * 10) / 10,
+          victory: effectiveVictory
         };
-        if (isTrueEnding) {
+        if (isNaichongDefeated) {
           submitMeta.trueEnding = true;
-          submitMeta.badge = '👑真结局';
+          submitMeta.naichongDefeated = true;
+          submitMeta.badge = '🌌噩梦弑神';
+        } else if (isTrueEnding) {
+          submitMeta.trueEnding = true;
+          submitMeta.badge = '🔥噩梦三兄弟';
         }
-        var res = global.PlayroomStore.submitScore('naiwa-trial', scoreVal, submitMeta);
+        var res = global.PlayroomStore.submitScore('naiwa-trial-nightmare', scoreVal, submitMeta);
         if (res && res.uid) uidText = res.uid;
-        if (res && res.rank > 0) rankText = '第 ' + res.rank + ' 名 (' + scoreVal + '分)';
-        else rankText = scoreVal + ' 分';
+        if (res && res.runRank > 0) rankText = '第 #' + res.runRank + ' 名';
+        else rankText = '未进前十 · ' + reportNumber.format(scoreVal) + ' 分';
       } catch (e) {}
     } else {
       rankText = scoreVal + ' 分';
     }
 
     if (dom.resultBadge) {
-      dom.resultBadge.className = 'brand-badge ' + (isVictory ? 'win-badge' : 'over-badge');
-      dom.resultBadge.textContent = isTrueEnding
-        ? '👑 真结局通关 · TRUE ENDING'
-        : (isVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败');
+      dom.resultBadge.className = 'brand-badge ' + (effectiveVictory ? 'win-badge' : 'over-badge');
+      dom.resultBadge.textContent = isNaichongDefeated
+        ? '🌌 噩梦弑神'
+        : (isHonorableNaichongLoss
+          ? '🔥 噩梦三兄弟'
+          : (isTrueEnding
+            ? '👑 真结局通关 · TRUE ENDING'
+            : (effectiveVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败')));
     }
     if (dom.resultTitle) {
-      dom.resultTitle.textContent = isTrueEnding
-        ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
-        : (isVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！');
+      dom.resultTitle.textContent = isNaichongDefeated
+        ? '🌌 不可思议！你亲手击穿了《奶蛙的试炼：噩梦难度》！！'
+        : (isHonorableNaichongLoss
+          ? '👑 三兄弟制霸 · 止步禁忌「奶虫」'
+          : (isTrueEnding
+            ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
+            : (effectiveVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！')));
     }
     if (dom.resultSub) {
-      dom.resultSub.textContent = isTrueEnding
-        ? '你识破了奶蛙十秒诈死陷阱，硬刚完全体狂暴音波与「牛来」「袋鼠」三兄弟合围，成就传奇真结局！'
-        : (isVictory
-          ? (eStats.earlyProvoked
-              ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
-              : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
-          : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！');
+      dom.resultSub.textContent = isNaichongDefeated
+        ? '「说实话，开发者设计黑紫奶虫二阶段时以为没人能活着走出去——但你用操作证明了什么叫真正的神！」'
+        : (isHonorableNaichongLoss
+          ? '你已完美击败完全体大笑奶蛙与「牛来」「袋鼠」三兄弟并直面禁忌隐藏 Boss「奶虫」，三兄弟通关成绩与排行榜荣誉完整保留！'
+          : (isTrueEnding
+            ? '你识破了奶蛙十秒诈死陷阱，硬刚完全体狂暴音波与「牛来」「袋鼠」三兄弟合围，成就传奇真结局！'
+            : (effectiveVictory
+              ? (eStats.earlyProvoked
+                  ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
+                  : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
+              : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！')));
     }
 
-    if (dom.finalTimeVal) dom.finalTimeVal.textContent = formatTime(elapsedSec);
+    if (dom.finalTimeVal) dom.finalTimeVal.textContent = elapsedSec.toFixed(1) + ' 秒';
     if (dom.finalLevelVal) dom.finalLevelVal.textContent = 'LV.' + (p ? p.level : 1);
-    if (dom.finalKillsVal) dom.finalKillsVal.textContent = String(eStats.kills);
-    if (dom.finalZodiacVal) dom.finalZodiacVal.textContent = eStats.zodiacDefeated + ' / 12';
-    if (dom.finalEasterVal) dom.finalEasterVal.textContent = eStats.easterDefeated + ' / 5';
+    if (dom.finalKillsVal) dom.finalKillsVal.textContent = reportNumber.format(eStats.kills);
+    if (dom.finalZodiacVal) dom.finalZodiacVal.textContent = runStats.bossesDefeated.zodiac + ' / 12';
+    if (dom.finalEasterVal) dom.finalEasterVal.textContent = reportNumber.format(runStats.bossesDefeated.neutral);
     if (dom.finalBestTimeVal) dom.finalBestTimeVal.textContent = formatTime(records.bestTime);
     if (dom.finalUidVal) dom.finalUidVal.textContent = uidText;
     if (dom.finalRankVal) dom.finalRankVal.textContent = rankText;
@@ -832,6 +1157,48 @@
     }
 
     if (dom.resultModal) dom.resultModal.classList.remove('hidden');
+  }
+
+  function renderNightmareReport(won) {
+    var world = global.NaiwaWorld;
+    if (world) runStats.milkCandiesEaten += world.getStats().milkCandiesCollected;
+    var bosses = runStats.bossesDefeated;
+    var brothers = Object.values(bosses.brothers).filter(Boolean).length;
+    var metrics = [
+      ['累计输出', reportNumber.format(runStats.totalDamageDealt)],
+      ['最高单击', reportNumber.format(runStats.maxSingleHit)],
+      ['累计承伤', reportNumber.format(runStats.totalDamageTaken)],
+      ['护盾格挡', reportNumber.format(runStats.shieldBlocks)],
+      ['拾取奶糖', reportNumber.format(runStats.milkCandiesEaten)],
+      ['圣羽奶鸽', bosses.naige ? '已击破' : '未击破'],
+      ['大笑奶蛙三兄弟', brothers + ' / 3'],
+      ['奶虫一阶段', bosses.naichongP1 ? '已击破' : '未击破'],
+      ['奶虫二阶段', bosses.naichongP2 ? '已击破' : (runStats.maxNaichongP2Ramp ? '交战中止' : '未交战')],
+      ['深渊狂暴峰值', runStats.maxNaichongP2Ramp ? runStats.maxNaichongP2Ramp.toFixed(2) + '×' : '—']
+    ];
+    dom.nightmareRunMetrics.replaceChildren();
+    metrics.forEach(function (metric) {
+      var row = document.createElement('div');
+      row.className = 'metric-row';
+      var label = document.createElement('span');
+      var value = document.createElement('strong');
+      label.textContent = metric[0];
+      value.textContent = metric[1];
+      row.append(label, value);
+      dom.nightmareRunMetrics.appendChild(row);
+    });
+    dom.nightmareWitness.classList.toggle('hidden', !runStats.allyDounaiWitnessed);
+    dom.nightmareHonor.classList.toggle('hidden', !won);
+    dom.nightmareHonorCode.textContent = won ? createNightmareHonorCode() : '';
+  }
+
+  function createNightmareHonorCode() {
+    var now = new Date();
+    var day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(function (part) {
+      return String(part).padStart(2, '0');
+    }).join('');
+    var entropy = global.crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase();
+    return 'NM-' + day + '-' + now.getTime().toString(36).toUpperCase() + '-' + entropy;
   }
 
   /* ========================================================================
@@ -852,23 +1219,67 @@
     var activeChests = (W && W.getActiveChests) ? W.getActiveChests() : [];
     var skillTargets = activeChests.length > 0 ? allEnemies.concat(activeChests) : allEnemies;
 
-    // 1) 更新主角移动 + 6 大自动技能（含自动割草、打破宝箱与敌人伤害触发）
-    if (S) {
-      S.update(dt, skillTargets, viewRect, elapsedSec, {
-        onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
-          if (enemy && enemy.isChest) {
-            if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
-            return;
-          }
-          if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
+    // 1) 更新主角移动与自动技能
+    var cfg = global.NaiwaConfig;
+    var web = cfg.NAICHONG.skills.milk_web;
+    var rooted = player.rootTimer > 0;
+    var slowFactor = 1;
+    if (player.milkWebSlowTimer > 0) slowFactor = web.slowFactor;
+    if (player.mudSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.niulai.mudSlowFactor);
+    if (player.dragonSlowTimer > 0) {
+      var dragon = cfg.ZODIAC_BOSSES.find(function (boss) { return boss.id === 'dragon'; });
+      slowFactor = Math.min(slowFactor, dragon.breath.slowFactor);
+    }
+    if (player.daishuSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.daishu.slowFactor);
+
+    S.update(dt, skillTargets, viewRect, elapsedSec, {
+      rooted: rooted,
+      invertMovement: player.invertControlTimer > 0,
+      slowFactor: slowFactor,
+      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
+        if (enemy && enemy.isChest) {
+          if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
+          return;
         }
-      });
+        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
+      }
+    });
+
+    if (state === 'victory' || state === 'gameover') return;
+    player.invertControlTimer = Math.max(0, (player.invertControlTimer || 0) - dt);
+    player.milkWebSlowTimer = Math.max(0, (player.milkWebSlowTimer || 0) - dt);
+    player.mudSlowTimer = Math.max(0, (player.mudSlowTimer || 0) - dt);
+    player.dragonSlowTimer = Math.max(0, (player.dragonSlowTimer || 0) - dt);
+    player.daishuSlowTimer = Math.max(0, (player.daishuSlowTimer || 0) - dt);
+    player.rootImmunityTimer = Math.max(0, (player.rootImmunityTimer || 0) - dt);
+    // 2) 更新敌人与场地技能
+    if (E) E.update(dt, elapsedSec, player, viewRect);
+    if (state === 'victory' || state === 'gameover') return;
+
+    if (rooted) {
+      player.rootTimer = Math.max(0, player.rootTimer - dt);
+      if (player.rootTimer <= 1e-9) {
+        player.rootTimer = 0;
+        player.rootImmunityTimer = Math.max(player.rootImmunityTimer, web.rootImmunity);
+      }
     }
 
-    // 2) 更新敌人波次、12 生肖 Boss、5 驻守彩蛋 Boss 与终极奶蛙 AI
-    if (E) {
-      E.update(dt, elapsedSec, player, viewRect);
+    // 2.5) 禁锢时丢弃外力，防止解禁后积累的推拉突然生效
+    if (rooted || player.rootTimer > 0) {
+      player.vx = 0;
+      player.vy = 0;
+      player.isMoving = false;
+    } else if (player.vortexPullX || player.vortexPullY) {
+      var pxVel = player.vortexPullX || 0;
+      var pyVel = player.vortexPullY || 0;
+      var pullMag = Math.hypot(pxVel, pyVel);
+      var pullScale = Math.min(1, 360 / pullMag);
+      player.x += pxVel * pullScale * dt;
+      player.y += pyVel * pullScale * dt;
+      if (W && W.resolveObstacleCollision) W.resolveObstacleCollision(player, player.radius);
     }
+    player.vortexPullX = 0;
+    player.vortexPullY = 0;
 
     // 3) 更新世界高草丛再生、固定宝箱阶段刷新、掉落物拾取、粒子与飘字对象池
     if (W) {
@@ -983,6 +1394,9 @@
     }
     if (dom.hudHpDelayed) dom.hudHpDelayed.style.width = hpPct.toFixed(1) + '%';
 
+    // 同步左侧满级黄框（主动 Lv.13 / 被动 Lv.7）与盟友豆奶阵亡粉色框
+    syncLeftHudSkillFrames(player);
+
     // 击杀与生肖击败统计
     var eStats = E ? E.getStats() : { kills: 0, zodiacDefeated: 0 };
     if (dom.hudKills) dom.hudKills.textContent = String(eStats.kills);
@@ -1005,14 +1419,28 @@
       dom.midBossBar.classList.add('hidden');
     }
 
-    // 终极 Boss 双阶段大血条 + 真·完全体三联紧凑副血条
+    // 终极 Boss 双阶段大血条 + 真·完全体三联紧凑副血条 + 隐藏禁忌 Boss「奶虫」无框血条
     var fBoss = E ? E.getFinalBoss() : null;
+    var ncBoss = (E && typeof E.getNaichong === 'function') ? E.getNaichong() : null;
     var tfState = E && E.getTrueFightState ? E.getTrueFightState() : null;
     var isFakeDeath = !!(tfState && tfState.state === 'fake_death');
     var isTrueBattleHud = !!(tfState && (tfState.state === 'true_battle' || tfState.state === 'revive_stance'));
 
-    if ((fBoss || isTrueBattleHud) && !isFakeDeath && dom.finalBossBar) {
+    if (ncBoss && !ncBoss.dead && dom.finalBossBar) {
+      if (global.NaiwaRenderer && typeof global.NaiwaRenderer.syncNaichongBossBar === 'function') {
+        global.NaiwaRenderer.syncNaichongBossBar(ncBoss);
+      } else {
+        dom.finalBossBar.classList.remove('hidden', 'phase-2');
+        dom.finalBossBar.classList.add('phase-3');
+        if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+        var ncPct = clamp((ncBoss.hp / Math.max(1, ncBoss.maxHp)) * 100, 0, 100);
+        if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = ncPct.toFixed(1) + '%';
+        if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = ncPct.toFixed(1) + '%';
+        if (dom.finalBossHpText) dom.finalBossHpText.textContent = Math.ceil(ncPct) + '%';
+      }
+    } else if ((fBoss || isTrueBattleHud) && !isFakeDeath && dom.finalBossBar) {
       dom.finalBossBar.classList.remove('hidden');
+      dom.finalBossBar.classList.toggle('phase-3', isTrueBattleHud);
       var fPct = fBoss ? clamp((fBoss.hp / Math.max(1, fBoss.maxHp)) * 100, 0, 100) : 0;
       if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = fPct.toFixed(1) + '%';
       if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = fPct.toFixed(1) + '%';
@@ -1066,12 +1494,12 @@
 
     // 活跃生肖与已激怒彩蛋 Boss 紧凑芯片栏（未激怒驻守彩蛋及三联兄弟不在额外芯片重复占格）
     if (dom.activeBossChips && E) {
-      var bosses = E.getActiveBosses();
+      var bosses = E.getBossHudEntries();
       var html = '';
       var chipCount = 0;
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
         var b = bosses[i];
-        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige' || b.bossCategory === 'brother') continue;
+        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige' || b.bossCategory === 'brother' || b.bossCategory === 'naichong') continue;
         if (b.bossCategory === 'easter' && b.peaceful) continue;
         chipCount++;
         var bp = clamp((b.hp / Math.max(1, b.maxHp)) * 100, 0, 100);
@@ -1084,21 +1512,6 @@
       dom.activeBossChips.innerHTML = html;
     }
 
-    // 同步彩蛋永久圣物 Buff 徽章栏
-    if (dom.hudRelicBadges) {
-      var relics = player.relics || [];
-      if (relics.length === 0) {
-        if (dom.hudRelicBadges.innerHTML !== '') dom.hudRelicBadges.innerHTML = '';
-      } else {
-        var rHtml = '';
-        for (var ri = 0; ri < relics.length; ri++) {
-          var rel = relics[ri];
-          rHtml += '<span class="relic-badge-pill" title="' + escapeHtml(rel.desc || rel.name) + '">' +
-            escapeHtml(rel.badgeText || ((rel.icon || '✨') + ' ' + rel.name)) + '</span>';
-        }
-        if (dom.hudRelicBadges.innerHTML !== rHtml) dom.hudRelicBadges.innerHTML = rHtml;
-      }
-    }
   }
 
   /* ========================================================================
@@ -1132,14 +1545,14 @@
     minimapCtx.lineWidth = 1;
     minimapCtx.strokeRect(camMx, camMy, camMw, camMh);
 
-    // 0) 东北「大笑奶蛙领地」边界与未开宝箱方框标记
+    // 0) 沉睡时标记东北领地，苏醒后只追踪真实实体。
     var terr = W && W.getBossTerritory ? W.getBossTerritory() : null;
-    if (terr) {
+    if (terr && W.isFinalBossSleeping()) {
       var tx = (terr.x / worldW) * mw;
       var ty = (terr.y / worldH) * mh;
       var tr = Math.max(5, ((terr.radius || 560) / worldW) * mw);
       minimapCtx.save();
-      minimapCtx.strokeStyle = terr.awakened ? 'rgba(255, 77, 95, 0.65)' : 'rgba(250, 204, 21, 0.55)';
+      minimapCtx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
       minimapCtx.lineWidth = 1.2;
       minimapCtx.setLineDash([2.5, 2]);
       minimapCtx.beginPath();
@@ -1169,6 +1582,7 @@
     for (var i = 0; i < bosses.length; i++) {
       var b = bosses[i];
       if (!b || b.dead) continue;
+      if (b.bossCategory === 'naichong') continue;
       if (b.bossCategory === 'final') finalList.push(b);
       else if (b.bossCategory === 'easter') easterList.push(b);
       else zodiacList.push(b);
@@ -1221,14 +1635,19 @@
       minimapCtx.stroke();
     }
 
-    // 3.5) 终极 Boss 二/三阶段战术反击道具：金星标记
-    var cItems = (E && E.getCounterItems) ? E.getCounterItems() : [];
-    for (var cik = 0; cik < cItems.length; cik++) {
-      var cit = cItems[cik];
-      var cix = clamp((cit.x / worldW) * mw, 3, mw - 3);
-      var ciy = clamp((cit.y / worldH) * mh, 3, mh - 3);
-      minimapCtx.fillStyle = '#FACC15';
-      minimapCtx.fillRect(cix - 2.4, ciy - 2.4, 4.8, 4.8);
+    var eCandies = (E && E.getCandies) ? E.getCandies() : [];
+    var wCandies = (W && W.getMilkCandies) ? W.getMilkCandies() : [];
+    var candies = wCandies.length > 0 ? eCandies.concat(wCandies) : eCandies;
+    for (var ci = 0; ci < candies.length; ci++) {
+      var candy = candies[ci];
+      var cx = clamp((candy.x / worldW) * mw, 5, mw - 5);
+      var cy = clamp((candy.y / worldH) * mh, 5, mh - 5);
+      minimapCtx.fillStyle = '#FB9DBB';
+      minimapCtx.fillRect(cx - 4.5, cy - 1.5, 9, 3);
+      minimapCtx.fillStyle = '#FFF2A3';
+      minimapCtx.beginPath();
+      minimapCtx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      minimapCtx.fill();
     }
 
     // 4) 主角：亮绿点（置顶绘制确保始终清晰可见）
@@ -1317,23 +1736,27 @@
         if (ab.bossCategory === 'easter' && ab.peaceful) continue;
         indicatorBosses.push(ab);
       }
-      var cItemsInd = E.getCounterItems ? E.getCounterItems() : [];
-      for (var ciInd = 0; ciInd < cItemsInd.length; ciInd++) {
+      var eIndCandies = (E && E.getCandies) ? E.getCandies() : [];
+      var wIndCandies = (W && W.getMilkCandies) ? W.getMilkCandies() : [];
+      var candies = wIndCandies.length > 0 ? eIndCandies.concat(wIndCandies) : eIndCandies;
+      for (var ci = 0; ci < candies.length; ci++) {
         indicatorBosses.push({
-          x: cItemsInd[ciInd].x,
-          y: cItemsInd[ciInd].y,
-          bossCategory: 'counter',
-          shortName: '⭐反击',
-          dead: false
+          x: candies[ci].x,
+          y: candies[ci].y,
+          bossCategory: 'candy',
+          shortName: '🍬奶糖'
         });
       }
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
     }
 
-    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角 & 完全体金红暗角（静态离屏缓存渐变，移动端防发烫）
+    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角 & 完全体金红暗角 & 奶虫禁忌暗紫金暗角（静态离屏缓存渐变，移动端防发烫）
     if (R && E && state !== 'menu') {
       var tfSt = E.getTrueFightState ? E.getTrueFightState() : null;
-      if (tfSt && (tfSt.state === 'true_battle' || tfSt.state === 'revive_stance') && R.drawTrueBattleVignette) {
+      if (E.isNaichongActive && E.isNaichongActive() && R.drawNaichongVignette) {
+        var wormBoss = E.getNaichong();
+        R.drawNaichongVignette(ctx, viewW, viewH, visualTime, wormBoss && (wormBoss.phase === 2 || wormBoss.abyssTransition > 0));
+      } else if (tfSt && (tfSt.state === 'true_battle' || tfSt.state === 'revive_stance') && R.drawTrueBattleVignette) {
         R.drawTrueBattleVignette(ctx, viewW, viewH, visualTime);
       } else if (R.drawPhase2Vignette && E.getFinalBossState) {
         var fState = E.getFinalBossState();
@@ -1429,7 +1852,11 @@
         var ampV = (global.NaiwaAudio && global.NaiwaAudio.getFinaleLaughAmplitude)
           ? global.NaiwaAudio.getFinaleLaughAmplitude()
           : 0.65;
-        R.drawVictoryLaughingStickman(vCtx, vw, vh, visualTime, ampV);
+        if (nightmareVictoryAt !== null) {
+          drawNightmareFireworks(vCtx, vw, vh, visualTime - nightmareVictoryAt);
+        } else {
+          R.drawVictoryLaughingStickman(vCtx, vw, vh, visualTime, ampV);
+        }
         vCtx.restore();
       }
     }
@@ -1438,6 +1865,31 @@
   /* ========================================================================
      7. 固定步长 RAF 主循环（锁定上限 60 FPS，防 120Hz 高刷空耗与发热）
      ======================================================================== */
+  function drawNightmareFireworks(ctx, width, height, elapsed) {
+    ctx.fillStyle = '#110819';
+    ctx.fillRect(0, 0, width, height);
+    for (var burst = 0; burst < 4; burst++) {
+      var t = ((Math.max(0, elapsed) + burst * 0.37) % 1.7) / 1.7;
+      var stage = 0.25 + ((burst * 0.39) % 0.56);
+      var centerX = width * stage;
+      var centerY = height * (0.32 + (burst % 3) * 0.12);
+      ctx.globalAlpha = Math.pow(1 - t, 0.6);
+      for (var spark = 0; spark < 20; spark++) {
+        var angle = spark * Math.PI / 10 + burst * 0.67;
+        var reach = (26 + (spark % 5) * 6) * t;
+        var dx = Math.cos(angle) * reach;
+        var dy = Math.sin(angle) * reach;
+        ctx.strokeStyle = spark % 3 === 0 ? '#ffd278' : (spark % 3 === 1 ? '#e879f9' : '#8555ef');
+        ctx.lineWidth = spark % 4 === 0 ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(centerX + dx * 0.76, centerY + dy * 0.76 + t * t * 26);
+        ctx.lineTo(centerX + dx, centerY + dy + t * t * 30);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function mainLoop(ts) {
     if (isPageHidden || document.hidden) {
       rafId = 0;
@@ -1507,6 +1959,8 @@
     pauseGame: pauseGame,
     resumeGame: resumeGame,
     backToMenu: backToMenu,
+    showRelicBadge: showRelicBadge,
+    syncLeftHudSkillFrames: syncLeftHudSkillFrames,
     getState: function () { return state; },
     getElapsedSec: function () { return elapsedSec; }
   };

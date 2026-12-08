@@ -12,6 +12,7 @@
   var TWO_PI = Math.PI * 2;
   var trueBattleVignetteCanvas = null;
   var naichongVignetteCanvas = null;
+  var abyssVignetteCanvas = null;
   var smallPoopCanvas = null;
   var candyCanvas = null;
   var naichongBarActive = false;
@@ -1305,6 +1306,73 @@
      3. 极简黑色线条火柴人主角（缩小约 28% 更利落 + attackAnim 技能动作联动）
         支持 player.attackAnim = { type: 'slash'|'throw'|'cast'|'spin', timer, duration, angle, color, sweepDir }
      ======================================================================== */
+  function drawPlayerGroundStatus(ctx, player, time) {
+    if (player.mudSlowTimer > 0) {
+      ctx.fillStyle = 'rgba(75, 39, 24, 0.86)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 26, 9, 0, 0, TWO_PI);
+      ctx.fill();
+      for (var i = 0; i < 7; i++) {
+        var x = (i - 3) * 7;
+        var rise = (time * 1.55 + i * 0.37) % 1;
+        ctx.fillStyle = i % 2 ? '#A06B48' : '#663D2B';
+        ctx.beginPath();
+        ctx.arc(x, 18 + Math.sin(i * 2.4) * 3 - rise * 8, 1 + rise * 2, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+    if (player.dragonSlowTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 163, 59, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 25 + Math.sin(time * 12) * 2, 9, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.strokeStyle = '#FFE9A5';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+
+  function drawPlayerControlStatus(ctx, player, time) {
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (player.mudSlowTimer > 0) {
+      ctx.fillStyle = '#4A271B';
+      ctx.fillRect(-23, 26, 46, 15);
+      ctx.fillStyle = '#FFEDD5';
+      ctx.fillText('🟤泥潭', 0, 34);
+    }
+    if (player.rootTimer > 0) {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (var i = 0; i < 5; i++) {
+        var y = -16 + i * 7;
+        var sway = Math.sin(time * 9 + i) * 2;
+        ctx.moveTo(-17 + sway, y - 6);
+        ctx.bezierCurveTo(-7, y + 12, 9, y - 8, 17 + sway, y + 4);
+        ctx.moveTo(14 - sway, y - 9);
+        ctx.quadraticCurveTo(8, y + 5, -15 - sway, y + 7);
+      }
+      ctx.strokeStyle = 'rgba(122, 96, 142, 0.72)';
+      ctx.lineWidth = 4.4;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFCF3';
+      ctx.lineWidth = 2.3;
+      ctx.stroke();
+
+      var tagY = player.invertControlTimer > 0 ? -71 : -45;
+      ctx.fillStyle = '#30263C';
+      ctx.fillRect(-24, tagY - 8, 48, 16);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('🕸️禁锢', 0, tagY);
+    }
+    ctx.restore();
+  }
+
   function drawPlayer(ctx, player, time) {
     var x = player.x;
     var y = player.y;
@@ -1332,6 +1400,8 @@
 
     ctx.save();
     ctx.translate(x, y);
+
+    drawPlayerGroundStatus(ctx, player, time);
 
     // 奶鸽专属「圣羽庇护」每 7 秒柔和金白圣羽治疗光环
     if ((player.holyFeatherWaveTimer || 0) > 0) {
@@ -1802,6 +1872,7 @@
       ctx.fillText('🌀反向', 0, invTagY + 0.5);
       ctx.restore();
     }
+    if (player.rootTimer > 0 || player.mudSlowTimer > 0) drawPlayerControlStatus(ctx, player, time);
 
     ctx.restore();
   }
@@ -1955,6 +2026,7 @@
   var dounaiSpriteCache = {};
   var poisonWormCache = {};
   var naichongSpriteCache = {};
+  var abyssNaichongSpriteCache = {};
   var naichongVisScalesBuf = [];
   var fangOrbSpriteCache = {};
   var wormPoolSpriteCache = {};
@@ -4092,7 +4164,7 @@
   function drawEasterShape(ctx, id, r, time, facing, boss) {
     var isAlly = !!(boss && boss.isAllyDounai);
     var isRollingNaidan = !!(id === 'naidan' && boss && (boss.naidanRolling === true || boss.state === 'bull_roll' || boss.state === 'rolling'));
-    var bob = isRollingNaidan ? 0 : Math.sin(time * 6.5) * (r * 0.07);
+    var bob = isRollingNaidan || (boss && boss.roosterEggLocked) ? 0 : Math.sin(time * 6.5) * (r * 0.07);
 
     ctx.save();
     ctx.translate(0, bob);
@@ -5104,6 +5176,36 @@
     ctx.restore();
   }
 
+  function drawFullFusionAura(ctx, radius, stacks, time) {
+    ctx.save();
+    var spin = time * (1.5 + stacks * 0.75);
+    for (var i = 0; i < stacks; i++) {
+      var spread = radius * (1.04 + i * 0.095);
+      var angle = spin + i * 1.28;
+      ctx.beginPath();
+      ctx.ellipse(0, radius * 0.76, spread, spread * 0.34, 0, angle, angle + 4.6);
+      ctx.strokeStyle = '#9B243E';
+      ctx.globalAlpha = 0.36 + stacks * 0.105;
+      ctx.lineWidth = 4 + stacks * 0.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, radius * 0.76, spread + 2, spread * 0.34, 0, angle, angle + 2.2);
+      ctx.strokeStyle = '#E4A347';
+      ctx.lineWidth = 2.7;
+      ctx.stroke();
+    }
+    for (var j = 0; j < stacks * 4; j++) {
+      var rise = (time * (0.7 + stacks * 0.12) + j * 0.19) % 1;
+      var sparkAngle = spin * 0.7 + j * 2.4;
+      var x = Math.cos(sparkAngle) * radius * (1.02 + rise * 0.4);
+      var y = radius * (0.77 + Math.sin(sparkAngle) * 0.34 - rise * 1.08);
+      ctx.globalAlpha = 1 - rise;
+      ctx.fillStyle = j % 2 ? '#FBC35B' : '#FF5D64';
+      ctx.fillRect(x, y, 2 + stacks * 0.3, 3 + stacks * 0.9);
+    }
+    ctx.restore();
+  }
+
   function drawFinalBoss(ctx, boss, time) {
     var x = boss.x;
     var y = boss.y;
@@ -5267,6 +5369,7 @@
       ctx.save();
       ctx.translate(x, y);
       drawGroundShadow(ctx, 0, r * 0.88, r * 1.04, r * 0.42, 0.39);
+      if (isPhase3 && boss.fullFusionStacks > 0) drawFullFusionAura(ctx, r, boss.fullFusionStacks, time);
 
       var aura = 1 - Math.min(1, Math.abs(tilt) / 1.43);
       var auraRadius = r * (1.56 + Math.sin(time * 8) * 0.09 + mp3Amp * 0.12);
@@ -6554,6 +6657,33 @@
     ctx.restore();
   }
 
+  function drawReflectFlash(ctx, x, y, radius, timer) {
+    if (!(timer > 0)) return;
+    var alpha = Math.min(1, timer / 0.25);
+    var outer = radius * (1.55 + (1 - alpha) * 0.55);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for (var i = 0; i < 32; i++) {
+      var angle = i * TWO_PI / 32;
+      var r = i % 2 ? outer * 0.72 : outer;
+      var px = Math.cos(angle) * r;
+      var py = Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#A855F7';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.strokeStyle = '#FAF1FF';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawSigmaReflectOverlay(ctx, boss, time) {
     if (!boss) return;
     var tele = boss.reflectTelegraphTimer || 0;
@@ -6706,6 +6836,200 @@
     warm: '#E89B1E',
     deep: '#C47310'
   };
+
+  var ABYSS_NAICHONG_CLAY = {
+    hi: '#554464',
+    mid: '#34233e',
+    warm: '#2a0e45',
+    deep: '#11041d'
+  };
+
+  function strokeAbyssLightning(ctx, width) {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.30)';
+    ctx.lineWidth = width * 4;
+    ctx.stroke();
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = width * 1.8;
+    ctx.stroke();
+    ctx.strokeStyle = '#e879f9';
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  function drawAbyssNaichongShell(ctx, r, isHead, isTail) {
+    ctx.fillStyle = clayGrad(ctx, 0, 0, r * 1.12, ABYSS_NAICHONG_CLAY);
+    ctx.strokeStyle = '#130a1b';
+    ctx.lineWidth = r * 0.042;
+    ctx.beginPath();
+    ctx.ellipse(isTail ? -r * 0.10 : 0, 0, r * (isTail ? 1.10 : 0.98), r * 0.98, 0, 0, TWO_PI);
+    ctx.fill();
+    ctx.stroke();
+
+    var belly = ctx.createRadialGradient(r * 0.17, r * 0.34, 1, r * 0.17, r * 0.40, r * 0.60);
+    belly.addColorStop(0, '#4d4057');
+    belly.addColorStop(1, 'rgba(51, 35, 62, 0)');
+    ctx.fillStyle = belly;
+    ctx.beginPath();
+    ctx.ellipse(r * 0.16, r * 0.37, r * 0.58, r * 0.47, 0.18, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.36, -r * 0.89);
+    ctx.lineTo(-r * 0.29, -r * 0.68);
+    ctx.lineTo(-r * 0.43, -r * 0.49);
+    ctx.lineTo(-r * 0.35, -r * 0.33);
+    ctx.lineTo(-r * 0.49, -r * 0.13);
+    ctx.lineTo(-r * 0.44, r * 0.06);
+    ctx.moveTo(-r * 0.43, -r * 0.49);
+    ctx.lineTo(-r * 0.61, -r * 0.52);
+    ctx.lineTo(-r * 0.73, -r * 0.65);
+    ctx.moveTo(-r * 0.49, -r * 0.13);
+    ctx.lineTo(-r * 0.65, -r * 0.08);
+    ctx.lineTo(-r * 0.74, r * 0.13);
+    ctx.moveTo(r * 0.24, -r * 0.91);
+    ctx.lineTo(r * 0.18, -r * 0.67);
+    ctx.lineTo(r * 0.33, -r * 0.53);
+    ctx.lineTo(r * 0.26, -r * 0.37);
+    strokeAbyssLightning(ctx, r * 0.018);
+    if (!isHead) return;
+
+    for (var side = -1; side <= 1; side += 2) {
+      ctx.save();
+      ctx.scale(side, 1);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.14, -r * 0.18);
+      ctx.quadraticCurveTo(r * 0.34, -r * 0.51, r * 0.71, -r * 0.43);
+      ctx.quadraticCurveTo(r * 0.63, r * 0.05, r * 0.30, -r * 0.04);
+      ctx.quadraticCurveTo(r * 0.19, -r * 0.08, r * 0.14, -r * 0.18);
+      ctx.closePath();
+      ctx.strokeStyle = '#21091e';
+      ctx.lineWidth = r * 0.095;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 44, 99, 0.32)';
+      ctx.lineWidth = r * 0.045;
+      ctx.stroke();
+      var iris = ctx.createRadialGradient(r * 0.40, -r * 0.23, 1, r * 0.43, -r * 0.24, r * 0.31);
+      iris.addColorStop(0, '#fff0f8');
+      iris.addColorStop(0.20, '#ffb2dc');
+      iris.addColorStop(0.50, '#fb3768');
+      iris.addColorStop(1, '#940f44');
+      ctx.fillStyle = iris;
+      ctx.fill();
+      ctx.fillStyle = '#fff4fc';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.43, -r * 0.25, r * 0.023, r * 0.081, 0.22, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.strokeStyle = '#160820';
+    ctx.lineWidth = r * 0.044;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.43, r * 0.31);
+    ctx.quadraticCurveTo(0, r * 0.69, r * 0.43, r * 0.29);
+    ctx.stroke();
+    for (var fang = -1; fang <= 1; fang += 2) {
+      ctx.save();
+      ctx.scale(fang, 1);
+      ctx.fillStyle = '#362542';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.32, r * 0.35);
+      ctx.quadraticCurveTo(r * 0.55, r * 0.18, r * 0.47, r * 0.49);
+      ctx.quadraticCurveTo(r * 0.42, r * 0.66, r * 0.29, r * 0.71);
+      ctx.quadraticCurveTo(r * 0.37, r * 0.53, r * 0.32, r * 0.35);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function getAbyssNaichongSprites() {
+    var cache = abyssNaichongSpriteCache;
+    if (cache.ready) return cache;
+    if (typeof document === 'undefined') return null;
+    cache.baseR = 96;
+    cache.legLenC = 64;
+    cache.body = getCachedOffscreen(cache, 'body', 116, function (ctx) {
+      drawAbyssNaichongShell(ctx, cache.baseR, false, false);
+    });
+    cache.tail = getCachedOffscreen(cache, 'tail', 128, function (ctx) {
+      drawAbyssNaichongShell(ctx, cache.baseR, false, true);
+    });
+    cache.head = getCachedOffscreen(cache, 'head', 110, function (ctx) {
+      drawAbyssNaichongShell(ctx, cache.baseR, true, false);
+    });
+    cache.leg = getCachedOffscreen(cache, 'leg', 96, function (ctx) {
+      ctx.fillStyle = clayGrad(ctx, 32, -5, 65, ABYSS_NAICHONG_CLAY);
+      ctx.strokeStyle = '#12081d';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-12, -14);
+      ctx.quadraticCurveTo(51, -21, 65, -5);
+      ctx.quadraticCurveTo(83, 1, 84, 23);
+      ctx.quadraticCurveTo(65, 16, 62, 9);
+      ctx.quadraticCurveTo(28, 22, -12, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+    cache.abyss = true;
+    cache.ready = true;
+    return cache;
+  }
+
+  function drawAbyssNaichongHead(ctx, head, time, visScale, charge, flash, cache) {
+    var r = (head.radius || 102) * visScale;
+    if (r <= 4) return;
+    ctx.save();
+    ctx.translate(head.x, head.y + Math.sin(time * 9.5) * r * 0.04);
+    ctx.rotate(Math.cos(head.angle || 0) * 0.17);
+    var flicker = Math.floor(time * 24);
+    for (var side = -1; side <= 1; side += 2) {
+      var sway = Math.sin(time * 7.5 + side) * r * 0.08;
+      var tipX = side * r * 0.99 + sway;
+      var tipY = -r * 1.33 + side * sway * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.35, -r * 0.75);
+      ctx.bezierCurveTo(side * r * 0.44, -r * 1.65, side * r * 0.87, -r * 1.75, tipX, tipY);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#5b3b71';
+      ctx.lineWidth = r * 0.17;
+      ctx.stroke();
+      ctx.strokeStyle = '#21142d';
+      ctx.lineWidth = r * 0.12;
+      ctx.stroke();
+      ctx.fillStyle = '#a84972';
+      ctx.beginPath();
+      ctx.ellipse(tipX, tipY, r * 0.072, r * 0.12, -side * 0.30, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      for (var i = 1; i <= 5; i++) {
+        var offset = Math.sin(flicker * 1.81 + i * 2.77 + side);
+        ctx.lineTo(tipX + side * r * (i * 0.14 + offset * 0.11), tipY - r * (i * 0.15));
+      }
+      ctx.moveTo(tipX + side * r * 0.36, tipY - r * 0.45);
+      ctx.lineTo(tipX + side * r * 0.57, tipY - r * 0.48);
+      ctx.lineTo(tipX + side * r * 0.69, tipY - r * 0.62);
+      strokeAbyssLightning(ctx, r * (0.014 + charge * 0.009));
+    }
+    if (cache && cache.head) {
+      var half = cache.head.half * r / cache.baseR;
+      ctx.drawImage(cache.head.canvas, -half, -half, half * 2, half * 2);
+    } else {
+      drawAbyssNaichongShell(ctx, r, true, false);
+    }
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(216, 104, 255, ' + Math.min(0.22, flash * 1.8) + ')';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.94, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // 奶虫离屏静态粘土贴图缓存（体节 / 尾节 / 棕爪腿 / 金紫棱镜反伤光晕），
   // 将 14 节 × 24 足每帧数十次径向/线性渐变分配压降到零，稳住 60 FPS 不发烫
@@ -7101,6 +7425,7 @@
 
     var cache = ncCache || getNaichongCachedSprites();
     var sp = cache ? (isTail ? cache.tail : cache.body) : null;
+    var abyss = !!(cache && cache.abyss);
     if (sp && sp.canvas) {
       var sc = r / cache.baseR;
       var dh = sp.half * sc;
@@ -7114,7 +7439,7 @@
     }
 
     // 狂乱态（<50% HP）体节脊线淡淡金紫脉动流纹
-    if (isFrenzy) {
+    if (isFrenzy && !abyss) {
       ctx.fillStyle = 'rgba(254, 240, 138, ' + (0.20 + 0.14 * Math.sin(time * 14 - idx * 0.7)).toFixed(2) + ')';
       ctx.beginPath();
       ctx.ellipse(0, -r * 0.22, r * 0.32, r * 0.16, 0, 0, TWO_PI);
@@ -7124,7 +7449,8 @@
     // 无敌反伤冲锋蓄力期：浑身蓄能金紫亮光脉动
     if (isDashWindup) {
       var cPulse = 0.5 + 0.5 * Math.sin(time * 28 - idx * 0.5);
-      ctx.fillStyle = 'rgba(253, 224, 71, ' + (0.24 + cPulse * 0.28).toFixed(2) + ')';
+      ctx.fillStyle = abyss ? 'rgba(168, 85, 247, ' + (0.13 + cPulse * 0.20).toFixed(2) + ')'
+        : 'rgba(253, 224, 71, ' + (0.24 + cPulse * 0.28).toFixed(2) + ')';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.98, 0, TWO_PI);
       ctx.fill();
@@ -7138,7 +7464,8 @@
     // 受击闪白
     var segFlash = Math.max(seg.hitFlash || 0, globalFlash || 0);
     if (segFlash > 0 && !isDashing) {
-      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.62, segFlash * 4.5).toFixed(2) + ')';
+      ctx.fillStyle = abyss ? 'rgba(216, 104, 255, ' + Math.min(0.22, segFlash * 1.8).toFixed(2) + ')'
+        : 'rgba(255, 255, 255, ' + Math.min(0.62, segFlash * 4.5).toFixed(2) + ')';
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.02, 0, TWO_PI);
       ctx.fill();
@@ -7497,7 +7824,13 @@
       naichongVisScalesBuf[si] = vs;
     }
 
-    var ncCache = getNaichongCachedSprites();
+    var transition = boss.abyssTransition > 0;
+    var abyss = boss.phase === 2 || (transition && boss.abyssTransition < 1.65);
+    var ncCache = abyss ? getAbyssNaichongSprites() : getNaichongCachedSprites();
+    if (transition) {
+      ctx.save();
+      ctx.translate(Math.sin(t * 61) * 7, Math.sin(t * 47) * 5);
+    }
 
     // 1.5) 无敌反伤冲锋蓄力期：地面金紫宽轨道预警线（若未由独立 telegraph 抑制则直接绘于最底层）
     if (isDashWindup && !boss.skipBuiltInDashTrack && segs[0] && naichongVisScalesBuf[0] > 0.1) {
@@ -7580,12 +7913,31 @@
     for (var bi = total - 1; bi >= 1; bi--) {
       if (naichongVisScalesBuf[bi] <= 0.05) continue;
       drawNaichongBodySegment(ctx, segs[bi], bi, total, t, naichongVisScalesBuf[bi], isFrenzy, tailCharge, globalFlash, ncCache, isDashing, isDashWindup);
+      if (abyss) {
+        var sparkProgress = (t * 0.76 + bi * 0.37) % 1;
+        var sparkAngle = bi * 2.39 + t * 0.38;
+        var sparkDistance = segs[bi].radius * (1.06 + 0.75 * sparkProgress);
+        var sparkX = segs[bi].x + Math.cos(sparkAngle) * sparkDistance;
+        var sparkY = segs[bi].y + Math.sin(sparkAngle) * sparkDistance;
+        ctx.save();
+        ctx.globalAlpha *= Math.sin(sparkProgress * Math.PI) * 0.7;
+        ctx.fillStyle = bi % 3 === 0 ? '#e879f9' : '#a855f7';
+        ctx.translate(sparkX, sparkY);
+        ctx.rotate(sparkAngle);
+        ctx.fillRect(-2, -2, 4, 4);
+        ctx.restore();
+      }
     }
 
     // 5) Pass 3：最后绘制长颈头部与双触角（置顶无穿帮）
     if (naichongVisScalesBuf[0] > 0.05) {
       var neckSeg = (total > 1 && naichongVisScalesBuf[1] > 0.15) ? segs[1] : null;
-      drawNaichongHead(ctx, segs[0], neckSeg, t, naichongVisScalesBuf[0], antennaCharge, isFrenzy, globalFlash, isDashing, isDashWindup);
+      if (abyss) {
+        drawAbyssNaichongHead(ctx, segs[0], t, naichongVisScalesBuf[0], antennaCharge,
+          isDashing ? 0 : Math.max(segs[0].hitFlash || 0, globalFlash), ncCache);
+      } else {
+        drawNaichongHead(ctx, segs[0], neckSeg, t, naichongVisScalesBuf[0], antennaCharge, isFrenzy, globalFlash, isDashing, isDashWindup);
+      }
     }
 
     // 6) Pass 4：无敌反伤冲锋期，整条超长虫身（含头部）覆盖刺目金紫棱镜反伤装甲光膜 + 🛡️无敌反伤标签
@@ -7598,6 +7950,8 @@
         drawNaichongInvulnBadge(ctx, segs[0].x, segs[0].y, (segs[0].radius || boss.headRadius || 102) * naichongVisScalesBuf[0], t);
       }
     }
+    if (segs[0]) drawReflectFlash(ctx, segs[0].x, segs[0].y, segs[0].radius, boss.reflectFlashTimer);
+    if (transition) ctx.restore();
   }
 
   function drawBoss(ctx, boss, time) {
@@ -7695,6 +8049,7 @@
     ctx.restore();
 
     drawSigmaReflectOverlay(ctx, boss, time);
+    drawReflectFlash(ctx, 0, -jumpZ, r, boss.reflectFlashTimer);
     if (!isAlly && (boss.naichaBuffTimer || 0) > 0) drawNaichaBuffOverlay(ctx, boss, time);
     if ((boss.sprintDrTimer || 0) > 0) drawSprintDrShield(ctx, boss, r, time);
     drawFrenzyOverlay(ctx, boss, time);
@@ -7751,6 +8106,13 @@
       ctx.fillRect(-barW * 0.5, barY, barW, barH);
       ctx.fillStyle = isEaster ? '#FACC15' : '#EF4444';
       ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+      if (boss.roosterEggLocked) {
+        ctx.font = '700 11px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#FEF08A';
+        ctx.fillText('沉睡', 0, barY - 3);
+      }
     }
 
     ctx.restore();
@@ -8105,6 +8467,72 @@
       ctx.beginPath();
       ctx.arc(wave.x, wave.y, wave.radius - 18, 0, TWO_PI);
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawDragonBeam(ctx, beam, time) {
+    var length = beam.length;
+    var width = beam.width;
+    ctx.save();
+    ctx.translate(beam.x, beam.y);
+    if (beam.warnTimer > 0) {
+      var first = Math.min(beam.startAngle, beam.endAngle);
+      var end = first + beam.arc;
+      var warn = 1 - beam.warnTimer / beam.warnTotal;
+      ctx.fillStyle = 'rgba(244, 74, 27, ' + (0.14 + warn * 0.16) + ')';
+      ctx.strokeStyle = '#F69C51';
+      ctx.lineWidth = Math.max(2, width * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, length, first, end);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#FFCE85';
+      ctx.lineWidth = Math.max(1, width * 0.045);
+      ctx.beginPath();
+      ctx.arc(0, 0, length + width * 0.5, first, end);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    ctx.rotate(beam.curAngle);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(length, 0);
+    ctx.strokeStyle = 'rgba(211, 30, 37, 0.55)';
+    ctx.lineWidth = width * 1.30;
+    ctx.stroke();
+    ctx.strokeStyle = '#F04723';
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFC150';
+    ctx.lineWidth = width * 0.72;
+    ctx.stroke();
+    ctx.strokeStyle = '#FFF7D1';
+    ctx.lineWidth = width * (0.32 + Math.sin(time * 29) * 0.05);
+    ctx.stroke();
+
+    var mouth = beam.owner.radius * 0.8;
+    var pulse = 0.9 + Math.sin(time * 23) * 0.1;
+    ctx.lineWidth = width * 0.11;
+    ctx.strokeStyle = '#FB923C';
+    ctx.beginPath();
+    ctx.ellipse(mouth, 0, width * 0.39, width * 0.71 * pulse, 0, 0, TWO_PI);
+    ctx.stroke();
+    ctx.lineWidth = width * 0.055;
+    ctx.strokeStyle = '#FFF4B9';
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFE182';
+    for (var i = 0; i < 16; i++) {
+      var progress = (time * (0.85 + (i % 4) * 0.14) + i * 0.13) % 1;
+      var sparkY = Math.sin(i * 2.6 + progress * 6) * width * (0.37 + progress * 0.55);
+      ctx.globalAlpha = 1 - progress * 0.79;
+      ctx.fillRect(length * progress, sparkY, 5 + width * 0.14, 2 + width * 0.028);
     }
     ctx.restore();
   }
@@ -9752,7 +10180,8 @@
     if (nameEl) nameEl.textContent = isFrenzy ? '🐛 禁忌狂乱：奶虫' : '🐛 禁忌终极 Boss：奶虫';
     if (badgeEl) {
       badgeEl.className = 'boss-phase-badge phase-2';
-      badgeEl.textContent = isFrenzy ? '狂乱暴走 · 触角超载' : '禁忌降临 · 遮天巨虫';
+      badgeEl.textContent = boss.abyssTransition > 0 ? '深渊裂变' : (boss.phase === 2
+        ? '二阶段 · 深渊奶虫' : (isFrenzy ? '狂乱暴走 · 触角超载' : '禁忌降临 · 遮天巨虫'));
     }
     if (hpFillEl) hpFillEl.style.width = hpPct.toFixed(1) + '%';
     if (hpDelEl) hpDelEl.style.width = hpPct.toFixed(1) + '%';
@@ -9764,6 +10193,9 @@
       if (emergeProg < 1) {
         rageFill.style.width = Math.round(emergeProg * 100) + '%';
         rageLabel.textContent = '🕳️ 破土钻出中';
+      } else if (boss.phase === 2) {
+        rageFill.style.width = Math.round(((boss.freqMult || 1) - 1) / 0.96 * 100) + '%';
+        rageLabel.textContent = '深渊狂暴 ' + (boss.freqMult || 1).toFixed(2) + '×';
       } else {
         rageFill.style.width = isFrenzy ? '100%' : '65%';
         rageLabel.textContent = isFrenzy ? '⚡ 3~4技能狂乱并发' : '🐛 遮天巨虫禁忌压制';
@@ -9903,8 +10335,9 @@
     ctx.restore();
   }
 
-  function drawNaichongVignette(ctx, viewW, viewH, time) {
-    if (!naichongVignetteCanvas && typeof document !== 'undefined') {
+  function drawNaichongVignette(ctx, viewW, viewH, time, abyss) {
+    var vignette = abyss ? abyssVignetteCanvas : naichongVignetteCanvas;
+    if (!vignette && typeof document !== 'undefined') {
       var nc = document.createElement('canvas');
       nc.width = 256;
       nc.height = 256;
@@ -9912,19 +10345,21 @@
       if (nctx) {
         var ng = nctx.createRadialGradient(128, 128, 72, 128, 128, 148);
         ng.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        ng.addColorStop(0.68, 'rgba(76, 29, 149, 0.24)');
-        ng.addColorStop(0.88, 'rgba(161, 98, 7, 0.42)');
-        ng.addColorStop(1, 'rgba(30, 10, 48, 0.68)');
+        ng.addColorStop(0.68, abyss ? 'rgba(26, 6, 43, 0.24)' : 'rgba(76, 29, 149, 0.24)');
+        ng.addColorStop(0.88, abyss ? 'rgba(24, 5, 37, 0.48)' : 'rgba(161, 98, 7, 0.42)');
+        ng.addColorStop(1, abyss ? 'rgba(13, 5, 26, 0.78)' : 'rgba(30, 10, 48, 0.68)');
         nctx.fillStyle = ng;
         nctx.fillRect(0, 0, 256, 256);
-        naichongVignetteCanvas = nc;
+        vignette = nc;
+        if (abyss) abyssVignetteCanvas = nc;
+        else naichongVignetteCanvas = nc;
       }
     }
-    if (!naichongVignetteCanvas) return;
-    var pulse = 0.56 + Math.sin((time || 0) * 4.8) * 0.24;
+    if (!vignette) return;
+    var pulse = abyss ? 0.62 + Math.sin((time || 0) * 3.2) * 0.10 : 0.56 + Math.sin((time || 0) * 4.8) * 0.24;
     ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.drawImage(naichongVignetteCanvas, 0, 0, viewW, viewH);
+    ctx.drawImage(vignette, 0, 0, viewW, viewH);
     ctx.restore();
   }
 
@@ -10729,6 +11164,7 @@
     drawSonicWave: drawSonicWave,
     drawStompWave: drawStompWave,
     drawTelegraph: drawTelegraph,
+    drawDragonBeam: drawDragonBeam,
     drawAcidPool: drawAcidPool,
     drawHealZone: drawHealZone,
     drawAllyProjectile: drawAllyProjectile,

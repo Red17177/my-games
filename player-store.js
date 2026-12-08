@@ -100,6 +100,26 @@
       ]
     },
     {
+      id: 'naiwa-trial-nightmare',
+      title: '奶蛙的试炼：噩梦难度',
+      boardTitle: '噩梦试炼榜 · TOP 10',
+      metricLabel: '试炼积分',
+      unit: '分',
+      coverImage: './games/naiwa-trial-nightmare/assets/nightmare-poster.png',
+      playPath: './games/naiwa-trial-nightmare/index.html',
+      enabled: true,
+      description: '记录噩梦试炼积分、存活时间、结局与击杀数。',
+      columns: [
+        { label: '存活 / 结局', render: function (e) {
+          var meta = e.meta || {};
+          var time = safeNum(meta.timeSec || e.timeSec, 0);
+          var badge = meta.naichongDefeated ? '🌌噩梦弑神' : (meta.trueEnding ? '🔥噩梦三兄弟' : '');
+          return (badge ? badge + ' · ' : '') + (time > 0 ? formatDuration(time) : '--');
+        } },
+        { label: '击杀数', render: function (e) { return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只'; } }
+      ]
+    },
+    {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
       boardTitle: '迷宫战绩与 Boss 速通榜 · TOP 10',
@@ -413,6 +433,7 @@
         break;
       }
     }
+    var runRank = rank;
     if (rank === -1) {
       for (var k = 0; k < list.length; k++) {
         if (list[k].uid === uid) { rank = k + 1; break; }
@@ -423,6 +444,7 @@
       uid: uid,
       nickname: nickname,
       rank: rank,
+      runRank: runRank,
       isTop10: rank !== -1,
       isPersonalBest: isPersonalBest,
       board: list
@@ -631,7 +653,7 @@
     var hallLink = document.createElement('a');
     hallLink.className = 'pr-lb-link';
     hallLink.href = '../../index.html#leaderboard';
-    hallLink.textContent = '查看全站 9 游戏总榜 ↗';
+    hallLink.textContent = '查看全站游戏总榜 ↗';
     foot.appendChild(hallLink);
     card.appendChild(foot);
 

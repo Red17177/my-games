@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-labelledby="title">
+  <title id="title">奶蛙的试炼：噩梦难度</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#0d051a"/><stop offset="1" stop-color="#1e0a36"/>
+    </linearGradient>
+    <radialGradient id="storm">
+      <stop stop-color="#a855f7" stop-opacity=".85"/><stop offset="1" stop-color="#570b5f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#fff1bc"/><stop offset=".48" stop-color="#ffd86b"/><stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="badge" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#31114d"/><stop offset="1" stop-color="#651127"/>
+    </linearGradient>
+    <linearGradient id="frog" x2=".8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#452452"/><stop offset=".65" stop-color="#180e28"/><stop offset="1" stop-color="#100615"/>
+    </linearGradient>
+    <path id="boltA" d="M715-15l-19 71 30 36-57 43 23 43-38 49-64 8-66 63m155-160-62-23-54-55m91 166 32 40-30 47"/>
+    <path id="boltB" d="M950 14l-55 87 12 77-37 29-34 75-73 26-31 85m104-111 58 38 41 92m-29-237 43-19 14-30"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h960v540H0z"/>
+  <ellipse cx="751" cy="279" rx="310" ry="278" fill="url(#storm)"/>
+  <path d="M-25 391l146-32 31 16 153-32 96-55 99-21 56 18 115-26 72 26 247-18M633 538l38-98 70-61 126 2 105-51" fill="none" stroke="#e11d48" stroke-width="4" opacity=".53"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#a855f7" stroke-width="14" opacity=".24"><use href="#boltA"/><use href="#boltB"/></g>
+    <g stroke="#a855f7" stroke-width="5"><use href="#boltA"/><use href="#boltB"/></g>
+    <g stroke="#f4c9ff" stroke-width="1.5"><use href="#boltA"/><use href="#boltB"/></g>
+  </g>
+  <path d="M0 502l109-26 87 18 104-37 124 31 94-30 68 20 99-38 130 34 145-32v98H0z" fill="#100719"/>
+  <path d="M593 479q-61 1-47-57l59-58q-20-62 19-110-7-74 50-83 40-8 66 44 31-8 63 0 20-40 59-34 61 10 45 76 41 46 21 104l30 74q8 48-54 44z" fill="url(#frog)" stroke="#be53d7" stroke-width="3"/>
+  <path d="M625 335q10 121 130 126 115 0 147-113" fill="none" stroke="#69417d" stroke-width="3" opacity=".57"/>
+  <g stroke="#c50f4d" stroke-width="10" stroke-opacity=".35" fill="#fe587d">
+    <path d="M642 279q43-6 69 30-42 9-69-30z"/>
+    <path d="M874 274q-45-4-70 35 45 4 70-35z"/>
+  </g>
+  <path d="M654 283q25 4 44 19m165-23q-28 4-45 21" fill="none" stroke="#fff0f8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M704 348q51 43 103-3-18 50-53 49-33-2-50-46z" fill="#0d051a"/>
+  <g fill="#e879f9" opacity=".7"><circle cx="602" cy="144" r="2"/><circle cx="573" cy="219" r="3"/><circle cx="881" cy="146" r="2"/><circle cx="921" cy="244" r="3"/><circle cx="497" cy="156" r="2"/></g>
+  <g text-anchor="middle" font-family="'Microsoft YaHei','PingFang SC',sans-serif" font-weight="900">
+    <text x="284" y="278" font-size="66" fill="#7f1637" stroke="#280710" stroke-width="10" paint-order="stroke">奶蛙的试炼</text>
+    <text x="284" y="272" font-size="66" fill="url(#gold)" stroke="#5b1727" stroke-width="7" paint-order="stroke">奶蛙的试炼</text>
+    <path d="M89 343l34-29h118l43-10 43 10h118l34 29-34 30H327l-43 11-43-11H123z" fill="url(#badge)" stroke="#e4538e" stroke-width="2"/>
+    <text x="284" y="351" font-size="26" fill="#ffd6e5" letter-spacing="3">噩梦难度</text>
+    <text x="284" y="409" font-size="15" fill="#e879f9" letter-spacing="6">NIGHTMARE</text>
+  </g>
+</svg>

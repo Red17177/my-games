@@ -65,10 +65,18 @@
        绝不封死走位空间；密集弹幕与全屏压迫仅保留给最终 Boss「大笑奶蛙」。
      ------------------------------------------------------------------------ */
   var PROJECTILE_LIMITS = {
-    nonFinalMaxPerShot: 4,
+    nonFinalMaxPerShot: 6,
     minionMaxPerShot: 2,
-    zodiacMaxPerShot: 4,
-    easterMaxPerShot: 4
+    zodiacMaxPerShot: 6,
+    easterMaxPerShot: 6
+  };
+  var NIGHTMARE = {
+    bossSpeed: 1.18,
+    skillRange: 1.25,
+    volleyExtra: 2,
+    fanSpread: 1.30,
+    finalCooldown: 0.74,
+    naichongCooldown: 0.76
   };
 
   /* ------------------------------------------------------------------------
@@ -828,17 +836,27 @@
       spawnTime: 394,       // 06:34
       neverDespawn: true,
       radius: 42,
-      hp: 92000,
+      hp: 108000,
       speed: 192,
-      damage: 54,
+      damage: 62,
       breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
+      breath: {
+        length: 660,
+        width: 42,
+        arc: 1.85,
+        duration: 1.75,
+        tickInterval: 0.26,
+        damageMult: 1.20,
+        slowFactor: 0.50,
+        slowDuration: 2.0
+      },
       attackCooldown: 2.6,
       projectileCount: 4,
       projectileSpeed: 355,
       rewardGoldOrbs: 9,
       rewardPurpleOrbs: 13,
-      alertSub: '十二生肖最强压轴「奶龙」降世！喷吐 4 道高伤旋转龙息弹！'
+      alertSub: '十二生肖最强压轴「奶龙」降世！横扫巨型灼烧龙息，命中后大幅减速！'
     }
   ];
 
@@ -850,7 +868,7 @@
   var EASTER_BOSSES = [
     {
       id: 'dounai',
-      name: '中立彩蛋·豆奶',
+      name: '中立 Boss·豆奶',
       shortName: '豆奶',
       tier: 'easter_neutral',
       neutral: true,
@@ -876,7 +894,7 @@
       freeUpgradeChoices: 1,
       rewardGoldOrbs: 14,
       rewardPurpleOrbs: 10,
-      alertSub: '一档彩蛋「豆奶」降临西北草坡！击败必得【全伤害 +16% & 冷却 -8%】+ 2 大血包 + 免费升级！',
+      alertSub: '豆奶现身西北草坡！击败可获得【全伤害 +16% & 冷却 -8%】、2 个大血包与 1 次免费升级！',
       relic: {
         id: 'relic_dounai',
         name: '豆奶圣杯',
@@ -900,12 +918,12 @@
         pinkFrame: true,               // 粉色边框特殊视觉标识
         fallenRelic: {
           id: 'relic_dounai_double',
-          name: '粉色双倍豆奶圣杯',
+          name: '豆奶圣杯',
           icon: '🥛',
           pinkFrame: true,
-          desc: '【豆奶羁绊遗志】双倍祝福！全伤害 +32%，技能冷却 -16%',
-          badgeText: '💗🥛 伤害+32%/冷却-16%',
-          bannerSummary: '全伤害+32% / 冷却-16%（双倍羁绊）',
+          desc: '全伤害 +32%，技能冷却 -16%',
+          badgeText: '伤害+32%/冷却-16%',
+          bannerSummary: '全伤害+32% / 冷却-16%',
           effects: { damageMultAdd: 0.32, cooldownReduceAdd: 0.16 }
         }
       }
@@ -1026,7 +1044,9 @@
         distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
         distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
         hpMult: 2.0,                   // 奶虫召唤的合体奶蛋额外血量倍率
-        scaleMult: 2.0,                // 融合体型 ×2
+        scaleMult: 1.50,               // 融合一阶段体型为单蛋基准的 1.50 倍
+        phase2Scale: 1.72,             // 融合二阶段为单蛋基准的 1.72 倍
+        phase3Scale: 1.95,             // 融合三阶段为单蛋基准的 1.95 倍
         inheritFastestAwakening: true, // 继承最快觉醒进度
         deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
         deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
@@ -1109,10 +1129,7 @@
       reflectCooldown: 8.5,
       reflectTelegraph: 0.6,
       reflectDuration: 3.0,
-      reflectHitCooldown: 0.45,
-      reflectDamageMin: 6,
-      reflectDamageMax: 10,
-      reflectDamageRatio: 0.08,
+      reflect: { pctMaxHp: 0.14, minDmg: 30, maxDmg: 55, icd: 0.35, pierceDrRatio: 0.50 },
       medkitDrops: 3,
       bonusGoldChest: 1,
       freeUpgradeChoices: 1,
@@ -1262,6 +1279,7 @@
     sprintDamageReduction: 0.60, // 大笑奶蛙释放马技能加速冲刺期间同步减伤 60%
     phase1: {
       badge: '一阶段 · 十二生肖合击',
+      forcePhase2Time: 50.0,
       speed: 152,
       contactDamage: 66,
       concurrentCooldown: 2.25,   // 并发调度器周期（每轮同时释放 2 个不同技能）
@@ -1290,6 +1308,8 @@
     },
     phase2: {
       badge: '二阶段 · 生肖列队狂笑',
+      laughSpeedBonus: 0.55,
+      laughSpeedDuration: 3.2,
       speed: 192,
       contactDamage: 82,
       concurrentCooldown: 1.65,   // 二阶段高频并发调度（每轮同时释放 2~3 个不同技能）
@@ -1349,8 +1369,16 @@
       frenzyFreqMult: 1.30,
       frenzyDmgMult: 1.20,
       frenzyScale: 1.12,
-      zodiacLaughBurstDuration: 2.0,
-      zodiacLaughBurstBonus: 0.35,
+      zodiacLaughBurstDuration: 3.2,
+      zodiacLaughBurstBonus: 0.55,
+      fullFusionRamp: {
+        interval: 10.0,
+        maxStacks: 5,
+        cdReductionPerStack: 0.05,
+        laughSpeedBonusPerStack: 0.04,
+        laughDurationBonusPerStack: 0.6
+      },
+      dragonBreath: { length: 520, width: 32, damage: 52, slowDuration: 1.6 },
       cudgelSpeed: 580,
       cudgelDamage: 42,
       cudgelRadius: 18,
@@ -1390,7 +1418,7 @@
   var DYNAMIC_PACING = {
     minGapToCompress: 15,
     compressedGap: 14,
-    bonusChestThresholdSec: 25,
+    fullClearPrepBonus: { expPerSec: 16, maxGoldOrbs: 5, maxPurpleOrbs: 6 },
     finalPrepDuration: 25,
     finalPrepElites: 6,
     finalPrepMedkits: 2
@@ -1415,6 +1443,8 @@
       chargeTurnRate: 1.85,
       chargeDuration: 0.78,
       chargeDamage: 56,
+      mudSlowFactor: 0.48,
+      mudSlowDuration: 2.2,
       slamCooldown: 7.4,
       slamWindup: 0.72,
       slamWaves: 3,
@@ -1440,13 +1470,16 @@
       hp: 412500,
       speed: 162,
       contactDamage: 40,
-      sonicCooldown: 9.2,
+      sonicCooldown: 8.0,
       sonicWindup: 0.45,
       sonicSpeed: 980,
       sonicDamage: 15,
       sonicRadius: 16,
-      sonicRange: 1180,
-      sonicInvertDuration: 2.8,
+      sonicCastRange: 1400,
+      sonicRange: 1680,
+      sonicInvertDuration: 1.5,
+      slowFactor: 0.62,
+      slowDuration: 1.7,
       homing: true,
       sonicHoming: true,
       sonicHomingTurnRate: 2.8,
@@ -1528,12 +1561,24 @@
     wallBounceShake: 5.5,
 
     // 多槽并发调度器参数（常态 3 并发，半血狂乱 3~4 并发）
-    concurrentNormal: 3,
-    concurrentFrenzyMin: 3,
-    concurrentFrenzyMax: 4,
+    concurrentNormal: 4,
+    concurrentFrenzyMin: 5,
+    concurrentFrenzyMax: 5,
     schedulerTick: 0.35,
     staggerGap: 0.32,             // 并发起手错峰间隔，避免同帧预警重叠
     multiSegmentWindow: 0.055,    // 高频防同帧多节叠加瞬秒保护窗口
+
+    abyss: {
+      transitionDuration: 2.6,
+      hpMultiplier: 1.4,
+      radiusGrowth: 0.16,
+      growthDuration: 0.8,
+      speedMultiplier: 1.09,
+      summonInterval: 10.5,
+      maxSummons: 3,
+      wormInterval: 1.1,
+      maxWorms: 14
+    },
 
     // 终局强化版中立彩蛋召唤配置
     summons: {
@@ -1635,6 +1680,8 @@
         webDuration: 7.0,
         slowDuration: 0.40,
         slowFactor: 0.55,         // 踩入减速 -45%
+        rootDuration: 1.0,
+        rootImmunity: 3.8,
         pullStrength: 62,         // 轻微粘滞拉拽
         maxActiveWebs: 9
       },
@@ -1702,10 +1749,7 @@
         damage: 138,
         invincible: true,
         reflectDamage: true,
-        reflectHitCooldown: 0.45,
-        reflectDamageMin: 9,
-        reflectDamageMax: 15,
-        reflectDamageRatio: 0.08
+        reflect: { pctMaxHp: 0.21, minDmg: 45, maxDmg: 80, icd: 0.32, pierceDrRatio: 0.50 }
       },
       // 9. 绝境缩圈·毒牙合围（硬核新技 2：大半径刷出带 2 个狭小缺口的毒牙光球环高速向心收缩）
       shrinking_fang_cage: {
@@ -1790,11 +1834,11 @@
       color: '#fb923c',
       maxLevel: 13,
       levels: [
-        { radius: 102, damage: 14, tick: 0.40, knockback: 22, desc: '周身涌起咕嘟冒泡的拉丝芝士泡，并在移动身后留下滚烫芝士烫伤地面。' },
-        { radius: 118, damage: 20, tick: 0.36, knockback: 26, desc: '芝士熔岩圈半径扩大至 118，气泡炸裂频率与伤害提高。' },
-        { radius: 136, damage: 28, tick: 0.32, knockback: 32, desc: '拉丝芝士更加浓稠滚烫，贴身小怪瞬间融化并被温和推开。' },
-        { radius: 156, damage: 38, tick: 0.28, knockback: 38, desc: '超大范围暖橘芝士熔池，跑图走过之处寸草不生。' },
-        { radius: 178, damage: 50, tick: 0.24, knockback: 45, desc: '【5级突破】高频沸腾芝士风暴，构筑超舒适近身融怪禁区！' }
+        { radius: 102, damage: 17, tick: 0.40, knockback: 22, desc: '周身涌起咕嘟冒泡的拉丝芝士泡，并在移动身后留下滚烫芝士烫伤地面。' },
+        { radius: 118, damage: 24, tick: 0.36, knockback: 26, desc: '芝士熔岩圈半径扩大至 118，气泡炸裂频率与伤害提高。' },
+        { radius: 136, damage: 33, tick: 0.32, knockback: 32, desc: '拉丝芝士更加浓稠滚烫，贴身小怪瞬间融化并被温和推开。' },
+        { radius: 156, damage: 44, tick: 0.28, knockback: 38, desc: '超大范围暖橘芝士熔池，跑图走过之处寸草不生。' },
+        { radius: 178, damage: 58, tick: 0.24, knockback: 45, desc: '【5级突破】高频沸腾芝士风暴，构筑超舒适近身融怪禁区！' }
       ]
     },
     {
@@ -1965,7 +2009,8 @@
     }
 
     if (id === 'orbit_blade') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.14 + 5) * capBoost);
+      var orbitDamageGain = lv >= 8 ? prev.damage * 0.19 + 9 : prev.damage * 0.14 + 5;
+      next.damage = Math.round(prev.damage + orbitDamageGain * capBoost);
       next.count = Math.min(10, prev.count + (lv === 10 || isFinal ? 1 : 0));
       var rStep = step <= 6 ? 4 : 2;
       next.radius = Math.min(160, prev.radius + Math.round(rStep * capBoost));
@@ -1984,7 +2029,7 @@
       next.desc = capTag + 'Lv.' + lv + ' 棒棒糖挥拍：伤害升至 ' + next.damage + '，冷却降至 ' + next.cooldown + 's' +
         (next.slashes > prev.slashes ? '，连拍段数 +1！' : '。');
     } else if (id === 'flame_ring') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 4) * capBoost);
+      next.damage = Math.round(prev.damage + (prev.damage * 0.16 + 5) * capBoost);
       var fRadiusStep = step <= 8 ? 6 : 3;
       next.radius = Math.min(245, prev.radius + Math.round(fRadiusStep * capBoost));
       next.tick = Number(Math.max(0.14, prev.tick * (1 - 0.04 * capBoost)).toFixed(2));
@@ -2131,7 +2176,51 @@
     PASSIVE_SKILL_MAP[PASSIVE_SKILLS[j].id] = PASSIVE_SKILLS[j];
   }
 
+  function scaleBossFields(config, multiplier, fields) {
+    fields.forEach(function (field) {
+      if (typeof config[field] === 'number') config[field] *= multiplier;
+    });
+  }
+
+  // 只调整明确列出的移动、技能范围和调度字段。
+  ZODIAC_BOSSES.forEach(function (boss) {
+    scaleBossFields(boss, NIGHTMARE.bossSpeed, ['speed']);
+    scaleBossFields(boss, NIGHTMARE.skillRange, ['leapRadius', 'venomRange']);
+  });
+  EASTER_BOSSES.forEach(function (boss) {
+    scaleBossFields(boss, NIGHTMARE.bossSpeed, ['wanderSpeed', 'aggroSpeed', 'fleeSpeed']);
+    scaleBossFields(boss, NIGHTMARE.skillRange, ['stinkRadius']);
+    if (boss.aromaAura) scaleBossFields(boss.aromaAura, NIGHTMARE.skillRange, ['radius']);
+    if (boss.deathBlast) scaleBossFields(boss.deathBlast, NIGHTMARE.skillRange, ['radius']);
+    if (boss.fusion) scaleBossFields(boss.fusion, NIGHTMARE.skillRange, ['deathBlastRadius']);
+  });
+  [MID_BOSS_NAIGE.phase1, MID_BOSS_NAIGE.phase2, FINAL_BOSS.phase1, FINAL_BOSS.phase2,
+    FINAL_BOSS.trueForm, BROTHER_BOSSES.niulai, BROTHER_BOSSES.daishu, NAICHONG
+  ].forEach(function (boss) {
+    scaleBossFields(boss, NIGHTMARE.bossSpeed, ['speed', 'frenzySpeed']);
+  });
+  scaleBossFields(MID_BOSS_NAIGE.phase2, NIGHTMARE.skillRange, ['healRadius', 'ultPillarRadius']);
+  scaleBossFields(FINAL_BOSS, NIGHTMARE.finalCooldown, ['rearZodiacInterval']);
+  [FINAL_BOSS.phase1, FINAL_BOSS.phase2, FINAL_BOSS.trueForm].forEach(function (phase) {
+    scaleBossFields(phase, NIGHTMARE.skillRange, ['bellyBounceRadius', 'acidRadius', 'vortexRadius',
+      'jumpSlamRadius', 'jumpRadius', 'summonBlastRadius', 'cudgelRadius', 'cudgelRange']);
+    scaleBossFields(phase, NIGHTMARE.finalCooldown, Object.keys(phase).filter(function (key) {
+      return key.endsWith('Cooldown') || /^(rageWaveInterval|crazyLaughPulseInterval)/.test(key);
+    }));
+  });
+  scaleBossFields(BROTHER_BOSSES.niulai, NIGHTMARE.skillRange, ['roarRadius']);
+  scaleBossFields(BROTHER_BOSSES.daishu, NIGHTMARE.skillRange, ['hopLandingRadius']);
+  scaleBossFields(NAICHONG, NIGHTMARE.naichongCooldown, ['schedulerTick', 'staggerGap']);
+  Object.keys(NAICHONG.skills).forEach(function (key) {
+    var skill = NAICHONG.skills[key];
+    scaleBossFields(skill, NIGHTMARE.naichongCooldown, ['cooldown', 'frenzyCooldown']);
+    scaleBossFields(skill, NIGHTMARE.skillRange, ['beamLength', 'beamWidth', 'bladeRadius',
+      'webRadius', 'eruptRadius', 'eruptProjRadius', 'triggerRadius', 'mineRadius',
+      'crossLength', 'crossWidth', 'radius', 'coreRadius', 'orbRadius']);
+  });
+
   global.NaiwaConfig = {
+    NIGHTMARE: NIGHTMARE,
     TRIAL_DURATION: 420, // 7 分钟 = 420 秒
     PROJECTILE_LIMITS: PROJECTILE_LIMITS,
     WORLD: WORLD,

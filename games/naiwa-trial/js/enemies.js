@@ -5627,7 +5627,7 @@
         var sSpd = bCfg.sonicSpeed || 980;
         var sDmg = bCfg.sonicDamage;
         var sRad = bCfg.sonicRadius || 16;
-        var sRange = bCfg.sonicRange || 1180;
+        var sRange = bCfg.sonicRange;
         var sAng = boss.sonicAimAngle != null ? boss.sonicAimAngle : Math.atan2(dy, dx);
         var sx = boss.x + Math.cos(sAng) * (boss.radius * 0.65);
         var sy = boss.y + Math.sin(sAng) * (boss.radius * 0.65);
@@ -5649,7 +5649,7 @@
       }
       return;
     }
-    if (boss.state === 'chase' && boss.timers.sonic <= 0 && dist >= 140 && dist <= 860) {
+    if (boss.state === 'chase' && boss.timers.sonic <= 0 && dist >= 140 && dist <= bCfg.sonicCastRange) {
       boss.timers.sonic = bCfg.sonicCooldown;
       boss.state = 'sonic_windup';
       boss.stateTimer = bCfg.sonicWindup != null ? bCfg.sonicWindup : 0.45;

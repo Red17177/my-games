@@ -439,13 +439,48 @@
   }
 
   function resumeFinaleLaugh() {
-    if (!finalePlaying || !finalePausedByGame) return;
+    if (!finalePlaying) {
+      finalePausedByGame = false;
+      finalePausedBySuspend = false;
+      return;
+    }
+    var wasPaused = !!(finalePausedByGame || finalePausedBySuspend || (finaleAudio && finaleAudio.paused));
     finalePausedByGame = false;
-    if (!muted && finaleAudio && finaleAudio.paused && !finaleUsingFallback) {
+    finalePausedBySuspend = false;
+    if (!wasPaused) return;
+    if (muted) return;
+
+    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       try {
-        var fp = finaleAudio.play();
-        if (fp && typeof fp.catch === 'function') fp.catch(function () {});
+        var cp = ctx.resume();
+        if (cp && typeof cp.catch === 'function') cp.catch(function () {});
       } catch (e) {}
+    }
+
+    if (finaleUsingFallback) {
+      startFallbackLaughLoop(finaleLoopDesired);
+      return;
+    }
+
+    if (finaleAudio) {
+      try {
+        finaleAudio.loop = finaleLoopDesired;
+        finaleAudio.muted = false;
+        var fp = finaleAudio.play();
+        if (fp && typeof fp.catch === 'function') {
+          fp.catch(function () {
+            if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+              startFallbackLaughLoop(finaleLoopDesired);
+            }
+          });
+        }
+      } catch (e) {
+        if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+          startFallbackLaughLoop(finaleLoopDesired);
+        }
+      }
+    } else {
+      startFallbackLaughLoop(finaleLoopDesired);
     }
   }
 
@@ -540,8 +575,9 @@
   }
 
   function resume() {
-    if (!muted && finalePlaying && !finalePausedByGame && (finalePausedBySuspend || (finaleAudio && finaleAudio.paused))) {
-      finalePausedBySuspend = false;
+    var wasSuspended = finalePausedBySuspend;
+    finalePausedBySuspend = false;
+    if (!muted && finalePlaying && !finalePausedByGame && (wasSuspended || (finaleAudio && finaleAudio.paused))) {
       if (finaleUsingFallback) {
         startFallbackLaughLoop(finaleLoopDesired);
       } else if (finaleAudio) {
@@ -549,8 +585,18 @@
           finaleAudio.loop = finaleLoopDesired;
           finaleAudio.muted = false;
           var fp = finaleAudio.play();
-          if (fp && typeof fp.catch === 'function') fp.catch(function () {});
-        } catch (e) {}
+          if (fp && typeof fp.catch === 'function') {
+            fp.catch(function () {
+              if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+                startFallbackLaughLoop(finaleLoopDesired);
+              }
+            });
+          }
+        } catch (e) {
+          if (!muted && finalePlaying && !finalePausedByGame && !finalePausedBySuspend) {
+            startFallbackLaughLoop(finaleLoopDesired);
+          }
+        }
       }
     }
     if (!muted && ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -701,7 +747,7 @@
       if (muted) stopKangarooVoice();
     }
     try {
-      global.localStorage && global.localStorage.setItem('naiwa_trial_muted', muted ? '1' : '0');
+      global.localStorage && global.localStorage.setItem('naiwa_trial_nightmare_muted', muted ? '1' : '0');
     } catch (e) {}
     return muted;
   }
@@ -717,7 +763,7 @@
 
   // 读取上次静音偏好
   try {
-    if (global.localStorage && global.localStorage.getItem('naiwa_trial_muted') === '1') {
+    if (global.localStorage && global.localStorage.getItem('naiwa_trial_nightmare_muted') === '1') {
       muted = true;
     }
   } catch (e) {}
@@ -1588,13 +1634,15 @@
     hiss.stop(t + 0.17);
   }
 
-  function playResult(isWin) {
+  function playResult(isWin, nightmareVictory) {
     if (!canPlay('result', 300)) return;
     var t = ctx.currentTime;
-    var notes = isWin
+    var notes = nightmareVictory
+      ? [130.81, 196, 261.63, 311.13, 392, 523.25, 622.25, 783.99, 1046.50]
+      : isWin
       ? [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5]
       : [392.0, 349.23, 311.13, 261.63];
-    var step = isWin ? 0.11 : 0.18;
+    var step = nightmareVictory ? 0.13 : (isWin ? 0.11 : 0.18);
 
     for (var i = 0; i < notes.length; i++) {
       var st = t + i * step;
@@ -1603,7 +1651,7 @@
       o.type = isWin ? 'triangle' : 'sawtooth';
       o.frequency.setValueAtTime(notes[i], st);
 
-      var dur = (i === notes.length - 1) ? 0.55 : step * 1.1;
+      var dur = (i === notes.length - 1) ? (nightmareVictory ? 0.95 : 0.55) : step * (nightmareVictory ? 2.4 : 1.1);
       g.gain.setValueAtTime(0.001, st);
       g.gain.linearRampToValueAtTime(isWin ? 0.24 : 0.16, st + 0.02);
       g.gain.exponentialRampToValueAtTime(0.001, st + dur);

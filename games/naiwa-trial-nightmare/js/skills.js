@@ -45,6 +45,7 @@
   var onLevelUpOpenCb = null;
   var onLevelUpCloseCb = null;
   var onDamageShakeCb = null;
+  var runStats = null;
 
   // 火柴人主角运行时状态
   var player = null;
@@ -338,6 +339,11 @@
       pigFartDecayTimer: 0,
       slowPitTimer: 0,
       slowPitFactor: 1.0,
+      rootTimer: 0,
+      rootImmunityTimer: 0,
+      mudSlowTimer: 0,
+      dragonSlowTimer: 0,
+      daishuSlowTimer: 0,
 
       // 技能释放动作联动计时器
       attackAnim: null,
@@ -722,6 +728,7 @@
     onLevelUpOpenCb = cb.onLevelUpOpen || null;
     onLevelUpCloseCb = cb.onLevelUpClose || null;
     onDamageShakeCb = cb.onDamageShake || null;
+    runStats = cb.runStats || null;
 
     keys = {};
     resetJoystick();
@@ -770,8 +777,8 @@
     player.hp = Math.min(player.maxHp, player.hp + amount);
   }
 
-  function damagePlayer(rawAmount, srcX, srcY, enemyList) {
-    if (!player || player.dead || rawAmount <= 0) return false;
+  function damagePlayer(rawAmount, srcX, srcY, enemyList, opts) {
+    if (!player || player.dead || !Number.isFinite(rawAmount) || rawAmount <= 0) return false;
     if (player.invulnTimer > 0) return false;
 
     var W = global.NaiwaWorld;
@@ -779,6 +786,7 @@
 
     // 重力/奶蛋免伤护盾格挡并弹开周围小兵
     if (player.hasShield) {
+      if (runStats) runStats.shieldBlocks++;
       player.hasShield = false;
       player.shieldCooldown = player.shieldInterval || 12;
       player.invulnTimer = 0.55;
@@ -804,7 +812,10 @@
       return false;
     }
 
-    var finalDmg = Math.max(1, Math.round(rawAmount * (1 - player.damageReduce)));
+    var pierce = opts && opts.pierceDrRatio > 0 ? Math.min(1, opts.pierceDrRatio) : 0;
+    var effectiveDr = player.damageReduce * (1 - pierce);
+    var finalDmg = Math.max(1, Math.round(rawAmount * (1 - effectiveDr)));
+    if (runStats) runStats.totalDamageTaken += Math.min(player.hp, finalDmg);
     player.hp = Math.max(0, player.hp - finalDmg);
     player.invulnTimer = player.invulnDuration;
     player.hitFlash = 0.16;
@@ -994,10 +1005,10 @@
       var baseFx = base.effects || {};
       var dmgAdd = Number(((baseFx.damageMultAdd != null ? baseFx.damageMultAdd : 0.16) * 2).toFixed(4));
       var cdAdd = Number(((baseFx.cooldownReduceAdd != null ? baseFx.cooldownReduceAdd : 0.08) * 2).toFixed(4));
-      var toastMsg = o.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%';
+      var toastMsg = o.toastText || '全伤+32% / 冷却-16%';
       base.id = 'relic_dounai';
       base.sourceId = 'dounai';
-      base.name = o.name || '双倍豆奶圣杯';
+      base.name = o.name || '豆奶圣杯';
       base.icon = o.icon || '💗';
       base.doubled = true;
       base.pinkFrame = o.pinkFrame !== false;
@@ -1026,7 +1037,7 @@
         W.spawnFloatingText(
           player.x,
           player.y - 34,
-          applied.toastText || '💗 盟友豆奶陨落！获得双倍羁绊：全伤+32% / 冷却-16%',
+          applied.toastText || '全伤+32% / 冷却-16%',
           '#F9A8D4',
           true
         );
@@ -1759,7 +1770,7 @@
   /* ========================================================================
      7. 每帧更新：主角移动 + 6 大主动技能 + 重力护盾脉冲 + 自动割草
      ======================================================================== */
-  function updatePlayerMovement(dt) {
+  function updatePlayerMovement(dt, movement) {
     var mx = 0;
     var my = 0;
 
@@ -1790,15 +1801,20 @@
       player.candyTimer = Math.max(0, player.candyTimer - dt);
       player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.candyHealRate * candyTime);
     }
-    var spd = player.moveSpeed * grassSlow * pitSlow * candySpeed;
+    var rooted = movement && movement.rooted;
+    var statusSlow = movement && movement.slowFactor != null ? movement.slowFactor : 1;
+    var spd = rooted ? 0 : player.moveSpeed * Math.min(grassSlow, pitSlow, statusSlow) * candySpeed;
+    if (movement && movement.invertMovement) {
+      mx = -mx;
+      my = -my;
+    }
 
     player.vx = mx * spd;
     player.vy = my * spd;
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-
-    if (W && W.resolveObstacleCollision) {
-      W.resolveObstacleCollision(player, player.radius);
+    if (!rooted) {
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      if (W && W.resolveObstacleCollision) W.resolveObstacleCollision(player, player.radius);
     }
 
     var moving = Math.hypot(player.vx, player.vy) > 4;
@@ -1806,7 +1822,7 @@
     if (moving) {
       player.aimAngle = Math.atan2(player.vy, player.vx);
     }
-    if (Math.abs(mx) > 0.08) {
+    if (!rooted && Math.abs(mx) > 0.08) {
       player.facing = mx < 0 ? -1 : 1;
     }
     if (moving) {
@@ -1863,7 +1879,7 @@
     if (!player || player.dead) return;
     var W = global.NaiwaWorld;
 
-    updatePlayerMovement(dt);
+    updatePlayerMovement(dt, callbacks);
 
     // 清理过期的单技能命中冷却
     for (var k in skillState.hitCooldowns) {

@@ -1467,7 +1467,8 @@
       sonicSpeed: 980,
       sonicDamage: 15,
       sonicRadius: 16,
-      sonicRange: 1180,
+      sonicCastRange: 1400,
+      sonicRange: 1680,
       sonicInvertDuration: 1.5,
       slowFactor: 0.62,
       slowDuration: 1.7,
@@ -1813,11 +1814,11 @@
       color: '#fb923c',
       maxLevel: 13,
       levels: [
-        { radius: 102, damage: 14, tick: 0.40, knockback: 22, desc: '周身涌起咕嘟冒泡的拉丝芝士泡，并在移动身后留下滚烫芝士烫伤地面。' },
-        { radius: 118, damage: 20, tick: 0.36, knockback: 26, desc: '芝士熔岩圈半径扩大至 118，气泡炸裂频率与伤害提高。' },
-        { radius: 136, damage: 28, tick: 0.32, knockback: 32, desc: '拉丝芝士更加浓稠滚烫，贴身小怪瞬间融化并被温和推开。' },
-        { radius: 156, damage: 38, tick: 0.28, knockback: 38, desc: '超大范围暖橘芝士熔池，跑图走过之处寸草不生。' },
-        { radius: 178, damage: 50, tick: 0.24, knockback: 45, desc: '【5级突破】高频沸腾芝士风暴，构筑超舒适近身融怪禁区！' }
+        { radius: 102, damage: 17, tick: 0.40, knockback: 22, desc: '周身涌起咕嘟冒泡的拉丝芝士泡，并在移动身后留下滚烫芝士烫伤地面。' },
+        { radius: 118, damage: 24, tick: 0.36, knockback: 26, desc: '芝士熔岩圈半径扩大至 118，气泡炸裂频率与伤害提高。' },
+        { radius: 136, damage: 33, tick: 0.32, knockback: 32, desc: '拉丝芝士更加浓稠滚烫，贴身小怪瞬间融化并被温和推开。' },
+        { radius: 156, damage: 44, tick: 0.28, knockback: 38, desc: '超大范围暖橘芝士熔池，跑图走过之处寸草不生。' },
+        { radius: 178, damage: 58, tick: 0.24, knockback: 45, desc: '【5级突破】高频沸腾芝士风暴，构筑超舒适近身融怪禁区！' }
       ]
     },
     {
@@ -1988,7 +1989,8 @@
     }
 
     if (id === 'orbit_blade') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.14 + 5) * capBoost);
+      var orbitDamageGain = lv >= 8 ? prev.damage * 0.19 + 9 : prev.damage * 0.14 + 5;
+      next.damage = Math.round(prev.damage + orbitDamageGain * capBoost);
       next.count = Math.min(10, prev.count + (lv === 10 || isFinal ? 1 : 0));
       var rStep = step <= 6 ? 4 : 2;
       next.radius = Math.min(160, prev.radius + Math.round(rStep * capBoost));
@@ -2007,7 +2009,7 @@
       next.desc = capTag + 'Lv.' + lv + ' 棒棒糖挥拍：伤害升至 ' + next.damage + '，冷却降至 ' + next.cooldown + 's' +
         (next.slashes > prev.slashes ? '，连拍段数 +1！' : '。');
     } else if (id === 'flame_ring') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 4) * capBoost);
+      next.damage = Math.round(prev.damage + (prev.damage * 0.16 + 5) * capBoost);
       var fRadiusStep = step <= 8 ? 6 : 3;
       next.radius = Math.min(245, prev.radius + Math.round(fRadiusStep * capBoost));
       next.tick = Number(Math.max(0.14, prev.tick * (1 - 0.04 * capBoost)).toFixed(2));

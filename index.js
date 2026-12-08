@@ -111,6 +111,10 @@
         coverImg.alt = '';
         coverImg.loading = 'lazy';
         coverImg.onerror = function () {
+          if (game.coverFallback && coverImg.getAttribute('src') !== game.coverFallback) {
+            coverImg.src = game.coverFallback;
+            return;
+          }
           artwork.classList.remove('has-cover-image');
           if (coverImg.parentNode) coverImg.parentNode.removeChild(coverImg);
           if (!icon.parentNode) artwork.insertBefore(icon, artwork.firstChild);
@@ -201,7 +205,7 @@
 
     if (sectionNote) {
       sectionNote.innerHTML = isLb
-        ? '全站 9 款游戏 Top 10 战绩总榜 <span aria-hidden="true">🏆</span>'
+        ? '全站 ' + games.length + ' 款游戏 Top 10 战绩总榜 <span aria-hidden="true">🏆</span>'
         : '挑一款，马上开局 <span aria-hidden="true">↘</span>';
     }
 

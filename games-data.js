@@ -155,6 +155,16 @@
       path: './games/naiwa-quest/index.html',
       coverImage: './games/naiwa-quest/cover.svg',
       coverEmoji: '🔥'
+    },
+    {
+      id: 'naiwa-trial-nightmare',
+      title: '奶蛙的试炼：噩梦难度',
+      description: '选择初始武器，在暗紫雷暴中迎战奶黄军团，挺过奶虫的深渊蜕变。',
+      tags: ['割草生存', '噩梦难度', '触屏适配'],
+      path: './games/naiwa-trial-nightmare/index.html',
+      coverImage: './games/naiwa-trial-nightmare/assets/nightmare-poster.png',
+      coverFallback: './games/naiwa-trial-nightmare/cover.svg',
+      coverEmoji: '☠️'
     }
   ];
 })();
