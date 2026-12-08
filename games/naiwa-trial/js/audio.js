@@ -155,6 +155,125 @@
     } catch (e) {}
   }
 
+  // 三阶段兄弟 Boss「袋鼠」专属语音播放器（带 800ms 防抖与 Web Audio 合成兜底）
+  var kangarooAudio = null;
+  var kangarooUnlocked = false;
+  var kangarooFailed = false;
+  var kangarooLastPlayMs = 0;
+
+  function getKangarooVoicePath() {
+    var cfg = global.NaiwaConfig;
+    if (cfg && cfg.BROTHER_BOSSES && cfg.BROTHER_BOSSES.daishu && cfg.BROTHER_BOSSES.daishu.voiceAudioPath) {
+      return cfg.BROTHER_BOSSES.daishu.voiceAudioPath;
+    }
+    return './assets/kangaroo-wave.mp3';
+  }
+
+  function ensureKangarooVoiceAudio() {
+    var AudioCtor = global.Audio || (typeof Audio !== 'undefined' ? Audio : null);
+    if (kangarooAudio || kangarooFailed || !AudioCtor) return kangarooAudio;
+    try {
+      var a = new AudioCtor(getKangarooVoicePath());
+      a.preload = 'auto';
+      a.loop = false;
+      a.muted = muted;
+      a.volume = 0.94;
+      a.addEventListener('error', function () {
+        kangarooFailed = true;
+      });
+      kangarooAudio = a;
+    } catch (e) {
+      kangarooFailed = true;
+      kangarooAudio = null;
+    }
+    return kangarooAudio;
+  }
+
+  function preloadKangarooVoice() {
+    var a = ensureKangarooVoiceAudio();
+    if (!a || kangarooUnlocked) return false;
+    try {
+      if (typeof a.play === 'function') {
+        var prevVol = a.volume;
+        a.volume = 0;
+        var p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            try {
+              a.pause();
+              a.currentTime = 0;
+            } catch (e2) {}
+            a.volume = prevVol || 0.94;
+            kangarooUnlocked = true;
+          }).catch(function () {
+            a.volume = prevVol || 0.94;
+          });
+        }
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  function playKangarooVoiceFallback() {
+    if (muted) return;
+    var audioCtx = initContext();
+    if (!audioCtx || audioCtx.state === 'suspended') return;
+    try {
+      var t = audioCtx.currentTime;
+      var o = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(210, t);
+      o.frequency.exponentialRampToValueAtTime(420, t + 0.10);
+      o.frequency.exponentialRampToValueAtTime(165, t + 0.28);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.24, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+      o.connect(g);
+      g.connect(compressor || masterGain || audioCtx.destination);
+      bindAutoDisconnect(o, [g]);
+      o.start(t);
+      o.stop(t + 0.32);
+    } catch (e) {}
+  }
+
+  function playKangarooVoice() {
+    if (muted) return false;
+    var tMs = nowMs();
+    if (tMs - kangarooLastPlayMs < 800) return false;
+    kangarooLastPlayMs = tMs;
+
+    unlock();
+    var a = ensureKangarooVoiceAudio();
+    if (!a || kangarooFailed) {
+      playKangarooVoiceFallback();
+      return false;
+    }
+    try {
+      a.muted = muted;
+      a.volume = 0.94;
+      a.currentTime = 0;
+      var p = a.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () {
+          playKangarooVoiceFallback();
+        });
+      }
+      return true;
+    } catch (e) {
+      playKangarooVoiceFallback();
+      return false;
+    }
+  }
+
+  function stopKangarooVoice() {
+    if (!kangarooAudio) return;
+    try {
+      kangarooAudio.pause();
+      kangarooAudio.currentTime = 0;
+    } catch (e) {}
+  }
+
   function clearFallbackLoopTimer() {
     if (finaleFallbackLoopTimer) {
       clearInterval(finaleFallbackLoopTimer);
@@ -402,6 +521,7 @@
 
   function suspend() {
     stopNaigeJi();
+    stopKangarooVoice();
     if (finalePlaying) {
       finalePausedBySuspend = true;
       clearFallbackLoopTimer();
@@ -484,6 +604,9 @@
     }
     if (!jiUnlocked) {
       preloadNaigeJi();
+    }
+    if (!kangarooUnlocked) {
+      preloadKangarooVoice();
     }
     var audioCtx = initContext();
     if (!audioCtx) return false;
@@ -572,6 +695,10 @@
     if (jiAudio) {
       jiAudio.muted = muted;
       if (muted) stopNaigeJi();
+    }
+    if (kangarooAudio) {
+      kangarooAudio.muted = muted;
+      if (muted) stopKangarooVoice();
     }
     try {
       global.localStorage && global.localStorage.setItem('naiwa_trial_muted', muted ? '1' : '0');
@@ -1275,6 +1402,192 @@
     o.stop(t + 0.32);
   }
 
+  /* ========================================================================
+     10. 隐藏禁忌 Boss「奶虫」专属轻量合成音效（节点播完自动 stop + disconnect）
+     ======================================================================== */
+  function playNaichongEmerge() {
+    if (!canPlay('naichong_emerge', 500)) return;
+    var t = ctx.currentTime;
+
+    // 1) 地底巨洞塌陷超低频震鸣
+    var sub = ctx.createOscillator();
+    var subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, t);
+    sub.frequency.exponentialRampToValueAtTime(34, t + 1.02);
+    subGain.gain.setValueAtTime(0.001, t);
+    subGain.gain.linearRampToValueAtTime(0.42, t + 0.06);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
+    sub.connect(subGain);
+    subGain.connect(compressor);
+    bindAutoDisconnect(sub, [subGain]);
+    sub.start(t);
+    sub.stop(t + 1.08);
+
+    // 2) 巨虫破土低吼锯齿层
+    var growl = ctx.createOscillator();
+    var lp = ctx.createBiquadFilter();
+    var gGain = ctx.createGain();
+    growl.type = 'sawtooth';
+    growl.frequency.setValueAtTime(118, t + 0.05);
+    growl.frequency.exponentialRampToValueAtTime(64, t + 0.55);
+    growl.frequency.exponentialRampToValueAtTime(46, t + 0.96);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(440, t + 0.05);
+    lp.frequency.exponentialRampToValueAtTime(130, t + 0.96);
+    lp.Q.setValueAtTime(3.2, t + 0.05);
+    gGain.gain.setValueAtTime(0.001, t + 0.05);
+    gGain.gain.linearRampToValueAtTime(0.28, t + 0.16);
+    gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.98);
+    growl.connect(lp);
+    lp.connect(gGain);
+    gGain.connect(compressor);
+    bindAutoDisconnect(growl, [lp, gGain]);
+    growl.start(t + 0.05);
+    growl.stop(t + 1.00);
+
+    // 3) 泥石崩裂白噪
+    var rubble = ctx.createBufferSource();
+    rubble.buffer = noiseBuffer;
+    var rLp = ctx.createBiquadFilter();
+    rLp.type = 'lowpass';
+    rLp.frequency.setValueAtTime(920, t);
+    rLp.frequency.exponentialRampToValueAtTime(175, t + 0.85);
+    var rGain = ctx.createGain();
+    rGain.gain.setValueAtTime(0.001, t);
+    rGain.gain.linearRampToValueAtTime(0.30, t + 0.04);
+    rGain.gain.exponentialRampToValueAtTime(0.001, t + 0.86);
+    rubble.connect(rLp);
+    rLp.connect(rGain);
+    rGain.connect(compressor);
+    bindAutoDisconnect(rubble, [rLp, rGain]);
+    rubble.start(t, 0.05, 0.88);
+    rubble.stop(t + 0.88);
+  }
+
+  function playNaichongZap() {
+    if (!canPlay('naichong_zap', 95)) return;
+    var t = ctx.currentTime;
+
+    // 1) 触角高压电弧抖动
+    var arc = ctx.createOscillator();
+    var bp = ctx.createBiquadFilter();
+    var aGain = ctx.createGain();
+    arc.type = 'sawtooth';
+    arc.frequency.setValueAtTime(1450, t);
+    arc.frequency.setValueAtTime(640, t + 0.04);
+    arc.frequency.setValueAtTime(1820, t + 0.085);
+    arc.frequency.exponentialRampToValueAtTime(360, t + 0.19);
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, t);
+    bp.Q.setValueAtTime(2.8, t);
+    aGain.gain.setValueAtTime(0.001, t);
+    aGain.gain.linearRampToValueAtTime(0.24, t + 0.01);
+    aGain.gain.exponentialRampToValueAtTime(0.001, t + 0.20);
+    arc.connect(bp);
+    bp.connect(aGain);
+    aGain.connect(compressor);
+    bindAutoDisconnect(arc, [bp, aGain]);
+    arc.start(t);
+    arc.stop(t + 0.21);
+
+    // 2) 高频电火花爆裂声
+    var spark = ctx.createBufferSource();
+    spark.buffer = noiseBuffer;
+    var hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2200, t);
+    var sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(0.001, t);
+    sGain.gain.linearRampToValueAtTime(0.20, t + 0.008);
+    sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    spark.connect(hp);
+    hp.connect(sGain);
+    sGain.connect(compressor);
+    bindAutoDisconnect(spark, [hp, sGain]);
+    spark.start(t, Math.random() * 0.4, 0.15);
+    spark.stop(t + 0.15);
+  }
+
+  function playNaichongBurrow() {
+    if (!canPlay('naichong_burrow', 180)) return;
+    var t = ctx.currentTime;
+
+    // 1) 钻地/破土低频震击
+    var thud = ctx.createOscillator();
+    var tGain = ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(135, t);
+    thud.frequency.exponentialRampToValueAtTime(36, t + 0.40);
+    tGain.gain.setValueAtTime(0.001, t);
+    tGain.gain.linearRampToValueAtTime(0.36, t + 0.02);
+    tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    thud.connect(tGain);
+    tGain.connect(compressor);
+    bindAutoDisconnect(thud, [tGain]);
+    thud.start(t);
+    thud.stop(t + 0.44);
+
+    // 2) 碎土喷溅带通噪
+    var dirt = ctx.createBufferSource();
+    dirt.buffer = noiseBuffer;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(480, t);
+    bp.frequency.exponentialRampToValueAtTime(140, t + 0.36);
+    bp.Q.setValueAtTime(1.5, t);
+    var dGain = ctx.createGain();
+    dGain.gain.setValueAtTime(0.001, t);
+    dGain.gain.linearRampToValueAtTime(0.26, t + 0.025);
+    dGain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    dirt.connect(bp);
+    bp.connect(dGain);
+    dGain.connect(compressor);
+    bindAutoDisconnect(dirt, [bp, dGain]);
+    dirt.start(t, Math.random() * 0.35, 0.40);
+    dirt.stop(t + 0.40);
+  }
+
+  function playNaichongWeb() {
+    if (!canPlay('naichong_web', 110)) return;
+    var t = ctx.currentTime;
+
+    // 1) 粘稠奶丝弹射拉丝音
+    var web = ctx.createOscillator();
+    var wGain = ctx.createGain();
+    web.type = 'sine';
+    web.frequency.setValueAtTime(340, t);
+    web.frequency.exponentialRampToValueAtTime(980, t + 0.07);
+    web.frequency.exponentialRampToValueAtTime(510, t + 0.18);
+    wGain.gain.setValueAtTime(0.001, t);
+    wGain.gain.linearRampToValueAtTime(0.20, t + 0.015);
+    wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+    web.connect(wGain);
+    wGain.connect(compressor);
+    bindAutoDisconnect(web, [wGain]);
+    web.start(t);
+    web.stop(t + 0.20);
+
+    // 2) 吐丝嘶声
+    var hiss = ctx.createBufferSource();
+    hiss.buffer = noiseBuffer;
+    var bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, t);
+    bp.frequency.exponentialRampToValueAtTime(3800, t + 0.15);
+    bp.Q.setValueAtTime(3.2, t);
+    var hGain = ctx.createGain();
+    hGain.gain.setValueAtTime(0.001, t);
+    hGain.gain.linearRampToValueAtTime(0.15, t + 0.015);
+    hGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    hiss.connect(bp);
+    bp.connect(hGain);
+    hGain.connect(compressor);
+    bindAutoDisconnect(hiss, [bp, hGain]);
+    hiss.start(t, Math.random() * 0.45, 0.17);
+    hiss.stop(t + 0.17);
+  }
+
   function playResult(isWin) {
     if (!canPlay('result', 300)) return;
     var t = ctx.currentTime;
@@ -1314,6 +1627,9 @@
     preloadNaigeJi: preloadNaigeJi,
     playNaigeJi: playNaigeJi,
     stopNaigeJi: stopNaigeJi,
+    preloadKangarooVoice: preloadKangarooVoice,
+    playKangarooVoice: playKangarooVoice,
+    stopKangarooVoice: stopKangarooVoice,
     playFinaleLaugh: playFinaleLaugh,
     pauseFinaleLaugh: pauseFinaleLaugh,
     resumeFinaleLaugh: resumeFinaleLaugh,
@@ -1338,6 +1654,10 @@
     playBullRoar: playBullRoar,
     playBoingJump: playBoingJump,
     playCandyPickup: playCandyPickup,
+    playNaichongEmerge: playNaichongEmerge,
+    playNaichongZap: playNaichongZap,
+    playNaichongBurrow: playNaichongBurrow,
+    playNaichongWeb: playNaichongWeb,
     playResult: playResult
   };
 })(window);

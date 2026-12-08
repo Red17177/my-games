@@ -32,6 +32,13 @@
   var obstacleGrid = [];
   var grassGrid = [];
   var bossTerritory = null;
+  var neBurrow = {
+    x: 4950,
+    y: 990,
+    radius: 142,
+    state: 'closed' // 'closed' | 'cracking' | 'open'
+  };
+  var neBurrowState = 'closed';
 
   // 对象池数组与活跃游标
   var pickupPool = [];
@@ -65,6 +72,9 @@
 
   function isFinalBossBattleActive() {
     var E = global.NaiwaEnemies;
+    if (E && typeof E.isNaichongActive === 'function' && E.isNaichongActive()) {
+      return true;
+    }
     if (E && typeof E.getStats === 'function') {
       var st = E.getStats();
       if (st && st.finalBossSpawned && !st.finalBossDefeated) return true;
@@ -76,19 +86,25 @@
     var cfg = getCfg();
     var mCfg = (cfg.WORLD && cfg.WORLD.medkit) || {};
     var E = global.NaiwaEnemies;
+    var isNaichong = !!(E && typeof E.isNaichongActive === 'function' && E.isNaichongActive());
     var isTrueBattle = !!(E && typeof E.isTrueBattleActive === 'function' && E.isTrueBattleActive());
     var isFinal = isFinalBossBattleActive();
-    var mult = isTrueBattle
-      ? (mCfg.trueBattleRateMult || 3.5)
-      : (isFinal ? (mCfg.finalBossRateMult || 3.0) : (mCfg.normalRateMult || 1.5));
-    var maxActive = isTrueBattle
-      ? (mCfg.trueBattleMaxActive || 14)
-      : (isFinal ? (mCfg.finalBossMaxActive || 12) : (mCfg.normalMaxActive || 6));
+    var mult = isNaichong
+      ? (mCfg.naichongRateMult || 4.0)
+      : (isTrueBattle
+        ? (mCfg.trueBattleRateMult || 3.5)
+        : (isFinal ? (mCfg.finalBossRateMult || 3.0) : (mCfg.normalRateMult || 1.5)));
+    var maxActive = isNaichong
+      ? (mCfg.naichongMaxActive || 16)
+      : (isTrueBattle
+        ? (mCfg.trueBattleMaxActive || 14)
+        : (isFinal ? (mCfg.finalBossMaxActive || 12) : (mCfg.normalMaxActive || 6)));
     var minInt = (mCfg.baseIntervalMin || 30) / mult;
     var maxInt = (mCfg.baseIntervalMax || 45) / mult;
     return {
       isFinal: isFinal,
       isTrueBattle: isTrueBattle,
+      isNaichong: isNaichong,
       mult: mult,
       maxActive: maxActive,
       intervalMin: minInt,
@@ -242,6 +258,28 @@
     return bossTerritory;
   }
 
+  function getNeBurrow() {
+    return neBurrow;
+  }
+
+  function getNeBurrowState() {
+    return neBurrowState;
+  }
+
+  function setNeBurrowState(nextState) {
+    var st = (nextState === 'cracking' || nextState === 'open') ? nextState : 'closed';
+    neBurrowState = st;
+    neBurrow.state = st;
+    if (bossTerritory) {
+      bossTerritory.neBurrowState = st;
+    }
+    if (global.NaiwaWorld) {
+      global.NaiwaWorld.neBurrowState = st;
+      global.NaiwaWorld.neBurrow = neBurrow;
+    }
+    return st;
+  }
+
   function initBossTerritory(cfg) {
     var tCfg = cfg.FINAL_BOSS_TERRITORY ||
       (cfg.WORLD && cfg.WORLD.bossTerritory) ||
@@ -276,8 +314,14 @@
       themeColor: tCfg.themeColor || '#facc15',
       dangerColor: tCfg.dangerColor || '#ef4444',
       awakened: false,
+      neBurrowState: 'closed',
       monoliths: []
     };
+
+    neBurrow.x = bossTerritory.bossX;
+    neBurrow.y = bossTerritory.bossY;
+    neBurrow.radius = 142;
+    setNeBurrowState('closed');
 
     // 围绕领地外沿生成一圈古老巨石阵，并在四角留出宽阔通道（西南正门直面玩家出生点）
     var ringR = radius + 34;
@@ -387,6 +431,7 @@
     stats.chestsOpened = 0;
 
     // 0) 优先生成「大笑奶蛙领地」与外围巨石阵
+    setNeBurrowState('closed');
     initBossTerritory(cfg);
     var terrClearPad = bossTerritory
       ? Math.max(120, (bossTerritory.clearObstacleRadius || 620) - (bossTerritory.radius || 560) + 65)
@@ -1862,6 +1907,11 @@
     reset: reset,
     getDimensions: getDimensions,
     getBossTerritory: getBossTerritory,
+    neBurrow: neBurrow,
+    neBurrowState: neBurrowState,
+    getNeBurrow: getNeBurrow,
+    getNeBurrowState: getNeBurrowState,
+    setNeBurrowState: setNeBurrowState,
     isInsideBossTerritory: isInsideBossTerritory,
     isPointInBossTerritory: isPointInBossTerritory,
     isFinalBossSleeping: isFinalBossSleeping,

@@ -11,8 +11,10 @@
 
   var TWO_PI = Math.PI * 2;
   var trueBattleVignetteCanvas = null;
+  var naichongVignetteCanvas = null;
   var smallPoopCanvas = null;
   var candyCanvas = null;
+  var naichongBarActive = false;
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
@@ -470,6 +472,197 @@
       ctx.font = '700 11px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.fillStyle = 'rgba(254, 226, 226, 0.88)';
       ctx.fillText(subText, 0, 14);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // 6) 若东北巨洞已进入开裂或开启状态，在领地王座区域叠画塌陷巨洞
+    var W = global.NaiwaWorld;
+    var burrowObj = (W && typeof W.getNeBurrow === 'function')
+      ? W.getNeBurrow()
+      : (W && W.neBurrow ? W.neBurrow : null);
+    var burrowState = (W && typeof W.getNeBurrowState === 'function')
+      ? W.getNeBurrowState()
+      : ((burrowObj && burrowObj.state) || (W && W.neBurrowState) || territory.neBurrowState || 'closed');
+    if (burrowState === 'cracking' || burrowState === 'open') {
+      drawNeBurrow(ctx, {
+        x: (burrowObj && burrowObj.x != null) ? burrowObj.x : (territory.bossX != null ? territory.bossX : tx),
+        y: (burrowObj && burrowObj.y != null) ? burrowObj.y : (territory.bossY != null ? territory.bossY : ty - 60),
+        radius: (burrowObj && burrowObj.radius) || 142,
+        state: burrowState
+      }, camX, camY, viewW, viewH, time);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     1.5 东北角塌陷巨洞绘制（cracking 裂地征兆 / open 暗紫黑金深渊巨洞）
+     - 兼容屏幕坐标系（传 camX/camY）与世界坐标系（省略 camX/camY）
+     - 严禁 ctx.shadowBlur，全部采用多层渐变与硬朗裂纹路径保证 60 FPS
+     ------------------------------------------------------------------------ */
+  function drawNeBurrow(ctx, burrow, camX, camY, viewW, viewH, time) {
+    if (!burrow) return;
+    var bState = burrow.state || 'closed';
+    if (bState !== 'cracking' && bState !== 'open') return;
+
+    var bx = burrow.x != null ? burrow.x : 4950;
+    var by = burrow.y != null ? burrow.y : 990;
+    var r = burrow.radius || 142;
+    var useScreen = (camX != null && camY != null);
+
+    if (useScreen && viewW != null && viewH != null) {
+      var pad = r + 110;
+      if (bx + pad < camX || bx - pad > camX + viewW ||
+          by + pad < camY || by - pad > camY + viewH) {
+        return;
+      }
+    }
+
+    var drawX = useScreen ? (bx - camX) : bx;
+    var drawY = useScreen ? (by - camY) : by;
+    var t = time || 0;
+    var pulse = 0.5 + 0.5 * Math.sin(t * 4.4);
+    var isOpen = (bState === 'open');
+
+    ctx.save();
+    ctx.translate(drawX, drawY);
+
+    // 1) 外圈塌陷焦土与暗紫黑金压迫地气晕
+    var auraR = isOpen ? (r * 1.52) : (r * 1.28);
+    var auraG = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, auraR);
+    if (isOpen) {
+      auraG.addColorStop(0, 'rgba(24, 8, 38, 0.92)');
+      auraG.addColorStop(0.56, 'rgba(68, 22, 92, 0.52)');
+      auraG.addColorStop(0.80, 'rgba(180, 122, 24, ' + (0.24 + pulse * 0.14).toFixed(2) + ')');
+      auraG.addColorStop(1, 'rgba(28, 12, 34, 0)');
+    } else {
+      auraG.addColorStop(0, 'rgba(72, 26, 98, ' + (0.34 + pulse * 0.18).toFixed(2) + ')');
+      auraG.addColorStop(0.62, 'rgba(168, 112, 22, ' + (0.22 + pulse * 0.12).toFixed(2) + ')');
+      auraG.addColorStop(1, 'rgba(40, 18, 20, 0)');
+    }
+    ctx.fillStyle = auraG;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, auraR, auraR * 0.78, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 放射状裂地缝隙（cracking 渗出金紫裂光，open 彻底撕裂扩张）
+    var crackCount = isOpen ? 12 : 9;
+    for (var ci = 0; ci < crackCount; ci++) {
+      var ang = (TWO_PI / crackCount) * ci + ((ci % 2 === 0) ? 0.12 : -0.09);
+      var cCos = Math.cos(ang);
+      var cSin = Math.sin(ang);
+      var innerD = isOpen ? (r * 0.78) : (r * 0.14);
+      var midD = r * (isOpen ? (1.12 + (ci % 3) * 0.10) : (0.64 + (ci % 3) * 0.14));
+      var outerD = r * (isOpen ? (1.42 + (ci % 2) * 0.16) : (0.98 + (ci % 2) * 0.16));
+      var perpX = -cSin * ((ci % 2 === 0 ? 1 : -1) * 14);
+      var perpY = cCos * ((ci % 2 === 0 ? 1 : -1) * 14);
+
+      var x0 = cCos * innerD;
+      var y0 = cSin * innerD * 0.76;
+      var x1 = cCos * midD + perpX;
+      var y1 = cSin * midD * 0.76 + perpY;
+      var x2 = cCos * outerD - perpX * 0.35;
+      var y2 = cSin * outerD * 0.76 - perpY * 0.35;
+
+      // 底层暗裂谷
+      ctx.strokeStyle = 'rgba(14, 6, 22, 0.88)';
+      ctx.lineWidth = isOpen ? 7.5 : 5.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      // 内芯暗金/亮紫渗光
+      ctx.strokeStyle = (ci % 2 === 0)
+        ? ('rgba(245, 188, 56, ' + (0.48 + pulse * 0.34).toFixed(2) + ')')
+        : ('rgba(192, 132, 252, ' + (0.42 + pulse * 0.32).toFixed(2) + ')');
+      ctx.lineWidth = isOpen ? 2.4 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    if (isOpen) {
+      // 3) 洞口塌陷内壁（黑金石缘 + 深渊暗紫核心）
+      var rimG = ctx.createRadialGradient(0, -r * 0.10, r * 0.22, 0, 0, r * 1.06);
+      rimG.addColorStop(0, '#07030E');
+      rimG.addColorStop(0.54, '#160924');
+      rimG.addColorStop(0.78, '#3B1D52');
+      rimG.addColorStop(0.91, '#784A1A');
+      rimG.addColorStop(1, '#3D2614');
+      ctx.fillStyle = rimG;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.04, r * 0.78, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 深邃黑洞内腔
+      var pitG = ctx.createRadialGradient(0, r * 0.08, r * 0.06, 0, 0, r * 0.82);
+      pitG.addColorStop(0, '#040108');
+      pitG.addColorStop(0.68, '#10051C');
+      pitG.addColorStop(1, '#26103A');
+      ctx.fillStyle = pitG;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.04, r * 0.82, r * 0.58, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 洞口内侧两道缓缓上涌的脉冲地气环
+      for (var ri = 0; ri < 2; ri++) {
+        var ph = (t * 0.55 + ri * 0.5) % 1;
+        var ringRx = r * (0.34 + ph * 0.62);
+        var ringRy = ringRx * 0.72;
+        var ringA = (1 - ph) * 0.48;
+        ctx.strokeStyle = ri === 0
+          ? ('rgba(234, 179, 8, ' + ringA.toFixed(2) + ')')
+          : ('rgba(192, 132, 252, ' + ringA.toFixed(2) + ')');
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(0, r * (0.06 - ph * 0.14), ringRx, ringRy, 0, 0, TWO_PI);
+        ctx.stroke();
+      }
+    } else {
+      // cracking 状态：中央塌陷凹坑与剧烈颤动的暗金紫核心
+      var shakeX = Math.sin(t * 36) * 2.5;
+      var shakeY = Math.cos(t * 42) * 2.0;
+      ctx.fillStyle = 'rgba(22, 8, 34, 0.74)';
+      ctx.beginPath();
+      ctx.ellipse(shakeX, shakeY, r * 0.44, r * 0.32, 0, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(250, 204, 21, ' + (0.55 + pulse * 0.38).toFixed(2) + ')';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.ellipse(shakeX, shakeY, r * (0.58 + pulse * 0.08), r * (0.43 + pulse * 0.06), 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 4) 洞缘翻起的碎石块（无黑边立体块面）
+    var rockCount = isOpen ? 14 : 8;
+    for (var rk = 0; rk < rockCount; rk++) {
+      var ra = (TWO_PI / rockCount) * rk + 0.25;
+      var distMult = isOpen ? (0.96 + (rk % 3) * 0.08) : (0.48 + (rk % 3) * 0.14);
+      var rx = Math.cos(ra) * r * distMult;
+      var ry = Math.sin(ra) * r * distMult * 0.76;
+      var rw = isOpen ? (12 + (rk % 4) * 4) : (7 + (rk % 3) * 3);
+      var rh = rw * 0.68;
+
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(ra * 0.6);
+      ctx.fillStyle = (rk % 3 === 0) ? '#3A2418' : ((rk % 3 === 1) ? '#4E311D' : '#2C1A2E');
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rw, rh, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(245, 198, 92, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(-rw * 0.24, -rh * 0.26, rw * 0.42, rh * 0.30, -0.3, 0, TWO_PI);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -1334,6 +1527,68 @@
     ctx.fillStyle = hpRatio > 0.5 ? '#4ADE80' : hpRatio > 0.25 ? '#FACC15' : '#EF4444';
     ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
 
+    // 主角方向颠倒特效：头顶紫白旋转小星环 +「🌀反向」提示
+    if ((player.invertControlTimer || 0) > 0) {
+      ctx.save();
+      var invRingY = -36;
+      var invRx = 16;
+      var invRy = 5.4;
+      var invSpin = time * 5.6;
+
+      // 紫白双层扁圆星轨环
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.88)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.ellipse(0, invRingY, invRx, invRy, 0, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([5, 5]);
+      ctx.lineDashOffset = -time * 28;
+      ctx.beginPath();
+      ctx.ellipse(0, invRingY, invRx - 2.2, invRy - 0.9, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4 颗绕环高速公转的紫白四角小星
+      for (var isi = 0; isi < 4; isi++) {
+        var ia = invSpin + isi * (TWO_PI / 4);
+        var isx = Math.cos(ia) * invRx;
+        var isy = invRingY + Math.sin(ia) * invRy;
+        var isr = isi % 2 === 0 ? 4.0 : 3.2;
+        ctx.fillStyle = isi % 2 === 0 ? '#FFFFFF' : '#D8B4FE';
+        ctx.beginPath();
+        ctx.moveTo(isx, isy - isr);
+        ctx.lineTo(isx + isr * 0.34, isy - isr * 0.34);
+        ctx.lineTo(isx + isr, isy);
+        ctx.lineTo(isx + isr * 0.34, isy + isr * 0.34);
+        ctx.lineTo(isx, isy + isr);
+        ctx.lineTo(isx - isr * 0.34, isy + isr * 0.34);
+        ctx.lineTo(isx - isr, isy);
+        ctx.lineTo(isx - isr * 0.34, isy - isr * 0.34);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 头顶紧凑「🌀反向」深紫胶囊提示
+      var invTagY = -50;
+      ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(34, 10, 56, 0.86)';
+      ctx.strokeStyle = 'rgba(233, 213, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-26, invTagY - 8.5, 52, 17, 8.5);
+      else ctx.rect(-26, invTagY - 8.5, 52, 17);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#F5D0FE';
+      ctx.fillText('🌀反向', 0, invTagY + 0.5);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -2127,6 +2382,37 @@
     }
   }
 
+  // 奶龙/奶猴专用薄荷绿眼圈大黑瞳（严格还原图 1/图 2 哑光粘土质感）
+  function drawMintClayEye(ctx, x, y, r, rxScale) {
+    var sx = rxScale || 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sx, 1);
+
+    // 外层柔和淡薄荷绿凸起眼眶
+    var rimG = ctx.createRadialGradient(-r * 0.22, -r * 0.28, r * 0.12, 0, 0, r * 1.28);
+    rimG.addColorStop(0, '#D4E8BE');
+    rimG.addColorStop(0.65, '#A9C88E');
+    rimG.addColorStop(1, '#7D9E66');
+    ctx.fillStyle = rimG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.26, 0, TWO_PI);
+    ctx.fill();
+
+    // 亮黑圆瞳
+    ctx.fillStyle = '#141514';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.80, 0, TWO_PI);
+    ctx.fill();
+
+    // 细腻小高光点
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.24, -r * 0.26, r * 0.22, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
+
   /* ========================================================================
      5. 十二生肖奶黄 Boss 专属绘制（无生硬黑边，严格还原粘土十二生肖图）
      ======================================================================== */
@@ -2371,34 +2657,186 @@
       }
 
       case 'monkey': {
-        // 奶猴：圆耳、一只手挠头、长卷尾拖地
-        ctx.strokeStyle = '#E8A829';
-        ctx.lineWidth = r * 0.16;
+        // 精修奶猴（严格还原图 2）：哑光粘土明黄圆润小猴、大圆黄耳、薄荷绿眼圈+小鼻孔+微笑嘴、五趾小黄脚、长卷黄猴尾、抬手挠头
+        var mkPal = { hi: '#FFF7BE', mid: '#FBE06E', warm: '#E5B640', deep: '#BE8820' };
+        var mkShadePal = { hi: '#F6D76A', mid: '#DEAB34', warm: '#C18B1F', deep: '#966512' };
+        var mkFill = clayGrad(ctx, -r * 0.06, -r * 0.14, r * 1.18, mkPal);
+        var mkShadeFill = clayGrad(ctx, 0, r * 0.12, r * 1.05, mkShadePal);
+        var tailSway = Math.sin(time * 5.2) * r * 0.05;
+        var scratchBob = Math.sin(time * 8.0) * r * 0.03;
+
+        // 1) 长卷黄猴尾（左侧拖地优雅回卷，深浅两层立体圆柱粘土感）
+        ctx.save();
         ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#C48E1F';
+        ctx.lineWidth = r * 0.175;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.45, r * 0.68);
-        ctx.bezierCurveTo(-r * 1.18, r * 0.78, -r * 1.14, r * 1.0, -r * 0.72, r * 0.94);
+        ctx.moveTo(-r * 0.42, r * 0.64);
+        ctx.bezierCurveTo(-r * 1.16, r * 0.72 + tailSway, -r * 1.26, r * 0.98 + tailSway, -r * 0.84, r * 0.96 + tailSway * 0.5);
         ctx.stroke();
-        ctx.fillStyle = bodyFill;
+
+        ctx.strokeStyle = '#F7D75C';
+        ctx.lineWidth = r * 0.13;
         ctx.beginPath();
-        ctx.arc(-r * 0.54, -r * 0.56, r * 0.19, 0, TWO_PI);
-        ctx.arc(r * 0.54, -r * 0.56, r * 0.19, 0, TWO_PI);
-        ctx.fill();
-        drawRoundedCapsule(ctx, -r * 0.34, r * 0.52, -r * 0.38, r * 0.88, r * 0.17, bodyFill);
-        drawRoundedCapsule(ctx, r * 0.34, r * 0.52, r * 0.38, r * 0.88, r * 0.17, bodyFill);
+        ctx.moveTo(-r * 0.42, r * 0.62);
+        ctx.bezierCurveTo(-r * 1.14, r * 0.70 + tailSway, -r * 1.24, r * 0.95 + tailSway, -r * 0.84, r * 0.94 + tailSway * 0.5);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 250, 212, 0.52)';
+        ctx.lineWidth = r * 0.045;
         ctx.beginPath();
-        ctx.ellipse(0, r * 0.16, r * 0.66, r * 0.64, 0, 0, TWO_PI);
-        ctx.fill();
+        ctx.moveTo(-r * 0.52, r * 0.63);
+        ctx.quadraticCurveTo(-r * 1.02, r * 0.70 + tailSway, -r * 1.10, r * 0.86 + tailSway);
+        ctx.stroke();
+        ctx.restore();
+
+        // 2) 粗短小腿 + 正面舒展的五趾小黄脚
+        drawRoundedCapsule(ctx, -r * 0.34, r * 0.44, -r * 0.36, r * 0.78, r * 0.175, mkFill);
+        drawRoundedCapsule(ctx, r * 0.34, r * 0.44, r * 0.36, r * 0.78, r * 0.175, mkFill);
+
+        // 左右脚掌底座与清晰 5 根圆润小黄脚趾
+        for (var fSide = -1; fSide <= 1; fSide += 2) {
+          var footCx = fSide * r * 0.38;
+          var footCy = r * 0.83;
+          ctx.fillStyle = mkShadeFill;
+          ctx.beginPath();
+          ctx.ellipse(footCx, footCy + r * 0.03, r * 0.27, r * 0.11, 0, 0, TWO_PI);
+          ctx.fill();
+          ctx.fillStyle = mkFill;
+          ctx.beginPath();
+          ctx.ellipse(footCx, footCy, r * 0.24, r * 0.105, 0, 0, TWO_PI);
+          ctx.fill();
+          for (var toe = 0; toe < 5; toe++) {
+            var toeSpread = (toe - 2) * r * 0.082;
+            var toeOut = fSide * r * 0.02 + toeSpread;
+            var toeLen = (toe === 2 ? 0.13 : (toe === 1 || toe === 3 ? 0.12 : 0.095)) * r;
+            drawRoundedCapsule(
+              ctx,
+              footCx + toeOut * 0.72,
+              footCy + r * 0.01,
+              footCx + toeOut,
+              footCy + toeLen,
+              r * 0.044,
+              mkFill
+            );
+          }
+        }
+
+        // 3) 左侧自然下垂小圆手（带可爱小手指）
+        drawRoundedCapsule(ctx, -r * 0.52, -r * 0.24, -r * 0.78, r * 0.28, r * 0.15, mkFill);
+        for (var lfi = 0; lfi < 4; lfi++) {
+          var lfOff = (lfi - 1.5) * r * 0.048;
+          drawRoundedCapsule(
+            ctx,
+            -r * 0.76 + lfOff * 0.5,
+            r * 0.28,
+            -r * 0.74 + lfOff + r * 0.04,
+            r * 0.43 - Math.abs(lfi - 1.5) * r * 0.018,
+            r * 0.036,
+            mkFill
+          );
+        }
+
+        // 4) 大圆黄耳（带柔和内耳廓凹陷）
+        ctx.fillStyle = mkFill;
         ctx.beginPath();
-        ctx.arc(0, -r * 0.52, r * 0.45, 0, TWO_PI);
+        ctx.arc(-r * 0.52, -r * 0.56, r * 0.205, 0, TWO_PI);
+        ctx.arc(r * 0.52, -r * 0.56, r * 0.205, 0, TWO_PI);
         ctx.fill();
-        // 抬手挠头标志姿态
-        drawRoundedCapsule(ctx, r * 0.52, -r * 0.18, r * 0.88, -r * 0.6, r * 0.14, bodyFill);
-        drawRoundedCapsule(ctx, r * 0.88, -r * 0.6, r * 0.22, -r * 0.92, r * 0.13, bodyFill);
-        drawRoundedCapsule(ctx, -r * 0.56, -r * 0.1, -r * 0.78, r * 0.4, r * 0.14, bodyFill);
-        drawNaiEye(ctx, -r * 0.2, -r * 0.58, r * 0.11);
-        drawNaiEye(ctx, r * 0.2, -r * 0.58, r * 0.11);
-        drawGentleSmile(ctx, 0, -r * 0.38, r * 0.32, r * 0.08, 1.8);
+        ctx.fillStyle = 'rgba(176, 120, 22, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.53, -r * 0.55, r * 0.12, r * 0.13, -0.18, 0, TWO_PI);
+        ctx.ellipse(r * 0.53, -r * 0.55, r * 0.12, r * 0.13, 0.18, 0, TWO_PI);
+        ctx.fill();
+
+        // 5) 饱满梨形圆滚躯干与顺滑过渡的圆头（无硬描边）
+        ctx.fillStyle = mkFill;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.90);
+        ctx.bezierCurveTo(r * 0.44, -r * 0.90, r * 0.50, -r * 0.50, r * 0.56, -r * 0.28);
+        ctx.bezierCurveTo(r * 0.78, r * 0.04, r * 0.74, r * 0.62, r * 0.44, r * 0.74);
+        ctx.bezierCurveTo(r * 0.18, r * 0.82, -r * 0.18, r * 0.82, -r * 0.44, r * 0.74);
+        ctx.bezierCurveTo(-r * 0.74, r * 0.62, -r * 0.78, r * 0.04, -r * 0.56, -r * 0.28);
+        ctx.bezierCurveTo(-r * 0.50, -r * 0.50, -r * 0.44, -r * 0.90, 0, -r * 0.90);
+        ctx.closePath();
+        ctx.fill();
+
+        // 圆润小肚腩柔和哑光提亮
+        var mkBellyG = ctx.createRadialGradient(-r * 0.08, r * 0.08, r * 0.06, 0, r * 0.14, r * 0.56);
+        mkBellyG.addColorStop(0, 'rgba(255, 252, 220, 0.36)');
+        mkBellyG.addColorStop(0.7, 'rgba(255, 240, 170, 0.10)');
+        mkBellyG.addColorStop(1, 'rgba(255, 240, 170, 0)');
+        ctx.fillStyle = mkBellyG;
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.14, r * 0.52, r * 0.48, 0, 0, TWO_PI);
+        ctx.fill();
+
+        // 6) 右侧手臂高举优雅挠头（图 2 经典姿态，带清晰小手指搭在头顶）
+        drawRoundedCapsule(ctx, r * 0.48, -r * 0.22, r * 0.84, -r * 0.44 + scratchBob, r * 0.145, mkFill);
+        drawRoundedCapsule(ctx, r * 0.84, -r * 0.44 + scratchBob, r * 0.42, -r * 0.86 + scratchBob, r * 0.125, mkFill);
+        for (var rfi = 0; rfi < 4; rfi++) {
+          drawRoundedCapsule(
+            ctx,
+            r * 0.42 - rfi * r * 0.032,
+            -r * 0.88 + scratchBob + rfi * r * 0.022,
+            r * 0.22 - rfi * r * 0.028,
+            -r * 0.86 + scratchBob + rfi * r * 0.036,
+            r * 0.034,
+            mkFill
+          );
+        }
+
+        // 7) 圆润隆起的猴脸微高光 + 薄荷绿眼圈配圆黑瞳 + 小鼻孔 + 温柔微笑嘴
+        var mkMuzzleG = ctx.createRadialGradient(0, -r * 0.42, r * 0.05, 0, -r * 0.38, r * 0.34);
+        mkMuzzleG.addColorStop(0, 'rgba(255, 250, 212, 0.38)');
+        mkMuzzleG.addColorStop(1, 'rgba(210, 152, 34, 0.08)');
+        ctx.fillStyle = mkMuzzleG;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.38, r * 0.34, r * 0.20, 0, 0, TWO_PI);
+        ctx.fill();
+
+        // 柔和下颌立体阴影弧
+        ctx.fillStyle = 'rgba(170, 114, 22, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.22, r * 0.28, r * 0.075, 0, 0, TWO_PI);
+        ctx.fill();
+
+        // 薄荷绿眼圈 + 大圆黑瞳 + 小白高光
+        for (var eSide = -1; eSide <= 1; eSide += 2) {
+          var ex = eSide * r * 0.20;
+          var ey = -r * 0.56;
+          var er = r * 0.125;
+          var eyeRingG = ctx.createRadialGradient(ex - er * 0.2, ey - er * 0.2, er * 0.2, ex, ey, er * 1.24);
+          eyeRingG.addColorStop(0, '#CFE0B6');
+          eyeRingG.addColorStop(0.68, '#A9C292');
+          eyeRingG.addColorStop(1, '#849E71');
+          ctx.fillStyle = eyeRingG;
+          ctx.beginPath();
+          ctx.arc(ex, ey, er * 1.22, 0, TWO_PI);
+          ctx.fill();
+
+          ctx.fillStyle = '#141614';
+          ctx.beginPath();
+          ctx.arc(ex, ey, er * 0.78, 0, TWO_PI);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+          ctx.beginPath();
+          ctx.arc(ex - er * 0.24, ey - er * 0.25, er * 0.23, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        // 一对小巧暖棕八字小鼻孔
+        ctx.fillStyle = '#8A6024';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.042, -r * 0.455, r * 0.024, r * 0.015, -0.38, 0, TWO_PI);
+        ctx.ellipse(r * 0.042, -r * 0.455, r * 0.024, r * 0.015, 0.38, 0, TWO_PI);
+        ctx.fill();
+
+        // 温柔微笑嘴
+        drawGentleSmile(ctx, 0, -r * 0.365, r * 0.34, r * 0.075, Math.max(1.5, r * 0.045));
+        drawClayGloss(ctx, -r * 0.14, -r * 0.78, r * 0.20, r * 0.09, -0.22, 0.32);
         break;
       }
 
@@ -2622,47 +3060,145 @@
 
       case 'dragon':
       default: {
-        // 奶龙：双足肥龙身 + 分叉鹿角龙角 + 明显背部锯齿龙脊 + 粗壮翘尾
-        ctx.fillStyle = bodyFill;
+        // 精修奶龙（严格还原图 1）：哑光粘土明黄直立胖小龙、分叉小黄龙角与尖小耳、薄荷绿眼圈+圆黑瞳+微笑嘴、后颈至背脊一排小黄三角背刺、翘起弯尾、胸前一对小短手
+        var drPal = { hi: '#FFF8BF', mid: '#FDE064', warm: '#E8B338', deep: '#C2871B' };
+        var drBackPal = { hi: '#FCE274', mid: '#E8B63E', warm: '#CA9020', deep: '#9E6B12' };
+        var drFill = clayGrad(ctx, r * 0.08, -r * 0.12, r * 1.20, drPal);
+        var drBackFill = clayGrad(ctx, -r * 0.18, 0, r * 1.05, drBackPal);
+        var drTailWag = Math.sin(time * 5.8) * r * 0.05;
+
+        // 1) 翘起弯尾（从左后臀粗实向上翘起，尾尖优雅向外微弯）
+        ctx.fillStyle = drFill;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.46, r * 0.42);
-        ctx.quadraticCurveTo(-r * 1.06, r * 0.36, -r * 1.1, -r * 0.26);
-        ctx.quadraticCurveTo(-r * 0.82, -r * 0.2, -r * 0.68, r * 0.16);
+        ctx.moveTo(-r * 0.42, r * 0.52);
+        ctx.bezierCurveTo(-r * 0.88, r * 0.42, -r * 0.96, -r * 0.08, -r * 0.94, -r * 0.34 + drTailWag);
+        ctx.bezierCurveTo(-r * 0.94, -r * 0.50 + drTailWag, -r * 1.12, -r * 0.54 + drTailWag, -r * 1.16, -r * 0.42 + drTailWag);
+        ctx.bezierCurveTo(-r * 1.20, -r * 0.34 + drTailWag, -r * 1.06, -r * 0.36 + drTailWag, -r * 0.98, -r * 0.24 + drTailWag);
+        ctx.bezierCurveTo(-r * 0.78, -r * 0.04, -r * 0.70, r * 0.14, -r * 0.52, r * 0.18);
         ctx.closePath();
         ctx.fill();
-        // 更明显的背部锯齿龙脊
-        ctx.fillStyle = '#E8A420';
-        for (var si = 0; si < 5; si++) {
-          var sx = -r * 0.52 - si * r * 0.04;
-          var sy = -r * 0.34 + si * r * 0.17;
+
+        // 2) 沿后颈到背脊一排小黄三角背刺（7 枚圆润明黄小三角刺）
+        var spikes = [
+          { x: -r * 0.22, y: -r * 0.54, ang: -2.86, sz: r * 0.115 },
+          { x: -r * 0.26, y: -r * 0.40, ang: -2.92, sz: r * 0.125 },
+          { x: -r * 0.30, y: -r * 0.26, ang: -2.86, sz: r * 0.130 },
+          { x: -r * 0.34, y: -r * 0.12, ang: -2.72, sz: r * 0.130 },
+          { x: -r * 0.42, y:  r * 0.00, ang: -2.42, sz: r * 0.125 },
+          { x: -r * 0.54, y:  r * 0.08, ang: -2.14, sz: r * 0.118 },
+          { x: -r * 0.66, y:  r * 0.12, ang: -1.92, sz: r * 0.105 }
+        ];
+        ctx.fillStyle = drBackFill;
+        for (var spk = 0; spk < spikes.length; spk++) {
+          var sp = spikes[spk];
+          ctx.save();
+          ctx.translate(sp.x, sp.y);
+          ctx.rotate(sp.ang);
           ctx.beginPath();
-          ctx.moveTo(sx, sy - r * 0.11);
-          ctx.lineTo(sx - r * 0.23, sy);
-          ctx.lineTo(sx, sy + r * 0.11);
+          ctx.moveTo(0, -sp.sz * 0.58);
+          ctx.quadraticCurveTo(sp.sz * 1.18, 0, 0, sp.sz * 0.58);
           ctx.closePath();
           ctx.fill();
+          ctx.restore();
         }
-        // 分叉龙角
-        drawRoundedCapsule(ctx, -r * 0.24, -r * 0.78, -r * 0.38, -r * 1.12, r * 0.085, bodyFill);
-        drawRoundedCapsule(ctx, -r * 0.32, -r * 0.96, -r * 0.48, -r * 1.02, r * 0.06, bodyFill);
-        drawRoundedCapsule(ctx, r * 0.22, -r * 0.78, r * 0.38, -r * 1.12, r * 0.085, bodyFill);
-        drawRoundedCapsule(ctx, r * 0.3, -r * 0.96, r * 0.46, -r * 1.02, r * 0.06, bodyFill);
-        // 粗短双腿
-        ctx.fillStyle = bodyFill;
-        drawRoundedCapsule(ctx, -r * 0.34, r * 0.52, -r * 0.42, r * 0.88, r * 0.22, bodyFill);
-        drawRoundedCapsule(ctx, r * 0.24, r * 0.52, r * 0.36, r * 0.88, r * 0.22, bodyFill);
+
+        // 3) 后侧短腿 + 前侧敦实短腿与圆润扁平脚掌
+        drawRoundedCapsule(ctx, r * 0.22, r * 0.44, r * 0.34, r * 0.80, r * 0.21, drBackFill);
+        ctx.fillStyle = drBackFill;
         ctx.beginPath();
-        ctx.ellipse(0, r * 0.15, r * 0.68, r * 0.66, 0.12, 0, TWO_PI);
+        ctx.ellipse(r * 0.40, r * 0.86, r * 0.23, r * 0.11, 0, 0, TWO_PI);
         ctx.fill();
+
+        drawRoundedCapsule(ctx, -r * 0.26, r * 0.48, -r * 0.34, r * 0.84, r * 0.23, drFill);
+        ctx.fillStyle = drFill;
         ctx.beginPath();
-        ctx.ellipse(r * 0.08, -r * 0.52, r * 0.48, r * 0.4, 0, 0, TWO_PI);
+        ctx.ellipse(-r * 0.24, r * 0.90, r * 0.25, r * 0.115, 0, 0, TWO_PI);
         ctx.fill();
-        drawRoundedCapsule(ctx, r * 0.38, -r * 0.05, r * 0.78, -r * 0.12, r * 0.15, bodyFill);
-        drawRoundedCapsule(ctx, -r * 0.12, 0, r * 0.26, -r * 0.06, r * 0.14, bodyFill);
-        drawClayGloss(ctx, -r * 0.06, -r * 0.66, r * 0.22, r * 0.11, -0.25, 0.32);
-        drawNaiEye(ctx, -r * 0.12, -r * 0.54, r * 0.11);
-        drawNaiEye(ctx, r * 0.3, -r * 0.54, r * 0.11);
-        drawGentleSmile(ctx, r * 0.1, -r * 0.34, r * 0.32, r * 0.09, 1.9);
+
+        // 4) 远侧胸前小短手（微暗立体层次）
+        drawRoundedCapsule(ctx, r * 0.38, -r * 0.02, r * 0.72, -r * 0.06, r * 0.145, drBackFill);
+        drawRoundedCapsule(ctx, r * 0.70, -r * 0.06, r * 0.74, -r * 0.20, r * 0.115, drBackFill);
+
+        // 5) 直立胖小龙躯干 + 粗颈 + 圆鼓胖脑袋（一体化柔和粘土曲线）
+        ctx.fillStyle = drFill;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.18, -r * 0.88);
+        ctx.bezierCurveTo(r * 0.52, -r * 0.86, r * 0.62, -r * 0.56, r * 0.54, -r * 0.32);
+        ctx.bezierCurveTo(r * 0.48, -r * 0.14, r * 0.62, r * 0.16, r * 0.52, r * 0.52);
+        ctx.bezierCurveTo(r * 0.38, r * 0.78, -r * 0.32, r * 0.80, -r * 0.56, r * 0.54);
+        ctx.bezierCurveTo(-r * 0.76, r * 0.32, -r * 0.66, -r * 0.04, -r * 0.36, -r * 0.16);
+        ctx.bezierCurveTo(-r * 0.26, -r * 0.32, -r * 0.28, -r * 0.66, -r * 0.12, -r * 0.82);
+        ctx.quadraticCurveTo(r * 0.02, -r * 0.90, r * 0.18, -r * 0.88);
+        ctx.closePath();
+        ctx.fill();
+
+        // 胖肚腩哑光柔和提亮
+        var drBellyG = ctx.createRadialGradient(r * 0.18, r * 0.22, r * 0.06, r * 0.12, r * 0.24, r * 0.50);
+        drBellyG.addColorStop(0, 'rgba(255, 252, 218, 0.38)');
+        drBellyG.addColorStop(1, 'rgba(255, 240, 160, 0)');
+        ctx.fillStyle = drBellyG;
+        ctx.beginPath();
+        ctx.ellipse(r * 0.12, r * 0.24, r * 0.44, r * 0.40, 0.12, 0, TWO_PI);
+        ctx.fill();
+
+        // 6) 一对尖小耳 + 分叉小黄龙角（还原图 1 头顶细节）
+        // 尖小耳（左右对称略向外斜翘）
+        ctx.fillStyle = drBackFill;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.38, -r * 0.74);
+        ctx.quadraticCurveTo(r * 0.60, -r * 0.82, r * 0.58, -r * 0.66);
+        ctx.quadraticCurveTo(r * 0.50, -r * 0.62, r * 0.36, -r * 0.64);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = drFill;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.14, -r * 0.72);
+        ctx.quadraticCurveTo(-r * 0.38, -r * 0.82, -r * 0.34, -r * 0.62);
+        ctx.quadraticCurveTo(-r * 0.24, -r * 0.58, -r * 0.12, -r * 0.62);
+        ctx.closePath();
+        ctx.fill();
+
+        // 右/前侧分叉小黄龙角
+        drawRoundedCapsule(ctx, r * 0.32, -r * 0.78, r * 0.48, -r * 1.08, r * 0.062, drBackFill);
+        drawRoundedCapsule(ctx, r * 0.38, -r * 0.90, r * 0.56, -r * 0.96, r * 0.044, drBackFill);
+        // 左/后侧分叉小黄龙角
+        drawRoundedCapsule(ctx, -r * 0.04, -r * 0.78, -r * 0.20, -r * 1.10, r * 0.066, drFill);
+        drawRoundedCapsule(ctx, -r * 0.10, -r * 0.92, -r * 0.28, -r * 0.98, r * 0.046, drFill);
+
+        // 7) 薄荷绿眼圈配圆黑瞳 + 温柔微笑嘴
+        var drEyes = [
+          { x: r * 0.04, y: -r * 0.56, er: r * 0.122 },
+          { x: r * 0.44, y: -r * 0.57, er: r * 0.114 }
+        ];
+        for (var dei = 0; dei < drEyes.length; dei++) {
+          var de = drEyes[dei];
+          var dEyeG = ctx.createRadialGradient(de.x - de.er * 0.2, de.y - de.er * 0.2, de.er * 0.18, de.x, de.y, de.er * 1.24);
+          dEyeG.addColorStop(0, '#CFE2B5');
+          dEyeG.addColorStop(0.68, '#A9C391');
+          dEyeG.addColorStop(1, '#849E70');
+          ctx.fillStyle = dEyeG;
+          ctx.beginPath();
+          ctx.arc(de.x, de.y, de.er * 1.22, 0, TWO_PI);
+          ctx.fill();
+
+          ctx.fillStyle = '#141614';
+          ctx.beginPath();
+          ctx.arc(de.x + de.er * 0.06, de.y, de.er * 0.78, 0, TWO_PI);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+          ctx.beginPath();
+          ctx.arc(de.x - de.er * 0.18, de.y - de.er * 0.26, de.er * 0.23, 0, TWO_PI);
+          ctx.fill();
+        }
+        drawGentleSmile(ctx, r * 0.26, -r * 0.37, r * 0.28, r * 0.07, Math.max(1.5, r * 0.044));
+
+        // 8) 近侧胸前小短手（向前上方圆润曲起，配柔和哑光高光）
+        drawRoundedCapsule(ctx, -r * 0.12, r * 0.04, r * 0.26, r * 0.00, r * 0.155, drFill);
+        drawRoundedCapsule(ctx, r * 0.24, r * 0.00, r * 0.30, -r * 0.14, r * 0.125, drFill);
+        drawClayGloss(ctx, r * 0.14, -r * 0.74, r * 0.18, r * 0.08, -0.18, 0.34);
+        drawClayGloss(ctx, r * 0.20, -r * 0.08, r * 0.10, r * 0.055, -0.3, 0.28);
         break;
       }
     }
@@ -3026,137 +3562,569 @@
   }
 
   /* ========================================================================
-     7. 终极 Boss：双阶段 + 真结局彩蛋形态「大笑奶蛙」（层级骨骼动画：图1招架 / 图2前倾 / 图3后仰）
+     7. 终极 Boss：双阶段 + 真结局彩蛋形态「大笑奶蛙」（父子层级骨骼动画：图1招架 / 图2前倾 / 图3后仰）
      ======================================================================== */
-  function drawTrueFormLaughSkeleton(ctx, r, time, mp3Amp, flash, pose) {
-    // 连续顺滑前仰后合曲线：bend < 0 为图2（前倾弯腰捂肚），bend > 0 为图3（后仰仰天捧腹）
-    var bend = pose.bend;
-    var fwd = Math.max(0, -bend);
-    var back = Math.max(0, bend);
+  var NAIWA_TRUE_CLAY_PALETTE = {
+    hi: '#FFF7BA',
+    mid: '#FFD948',
+    warm: '#EDA424',
+    deep: '#C37414'
+  };
 
-    var jiggle = Math.sin(time * 24) * (0.04 + mp3Amp * 0.045) * pose.laugh;
-    var bodyFill = rageClayGrad(ctx, 0, -r * 0.06, r * 1.2);
-
-    // 1) 骨盆锚点与外八稳扎蹬地双脚
-    var splay = r * (0.38 + back * 0.10);
-    var stompL = Math.max(0, Math.sin(time * 18)) * r * 0.07 * pose.laugh;
-    var stompR = Math.max(0, Math.sin(time * 18 + Math.PI)) * r * 0.07 * pose.laugh;
-    ctx.fillStyle = '#564E3D';
-    ctx.beginPath();
-    ctx.ellipse(-splay * 1.15, r * 0.94 - stompL, r * 0.25, r * 0.10, -0.18 - back * 0.12, 0, TWO_PI);
-    ctx.ellipse(splay * 1.15, r * 0.94 - stompR, r * 0.25, r * 0.10, 0.18 + back * 0.12, 0, TWO_PI);
-    ctx.fill();
-
-    drawRoundedCapsule(ctx, -r * 0.30, r * 0.48, -splay, r * 0.90 - stompL, r * 0.18, bodyFill);
-    drawRoundedCapsule(ctx, r * 0.30, r * 0.48, splay, r * 0.90 - stompR, r * 0.18, bodyFill);
-
-    // 2) 脊柱根部随前倾弯腰 / 后仰挺腹联动变换
+  function drawNaiwaWebbedFoot(ctx, x, y, len, thick, angle, outDir) {
+    var dir = outDir < 0 ? -1 : 1;
     ctx.save();
-    ctx.translate(0, r * (0.28 + fwd * 0.08));
-    var spineTilt = fwd * 0.24 - back * 0.22;
-    ctx.rotate(spineTilt);
-    ctx.scale(1 + fwd * 0.08 + jiggle, 1 - fwd * 0.06 - jiggle * 0.5);
-    ctx.translate(0, -r * (0.28 + fwd * 0.08));
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    ctx.scale(dir, 1);
 
-    var torsoShiftX = -fwd * r * 0.08 + back * r * 0.10;
-    ctx.fillStyle = bodyFill;
+    var fg = ctx.createLinearGradient(-len * 0.35, -thick, len * 0.95, thick * 0.8);
+    fg.addColorStop(0, '#6B5E44');
+    fg.addColorStop(0.5, '#4C4330');
+    fg.addColorStop(1, '#2D271B');
+    ctx.fillStyle = fg;
+
+    // 扁平稳扎脚掌与 3 根外展鸭蹼脚趾（深灰棕哑光粘土）
     ctx.beginPath();
-    ctx.moveTo(torsoShiftX, -r * 0.96);
-    ctx.bezierCurveTo(torsoShiftX + r * 0.38, -r * 0.96, r * 0.50, -r * 0.56, r * 0.60, -r * 0.30);
-    ctx.bezierCurveTo(r * 1.00, -r * 0.04, r * 1.02, r * 0.58, r * 0.66, r * 0.80);
-    ctx.bezierCurveTo(r * 0.32, r * 0.94, -r * 0.32, r * 0.94, -r * 0.66, r * 0.80);
-    ctx.bezierCurveTo(-r * 1.02, r * 0.58, -r * 1.00, -r * 0.04, -r * 0.60, -r * 0.30);
-    ctx.bezierCurveTo(-r * 0.50, -r * 0.56, torsoShiftX - r * 0.38, -r * 0.96, torsoShiftX, -r * 0.96);
+    ctx.moveTo(-len * 0.36, -thick * 0.55);
+    ctx.quadraticCurveTo(len * 0.25, -thick * 0.72, len * 0.88, -thick * 0.12);
+    ctx.quadraticCurveTo(len * 0.98, thick * 0.36, len * 0.62, thick * 0.52);
+    ctx.lineTo(-len * 0.30, thick * 0.54);
+    ctx.quadraticCurveTo(-len * 0.52, thick * 0.22, -len * 0.36, -thick * 0.55);
     ctx.closePath();
     ctx.fill();
 
-    // 3) 奶白大肚皮
-    var bellyOffY = r * (0.18 + fwd * 0.06 - back * 0.05);
-    var bellyRx = r * (0.56 + back * 0.05);
-    var bellyRy = r * (0.48 - fwd * 0.04);
-    ctx.fillStyle = bellyGrad(ctx, r * 0.04, bellyOffY, r * 0.64);
-    ctx.beginPath();
-    ctx.ellipse(r * 0.04, bellyOffY, bellyRx, bellyRy, 0, 0, TWO_PI);
-    ctx.fill();
-
-    // 4) 头部关节联动
-    var headTilt = fwd * 0.16 - back * 0.34;
-    ctx.save();
-    ctx.translate(torsoShiftX, -r * 0.62);
-    ctx.rotate(headTilt);
-
-    ctx.strokeStyle = '#3F140A';
-    ctx.lineWidth = Math.max(2.8, r * 0.050);
+    // 3 根柔和分趾弧线阴影
+    ctx.strokeStyle = 'rgba(26, 20, 12, 0.55)';
+    ctx.lineWidth = Math.max(1.3, thick * 0.16);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-r * 0.32, -r * 0.12);
-    ctx.quadraticCurveTo(-r * 0.18, -r * 0.24, -r * 0.06, -r * 0.12);
-    ctx.moveTo(r * 0.08, -r * 0.12);
-    ctx.quadraticCurveTo(r * 0.22, -r * 0.24, r * 0.34, -r * 0.12);
+    ctx.moveTo(len * 0.42, -thick * 0.10);
+    ctx.lineTo(len * 0.80, -thick * 0.04);
+    ctx.moveTo(len * 0.38, thick * 0.18);
+    ctx.lineTo(len * 0.74, thick * 0.28);
     ctx.stroke();
 
-    var mouthOpen = lerp(0.08, 1.15 + mp3Amp * 0.35 + Math.abs(Math.sin(time * 22)) * 0.12, pose.laugh);
-    var mouthW = r * 0.34;
-    var mouthH = r * 0.28 * mouthOpen;
-    var mY = r * 0.06;
+    // 脚背柔和哑光受光面
+    ctx.fillStyle = 'rgba(255, 245, 200, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(len * 0.12, -thick * 0.22, len * 0.32, thick * 0.22, -0.1, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
 
-    var mg = ctx.createRadialGradient(0, mY + mouthH * 0.1, mouthW * 0.1, 0, mY, mouthW * 1.2);
-    mg.addColorStop(0, '#9E2A2B');
-    mg.addColorStop(0.65, '#4A0F14');
-    mg.addColorStop(1, '#1A0406');
+  function drawNaiwaClayHand(ctx, x, y, size, angle, mode, flipSign) {
+    var fl = flipSign < 0 ? -1 : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    ctx.scale(fl, 1);
+
+    var hg = ctx.createRadialGradient(-size * 0.22, -size * 0.25, size * 0.12, 0, 0, size * 1.25);
+    hg.addColorStop(0, '#786A4D');
+    hg.addColorStop(0.52, '#524834');
+    hg.addColorStop(1, '#312A1E');
+    ctx.fillStyle = hg;
+
+    if (mode === 'open_palm') {
+      // 图 1 斜前上方立掌格挡：深灰棕手掌 + 4 根并拢微张手指 + 侧展大拇指
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 0.72, size * 0.62, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 4 根立起手指（从食指到小指平滑排列）
+      var fingerOffsets = [
+        { ox: -size * 0.42, oy: -size * 0.40, tx: -size * 0.56, ty: -size * 1.18, rad: size * 0.18 },
+        { ox: -size * 0.14, oy: -size * 0.48, tx: -size * 0.18, ty: -size * 1.32, rad: size * 0.185 },
+        { ox:  size * 0.14, oy: -size * 0.46, tx:  size * 0.18, ty: -size * 1.26, rad: size * 0.18 },
+        { ox:  size * 0.38, oy: -size * 0.36, tx:  size * 0.48, ty: -size * 1.04, rad: size * 0.165 }
+      ];
+      for (var fi = 0; fi < fingerOffsets.length; fi++) {
+        var f = fingerOffsets[fi];
+        drawRoundedCapsule(ctx, f.ox, f.oy, f.tx, f.ty, f.rad, hg);
+      }
+      // 内侧斜翘大拇指
+      drawRoundedCapsule(ctx, size * 0.44, -size * 0.04, size * 0.94, -size * 0.44, size * 0.21, hg);
+
+      // 指缝微影提升立体感
+      ctx.strokeStyle = 'rgba(26, 20, 12, 0.42)';
+      ctx.lineWidth = Math.max(1.2, size * 0.09);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.32, -size * 0.58);
+      ctx.lineTo(-size * 0.38, -size * 1.05);
+      ctx.moveTo(0, -size * 0.62);
+      ctx.lineTo(0, -size * 1.12);
+      ctx.moveTo(size * 0.28, -size * 0.54);
+      ctx.lineTo(size * 0.34, -size * 0.95);
+      ctx.stroke();
+    } else if (mode === 'fist') {
+      // 图 1 腹前紧收握拳：圆润深灰棕拳头 + 紧握指节棱线 + 上扣大拇指
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 0.78, size * 0.68, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 左侧 3 枚紧握圆润指节
+      for (var ki = -1; ki <= 1; ki++) {
+        ctx.beginPath();
+        ctx.ellipse(-size * 0.56, ki * size * 0.28, size * 0.24, size * 0.19, 0, 0, TWO_PI);
+        ctx.fill();
+      }
+      // 上沿扣紧的大拇指
+      drawRoundedCapsule(ctx, size * 0.22, -size * 0.44, -size * 0.38, -size * 0.50, size * 0.22, hg);
+
+      // 拳缝柔和暗纹
+      ctx.strokeStyle = 'rgba(24, 18, 12, 0.50)';
+      ctx.lineWidth = Math.max(1.3, size * 0.10);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.70, -size * 0.14);
+      ctx.lineTo(-size * 0.22, -size * 0.12);
+      ctx.moveTo(-size * 0.70, size * 0.15);
+      ctx.lineTo(-size * 0.22, size * 0.16);
+      ctx.stroke();
+    } else {
+      // 图 2 / 图 3 捧腹手掌：深灰棕手掌 + 4 根自然弯曲贴紧肚皮的手指 + 上沿大拇指
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size * 0.76, size * 0.62, 0, 0, TWO_PI);
+      ctx.fill();
+
+      var gripFingers = [
+        { ox: size * 0.34, oy: -size * 0.42, tx: size * 0.96, ty: -size * 0.64, rad: size * 0.19 },
+        { ox: size * 0.44, oy: -size * 0.14, tx: size * 1.18, ty: -size * 0.18, rad: size * 0.185 },
+        { ox: size * 0.42, oy:  size * 0.16, tx: size * 1.14, ty:  size * 0.22, rad: size * 0.18 },
+        { ox: size * 0.30, oy:  size * 0.40, tx: size * 0.92, ty:  size * 0.54, rad: size * 0.165 }
+      ];
+      for (var gi = 0; gi < gripFingers.length; gi++) {
+        var gf = gripFingers[gi];
+        drawRoundedCapsule(ctx, gf.ox, gf.oy, gf.tx, gf.ty, gf.rad, hg);
+      }
+
+      ctx.strokeStyle = 'rgba(24, 18, 12, 0.45)';
+      ctx.lineWidth = Math.max(1.2, size * 0.095);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(size * 0.48, -size * 0.30);
+      ctx.lineTo(size * 0.98, -size * 0.38);
+      ctx.moveTo(size * 0.52, 0.02 * size);
+      ctx.lineTo(size * 1.04, 0.04 * size);
+      ctx.moveTo(size * 0.44, size * 0.30);
+      ctx.lineTo(size * 0.90, size * 0.38);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawNaiwaDeadpanEyes(ctx, r, lookOffsetX, lookOffsetY, eyeScale) {
+    var sc = eyeScale == null ? 1 : eyeScale;
+    var lx = lookOffsetX || 0;
+    var ly = lookOffsetY || 0;
+    var eyeR = r * 0.132 * sc;
+    var leftEx = -r * 0.25 + lx;
+    var rightEx = r * 0.21 + lx;
+    var eyeY = -r * 0.08 + ly;
+    var eyes = [
+      { x: leftEx, y: eyeY, rx: eyeR * 0.92, ry: eyeR * 1.06 },
+      { x: rightEx, y: eyeY + r * 0.015, rx: eyeR * 1.08, ry: eyeR * 1.08 }
+    ];
+
+    for (var i = 0; i < eyes.length; i++) {
+      var e = eyes[i];
+      // 薄荷绿微凸眼圈（严格还原图 1 笃定死鱼眼）
+      var eg = ctx.createRadialGradient(e.x - e.rx * 0.25, e.y - e.ry * 0.25, e.rx * 0.15, e.x, e.y, e.rx * 1.18);
+      eg.addColorStop(0, '#C7EFB8');
+      eg.addColorStop(0.58, '#7DC578');
+      eg.addColorStop(1, '#4C8D4A');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y, e.rx, e.ry, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 漆黑圆瞳
+      ctx.fillStyle = '#111412';
+      ctx.beginPath();
+      ctx.ellipse(e.x + lx * 0.16, e.y + r * 0.008, e.rx * 0.66, e.ry * 0.70, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 细小白高光
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+      ctx.beginPath();
+      ctx.arc(e.x + lx * 0.16 - e.rx * 0.22, e.y - e.ry * 0.24, e.rx * 0.19, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 笃定平静微抿一字嘴
+    ctx.strokeStyle = '#2B1B0D';
+    ctx.lineWidth = Math.max(2.0, r * 0.032);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.22 + lx * 1.1, r * 0.08 + ly);
+    ctx.quadraticCurveTo(-r * 0.04 + lx * 1.1, r * 0.105 + ly, r * 0.14 + lx * 1.1, r * 0.075 + ly);
+    ctx.stroke();
+  }
+
+  function drawNaiwaLaughMouthAndEyes(ctx, r, time, mp3Amp, laughWeight, backWeight) {
+    var lw = Math.max(0, Math.min(1, laughWeight == null ? 1 : laughWeight));
+    var bw = Math.max(0, Math.min(1, backWeight || 0));
+
+    // 月牙笑眼（高弯深棕粗弧，紧眯狂笑）
+    ctx.strokeStyle = '#241208';
+    ctx.lineWidth = Math.max(3.0, r * 0.056);
+    ctx.lineCap = 'round';
+    var eyeArcLift = r * (0.14 + lw * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.34, -r * 0.07);
+    ctx.quadraticCurveTo(-r * 0.20, -r * 0.07 - eyeArcLift, -r * 0.06, -r * 0.09);
+    ctx.moveTo(r * 0.07, -r * 0.09);
+    ctx.quadraticCurveTo(r * 0.21, -r * 0.07 - eyeArcLift, r * 0.35, -r * 0.06);
+    ctx.stroke();
+
+    // 巨张暗红口腔 + 清晰上下两排洁白牙齿（还原图 2 / 图 3）
+    var mouthOpen = lerp(0.06, 1.18 + mp3Amp * 0.32 + Math.abs(Math.sin(time * 22)) * 0.12 + bw * 0.10, lw);
+    var mouthW = r * (0.35 + bw * 0.03);
+    var mouthH = r * 0.32 * mouthOpen;
+    var mY = r * (0.10 - bw * 0.05);
+
+    var mg = ctx.createRadialGradient(0, mY + mouthH * 0.08, mouthW * 0.08, 0, mY, mouthW * 1.25);
+    mg.addColorStop(0, '#8A1C21');
+    mg.addColorStop(0.55, '#460B10');
+    mg.addColorStop(1, '#190305');
     ctx.fillStyle = mg;
     ctx.beginPath();
-    ctx.moveTo(-mouthW, mY - mouthH * 0.36);
-    ctx.quadraticCurveTo(0, mY - mouthH * 0.85, mouthW, mY - mouthH * 0.36);
-    ctx.bezierCurveTo(mouthW * 1.02, mY + mouthH * 0.85, -mouthW * 1.02, mY + mouthH * 0.85, -mouthW, mY - mouthH * 0.36);
+    ctx.moveTo(-mouthW, mY - mouthH * 0.34);
+    ctx.quadraticCurveTo(0, mY - mouthH * 0.90, mouthW, mY - mouthH * 0.34);
+    ctx.bezierCurveTo(mouthW * 1.06, mY + mouthH * 0.96, -mouthW * 1.06, mY + mouthH * 0.96, -mouthW, mY - mouthH * 0.34);
     ctx.closePath();
     ctx.fill();
 
-    // 上排白牙
-    ctx.fillStyle = '#FFFDF7';
+    if (lw > 0.15) {
+      // 粉红小舌头（微露口腔深处）
+      ctx.fillStyle = '#B8333D';
+      ctx.beginPath();
+      ctx.ellipse(0, mY + mouthH * 0.32, mouthW * 0.44, mouthH * 0.24, 0, 0, TWO_PI);
+      ctx.fill();
+
+      // 清晰上排白牙（宽弧饱满亮白）
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath();
+      ctx.moveTo(-mouthW * 0.84, mY - mouthH * 0.32);
+      ctx.quadraticCurveTo(0, mY - mouthH * 0.76, mouthW * 0.84, mY - mouthH * 0.32);
+      ctx.lineTo(mouthW * 0.74, mY - mouthH * 0.02);
+      ctx.quadraticCurveTo(0, mY - mouthH * 0.24, -mouthW * 0.74, mY - mouthH * 0.02);
+      ctx.closePath();
+      ctx.fill();
+
+      // 清晰下排白牙（紧贴下颌内缘亮白弧）
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath();
+      ctx.moveTo(-mouthW * 0.70, mY + mouthH * 0.56);
+      ctx.quadraticCurveTo(0, mY + mouthH * 0.86, mouthW * 0.70, mY + mouthH * 0.56);
+      ctx.lineTo(mouthW * 0.60, mY + mouthH * 0.34);
+      ctx.quadraticCurveTo(0, mY + mouthH * 0.56, -mouthW * 0.60, mY + mouthH * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  /* ========================================================================
+     7.1 复活期专属父子骨骼武术招架（图 1：宽马步 + 斜前立掌 + 腹前收拳 + 镜像转胯 + 白色破风气浪）
+     ======================================================================== */
+  function drawTrueFormParrySkeleton(ctx, r, time, flash, parryCfg) {
+    // dir = +1 为左招架（左手向画面左侧斜上立掌、右手握拳收于腹前，严格同图 1）
+    // dir = -1 为右招架（右手向画面右侧斜上立掌、左手握拳收于腹前，丝滑镜像转胯）
+    var dir = parryCfg.dir != null ? parryCfg.dir : 1;
+    var stanceDepth = parryCfg.stanceDepth != null ? parryCfg.stanceDepth : 1;
+    var whoosh = parryCfg.whoosh || 0;
+    var whooshSide = parryCfg.whooshSide != null ? parryCfg.whooshSide : -1; // -1 左侧气浪, +1 右侧气浪
+    var bellySlapT = parryCfg.bellySlapT || 0; // 0..1: 招架收势拍肚过渡到狂笑
+    var hipTwistPop = Math.sin(Math.min(1, Math.abs(dir)) * Math.PI) * 0.04;
+
+    var bodyFill = clayGrad(ctx, -dir * r * 0.10, -r * 0.14, r * 1.24, NAIWA_TRUE_CLAY_PALETTE);
+    var legShadeFill = clayGrad(ctx, 0, r * 0.32, r * 1.15, {
+      hi: '#FFE57A', mid: '#F4BE35', warm: '#D88D1A', deep: '#AA610E'
+    });
+
+    // 1) 骨盆根锚点（宽马步下沉重心 + 转胯微起落）
+    var pelvisY = r * (0.24 + stanceDepth * 0.11 - bellySlapT * 0.08 - hipTwistPop);
+    ctx.save();
+    ctx.translate(0, pelvisY);
+
+    // 2) 子骨骼 A：宽马步双腿（大腿横向舒展 + 小腿稳扎下垂 + 深灰棕三趾大鸭蹼脚）
+    var hipSpreadX = r * (0.34 + stanceDepth * 0.08);
+    var kneeSpreadX = r * (0.64 + stanceDepth * 0.24 - bellySlapT * 0.14);
+    var kneeY = r * (0.14 - stanceDepth * 0.04);
+    var ankleSpreadX = r * (0.58 + stanceDepth * 0.16 - bellySlapT * 0.12);
+    var ankleY = r * (0.62 - stanceDepth * 0.05);
+
+    // 左/右脚蹼先落底
+    drawNaiwaWebbedFoot(ctx, -ankleSpreadX - r * 0.08, ankleY + r * 0.06, r * 0.42, r * 0.13, -0.04, -1);
+    drawNaiwaWebbedFoot(ctx, ankleSpreadX + r * 0.08, ankleY + r * 0.06, r * 0.42, r * 0.13, 0.04, 1);
+
+    // 左马步腿（大腿 -> 膝盖 -> 小腿）
+    drawRoundedCapsule(ctx, -hipSpreadX, r * 0.04, -kneeSpreadX, kneeY, r * 0.20, legShadeFill);
+    drawRoundedCapsule(ctx, -kneeSpreadX, kneeY, -ankleSpreadX, ankleY, r * 0.175, bodyFill);
+    // 右马步腿（大腿 -> 膝盖 -> 小腿）
+    drawRoundedCapsule(ctx, hipSpreadX, r * 0.04, kneeSpreadX, kneeY, r * 0.20, legShadeFill);
+    drawRoundedCapsule(ctx, kneeSpreadX, kneeY, ankleSpreadX, ankleY, r * 0.175, bodyFill);
+
+    // 3) 子骨骼 B：脊柱与一体化梨形躯干 + 颈部 + 圆润头部（与骨盆父子绑定，绝不头身脱节）
+    ctx.save();
+    var torsoLean = -dir * 0.075 * stanceDepth * (1 - bellySlapT);
+    ctx.rotate(torsoLean);
+    ctx.scale(1 + stanceDepth * 0.03, 1 - stanceDepth * 0.02);
+
+    var headOffsetX = -dir * r * 0.08 * (1 - bellySlapT);
+    var headTopY = -r * 1.18;
+
+    // 梨形浑圆一体粘土躯干+颈+头（严格还原图 1 轮廓）
+    ctx.fillStyle = bodyFill;
     ctx.beginPath();
-    ctx.moveTo(-mouthW * 0.82, mY - mouthH * 0.33);
-    ctx.quadraticCurveTo(0, mY - mouthH * 0.65, mouthW * 0.82, mY - mouthH * 0.33);
-    ctx.lineTo(mouthW * 0.72, mY - mouthH * 0.06);
-    ctx.quadraticCurveTo(0, mY - mouthH * 0.22, -mouthW * 0.72, mY - mouthH * 0.06);
+    ctx.moveTo(headOffsetX, headTopY);
+    ctx.bezierCurveTo(
+      headOffsetX + r * 0.36, headTopY,
+      headOffsetX + r * 0.44, -r * 0.78,
+      r * 0.56, -r * 0.50
+    );
+    ctx.bezierCurveTo(r * 0.88, -r * 0.24, r * 0.88, r * 0.24, r * 0.58, r * 0.40);
+    ctx.bezierCurveTo(r * 0.28, r * 0.50, -r * 0.28, r * 0.50, -r * 0.58, r * 0.40);
+    ctx.bezierCurveTo(-r * 0.88, r * 0.24, -r * 0.88, -r * 0.24, -r * 0.56, -r * 0.50);
+    ctx.bezierCurveTo(
+      headOffsetX - r * 0.44, -r * 0.78,
+      headOffsetX - r * 0.36, headTopY,
+      headOffsetX, headTopY
+    );
     ctx.closePath();
     ctx.fill();
 
-    // 下排白牙
-    ctx.fillStyle = '#FFFDF7';
+    // 奶白圆润大肚皮（锚定在躯干正面，随转胯微偏）
+    var bellyCx = -dir * r * 0.06 * (1 - bellySlapT);
+    var bellyCy = -r * 0.06;
+    ctx.fillStyle = bellyGrad(ctx, bellyCx, bellyCy, r * 0.62);
     ctx.beginPath();
-    ctx.moveTo(-mouthW * 0.66, mY + mouthH * 0.42);
-    ctx.quadraticCurveTo(0, mY + mouthH * 0.72, mouthW * 0.66, mY + mouthH * 0.42);
-    ctx.lineTo(mouthW * 0.56, mY + mouthH * 0.24);
-    ctx.quadraticCurveTo(0, mY + mouthH * 0.38, -mouthW * 0.56, mY + mouthH * 0.24);
-    ctx.closePath();
+    ctx.ellipse(bellyCx, bellyCy, r * 0.57, r * 0.44, 0, 0, TWO_PI);
     ctx.fill();
 
-    drawClayGloss(ctx, -r * 0.14, -r * 0.28, r * 0.16, r * 0.07, -0.25, 0.34);
+    // 4) 子骨骼 C：头部面部（严格锚定在躯干头部穹顶内）
+    ctx.save();
+    ctx.translate(headOffsetX, -r * 0.86);
+    if (bellySlapT > 0.35) {
+      var laughBlend = easeOutCubic((bellySlapT - 0.35) / 0.65);
+      drawNaiwaLaughMouthAndEyes(ctx, r * 0.92, time, 0.35, laughBlend, laughBlend * 0.5);
+    } else {
+      drawNaiwaDeadpanEyes(ctx, r, -dir * r * 0.06, 0, 1);
+    }
+    drawClayGloss(ctx, -dir * r * 0.10, -r * 0.22, r * 0.16, r * 0.07, -0.22, 0.32);
     ctx.restore();
 
-    // 5) 双臂锚定肩关节紧贴肚皮
-    var handTargetX = lerp(r * 0.14, r * 0.38, back);
-    var handTargetY = bellyOffY + r * lerp(0.12, -0.02, back);
-    var leftParry = Math.max(0, -pose.parry);
-    var rightParry = Math.max(0, pose.parry);
-    var leftX = -lerp(handTargetX, r * 1.22, leftParry);
-    var rightX = lerp(handTargetX, r * 1.22, rightParry);
-    var leftY = lerp(handTargetY, -r * 0.50, leftParry);
-    var rightY = lerp(handTargetY, -r * 0.50, rightParry);
-    var elbowX = r * lerp(0.84, 0.90, back);
-    var elbowY = r * lerp(0.16, 0.06, back);
+    // 5) 子骨骼 D：双臂（左/右丝滑镜像切换：一手斜前上方伸直立掌格挡 + 另一手握拳紧收奶白肚皮前）
+    // 格挡侧 = -dir；收拳侧 = +dir
+    var blockSide = -dir;
+    var fistSide = dir;
 
-    drawRoundedCapsule(ctx, -r * 0.64, -r * 0.18, -elbowX, elbowY, r * 0.19, bodyFill);
-    drawRoundedCapsule(ctx, -elbowX, elbowY, leftX, leftY, r * 0.17, bodyFill);
-    drawRoundedCapsule(ctx, r * 0.64, -r * 0.18, elbowX, elbowY, r * 0.19, bodyFill);
-    drawRoundedCapsule(ctx, elbowX, elbowY, rightX, rightY, r * 0.17, bodyFill);
+    // 格挡臂：肩 -> 肘 -> 腕（向斜前上方舒展立掌；bellySlapT 时拍回肚皮）
+    var bShX = blockSide * r * 0.52;
+    var bShY = -r * 0.46;
+    var bElX = lerp(blockSide * r * 0.86, blockSide * r * 0.82, bellySlapT);
+    var bElY = lerp(-r * 0.38, -r * 0.14, bellySlapT);
+    var bWrX = lerp(blockSide * r * 1.24, blockSide * r * 0.32, bellySlapT);
+    var bWrY = lerp(-r * 0.62, -r * 0.02, bellySlapT);
 
-    ctx.fillStyle = '#5F5642';
+    // 收拳臂：肩 -> 外展肘 -> 腹前收拳（紧贴奶白肚皮）
+    var fShX = fistSide * r * 0.54;
+    var fShY = -r * 0.42;
+    var fElX = lerp(fistSide * r * 0.86, fistSide * r * 0.82, bellySlapT);
+    var fElY = lerp(-r * 0.08, -r * 0.12, bellySlapT);
+    var fWrX = lerp(fistSide * r * 0.26, fistSide * r * 0.32, bellySlapT);
+    var fWrY = lerp(-r * 0.10, -r * 0.02, bellySlapT);
+
+    // 渲染格挡臂与深灰棕立掌
+    drawRoundedCapsule(ctx, bShX, bShY, bElX, bElY, r * 0.185, bodyFill);
+    drawRoundedCapsule(ctx, bElX, bElY, bWrX, bWrY, r * 0.16, bodyFill);
+    if (bellySlapT > 0.45) {
+      drawNaiwaClayHand(ctx, bWrX, bWrY, r * 0.21, blockSide < 0 ? 0.15 : -0.15, 'belly_grip', blockSide < 0 ? 1 : -1);
+    } else {
+      var palmTilt = blockSide < 0 ? -0.52 : 0.52;
+      drawNaiwaClayHand(ctx, bWrX, bWrY, r * 0.22, palmTilt, 'open_palm', blockSide < 0 ? 1 : -1);
+    }
+
+    // 渲染收拳臂与深灰棕紧握拳头
+    drawRoundedCapsule(ctx, fShX, fShY, fElX, fElY, r * 0.185, bodyFill);
+    drawRoundedCapsule(ctx, fElX, fElY, fWrX, fWrY, r * 0.16, bodyFill);
+    if (bellySlapT > 0.45) {
+      drawNaiwaClayHand(ctx, fWrX, fWrY, r * 0.21, fistSide < 0 ? 0.15 : -0.15, 'belly_grip', fistSide < 0 ? 1 : -1);
+    } else {
+      drawNaiwaClayHand(ctx, fWrX, fWrY, r * 0.20, 0, 'fist', fistSide > 0 ? 1 : -1);
+    }
+
+    // 6) 白色破风气浪（左右招架切换瞬间凌厉爆发，无 shadowBlur）
+    if (whoosh > 0.02) {
+      ctx.save();
+      var ws = whooshSide < 0 ? -1 : 1;
+      var expand = 1 + (1 - whoosh) * 0.48;
+      ctx.lineCap = 'round';
+
+      // 立掌前锋三道锐利白色破风气浪弧
+      var baseArcA = ws < 0 ? Math.PI : 0;
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (whoosh * 0.94).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(4.5, r * 0.075);
+      ctx.beginPath();
+      ctx.arc(ws * r * 0.42, -r * 0.44, r * 0.98 * expand, baseArcA - 0.62, baseArcA + 0.56);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(224, 247, 255, ' + (whoosh * 0.72).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(2.6, r * 0.044);
+      ctx.beginPath();
+      ctx.arc(ws * r * 0.46, -r * 0.44, r * 1.18 * expand, baseArcA - 0.46, baseArcA + 0.42);
+      ctx.stroke();
+
+      // 转胯横扫白色高速气旋丝带
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (whoosh * 0.76).toFixed(2) + ')';
+      ctx.lineWidth = Math.max(2.8, r * 0.045);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.04, r * 1.24 * expand, r * 0.34, ws * -0.14, ws < 0 ? 0.25 : Math.PI + 0.25, ws < 0 ? Math.PI * 1.18 : Math.PI * 2.18);
+      ctx.stroke();
+
+      // 掌边破风速度短线条
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (whoosh * 0.85).toFixed(2) + ')';
+      ctx.lineWidth = 2.2;
+      for (var wi = -1; wi <= 1; wi++) {
+        var wy = -r * 0.54 + wi * r * 0.20;
+        var wx0 = ws * r * (1.16 + (1 - whoosh) * 0.22);
+        ctx.beginPath();
+        ctx.moveTo(wx0, wy);
+        ctx.lineTo(wx0 + ws * r * 0.38, wy - r * 0.08 + wi * r * 0.05);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.65, flash * 4.5) + ')';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.26, r * 0.98, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    ctx.restore(); // end spine
+    ctx.restore(); // end pelvis
+  }
+
+  /* ========================================================================
+     7.2 三阶段招牌前仰后合捧腹狂笑骨骼（图 2 前倾弯腰捧腹 ↔ 图 3 后仰仰天捧腹）
+     ======================================================================== */
+  function drawTrueFormLaughSkeleton(ctx, r, time, mp3Amp, flash, pose) {
+    // bend = -1 为图 2（大幅度前倾弓背 + 双手死死捂在奶白肚皮正前方）
+    // bend = +1 为图 3（双脚外八蹬地 + 大幅后仰挺出奶白大肚皮 + 双手紧捂肚皮两侧 + 仰天露齿狂笑）
+    var bend = Math.max(-1, Math.min(1, pose.bend || 0));
+    var fwd = Math.max(0, -bend);
+    var back = Math.max(0, bend);
+    var laughW = pose.laugh != null ? pose.laugh : 1;
+
+    var jiggle = Math.sin(time * 24) * (0.042 + mp3Amp * 0.045) * laughW;
+    var patBeat = Math.sin(time * 20) * r * 0.032 * laughW;
+    var bodyFill = clayGrad(ctx, -r * 0.08 + back * r * 0.08, -r * 0.14, r * 1.24, NAIWA_TRUE_CLAY_PALETTE);
+    var legShadeFill = clayGrad(ctx, 0, r * 0.38, r * 1.05, {
+      hi: '#FFE57A', mid: '#F4BE35', warm: '#D88D1A', deep: '#AA610E'
+    });
+
+    // 1) 骨盆锚点与双脚（图 3 后仰时双脚大幅外八蹬地稳住重心）
+    var splayFoot = r * (0.40 + back * 0.20);
+    var kneeOut = r * (0.40 + back * 0.16);
+    var stompL = Math.max(0, Math.sin(time * 17)) * r * 0.065 * laughW;
+    var stompR = Math.max(0, Math.sin(time * 17 + Math.PI)) * r * 0.065 * laughW;
+
+    // 外八稳扎三趾深灰棕脚蹼
+    drawNaiwaWebbedFoot(ctx, -splayFoot * 1.06, r * 0.94 - stompL, r * 0.40, r * 0.125, -0.08 - back * 0.10, -1);
+    drawNaiwaWebbedFoot(ctx, splayFoot * 1.06, r * 0.94 - stompR, r * 0.40, r * 0.125, 0.08 + back * 0.10, 1);
+
+    // 大腿 + 小腿（微屈膝缓冲，后仰时外展支撑挺腹）
+    drawRoundedCapsule(ctx, -r * 0.30, r * 0.44, -kneeOut, r * 0.68 - stompL * 0.4, r * 0.20, legShadeFill);
+    drawRoundedCapsule(ctx, -kneeOut, r * 0.68 - stompL * 0.4, -splayFoot * 0.94, r * 0.90 - stompL, r * 0.175, bodyFill);
+    drawRoundedCapsule(ctx, r * 0.30, r * 0.44, kneeOut, r * 0.68 - stompR * 0.4, r * 0.20, legShadeFill);
+    drawRoundedCapsule(ctx, kneeOut, r * 0.68 - stompR * 0.4, splayFoot * 0.94, r * 0.90 - stompR, r * 0.175, bodyFill);
+
+    // 2) 子骨骼：脊柱（以骨盆 r * 0.38 为轴心大幅前倾弓背 ↔ 后仰挺腹）
+    ctx.save();
+    var pivotY = r * 0.38;
+    ctx.translate(0, pivotY);
+    var spineTilt = -fwd * 0.34 + back * 0.28;
+    ctx.rotate(spineTilt);
+    ctx.scale(1 + fwd * 0.07 + back * 0.04 + jiggle, 1 - fwd * 0.05 + back * 0.02 - jiggle * 0.45);
+    ctx.translate(0, -pivotY);
+
+    // 一体化梨形粘土身体 + 弓背/仰颈平滑形变（头身完全无缝相连）
+    var headCx = -fwd * r * 0.28 + back * r * 0.22;
+    var headCy = -r * 0.72 + fwd * r * 0.18 - back * r * 0.08;
+    var backBulgeX = r * (0.98 + fwd * 0.26 - back * 0.14);
+    var frontChestX = -r * (0.94 - fwd * 0.12 + back * 0.18);
+
+    ctx.fillStyle = bodyFill;
     ctx.beginPath();
-    ctx.ellipse(leftX, leftY, r * lerp(0.16, 0.12, leftParry), r * lerp(0.12, 0.22, leftParry), 0.22, 0, TWO_PI);
-    ctx.ellipse(rightX, rightY, r * lerp(0.16, 0.12, rightParry), r * lerp(0.12, 0.22, rightParry), -0.22, 0, TWO_PI);
+    ctx.moveTo(headCx, headCy - r * 0.30);
+    // 右侧背脊（前倾时大幅弓起圆润驼背，后仰时收紧）
+    ctx.bezierCurveTo(
+      headCx + r * 0.42 + fwd * r * 0.18, headCy - r * 0.26,
+      backBulgeX, -r * 0.26 + fwd * r * 0.06,
+      r * 0.74, r * 0.56
+    );
+    // 圆润臀底
+    ctx.bezierCurveTo(r * 0.40, r * 0.88, -r * 0.40, r * 0.88, -r * 0.74, r * 0.56);
+    // 左侧胸腹（后仰时大幅前挺出奶白大肚皮）
+    ctx.bezierCurveTo(
+      frontChestX, r * 0.06 - back * r * 0.10,
+      headCx - r * 0.44 - back * r * 0.06, headCy + r * 0.16,
+      headCx, headCy - r * 0.30
+    );
+    ctx.closePath();
     ctx.fill();
+
+    // 3) 奶白大肚皮（图 2 微收在下腹正前，图 3 大幅向前上方圆润挺出）
+    var bellyCx = -r * (0.04 + fwd * 0.08 + back * 0.14);
+    var bellyCy = r * (0.14 + fwd * 0.10 - back * 0.10);
+    var bellyRx = r * (0.56 - fwd * 0.04 + back * 0.08);
+    var bellyRy = r * (0.48 - fwd * 0.04 + back * 0.06);
+    ctx.fillStyle = bellyGrad(ctx, bellyCx, bellyCy, Math.max(bellyRx, bellyRy) * 1.12);
+    ctx.beginPath();
+    ctx.ellipse(bellyCx, bellyCy, bellyRx, bellyRy, -fwd * 0.12 + back * 0.14, 0, TWO_PI);
+    ctx.fill();
+
+    // 4) 子骨骼：头部表情（紧密锚定在 headCx, headCy 穹顶内，前倾低头狂笑 ↔ 后仰仰天狂笑）
+    ctx.save();
+    ctx.translate(headCx, headCy);
+    var headRot = -fwd * 0.24 + back * 0.46;
+    ctx.rotate(headRot);
+    drawNaiwaLaughMouthAndEyes(ctx, r * 0.96, time, mp3Amp, laughW, back);
+    drawClayGloss(ctx, -r * 0.14, -r * 0.24, r * 0.17, r * 0.075, -0.22, 0.34);
+    ctx.restore();
+
+    // 5) 子骨骼：双臂与深灰棕捧腹手掌（全程牢牢锚定在奶白肚皮上！）
+    // 图 2 (fwd): 双手紧捂并交叠在奶白肚皮正前方 (bellyCx ± 0.14r)
+    // 图 3 (back): 双手紧捂在挺出肚皮的左右两侧 (bellyCx - 0.44r / bellyCx + 0.28r)
+    var leftHandX = bellyCx - r * lerp(0.15, 0.44, back) + patBeat * 0.4;
+    var leftHandY = bellyCy + r * lerp(0.14, -0.02, back) + patBeat;
+    var rightHandX = bellyCx + r * lerp(0.17, 0.26, back) - patBeat * 0.4;
+    var rightHandY = bellyCy + r * lerp(0.15, 0.04, back) - patBeat;
+
+    var leftShX = -r * (0.58 + fwd * 0.04 - back * 0.04);
+    var leftShY = -r * (0.18 - fwd * 0.08 + back * 0.04);
+    var leftElX = -r * (0.86 + fwd * 0.06 - back * 0.06);
+    var leftElY = r * (0.16 + fwd * 0.10 - back * 0.16);
+
+    var rightShX = r * (0.58 + fwd * 0.10 - back * 0.04);
+    var rightShY = -r * (0.18 - fwd * 0.06 + back * 0.02);
+    var rightElX = r * (0.88 + fwd * 0.08 - back * 0.02);
+    var rightElY = r * (0.16 + fwd * 0.08 - back * 0.12);
+
+    // 左臂（肩 -> 肘 -> 紧贴肚皮左前/左侧的深灰棕手掌）
+    drawRoundedCapsule(ctx, leftShX, leftShY, leftElX, leftElY, r * 0.19, bodyFill);
+    drawRoundedCapsule(ctx, leftElX, leftElY, leftHandX, leftHandY, r * 0.17, bodyFill);
+    drawNaiwaClayHand(ctx, leftHandX, leftHandY, r * 0.205, lerp(0.24, -0.18, back), 'belly_grip', 1);
+
+    // 右臂（肩 -> 肘 -> 紧贴肚皮右前/右侧的深灰棕手掌）
+    drawRoundedCapsule(ctx, rightShX, rightShY, rightElX, rightElY, r * 0.19, bodyFill);
+    drawRoundedCapsule(ctx, rightElX, rightElY, rightHandX, rightHandY, r * 0.17, bodyFill);
+    drawNaiwaClayHand(ctx, rightHandX, rightHandY, r * 0.205, lerp(-0.24, 0.16, back), 'belly_grip', -1);
 
     if (flash > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.65, flash * 4.5) + ')';
@@ -3177,64 +4145,173 @@
     var laughing = (boss.laughTimer || 0) > 0;
     var flash = boss.hitFlash || 0;
     var facing = (boss.facing || 1);
+    var tf = (boss.cfg && boss.cfg.trueForm) || {};
 
     var A = global.NaiwaAudio;
     var audioValue = A && A.getFinaleLaughAmplitude ? A.getFinaleLaughAmplitude() : 0;
     var mp3Amp = Number.isFinite(audioValue) ? Math.max(0, Math.min(1, audioValue)) : 0;
 
-    if (isPhase2 || isPhase3 || boss.state === 'fake_death') {
-      var tf = boss.cfg.trueForm;
-      var pose = { bend: boss.poseBend || 0, parry: 0, laugh: 1 };
-      var tilt = 0;
-      var squashY = 1;
-      var lift = Number.isFinite(boss.jumpHeight) ? Math.max(0, boss.jumpHeight) : 0;
-      var crack = 0;
-      if (boss.state === 'fake_death') {
-        var down = boss.fakeDeathTime || 0;
-        var fall = easeInOutCubic(down / 0.55);
-        crack = easeInOutCubic((down - tf.glitchStartSec) / 1.5);
-        var jitter = crack * easeInOutCubic((tf.fakeDeathDuration - down) / 0.25);
-        var priorMove = boss.fallMovePose || 0;
-        tilt = lerp(-(boss.fallDirection || 0) * priorMove * 0.11, 1.43, fall) + Math.sin(down * 42) * 0.026 * jitter;
-        squashY = lerp(1, 0.74, fall);
-        lift = Math.max(0, Number.isFinite(boss.fallHeight) ? boss.fallHeight : 0) * (1 - fall);
-        pose.bend = lerp(lerp(boss.fallBend || 0, -0.50, priorMove), 0, fall);
-        pose.laugh = (1 - priorMove * 0.45) * (1 - fall);
-      } else if (boss.state === 'revive_stance') {
-        var stanceTime = boss.stanceTime || 0;
-        var rise = easeInOutCubic(stanceTime / tf.stanceLeftStart);
-        tilt = lerp(1.43, 0, rise);
-        squashY = lerp(0.74, 1, rise);
-        var left = easeInOutCubic((stanceTime - tf.stanceLeftStart) / 0.29) * easeInOutCubic((tf.stanceRightStart - stanceTime) / 0.30);
-        var right = easeInOutCubic((stanceTime - tf.stanceRightStart) / 0.27) * easeInOutCubic((2 - stanceTime) / 0.30);
-        pose.parry = right - left;
-        pose.laugh = easeInOutCubic((stanceTime - 2) / (tf.stanceDuration - 2));
-        pose.bend = 0;
-        crack = 1 - rise;
+    // 【最高渲染优先级 1】：复活期招架状态（rise / parry_left / parry_right / belly_slap）
+    // 确保 reviveSubState === 'parry_left' / 'parry_right' 绝不被普通站立或缝合技能分支提前拦截
+    var reviveSub = boss.reviveSubState || '';
+    var stancePose = boss.stancePose || '';
+    var isReviveParryBranch = (
+      reviveSub === 'parry_left' ||
+      reviveSub === 'parry_right' ||
+      reviveSub === 'rise' ||
+      reviveSub === 'belly_slap' ||
+      stancePose === 'parry_left' ||
+      stancePose === 'parry_right' ||
+      boss.state === 'revive_stance'
+    );
+
+    if (isReviveParryBranch) {
+      var activeSub = (reviveSub && reviveSub !== 'none')
+        ? reviveSub
+        : ((stancePose && stancePose !== 'laugh_cycle') ? stancePose : 'rise');
+      var subTimer = Number.isFinite(boss.reviveSubTimer)
+        ? boss.reviveSubTimer
+        : (Number.isFinite(boss.stancePoseTime) ? boss.stancePoseTime : (boss.stanceTime || 0));
+
+      var riseDur = tf.stanceRiseDuration != null ? tf.stanceRiseDuration : 0.45;
+      var leftDur = tf.stanceLeftDuration != null ? tf.stanceLeftDuration : 0.85;
+      var rightDur = tf.stanceRightDuration != null ? tf.stanceRightDuration : 0.85;
+      var bellyDur = tf.stanceBellyDuration != null ? tf.stanceBellyDuration : 0.50;
+
+      var rTilt = 0;
+      var rSquashY = 1;
+      var rCrack = 0;
+      var parryCfg = {
+        dir: 1,
+        stanceDepth: 1,
+        whoosh: 0,
+        whooshSide: -1,
+        bellySlapT: 0
+      };
+
+      if (activeSub === 'rise') {
+        var riseT = easeInOutCubic(subTimer / Math.max(0.1, riseDur));
+        rTilt = lerp(1.43, 0, riseT);
+        rSquashY = lerp(0.74, 1, riseT);
+        rCrack = 1 - riseT;
+        parryCfg.dir = 1;
+        parryCfg.stanceDepth = easeOutCubic(riseT) * 0.72;
+        parryCfg.whoosh = 0;
+      } else if (activeSub === 'parry_left') {
+        var lSnap = easeOutCubic(subTimer / Math.min(0.24, leftDur * 0.45));
+        parryCfg.dir = 1; // 左立掌 + 右收拳（同图 1）
+        parryCfg.stanceDepth = lerp(0.72, 1.0, lSnap);
+        parryCfg.whooshSide = -1;
+        parryCfg.whoosh = Math.max(0, 1 - subTimer / 0.52);
+      } else if (activeSub === 'parry_right') {
+        // 左右切换时丝滑镜像转胯（dir 从 +1 平滑旋至 -1）+ 右侧白色破风气浪
+        var rTurn = easeInOutCubic(subTimer / Math.min(0.26, rightDur * 0.45));
+        parryCfg.dir = lerp(1, -1, rTurn);
+        parryCfg.stanceDepth = 1.0;
+        parryCfg.whooshSide = 1;
+        parryCfg.whoosh = Math.max(0, 1 - Math.max(0, subTimer - 0.04) / 0.54);
       } else {
-        var poseWeight = boss.movePose || 0;
-        var facingDir = boss.poseDirection || 0;
-        pose.bend = lerp(pose.bend, -0.50, poseWeight);
-        pose.parry = (boss.parryPose || 0) * facingDir;
-        pose.laugh = 1 - poseWeight * 0.45;
-        tilt = -facingDir * poseWeight * 0.11;
+        // belly_slap：收势拍肚，丝滑接入三阶段招牌狂笑
+        var bT = easeInOutCubic(subTimer / Math.max(0.12, bellyDur));
+        parryCfg.dir = -1;
+        parryCfg.stanceDepth = lerp(1.0, 0.35, bT);
+        parryCfg.bellySlapT = bT;
+        parryCfg.whoosh = 0;
       }
 
       ctx.save();
       ctx.translate(x, y);
-      drawGroundShadow(ctx, 0, r * 0.86, r * 1.02, r * 0.42, 0.39);
+      drawGroundShadow(ctx, 0, r * 0.90, r * 1.12, r * 0.42, 0.40);
+
+      // 复活金红气场光晕（无 shadowBlur）
+      var auraR = r * (1.58 + Math.sin(time * 9) * 0.08);
+      var rWash = ctx.createRadialGradient(0, 0, r * 0.28, 0, 0, auraR);
+      rWash.addColorStop(0, 'rgba(250, 204, 21, 0.34)');
+      rWash.addColorStop(0.58, 'rgba(255, 42, 95, 0.22)');
+      rWash.addColorStop(1, 'rgba(255, 42, 95, 0)');
+      ctx.fillStyle = rWash;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraR, 0, TWO_PI);
+      ctx.fill();
+
+      if (rCrack > 0.02) {
+        ctx.strokeStyle = 'rgba(255, 64, 108, ' + (0.78 * rCrack).toFixed(2) + ')';
+        ctx.lineWidth = 3;
+        for (var rc = 0; rc < 6; rc++) {
+          var rAng = rc * TWO_PI / 6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(rAng) * r * 0.9, Math.sin(rAng) * r * 0.48);
+          ctx.lineTo(Math.cos(rAng + 0.18) * r * 1.52, Math.sin(rAng + 0.18) * r * 0.68);
+          ctx.stroke();
+        }
+      }
+
+      ctx.rotate(rTilt);
+      ctx.scale(1, rSquashY);
+      drawTrueFormParrySkeleton(ctx, r, time, flash, parryCfg);
+      ctx.restore();
+      return;
+    }
+
+    // 【优先级 2】：二阶段 / 三阶段完全体 / 诈死倒地
+    if (isPhase2 || isPhase3 || boss.state === 'fake_death') {
+      var pose = { bend: 0, laugh: 1 };
+      var tilt = 0;
+      var squashY = 1;
+      var lift = Number.isFinite(boss.jumpHeight) ? Math.max(0, boss.jumpHeight) : 0;
+      var crack = 0;
+
+      if (boss.state === 'fake_death') {
+        var down = boss.fakeDeathTime || 0;
+        var fall = easeInOutCubic(down / 0.55);
+        var glitchStart = tf.glitchStartSec != null ? tf.glitchStartSec : 6.0;
+        var fakeDur = tf.fakeDeathDuration != null ? tf.fakeDeathDuration : 8.0;
+        crack = easeInOutCubic((down - glitchStart) / 1.5);
+        var jitter = crack * easeInOutCubic((fakeDur - down) / 0.25);
+        var priorMove = boss.fallMovePose || 0;
+        tilt = lerp(-(boss.fallDirection || 0) * priorMove * 0.11, 1.43, fall) + Math.sin(down * 42) * 0.026 * jitter;
+        squashY = lerp(1, 0.74, fall);
+        lift = Math.max(0, Number.isFinite(boss.fallHeight) ? boss.fallHeight : 0) * (1 - fall);
+        pose.bend = lerp(boss.fallBend || 0, 0, fall);
+        pose.laugh = (1 - priorMove * 0.35) * (1 - fall);
+      } else if (isPhase3) {
+        // 三阶段常态与释放音波/技能期间：严格依据 laughCycleTimer 用平滑正弦+三次缓动
+        // 在图 2（弯腰弓背捂肚）与图 3（仰天挺肚捂腹）之间持续大幅度前仰后合狂笑，不被缝合技能覆盖回僵硬呆站
+        var lcTimer = Number.isFinite(boss.laughCycleTimer)
+          ? boss.laughCycleTimer
+          : (Number.isFinite(boss.laughCyclePhase) ? boss.laughCyclePhase / 4.2 : time);
+        var rawSin = Math.sin(lcTimer * 4.2);
+        var halfWave = (rawSin + 1) * 0.5;
+        pose.bend = easeInOutCubic(halfWave) * 2 - 1; // -1 (图2前倾弯腰) <-> +1 (图3后仰仰天)
+        pose.laugh = 1;
+        tilt = (boss.poseDirection || 0) * -0.045;
+      } else {
+        // 二阶段狂笑形态：同样保持顺滑前仰后合狂笑节奏
+        var p2Phase = Number.isFinite(boss.laughCyclePhase) ? boss.laughCyclePhase : (time * 5.2);
+        var p2Sin = Math.sin(p2Phase);
+        pose.bend = easeInOutCubic((p2Sin + 1) * 0.5) * 2 - 1;
+        pose.laugh = 1;
+        tilt = -(boss.poseDirection || 0) * (boss.movePose || 0) * 0.08;
+      }
+
+      ctx.save();
+      ctx.translate(x, y);
+      drawGroundShadow(ctx, 0, r * 0.88, r * 1.04, r * 0.42, 0.39);
+
       var aura = 1 - Math.min(1, Math.abs(tilt) / 1.43);
       var auraRadius = r * (1.56 + Math.sin(time * 8) * 0.09 + mp3Amp * 0.12);
       var wash = ctx.createRadialGradient(0, 0, r * 0.30, 0, 0, auraRadius);
-      wash.addColorStop(0, 'rgba(250, 204, 21, ' + (0.31 * aura) + ')');
-      wash.addColorStop(0.58, 'rgba(255, 42, 95, ' + (0.23 * aura) + ')');
+      wash.addColorStop(0, 'rgba(250, 204, 21, ' + (0.31 * aura).toFixed(2) + ')');
+      wash.addColorStop(0.58, 'rgba(255, 42, 95, ' + (0.23 * aura).toFixed(2) + ')');
       wash.addColorStop(1, 'rgba(255, 42, 95, 0)');
       ctx.fillStyle = wash;
       ctx.beginPath();
       ctx.arc(0, 0, auraRadius, 0, TWO_PI);
       ctx.fill();
+
       if (crack > 0) {
-        ctx.strokeStyle = 'rgba(255, 64, 108, ' + (0.78 * crack) + ')';
+        ctx.strokeStyle = 'rgba(255, 64, 108, ' + (0.78 * crack).toFixed(2) + ')';
         ctx.lineWidth = 3;
         for (var c = 0; c < 6; c++) {
           var angle = c * TWO_PI / 6;
@@ -3245,7 +4322,6 @@
           ctx.stroke();
         }
       }
-      if (boss.trueStaffTimer > 0) drawMonkeyStaff(ctx, boss);
       if (boss.trueRush > 0) {
         ctx.strokeStyle = 'rgba(255, 90, 121, 0.74)';
         ctx.lineWidth = 3;
@@ -3273,7 +4349,6 @@
 
     // 地面厚重阴影
     drawGroundShadow(ctx, 0, r * 0.92, r * 0.92, r * 0.38, 0.38);
-    if (boss.trueStaffTimer > 0) drawMonkeyStaff(ctx, boss);
 
     // 跳压腾空高度偏移
     var jumpZ = boss.jumpHeight || 0;
@@ -4386,33 +5461,824 @@
     ctx.drawImage(smallPoopCanvas, x - 18, y - 19, 36, 36);
   }
 
-  function drawMonkeyStaff(ctx, boss) {
-    var angle = boss.staffAngle || 0;
-    var reach = boss.radius * 2.35;
+  function drawMonkeyStaff(ctx, boss, time) {
+    var t = typeof time === 'number' ? time : 0;
+    var r = boss.radius || 32;
+    var reach = r * 2.35;
+    var backLen = r * 1.65;
+    var baseAng = typeof boss.staffAngle === 'number' ? boss.staffAngle : 0;
+    // 悟空式高速 360° 抡转：沿碰撞轴高速旋舞，兼具真实打击朝向与疾风轮转视觉
+    var spinAng = boss.typeId === 'monkey' ? (baseAng + t * 14.5) : (baseAng + t * 10.5);
+    var haloR = reach * 0.96;
+
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 225, 113, 0.60)';
-    ctx.lineWidth = 4;
+    // 1) 周身半透明金红圆形残影光环（无 shadowBlur，纯径向渐变与多层速度弧）
+    var ringG = ctx.createRadialGradient(0, 0, haloR * 0.56, 0, 0, haloR * 1.08);
+    ringG.addColorStop(0, 'rgba(250, 204, 21, 0)');
+    ringG.addColorStop(0.55, 'rgba(250, 204, 21, 0.14)');
+    ringG.addColorStop(0.84, 'rgba(239, 68, 68, 0.24)');
+    ringG.addColorStop(0.96, 'rgba(254, 240, 138, 0.30)');
+    ringG.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = ringG;
     ctx.beginPath();
-    ctx.arc(0, 0, reach - 2, angle - 1.35, angle);
-    ctx.stroke();
-    ctx.rotate(angle);
+    ctx.arc(0, 0, haloR * 1.08, 0, TWO_PI);
+    ctx.fill();
+
+    // 双端高速 360° 旋转金红残影拖尾弧（主端与尾端对称扫掠）
+    var sweeps = [
+      { ang: spinAng, rad: reach - 2, span: 2.35, w: 7.5, col: 'rgba(250, 204, 21, 0.42)' },
+      { ang: spinAng, rad: reach - 5, span: 1.45, w: 4.2, col: 'rgba(239, 68, 68, 0.52)' },
+      { ang: spinAng, rad: reach - 1, span: 0.72, w: 2.4, col: 'rgba(255, 252, 224, 0.72)' },
+      { ang: spinAng + Math.PI, rad: backLen - 2, span: 2.05, w: 6.0, col: 'rgba(250, 204, 21, 0.34)' },
+      { ang: spinAng + Math.PI, rad: backLen - 5, span: 1.20, w: 3.4, col: 'rgba(239, 68, 68, 0.44)' }
+    ];
     ctx.lineCap = 'round';
-    ctx.strokeStyle = '#AF3725';
-    ctx.lineWidth = 8;
+    for (var si = 0; si < sweeps.length; si++) {
+      var sw = sweeps[si];
+      ctx.strokeStyle = sw.col;
+      ctx.lineWidth = sw.w;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(8, sw.rad), sw.ang - sw.span, sw.ang);
+      ctx.stroke();
+    }
+
+    // 2) 实体金箍棒：明金棍身配两端红箍 + 金色金属端盖
+    ctx.rotate(spinAng);
+    var staffThick = Math.max(6.4, r * 0.21);
+    var x0 = -backLen;
+    var x1 = reach;
+    var bandLen = Math.max(10, (x1 - x0) * 0.16);
+
+    // 棒体微弱立体投影边（暖棕红底衬，非生硬黑边）
+    ctx.strokeStyle = 'rgba(120, 28, 16, 0.55)';
+    ctx.lineWidth = staffThick + 2.4;
     ctx.beginPath();
-    ctx.moveTo(boss.radius * 0.4, 0);
-    ctx.lineTo(reach, 0);
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x1, 0);
     ctx.stroke();
-    ctx.strokeStyle = '#FFE267';
-    ctx.lineWidth = 4.5;
+
+    // 明金棍身主轴（纵深高光渐变）
+    var shaftG = ctx.createLinearGradient(0, -staffThick * 0.6, 0, staffThick * 0.6);
+    shaftG.addColorStop(0, '#FFFBEB');
+    shaftG.addColorStop(0.32, '#FDE047');
+    shaftG.addColorStop(0.70, '#EAB308');
+    shaftG.addColorStop(1, '#A16207');
+    ctx.strokeStyle = shaftG;
+    ctx.lineWidth = staffThick;
     ctx.beginPath();
-    ctx.moveTo(boss.radius * 0.58, 0);
-    ctx.lineTo(reach - 7, 0);
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x1, 0);
     ctx.stroke();
+
+    // 两端醒目朱红金箍（经典孙悟空红箍配金边）
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = staffThick * 1.12;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 3, 0);
+    ctx.lineTo(x0 + bandLen, 0);
+    ctx.moveTo(x1 - bandLen, 0);
+    ctx.lineTo(x1 - 3, 0);
+    ctx.stroke();
+
+    // 红箍内侧收口金环与两端亮金端盖
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = staffThick * 1.18;
+    ctx.beginPath();
+    ctx.moveTo(x0 + bandLen, 0);
+    ctx.lineTo(x0 + bandLen + 2.6, 0);
+    ctx.moveTo(x1 - bandLen - 2.6, 0);
+    ctx.lineTo(x1 - bandLen, 0);
+    ctx.stroke();
+
+    // 棍身细亮高光流线
+    ctx.strokeStyle = 'rgba(255, 255, 240, 0.78)';
+    ctx.lineWidth = Math.max(1.5, staffThick * 0.24);
+    ctx.beginPath();
+    ctx.moveTo(x0 + bandLen + 4, -staffThick * 0.22);
+    ctx.lineTo(x1 - bandLen - 4, -staffThick * 0.22);
+    ctx.stroke();
+
+    // 两端鎏金球形端头
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(x0, 0, staffThick * 0.56, 0, TWO_PI);
+    ctx.arc(x1, 0, staffThick * 0.56, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = '#FFFDF0';
+    ctx.beginPath();
+    ctx.arc(x0 - 0.8, -staffThick * 0.16, staffThick * 0.22, 0, TWO_PI);
+    ctx.arc(x1 - 0.8, -staffThick * 0.16, staffThick * 0.22, 0, TWO_PI);
+    ctx.fill();
+
     ctx.restore();
   }
 
+  function drawSigmaReflectOverlay(ctx, boss, time) {
+    if (!boss) return;
+    var tele = boss.reflectTelegraphTimer || 0;
+    var active = boss.reflectTimer || 0;
+    if (tele <= 0 && active <= 0) return;
+
+    var r = boss.radius || 36;
+    var jumpZ = boss.jumpHeight || 0;
+    var t = typeof time === 'number' ? time : 0;
+
+    ctx.save();
+    ctx.translate(0, -jumpZ);
+
+    // 1) 反伤预警期：白紫聚能圈（向心收缩能量环 + 旋转紫白符文虚线）
+    if (tele > 0 && active <= 0) {
+      var teleDur = Math.max(0.25, boss.reflectTelegraphDuration || (boss.cfg && boss.cfg.reflectTelegraph) || 0.6);
+      var prog = Math.max(0, Math.min(1, 1 - tele / teleDur));
+      var pulse = 0.5 + 0.5 * Math.sin(t * 22);
+      var outerR = r * (1.88 - prog * 0.54);
+      var innerR = r * (1.12 + pulse * 0.06);
+
+      // 白紫聚能柔光底晕
+      var tg = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, outerR);
+      tg.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      tg.addColorStop(0.65, 'rgba(192, 132, 252, ' + (0.20 + prog * 0.22).toFixed(2) + ')');
+      tg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, TWO_PI);
+      ctx.fill();
+
+      // 收缩白紫聚能外圈
+      ctx.strokeStyle = 'rgba(243, 232, 255, ' + (0.72 + pulse * 0.25).toFixed(2) + ')';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, outerR, 0, TWO_PI);
+      ctx.stroke();
+
+      // 旋转紫白虚线聚能内圈
+      ctx.save();
+      ctx.rotate(-t * 3.8);
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.92)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR, 0, TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+
+      // 6 道向心聚能光束
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      for (var ri = 0; ri < 6; ri++) {
+        var ra = t * 2.4 + ri * (TWO_PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ra) * (outerR + 5), Math.sin(ra) * (outerR + 5));
+        ctx.lineTo(Math.cos(ra) * (innerR - 2), Math.sin(ra) * (innerR - 2));
+        ctx.stroke();
+      }
+    }
+
+    // 2) 反伤开启期：金紫尖刺护盾环 +「🛡️反伤」小标
+    if (active > 0) {
+      var actPulse = 1 + Math.sin(t * 14) * 0.045;
+      var shieldR = r * 1.32 * actPulse;
+      var spikeCount = 12;
+
+      // 半透明紫金能量护盾膜
+      var sg = ctx.createRadialGradient(0, 0, r * 0.45, 0, 0, shieldR * 1.08);
+      sg.addColorStop(0, 'rgba(168, 85, 247, 0.06)');
+      sg.addColorStop(0.72, 'rgba(168, 85, 247, 0.24)');
+      sg.addColorStop(0.92, 'rgba(250, 204, 21, 0.36)');
+      sg.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR * 1.08, 0, TWO_PI);
+      ctx.fill();
+
+      // 金紫双层护盾主环
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.92)';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.95)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, shieldR - 2.2, 0, TWO_PI);
+      ctx.stroke();
+
+      // 12 枚绕环高速旋转的金紫尖刺
+      ctx.save();
+      ctx.rotate(t * 2.8);
+      var spikeLen = Math.max(10, r * 0.34);
+      var halfBase = Math.max(4.5, r * 0.14);
+      for (var spi = 0; spi < spikeCount; spi++) {
+        var sa = (TWO_PI / spikeCount) * spi;
+        ctx.save();
+        ctx.rotate(sa);
+        // 紫罗兰尖刺底体
+        ctx.fillStyle = spi % 2 === 0 ? '#A855F7' : '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(shieldR - 2, -halfBase);
+        ctx.lineTo(shieldR + spikeLen, 0);
+        ctx.lineTo(shieldR - 2, halfBase);
+        ctx.closePath();
+        ctx.fill();
+        // 金色/亮白锐利脊线
+        ctx.strokeStyle = spi % 2 === 0 ? '#FEF08A' : '#F3E8FF';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // 头顶「🛡️反伤」醒目金紫小标（位于血条上方，避免遮挡）
+      var tagY = -r * 1.38 - 10;
+      ctx.font = '800 10.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(34, 12, 54, 0.88)';
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-29, tagY - 9, 58, 18, 9);
+      else ctx.rect(-29, tagY - 9, 58, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('🛡️反伤', 0, tagY + 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
+     7.5 隐藏禁忌终极 Boss「奶虫」多节拟 3D 哑光粘土绘制（严格还原三视图）
+     - 明黄哑光粘土 (#FFE045 → #E89B1E + 柔白高光)，绝无生硬黑边与 ctx.shadowBlur
+     - 头部：奶蛙风圆润长颈 + 薄荷绿微凸眼圈/黑亮圆瞳 + 呆萌平嘴微笑 + 暖橘腮红
+       + 左右外弯焦橘棕尖触角（施法充能时触角尖绽放亮白/金光电弧）
+     - 身躯：从尾到头叠加渲染 6 节饱满鼓胀体节 + 奶白分段肚皮 + 暖橘凹缝 + 钝圆尾
+     - 十二足：6 对肥萌小黄腿渐变深灰棕爪掌，按波浪相位交替狂飙划动
+     - 钻出 / 潜地：支持 emergeProgress 逐节破洞与 burrowState 翻土隆起表现
+     ======================================================================== */
+  var NAICHONG_CLAY_PALETTE = {
+    hi: '#FFF7BE',
+    mid: '#FFE045',
+    warm: '#E89B1E',
+    deep: '#C47310'
+  };
+
+  function buildNaichongFallbackSegments(boss) {
+    var baseR = boss.headRadius || boss.radius || 68;
+    var radii = [baseR, baseR * 0.91, baseR * 0.82, baseR * 0.74, baseR * 0.65, baseR * 0.56, baseR * 0.44];
+    var ang = typeof boss.angle === 'number' ? boss.angle : (boss.facing < 0 ? Math.PI : 0);
+    var backX = -Math.cos(ang);
+    var backY = -Math.sin(ang);
+    var list = [];
+    var cx = boss.x || 0;
+    var cy = boss.y || 0;
+    for (var i = 0; i < radii.length; i++) {
+      if (i > 0) {
+        var gap = (radii[i - 1] + radii[i]) * 0.52;
+        cx += backX * gap;
+        cy += backY * gap;
+      }
+      list.push({
+        x: cx,
+        y: cy,
+        angle: ang,
+        radius: radii[i],
+        legPhase: (boss.animPhase || 0) - i * 0.85,
+        hitFlash: 0
+      });
+    }
+    return list;
+  }
+
+  function drawNaichongClayLeg(ctx, side, r, swing, scale) {
+    var s = scale == null ? 1 : scale;
+    var legLen = r * (0.64 + 0.08 * Math.cos(swing)) * s;
+    var legThick = Math.max(4.5, r * 0.22 * s);
+    var baseX = r * 0.06;
+    var baseY = side * r * 0.72;
+    var outAngle = side * (Math.PI * 0.52 + 0.24 * Math.sin(swing));
+    var tipX = baseX + Math.cos(outAngle) * legLen + Math.sin(swing) * r * 0.22;
+    var tipY = baseY + Math.sin(outAngle) * legLen;
+
+    ctx.save();
+    // 1) 脚掌贴地微影
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(tipX + 2, tipY + legThick * 0.45, legThick * 0.92, legThick * 0.46, outAngle * 0.25, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 肥萌小黄腿渐变至深灰棕脚掌（参考图三视图渐变过渡）
+    var lg = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
+    lg.addColorStop(0, '#FFE045');
+    lg.addColorStop(0.42, '#EAA322');
+    lg.addColorStop(0.72, '#735742');
+    lg.addColorStop(1, '#3D2E25');
+
+    ctx.strokeStyle = lg;
+    ctx.lineWidth = legThick * 1.48;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY);
+    var midX = (baseX + tipX) * 0.52;
+    var midY = (baseY + tipY) * 0.52 + side * legThick * 0.24;
+    ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+    ctx.stroke();
+
+    // 腿部柔和顶部亮面
+    ctx.strokeStyle = 'rgba(255, 248, 198, 0.36)';
+    ctx.lineWidth = legThick * 0.48;
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - legThick * 0.22);
+    ctx.quadraticCurveTo(midX, midY - legThick * 0.22, (midX + tipX) * 0.5, (midY + tipY) * 0.5 - legThick * 0.14);
+    ctx.stroke();
+
+    // 3) 深灰棕圆润脚掌与 3 根小短棕爪
+    var pawAngle = Math.atan2(tipY - midY, tipX - midX);
+    ctx.save();
+    ctx.translate(tipX, tipY);
+    ctx.rotate(pawAngle);
+    var pawG = ctx.createRadialGradient(-legThick * 0.15, -legThick * 0.18, 1, 0, 0, legThick * 0.92);
+    pawG.addColorStop(0, '#6B5343');
+    pawG.addColorStop(0.55, '#46352B');
+    pawG.addColorStop(1, '#2C2019');
+    ctx.fillStyle = pawG;
+    ctx.beginPath();
+    ctx.ellipse(legThick * 0.10, 0, legThick * 0.88, legThick * 0.72, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 3 根钝圆深棕小趾尖
+    ctx.fillStyle = '#2B1F18';
+    for (var ti = -1; ti <= 1; ti++) {
+      ctx.beginPath();
+      ctx.ellipse(legThick * 0.72, ti * legThick * 0.36, legThick * 0.34, legThick * 0.22, ti * 0.22, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawNaichongBodySegment(ctx, seg, idx, totalSegs, time, visScale, isFrenzy, tailCharge, globalFlash) {
+    var r = (seg.radius || 46) * visScale;
+    if (r <= 2) return;
+    var ang = seg.angle || 0;
+    var isTail = (idx === totalSegs - 1);
+    var breathe = 1 + Math.sin(time * 8.5 - idx * 0.72) * 0.036;
+    var squashX = (isTail ? 1.08 : 0.94) * breathe;
+    var squashY = (isTail ? 0.92 : 1.07) / breathe;
+    var legPhase = seg.legPhase != null ? seg.legPhase : (time * 13 - idx * 0.85);
+
+    ctx.save();
+    ctx.translate(seg.x, seg.y);
+    ctx.rotate(ang);
+
+    // 1) 6 对肥萌棕爪小短腿（体节 1 ~ 6 每节 1 对，共 12 只脚按波浪相位交替划动）
+    if (idx >= 1 && idx <= 6) {
+      var legScale = idx === totalSegs - 1 ? 0.82 : 1.0;
+      drawNaichongClayLeg(ctx, -1, r, legPhase, legScale);
+      drawNaichongClayLeg(ctx, 1, r, legPhase + Math.PI * 0.88, legScale);
+    }
+
+    // 2) 巨尾横扫预警/充能时的尾节金白风弧微光（零 shadowBlur）
+    if (isTail && tailCharge > 0.05) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(254, 240, 138, ' + Math.min(0.85, tailCharge * 0.85).toFixed(2) + ')';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(-r * 0.15, 0, r * (1.28 + tailCharge * 0.18), Math.PI * 0.45, Math.PI * 1.55);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3) 饱满鼓胀的明黄环形粘土体节（无黑边）
+    ctx.save();
+    ctx.scale(squashX, squashY);
+
+    // 节段背面暖橘加深底垫（营造环与环之间的饱满鼓胀凹缝）
+    ctx.fillStyle = 'rgba(182, 98, 12, 0.34)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.10, r * 0.08, r * 1.02, 0, TWO_PI);
+    ctx.fill();
+
+    // 主体拟 3D 哑光粘土球体
+    ctx.fillStyle = clayGrad(ctx, 0, 0, r * 1.04, NAICHONG_CLAY_PALETTE);
+    ctx.beginPath();
+    if (isTail) {
+      // 末端钝圆尾巴稍微向后拉长收圆
+      ctx.ellipse(-r * 0.12, 0, r * 1.12, r * 0.96, 0, 0, TWO_PI);
+    } else {
+      ctx.arc(0, 0, r, 0, TWO_PI);
+    }
+    ctx.fill();
+
+    // 腹面隐约可见的奶白色分段肚皮块（还原正面/侧面参考图的奶白分节肚皮）
+    if (!isTail) {
+      var bGrad = ctx.createRadialGradient(r * 0.16, r * 0.24, r * 0.08, r * 0.12, r * 0.34, r * 0.72);
+      bGrad.addColorStop(0, 'rgba(255, 251, 236, 0.88)');
+      bGrad.addColorStop(0.68, 'rgba(244, 230, 196, 0.62)');
+      bGrad.addColorStop(1, 'rgba(232, 180, 74, 0)');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.18, r * 0.30, r * 0.56, r * 0.50, 0.12, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 体节后缘柔和暖橘凹缝阴影弧
+    ctx.strokeStyle = 'rgba(184, 98, 14, 0.32)';
+    ctx.lineWidth = Math.max(2.5, r * 0.11);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, 0, r * 0.84, Math.PI * 0.62, Math.PI * 1.38);
+    ctx.stroke();
+
+    // 顶部哑光柔白粘土高光
+    drawClayGloss(ctx, -r * 0.18, -r * 0.34, r * 0.44, r * 0.24, -0.25, 0.38);
+
+    // 狂乱态（<50% HP）体节脊线淡淡金紫脉动流纹
+    if (isFrenzy) {
+      ctx.fillStyle = 'rgba(254, 240, 138, ' + (0.20 + 0.14 * Math.sin(time * 14 - idx)).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.22, r * 0.32, r * 0.16, 0, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 受击闪白
+    var segFlash = Math.max(seg.hitFlash || 0, globalFlash || 0);
+    if (segFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.62, segFlash * 4.5).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.02, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function drawNaichongHead(ctx, head, neckSeg, time, visScale, antennaCharge, isFrenzy, globalFlash) {
+    var r = (head.radius || 68) * visScale;
+    if (r <= 4) return;
+    var ang = head.angle || 0;
+    var lookX = Math.cos(ang);
+    var lookY = Math.sin(ang);
+    var bob = Math.sin(time * 9.5) * r * 0.045;
+    var tilt = Math.max(-0.24, Math.min(0.24, lookX * 0.18));
+
+    // 1) 颈部衔接柱（平滑连接第 1 节身躯与长颈头部，转弯绝不断裂露缝）
+    if (neckSeg) {
+      var ndx = head.x - neckSeg.x;
+      var ndy = head.y - neckSeg.y;
+      var nDist = Math.hypot(ndx, ndy);
+      if (nDist > 2 && nDist < r * 2.8) {
+        var nAng = Math.atan2(ndy, ndx);
+        ctx.save();
+        ctx.translate(neckSeg.x, neckSeg.y);
+        ctx.rotate(nAng);
+        var nGrad = ctx.createLinearGradient(0, -r * 0.72, 0, r * 0.72);
+        nGrad.addColorStop(0, '#FFF5B8');
+        nGrad.addColorStop(0.45, '#FFE045');
+        nGrad.addColorStop(1, '#DC8816');
+        ctx.fillStyle = nGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.80);
+        ctx.quadraticCurveTo(nDist * 0.5, -r * 0.74, nDist, -r * 0.62);
+        ctx.lineTo(nDist, r * 0.62);
+        ctx.quadraticCurveTo(nDist * 0.5, r * 0.76, 0, r * 0.82);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(head.x, head.y + bob);
+    ctx.rotate(tilt);
+
+    // 2) 圆润长颈奶蛙风头部主体（上圆下宽的立体粘土梨形轮廓）
+    var headGrad = ctx.createRadialGradient(-r * 0.28, -r * 0.42, r * 0.10, 0, -r * 0.05, r * 1.18);
+    headGrad.addColorStop(0, '#FFF8C4');
+    headGrad.addColorStop(0.42, '#FFE045');
+    headGrad.addColorStop(0.80, '#E89B1E');
+    headGrad.addColorStop(1, '#C47310');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.90, r * 0.42);
+    ctx.bezierCurveTo(-r * 0.94, -r * 0.08, -r * 0.78, -r * 0.96, 0, -r * 1.00);
+    ctx.bezierCurveTo(r * 0.78, -r * 0.96, r * 0.94, -r * 0.08, r * 0.90, r * 0.42);
+    ctx.bezierCurveTo(r * 0.84, r * 0.86, r * 0.46, r * 0.98, 0, r * 0.98);
+    ctx.bezierCurveTo(-r * 0.46, r * 0.98, -r * 0.84, r * 0.86, -r * 0.90, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3) 颈部正下方奶白色圆润胸肚（还原正面三视图）
+    var chestGrad = ctx.createRadialGradient(-r * 0.08, r * 0.36, r * 0.08, 0, r * 0.52, r * 0.68);
+    chestGrad.addColorStop(0, '#FFFDF5');
+    chestGrad.addColorStop(0.62, '#F7ECD4');
+    chestGrad.addColorStop(1, 'rgba(232, 186, 98, 0)');
+    ctx.fillStyle = chestGrad;
+    ctx.beginPath();
+    ctx.ellipse(lookX * r * 0.08, r * 0.54, r * 0.60, r * 0.46, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 额头柔白粘土高光
+    drawClayGloss(ctx, -r * 0.16, -r * 0.68, r * 0.34, r * 0.17, -0.22, 0.42);
+
+    // 4) 头顶一对左右自然外弯的明黄触角（尖端渐变焦橘棕，施法充能时发白金电光）
+    var sway = Math.sin(time * 7.5) * r * 0.08;
+    var tipPositions = [];
+    for (var side = -1; side <= 1; side += 2) {
+      var bx = side * r * 0.25;
+      var by = -r * 0.90;
+      var cp1x = side * r * 0.34;
+      var cp1y = -r * 1.48 + sway * side * 0.4;
+      var cp2x = side * r * 0.92;
+      var cp2y = -r * 1.56 - sway * side * 0.3;
+      var tx = side * r * 1.06 + sway * 0.35;
+      var ty = -r * 1.18 + Math.cos(time * 6 + side) * r * 0.05;
+      tipPositions.push({ x: tx, y: ty });
+
+      var antG = ctx.createLinearGradient(bx, by, tx, ty);
+      antG.addColorStop(0, '#FFE045');
+      antG.addColorStop(0.45, '#F5B526');
+      antG.addColorStop(0.78, '#E0751E');
+      antG.addColorStop(1, '#A64610');
+
+      ctx.strokeStyle = antG;
+      ctx.lineWidth = Math.max(5, r * 0.145);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, tx, ty);
+      ctx.stroke();
+
+      // 触角顶光细亮线
+      ctx.strokeStyle = 'rgba(255, 250, 210, 0.42)';
+      ctx.lineWidth = Math.max(2, r * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 2);
+      ctx.bezierCurveTo(cp1x, cp1y - 2, cp2x * 0.82, cp2y - 2, (cp2x + tx) * 0.5, (cp2y + ty) * 0.5 - 2);
+      ctx.stroke();
+
+      // 触角圆润焦橘棕尖端球
+      ctx.fillStyle = '#B54F14';
+      ctx.beginPath();
+      ctx.arc(tx, ty, Math.max(4.5, r * 0.095), 0, TWO_PI);
+      ctx.fill();
+
+      // 施法放电/漩涡充能时触角尖绽放亮白/金光（多层渐变替代 shadowBlur）
+      var charge = Math.max(antennaCharge || 0, isFrenzy ? 0.32 : 0);
+      if (charge > 0.05) {
+        var glowR = r * (0.28 + charge * 0.34);
+        var cg = ctx.createRadialGradient(tx, ty, 1, tx, ty, glowR);
+        cg.addColorStop(0, 'rgba(255, 255, 255, ' + Math.min(0.95, 0.55 + charge * 0.45).toFixed(2) + ')');
+        cg.addColorStop(0.42, 'rgba(253, 224, 71, ' + (charge * 0.72).toFixed(2) + ')');
+        cg.addColorStop(0.75, 'rgba(56, 189, 248, ' + (charge * 0.38).toFixed(2) + ')');
+        cg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(tx, ty, glowR, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+
+    // 触角高充能时双尖之间噼啪跳动细电弧
+    if ((antennaCharge || 0) > 0.25 && tipPositions.length === 2) {
+      var p0 = tipPositions[0];
+      var p1 = tipPositions[1];
+      ctx.strokeStyle = 'rgba(255, 253, 232, ' + Math.min(0.95, antennaCharge).toFixed(2) + ')';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      for (var k = 1; k <= 5; k++) {
+        var frac = k / 6;
+        var jx = lerp(p0.x, p1.x, frac);
+        var jy = lerp(p0.y, p1.y, frac) - r * 0.14 + Math.sin(time * 42 + k * 2.7) * r * 0.11;
+        ctx.lineTo(jx, jy);
+      }
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+
+    // 5) 脸部五官（按移动方向微偏，保证正/侧面特征始终清晰呆萌）
+    var faceX = lookX * r * 0.14;
+    var faceY = -r * 0.34 + lookY * r * 0.08;
+
+    // 两颊淡淡暖橘腮红
+    ctx.fillStyle = 'rgba(244, 134, 48, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(faceX - r * 0.42, faceY + r * 0.18, r * 0.20, r * 0.12, 0.12, 0, TWO_PI);
+    ctx.ellipse(faceX + r * 0.42, faceY + r * 0.18, r * 0.20, r * 0.12, -0.12, 0, TWO_PI);
+    ctx.fill();
+
+    // 一对微凸的薄荷绿眼圈配黑亮圆瞳（精准对齐参考图奶蛙风大眼）
+    var eyeSpread = r * 0.36;
+    var eyeR = r * 0.185;
+    for (var es = -1; es <= 1; es += 2) {
+      var ex = faceX + es * eyeSpread;
+      var ey = faceY - r * 0.08;
+
+      // 微凸眼眶阴影底托
+      ctx.fillStyle = 'rgba(196, 118, 16, 0.38)';
+      ctx.beginPath();
+      ctx.arc(ex, ey + eyeR * 0.16, eyeR * 1.18, 0, TWO_PI);
+      ctx.fill();
+
+      // 薄荷绿眼圈渐变
+      var eg = ctx.createRadialGradient(ex - eyeR * 0.25, ey - eyeR * 0.25, eyeR * 0.1, ex, ey, eyeR * 1.12);
+      eg.addColorStop(0, '#B9EA9B');
+      eg.addColorStop(0.55, '#82C366');
+      eg.addColorStop(1, '#589641');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(ex, ey, eyeR * 1.10, 0, TWO_PI);
+      ctx.fill();
+
+      // 黑亮圆瞳（微微追随运动方向）
+      var px = ex + lookX * eyeR * 0.22;
+      var py = ey + lookY * eyeR * 0.18;
+      ctx.fillStyle = '#141714';
+      ctx.beginPath();
+      ctx.arc(px, py, eyeR * 0.72, 0, TWO_PI);
+      ctx.fill();
+
+      // 瞳孔双高光点
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(px - eyeR * 0.24, py - eyeR * 0.26, eyeR * 0.26, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.beginPath();
+      ctx.arc(px + eyeR * 0.22, py + eyeR * 0.22, eyeR * 0.11, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // 呆萌微笑小平嘴
+    ctx.strokeStyle = '#5A3A14';
+    ctx.lineWidth = Math.max(2.6, r * 0.055);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(faceX - r * 0.24, faceY + r * 0.22);
+    ctx.quadraticCurveTo(faceX, faceY + r * 0.32, faceX + r * 0.24, faceY + r * 0.22);
+    ctx.stroke();
+
+    // 受击闪白
+    var headFlash = Math.max(head.hitFlash || 0, globalFlash || 0);
+    if (headFlash > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.62, headFlash * 4.5).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.04, r * 0.98, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawNaichongUndergroundMound(ctx, x, y, radius, time, angle) {
+    var r = radius || 74;
+    var pulse = 0.5 + 0.5 * Math.sin(time * 16);
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 剧烈翻涌的地面震荡警戒圈
+    ctx.fillStyle = 'rgba(180, 68, 22, ' + (0.18 + pulse * 0.14).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.28, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 146, 60, ' + (0.65 + pulse * 0.30).toFixed(2) + ')';
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([12, 8]);
+    ctx.lineDashOffset = -time * 36;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.24, 0, TWO_PI);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 隆起翻涌的泥土堆
+    ctx.rotate(angle || 0);
+    var moundG = ctx.createRadialGradient(-r * 0.15, -r * 0.15, r * 0.08, 0, 0, r * 0.95);
+    moundG.addColorStop(0, '#784824');
+    moundG.addColorStop(0.62, '#4E2C15');
+    moundG.addColorStop(1, '#2A170B');
+    ctx.fillStyle = moundG;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.96, r * 0.76, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 飞溅翻滚土块
+    for (var ci = 0; ci < 7; ci++) {
+      var ca = (TWO_PI / 7) * ci + time * 4.5;
+      var cd = r * (0.45 + ((ci * 37) % 10) * 0.045);
+      var lift = Math.abs(Math.sin(time * 12 + ci * 1.4)) * 18;
+      ctx.fillStyle = (ci % 2 === 0) ? '#5C351A' : '#3B2110';
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(ca) * cd, Math.sin(ca) * cd * 0.72 - lift, 9 + (ci % 3) * 3, 6 + (ci % 2) * 2, ca, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawNaichongDirtCollar(ctx, x, y, r, time) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(26, 12, 30, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.18, r * 1.16, r * 0.72, 0, 0, TWO_PI);
+    ctx.fill();
+
+    for (var i = 0; i < 9; i++) {
+      var a = (TWO_PI / 9) * i + time * 2.2;
+      var dist = r * (0.85 + Math.sin(time * 9 + i) * 0.16);
+      var lift = Math.abs(Math.sin(time * 11 + i * 1.7)) * 22;
+      ctx.fillStyle = (i % 2 === 0) ? '#59341B' : '#3B2214';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist * 0.65 - lift, 7 + (i % 3) * 3, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawNaichong(ctx, boss, time) {
+    if (!boss || boss.dead) return;
+    var t = time || 0;
+    syncNaichongBossBar(boss);
+
+    var segs = (boss.segments && boss.segments.length > 0)
+      ? boss.segments
+      : buildNaichongFallbackSegments(boss);
+    var total = segs.length;
+    var emergeProg = boss.emergeProgress != null ? Math.max(0, Math.min(1, boss.emergeProgress)) : 1;
+    var bState = boss.burrowState || 'surface';
+    var bProg = boss.burrowProgress != null ? Math.max(0, Math.min(1, boss.burrowProgress)) : 0.5;
+    var antennaCharge = boss.antennaCharge || 0;
+    var tailCharge = boss.tailCharge || boss.tailSweepWarn || 0;
+    var isFrenzy = !!(boss.isFrenzy || boss.frenzy || (boss.hp / Math.max(1, boss.maxHp) <= 0.5));
+    var globalFlash = boss.hitFlash || 0;
+
+    // 1) 钻地完全潜行态：隐藏肉身，绘制地面剧烈翻涌泥土隆起预警
+    if (bState === 'underground') {
+      drawNaichongUndergroundMound(ctx, boss.x, boss.y, (boss.headRadius || boss.radius || 68) * 1.05, t, boss.angle || 0);
+      return;
+    }
+
+    // 计算每节可见缩放（兼容东北巨洞逐节钻出 emergeProgress < 1 及 钻地 diving / emerging）
+    var visScales = [];
+    for (var si = 0; si < total; si++) {
+      var vs = 1.0;
+      if (emergeProg < 1) {
+        var revealStart = (si / Math.max(1, total)) * 0.80;
+        var localP = (emergeProg - revealStart) / 0.24;
+        vs = localP <= 0 ? 0 : (0.28 + 0.72 * easeOutCubic(Math.min(1, localP)));
+      }
+      if (bState === 'diving') {
+        var diveStart = (si / Math.max(1, total)) * 0.65;
+        var dLocal = (bProg - diveStart) / 0.35;
+        vs *= dLocal >= 1 ? 0 : (1 - easeInOutCubic(Math.max(0, dLocal)));
+      } else if (bState === 'emerging') {
+        var emStart = (si / Math.max(1, total)) * 0.65;
+        var eLocal = (bProg - emStart) / 0.35;
+        vs *= eLocal <= 0 ? 0 : easeOutCubic(Math.min(1, eLocal));
+      }
+      visScales.push(vs);
+    }
+
+    // 2) 若处于洞口钻出或破土/钻地瞬间，先在洞口下方补一层翻土环
+    if (emergeProg < 0.99 || bState === 'diving' || bState === 'emerging') {
+      var collarAnchor = segs[0];
+      if (emergeProg < 0.99 && boss.burrowOriginX != null && boss.burrowOriginY != null) {
+        drawNaichongDirtCollar(ctx, boss.burrowOriginX, boss.burrowOriginY, (boss.headRadius || 68) * 1.12, t);
+      } else if (collarAnchor) {
+        drawNaichongDirtCollar(ctx, collarAnchor.x, collarAnchor.y, (collarAnchor.radius || 68) * 1.08, t);
+      }
+    }
+
+    // 3) Pass 1：统一先画所有可见体节的柔和地面阴影（绝不叠脏亮黄身体）
+    for (var sh = total - 1; sh >= 0; sh--) {
+      var sScale = visScales[sh];
+      if (sScale <= 0.05) continue;
+      var shSeg = segs[sh];
+      var shR = (shSeg.radius || 46) * sScale;
+      drawGroundShadow(ctx, shSeg.x, shSeg.y + shR * 0.56, shR * 1.04, shR * 0.52, 0.28);
+    }
+
+    // 4) Pass 2：按 segments 从尾到头顺序渲染体节（保证前节与头部自然叠压在后节之上）
+    for (var bi = total - 1; bi >= 1; bi--) {
+      if (visScales[bi] <= 0.05) continue;
+      drawNaichongBodySegment(ctx, segs[bi], bi, total, t, visScales[bi], isFrenzy, tailCharge, globalFlash);
+    }
+
+    // 5) Pass 3：最后绘制长颈头部与双触角（置顶无穿帮）
+    if (visScales[0] > 0.05) {
+      var neckSeg = (total > 1 && visScales[1] > 0.15) ? segs[1] : null;
+      drawNaichongHead(ctx, segs[0], neckSeg, t, visScales[0], antennaCharge, isFrenzy, globalFlash);
+    }
+  }
+
   function drawBoss(ctx, boss, time) {
+    if (boss.bossCategory === 'naichong' || boss.typeId === 'naichong' || boss.kind === 'naichong') {
+      drawNaichong(ctx, boss, time);
+      return;
+    }
     if (boss.isSleepingFinal || boss.bossCategory === 'sleeping_final') {
       drawSleepingFinalBoss(ctx, {
         bossX: boss.x,
@@ -4456,7 +6322,6 @@
     }
 
     drawGroundShadow(ctx, 0, r * 0.82, r * 0.92, r * 0.4, 0.34);
-    if (boss.typeId === 'monkey') drawMonkeyStaff(ctx, boss);
     if (boss.panicTimer > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 56, 78, ' + (0.60 + Math.sin(time * 23) * 0.29) + ')';
@@ -4485,6 +6350,8 @@
       drawZodiacShape(ctx, boss.typeId, r, time, facing);
     }
 
+    if (boss.typeId === 'monkey') drawMonkeyStaff(ctx, boss, time);
+
     if (flash > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(0.6, flash * 4.5) + ')';
       ctx.beginPath();
@@ -4493,6 +6360,7 @@
     }
     ctx.restore();
 
+    drawSigmaReflectOverlay(ctx, boss, time);
     drawFrenzyOverlay(ctx, boss, time);
 
     // 精简头顶细血条（不挂大标签与厚框，保持战斗视野干净）
@@ -4652,7 +6520,45 @@
      9. Boss 专属特效：环形声波 / 红圈预警(落石&酸液&跳压) / 酸液池 / 敌方弹幕
      ======================================================================== */
   function drawSonicWave(ctx, wave) {
+    if (wave && (wave.isNaichongStomp || wave.style === 'naichong_stomp')) {
+      drawStompWave(ctx, wave, 0);
+      return;
+    }
     var progress = Math.max(0, Math.min(1, wave.radius / Math.max(1, wave.maxRadius)));
+    if (wave && (wave.type === 'kangaroo_sonic' || wave.style === 'kangaroo_sonic')) {
+      // 袋鼠高速扩散音波：极其显眼的亮白色多层扩散圈 + 淡青白外沿与残影
+      var ka = Math.max(0, (1 - progress * 0.85) * 0.96);
+      ctx.save();
+      // 淡青白高速外沿光环
+      ctx.strokeStyle = 'rgba(186, 244, 255, ' + (ka * 0.72).toFixed(2) + ')';
+      ctx.lineWidth = (wave.thickness || 13) + 7;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, TWO_PI);
+      ctx.stroke();
+      // 极亮纯白主音波环
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + ka.toFixed(2) + ')';
+      ctx.lineWidth = wave.thickness || 11;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, TWO_PI);
+      ctx.stroke();
+      // 双层速度回声残影圈
+      if (wave.radius > 16) {
+        ctx.strokeStyle = 'rgba(224, 249, 255, ' + (ka * 0.68).toFixed(2) + ')';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(wave.x, wave.y, wave.radius - 13, 0, TWO_PI);
+        ctx.stroke();
+      }
+      if (wave.radius > 34) {
+        ctx.strokeStyle = 'rgba(165, 243, 252, ' + (ka * 0.36).toFixed(2) + ')';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(wave.x, wave.y, wave.radius - 26, 0, TWO_PI);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
     var isFrenzy = !!wave.isFrenzyWave;
     var alpha = (1 - progress) * (isFrenzy ? 0.95 : (wave.isPhase2 ? 0.9 : 0.78));
     var mainCol = isFrenzy ? '255, 72, 32' : (wave.isPhase2 ? '255, 56, 96' : '255, 206, 72');
@@ -4825,11 +6731,158 @@
     ctx.save();
     ctx.translate(proj.x, proj.y);
     var r = proj.radius || 7;
+    var pKind = proj.type || proj.projKind || '';
     if (proj.arcDuration) {
       drawGroundShadow(ctx, 0, 0, r, r * 0.45, 0.42 - Math.min(0.27, proj.height * 0.003));
       ctx.translate(0, -proj.height);
     }
-    if (proj.projKind === 'daishu_rock') {
+    if (pKind === 'kangaroo_sonic') {
+      // 袋鼠高速音波：极其显眼的亮白色多层月牙/扩散高速音波（带淡青白外沿与速度残影，无 shadowBlur）
+      var kAng = typeof proj.angle === 'number' ? proj.angle : Math.atan2(proj.vy || 0, proj.vx || 1);
+      var arcR = Math.max(18, r * 1.75);
+      ctx.rotate(kAng);
+      ctx.lineCap = 'round';
+
+      // 1) 后方 2 层高速速度残影月牙
+      ctx.strokeStyle = 'rgba(165, 243, 252, 0.28)';
+      ctx.lineWidth = Math.max(4, r * 0.36);
+      ctx.beginPath();
+      ctx.arc(-arcR * 0.92, 0, arcR * 0.86, -0.92, 0.92);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(207, 250, 254, 0.50)';
+      ctx.lineWidth = Math.max(5.5, r * 0.46);
+      ctx.beginPath();
+      ctx.arc(-arcR * 0.54, 0, arcR * 0.96, -1.02, 1.02);
+      ctx.stroke();
+
+      // 2) 淡青白加宽外沿柔光带
+      ctx.strokeStyle = 'rgba(186, 244, 255, 0.82)';
+      ctx.lineWidth = Math.max(11, r * 0.95);
+      ctx.beginPath();
+      ctx.arc(-arcR * 0.24, 0, arcR, -1.12, 1.12);
+      ctx.stroke();
+
+      // 3) 极其显眼的纯白主月牙音波体（填充尖月牙 + 亮白前锋锋线）
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-arcR * 0.24, 0, arcR + Math.max(3.5, r * 0.28), -1.10, 1.10);
+      ctx.arc(-arcR * 0.52, 0, arcR * 0.88, 1.04, -1.04, true);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4) 内层回声细白月牙 + 破风速度线
+      ctx.strokeStyle = 'rgba(240, 253, 255, 0.95)';
+      ctx.lineWidth = Math.max(2.4, r * 0.22);
+      ctx.beginPath();
+      ctx.arc(-arcR * 0.62, 0, arcR * 0.72, -0.82, 0.82);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(224, 249, 255, 0.72)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-arcR * 0.20, -arcR * 0.56);
+      ctx.lineTo(-arcR * 1.15, -arcR * 0.62);
+      ctx.moveTo(-arcR * 0.14, 0);
+      ctx.lineTo(-arcR * 1.32, 0);
+      ctx.moveTo(-arcR * 0.20, arcR * 0.56);
+      ctx.lineTo(-arcR * 1.15, arcR * 0.62);
+      ctx.stroke();
+
+      ctx.restore();
+      return;
+    }
+    if (pKind === 'spinning_cudgel') {
+      // 大笑奶蛙发射的飞行高速自转红金金箍棒弹道
+      var halfLen = Math.max(22, r * 1.95);
+      var cThick = Math.max(6.2, r * 0.44);
+      var cSpin = typeof proj.spinAngle === 'number'
+        ? proj.spinAngle
+        : (typeof proj.age === 'number'
+          ? proj.age * 24
+          : (typeof proj.life === 'number' ? -proj.life * 24 : ((proj.x || 0) + (proj.y || 0)) * 0.08));
+
+      // 1) 高速自转形成的半透明金红风轮圆环残影
+      var cHaloG = ctx.createRadialGradient(0, 0, halfLen * 0.32, 0, 0, halfLen * 1.12);
+      cHaloG.addColorStop(0, 'rgba(250, 204, 21, 0.06)');
+      cHaloG.addColorStop(0.65, 'rgba(250, 204, 21, 0.26)');
+      cHaloG.addColorStop(0.88, 'rgba(239, 68, 68, 0.36)');
+      cHaloG.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = cHaloG;
+      ctx.beginPath();
+      ctx.arc(0, 0, halfLen * 1.12, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.74)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, halfLen * 0.94, cSpin - 1.9, cSpin);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.68)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, halfLen * 0.94, cSpin + Math.PI - 1.9, cSpin + Math.PI);
+      ctx.stroke();
+
+      // 2) 自转红金金箍棒本体
+      ctx.rotate(cSpin);
+      var bandW = Math.max(7, halfLen * 0.34);
+
+      // 暖红深底衬
+      ctx.strokeStyle = 'rgba(127, 29, 29, 0.65)';
+      ctx.lineWidth = cThick + 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-halfLen, 0);
+      ctx.lineTo(halfLen, 0);
+      ctx.stroke();
+
+      // 明金中段棍身
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = cThick;
+      ctx.beginPath();
+      ctx.moveTo(-halfLen, 0);
+      ctx.lineTo(halfLen, 0);
+      ctx.stroke();
+
+      // 两端朱红金箍
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = cThick * 1.12;
+      ctx.beginPath();
+      ctx.moveTo(-halfLen + 2, 0);
+      ctx.lineTo(-halfLen + bandW, 0);
+      ctx.moveTo(halfLen - bandW, 0);
+      ctx.lineTo(halfLen - 2, 0);
+      ctx.stroke();
+
+      // 红箍收口亮金细环与中心高光
+      ctx.strokeStyle = '#FEF9C3';
+      ctx.lineWidth = cThick * 1.16;
+      ctx.beginPath();
+      ctx.moveTo(-halfLen + bandW, 0);
+      ctx.lineTo(-halfLen + bandW + 2.2, 0);
+      ctx.moveTo(halfLen - bandW - 2.2, 0);
+      ctx.lineTo(halfLen - bandW, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 240, 0.85)';
+      ctx.lineWidth = Math.max(1.5, cThick * 0.26);
+      ctx.beginPath();
+      ctx.moveTo(-halfLen + bandW + 3, -cThick * 0.22);
+      ctx.lineTo(halfLen - bandW - 3, -cThick * 0.22);
+      ctx.stroke();
+
+      // 两端亮金端帽
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(-halfLen, 0, cThick * 0.56, 0, TWO_PI);
+      ctx.arc(halfLen, 0, cThick * 0.56, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.restore();
+      return;
+    }
+    if (pKind === 'daishu_rock') {
       ctx.rotate((proj.arcDuration - proj.life) * 8);
       drawGoldenRock(ctx, r);
       ctx.restore();
@@ -4879,6 +6932,47 @@
       ctx.restore();
       return;
     }
+    if (proj.projKind === 'naichong_crescent' || proj.projKind === 'naichong_tail_blade' || proj.projKind === 'crescent_blade') {
+      ctx.restore();
+      drawTailBlade(ctx, proj);
+      return;
+    }
+    if (proj.projKind === 'naichong_rock' || proj.projKind === 'burrow_rock') {
+      ctx.rotate(((proj.x + proj.y) * 0.045) % TWO_PI);
+      ctx.fillStyle = '#5C3A1E';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.05, -r * 0.25);
+      ctx.lineTo(-r * 0.20, -r * 1.02);
+      ctx.lineTo(r * 0.96, -r * 0.42);
+      ctx.lineTo(r * 0.82, r * 0.74);
+      ctx.lineTo(-r * 0.45, r * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(-r * 0.22, -r * 0.26, r * 0.36, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    if (proj.projKind === 'milk_web_glob' || proj.projKind === 'naichong_web') {
+      var wAng = Math.atan2(proj.vy || 0, proj.vx || 1);
+      ctx.rotate(wAng);
+      ctx.fillStyle = 'rgba(255, 252, 238, 0.92)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.32, r * 0.86, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
+      ctx.beginPath();
+      ctx.arc(-r * 0.45, 0, r * 0.56, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.22, -r * 0.26, r * 0.42, r * 0.22, -0.2, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (proj.projKind === 'tail_blade') {
       var tAng = Math.atan2(proj.vy || 0, proj.vx || 1);
       ctx.rotate(tAng);
@@ -4916,6 +7010,731 @@
     ctx.arc(0, 0, r * 1.4, 0, TWO_PI);
     ctx.fill();
     ctx.restore();
+  }
+
+  /* ========================================================================
+     9.5 隐藏禁忌 Boss「奶虫」7 大原创技能清晰特效渲染 + 无框血条同步
+     - 严禁使用 ctx.shadowBlur，全部采用纯矢量路径与轻渐变保证 60 FPS
+     ======================================================================== */
+  function drawStompWave(ctx, wave, time) {
+    if (!wave) return;
+    var r = wave.radius || 24;
+    var maxR = Math.max(1, wave.maxRadius || 160);
+    var progress = Math.max(0, Math.min(1, r / maxR));
+    var alpha = (1 - progress) * 0.90;
+    if (alpha <= 0.02) return;
+
+    ctx.save();
+    // 淡淡暖橘内波晕（不遮挡地面其他危险）
+    ctx.fillStyle = 'rgba(251, 146, 60, ' + (alpha * 0.14).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.arc(wave.x, wave.y, r, 0, TWO_PI);
+    ctx.fill();
+
+    // 外圈暖橘强辨识冲击环
+    ctx.strokeStyle = 'rgba(249, 115, 22, ' + alpha.toFixed(3) + ')';
+    ctx.lineWidth = wave.thickness || 10;
+    ctx.beginPath();
+    ctx.arc(wave.x, wave.y, r, 0, TWO_PI);
+    ctx.stroke();
+
+    // 内圈亮金黄锐利波峰
+    ctx.strokeStyle = 'rgba(254, 240, 138, ' + (alpha * 0.96).toFixed(3) + ')';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(wave.x, wave.y, Math.max(4, r - 5), 0, TWO_PI);
+    ctx.stroke();
+
+    if (r > 26) {
+      ctx.strokeStyle = 'rgba(251, 191, 36, ' + (alpha * 0.42).toFixed(3) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, r - 14, 0, TWO_PI);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawTailBlade(ctx, proj) {
+    if (!proj) return;
+    var r = proj.radius || 16;
+    var ang = typeof proj.angle === 'number'
+      ? proj.angle
+      : Math.atan2(proj.vy || 0, proj.vx || 1);
+
+    ctx.save();
+    ctx.translate(proj.x, proj.y);
+    ctx.rotate(ang);
+
+    // 外层淡金风压拖影
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.15, 0);
+    ctx.quadraticCurveTo(r * 0.15, -r * 1.85, -r * 1.45, -r * 1.35);
+    ctx.quadraticCurveTo(-r * 0.45, 0, -r * 1.45, r * 1.35);
+    ctx.quadraticCurveTo(r * 0.15, r * 1.85, r * 1.15, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 主体醒目淡金白色高速月牙气刃
+    var bladeG = ctx.createLinearGradient(-r * 1.1, 0, r * 1.1, 0);
+    bladeG.addColorStop(0, 'rgba(251, 191, 36, 0.72)');
+    bladeG.addColorStop(0.55, '#FEF9C3');
+    bladeG.addColorStop(1, '#FFFFFF');
+    ctx.fillStyle = bladeG;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.05, 0);
+    ctx.quadraticCurveTo(r * 0.22, -r * 1.52, -r * 1.08, -r * 1.18);
+    ctx.quadraticCurveTo(r * 0.10, 0, -r * 1.08, r * 1.18);
+    ctx.quadraticCurveTo(r * 0.22, r * 1.52, r * 1.05, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 前缘亮白锋线
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.85, -r * 1.05);
+    ctx.quadraticCurveTo(r * 0.38, -r * 0.75, r * 1.02, 0);
+    ctx.quadraticCurveTo(r * 0.38, r * 0.75, -r * 0.85, r * 1.05);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawElectricBeam(ctx, beam, time) {
+    if (!beam) return;
+    var t = time || 0;
+    var bx = beam.x || 0;
+    var by = beam.y || 0;
+    var ang = beam.angle || 0;
+    var len = beam.length || 1080;
+    var width = beam.width || 22;
+    var isWarn = (beam.warnTimer != null && beam.warnTimer > 0) || beam.state === 'warn';
+    var seed = beam.seed || beam.id || 0;
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(ang);
+
+    if (isWarn) {
+      var warnDur = Math.max(0.05, beam.warnDuration || beam.maxWarn || 0.75);
+      var wp = Math.max(0, Math.min(1, 1 - (beam.warnTimer || 0) / warnDur));
+      var flash = 0.55 + 0.45 * Math.sin(t * 28 + seed);
+
+      // 预警淡青金通道底色
+      ctx.fillStyle = 'rgba(250, 204, 21, ' + (0.08 + wp * 0.14).toFixed(3) + ')';
+      ctx.fillRect(0, -width * 0.45, len, width * 0.90);
+
+      // 预警中心高可见虚线
+      ctx.strokeStyle = 'rgba(224, 242, 254, ' + (0.55 + flash * 0.38).toFixed(3) + ')';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([16, 12]);
+      ctx.lineDashOffset = -t * 95;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len, 0);
+      ctx.stroke();
+
+      // 上下细警戒边线
+      ctx.strokeStyle = 'rgba(250, 204, 21, ' + (0.45 + wp * 0.40).toFixed(3) + ')';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([10, 10]);
+      ctx.beginPath();
+      ctx.moveTo(0, -width * 0.45);
+      ctx.lineTo(len, -width * 0.45);
+      ctx.moveTo(0, width * 0.45);
+      ctx.lineTo(len, width * 0.45);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      return;
+    }
+
+    // 正式发射：外层淡青金电弧光晕 + 锯齿折线电弧 + 亮白核心激光
+    var fade = beam.activeTimer != null
+      ? Math.min(1, beam.activeTimer / 0.22)
+      : (beam.timer != null ? Math.min(1, beam.timer / 0.22) : 1);
+    var flicker = 0.86 + 0.14 * Math.sin(t * 48 + seed * 3);
+
+    // 1) 外层半透明淡青金能量带
+    ctx.strokeStyle = 'rgba(103, 232, 249, ' + (0.28 * fade).toFixed(3) + ')';
+    ctx.lineWidth = width * 1.24 * flicker;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+
+    // 2) 中层暖金电束
+    ctx.strokeStyle = 'rgba(253, 224, 71, ' + (0.68 * fade).toFixed(3) + ')';
+    ctx.lineWidth = width * 0.56 * flicker;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+
+    // 3) 淡青金锯齿折线高压电弧（双道交错，零随机分配）
+    var steps = Math.max(10, Math.min(24, Math.floor(len / 52)));
+    for (var arcIdx = 0; arcIdx < 2; arcIdx++) {
+      ctx.strokeStyle = arcIdx === 0
+        ? ('rgba(186, 230, 253, ' + (0.90 * fade).toFixed(3) + ')')
+        : ('rgba(254, 240, 138, ' + (0.85 * fade).toFixed(3) + ')');
+      ctx.lineWidth = arcIdx === 0 ? 2.6 : 2.0;
+      ctx.lineJoin = 'miter';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (var s = 1; s < steps; s++) {
+        var sx = (len / steps) * s;
+        var waveA = Math.sin(t * 56 + s * 2.1 + seed * 4.3 + arcIdx * 3.1);
+        var waveB = Math.cos(t * 37 - s * 1.4 + arcIdx * 2.0);
+        var sy = (waveA * 0.65 + waveB * 0.35) * width * 0.62;
+        ctx.lineTo(sx, sy);
+      }
+      ctx.lineTo(len, 0);
+      ctx.stroke();
+    }
+
+    // 4) 高亮纯白激光内芯
+    ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.96 * fade).toFixed(3) + ')';
+    ctx.lineWidth = Math.max(4, width * 0.26);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len, 0);
+    ctx.stroke();
+
+    // 发射起点高压电球
+    var og = ctx.createRadialGradient(0, 0, 2, 0, 0, width * 0.95);
+    og.addColorStop(0, 'rgba(255, 255, 255, ' + (0.95 * fade).toFixed(3) + ')');
+    og.addColorStop(0.5, 'rgba(254, 240, 138, ' + (0.68 * fade).toFixed(3) + ')');
+    og.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = og;
+    ctx.beginPath();
+    ctx.arc(0, 0, width * 0.95, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawMilkWeb(ctx, web, time) {
+    if (!web) return;
+    var t = time || 0;
+    var r = web.radius || 96;
+
+    // 若仍处于飞行抛射阶段，绘制空中粘稠奶丝团
+    if (web.state === 'flying') {
+      ctx.save();
+      ctx.translate(web.x, web.y);
+      drawGroundShadow(ctx, 0, 0, 14, 7, 0.25);
+      var lift = web.height || 26;
+      ctx.translate(0, -lift);
+      ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-3.5, -3.5, 4.5, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    var fade = web.timer != null ? Math.max(0, Math.min(1, web.timer / 0.7)) : 1;
+    var rot = web.rot || web.seed || 0;
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(web.x, web.y);
+    ctx.rotate(rot);
+
+    // 1) 半透明乳白粘液底垫（视野通透不遮怪，但一眼识别危险区域）
+    var wg = ctx.createRadialGradient(0, 0, r * 0.12, 0, 0, r);
+    wg.addColorStop(0, 'rgba(255, 253, 245, 0.42)');
+    wg.addColorStop(0.72, 'rgba(254, 249, 224, 0.28)');
+    wg.addColorStop(0.94, 'rgba(253, 230, 138, 0.22)');
+    wg.addColorStop(1, 'rgba(255, 253, 245, 0)');
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 清晰外边界环（精准界定可踩与不可踩减速边界）
+    ctx.strokeStyle = 'rgba(255, 251, 232, 0.86)';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.96, 0, TWO_PI);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3) 8 条放射状粘稠乳白蛛丝主干
+    var spokes = 8;
+    ctx.strokeStyle = 'rgba(255, 253, 246, 0.78)';
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    for (var i = 0; i < spokes; i++) {
+      var a = (TWO_PI / spokes) * i;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+      ctx.stroke();
+    }
+
+    // 4) 3 圈内凹弧形粘丝环网
+    var rings = [0.34, 0.62, 0.86];
+    ctx.strokeStyle = 'rgba(255, 250, 230, 0.68)';
+    ctx.lineWidth = 1.65;
+    for (var ri = 0; ri < rings.length; ri++) {
+      var rr = r * rings[ri];
+      ctx.beginPath();
+      for (var s = 0; s < spokes; s++) {
+        var a0 = (TWO_PI / spokes) * s;
+        var a1 = (TWO_PI / spokes) * ((s + 1) % spokes);
+        var aMid = (a0 + a1) * 0.5;
+        var x0 = Math.cos(a0) * rr;
+        var y0 = Math.sin(a0) * rr;
+        var x1 = Math.cos(a1) * rr;
+        var y1 = Math.sin(a1) * rr;
+        var cx = Math.cos(aMid) * rr * 0.80;
+        var cy = Math.sin(aMid) * rr * 0.80;
+        if (s === 0) ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x1, y1);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // 5) 节点处微小晶莹奶滴反光
+    var shimmer = 0.65 + 0.30 * Math.sin(t * 4.2 + rot);
+    ctx.fillStyle = 'rgba(255, 255, 255, ' + shimmer.toFixed(2) + ')';
+    for (var di = 0; di < spokes; di += 2) {
+      var da = (TWO_PI / spokes) * di;
+      ctx.beginPath();
+      ctx.arc(Math.cos(da) * r * 0.62, Math.sin(da) * r * 0.62, 3.2, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBurrowTrail(ctx, trail, time) {
+    if (!trail) return;
+    var maxL = Math.max(0.05, trail.maxLife || trail.duration || 0.95);
+    var curL = trail.life != null ? trail.life : (trail.timer != null ? trail.timer : maxL);
+    var alpha = Math.max(0, Math.min(1, curL / (maxL * 0.55)));
+    var r = trail.radius || 44;
+
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.86;
+    ctx.translate(trail.x, trail.y);
+
+    // 翻土预警微暖橙尘缘
+    ctx.fillStyle = 'rgba(217, 119, 6, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.18, r * 0.86, trail.angle || 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 隆起破碎泥土块
+    var mg = ctx.createRadialGradient(-r * 0.15, -r * 0.15, r * 0.1, 0, 0, r * 0.92);
+    mg.addColorStop(0, '#784824');
+    mg.addColorStop(0.65, '#4A2B14');
+    mg.addColorStop(1, '#2B170A');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.88, r * 0.64, trail.angle || 0, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.fillStyle = '#5E381B';
+    ctx.beginPath();
+    ctx.arc(-r * 0.42, -r * 0.16, r * 0.24, 0, TWO_PI);
+    ctx.arc(r * 0.38, r * 0.14, r * 0.22, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMoltCrossBlast(ctx, blast, time) {
+    if (!blast) return;
+    var maxD = Math.max(0.05, blast.maxTimer || blast.duration || 0.45);
+    var curT = blast.timer != null ? blast.timer : (blast.crossTimer != null ? blast.crossTimer : maxD);
+    var progress = Math.max(0, Math.min(1, curT / maxD));
+    var len = blast.crossLength || blast.length || 235;
+    var w = (blast.crossWidth || blast.width || 44) * (0.55 + 0.45 * progress);
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, progress * 1.35);
+    ctx.translate(blast.x, blast.y);
+    if (blast.angle) ctx.rotate(blast.angle);
+
+    // 十字金红冲击光束（横竖两道，外红金 + 内纯白金芯）
+    for (var axis = 0; axis < 2; axis++) {
+      ctx.save();
+      if (axis === 1) ctx.rotate(Math.PI * 0.5);
+
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.52)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-len, -w * 0.52, len * 2, w * 1.04, w * 0.5);
+      else ctx.rect(-len, -w * 0.52, len * 2, w * 1.04);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.84)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-len * 0.96, -w * 0.30, len * 1.92, w * 0.60, w * 0.3);
+      else ctx.rect(-len * 0.96, -w * 0.30, len * 1.92, w * 0.60);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFDF5';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-len * 0.90, -w * 0.13, len * 1.80, w * 0.26, w * 0.13);
+      else ctx.rect(-len * 0.90, -w * 0.13, len * 1.80, w * 0.26);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 交汇爆心闪光
+    var coreG = ctx.createRadialGradient(0, 0, 2, 0, 0, w * 1.15);
+    coreG.addColorStop(0, '#FFFFFF');
+    coreG.addColorStop(0.45, 'rgba(254, 240, 138, 0.85)');
+    coreG.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = coreG;
+    ctx.beginPath();
+    ctx.arc(0, 0, w * 1.15, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMoltMine(ctx, mine, time) {
+    if (!mine) return;
+    // 若 mine 本身带有正在播放的十字爆裂计时器，直接渲染十字光束
+    if (mine.crossTimer != null && mine.crossTimer > 0) {
+      drawMoltCrossBlast(ctx, mine, time);
+      return;
+    }
+
+    var t = time || 0;
+    var r = mine.radius || 24;
+    var maxFuse = Math.max(0.1, mine.maxFuse || mine.fuseDuration || 3.2);
+    var curFuse = mine.fuseTimer != null ? mine.fuseTimer : (mine.timer != null ? mine.timer : maxFuse);
+    var prog = Math.max(0, Math.min(1, 1 - curFuse / maxFuse));
+    var urgent = !!(mine.triggered || prog >= 0.62);
+    var blinkFreq = urgent ? 22 : 7;
+    var pulse = 0.5 + 0.5 * Math.sin(t * blinkFreq + (mine.seed || 0));
+    var crossLen = mine.crossLength || 235;
+
+    ctx.save();
+    ctx.translate(mine.x, mine.y);
+
+    // 1) 引爆前隐约展示十字冲击预警细虚线（清晰可读但不挡视野）
+    if (prog > 0.35 || urgent) {
+      var warnAlpha = urgent ? (0.34 + pulse * 0.42) : ((prog - 0.35) * 0.42);
+      ctx.strokeStyle = urgent
+        ? ('rgba(248, 113, 113, ' + warnAlpha.toFixed(3) + ')')
+        : ('rgba(250, 204, 21, ' + warnAlpha.toFixed(3) + ')');
+      ctx.lineWidth = urgent ? 2.4 : 1.6;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(-crossLen, 0);
+      ctx.lineTo(crossLen, 0);
+      ctx.moveTo(0, -crossLen);
+      ctx.lineTo(0, crossLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 2) 地面触发警戒圆与柔和阴影
+    drawGroundShadow(ctx, 0, r * 0.52, r * 1.05, r * 0.52, 0.28);
+    ctx.strokeStyle = urgent
+      ? ('rgba(239, 68, 68, ' + (0.52 + pulse * 0.44).toFixed(3) + ')')
+      : 'rgba(250, 204, 21, 0.44)';
+    ctx.lineWidth = urgent ? 2.6 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (1.28 + (urgent ? pulse * 0.22 : 0)), 0, TWO_PI);
+    ctx.stroke();
+
+    // 3) 发光小黄粘土蜕壳本体（三瓣节段空壳轮廓 + 内部暖光）
+    var scalePulse = 1 + (urgent ? pulse * 0.14 : Math.sin(t * 5) * 0.04);
+    ctx.scale(scalePulse, scalePulse);
+
+    var haloG = ctx.createRadialGradient(0, 0, r * 0.18, 0, 0, r * 1.45);
+    haloG.addColorStop(0, urgent ? 'rgba(254, 202, 202, 0.58)' : 'rgba(254, 240, 138, 0.50)');
+    haloG.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = haloG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.45, 0, TWO_PI);
+    ctx.fill();
+
+    // 粘土空壳外壳
+    var shellG = ctx.createRadialGradient(-r * 0.25, -r * 0.30, r * 0.08, 0, 0, r);
+    if (urgent && pulse > 0.55) {
+      shellG.addColorStop(0, '#FFF1F2');
+      shellG.addColorStop(0.45, '#FCA5A5');
+      shellG.addColorStop(0.82, '#EF4444');
+      shellG.addColorStop(1, '#991B1B');
+    } else {
+      shellG.addColorStop(0, '#FFF9CC');
+      shellG.addColorStop(0.48, '#FDE047');
+      shellG.addColorStop(0.84, '#E89B1E');
+      shellG.addColorStop(1, '#B4690E');
+    }
+    ctx.fillStyle = shellG;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.04, r * 0.86, 0, 0, TWO_PI);
+    ctx.fill();
+
+    // 蜕壳脊背节纹与中空裂口
+    ctx.strokeStyle = 'rgba(138, 72, 12, 0.45)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.42, -r * 0.65);
+    ctx.quadraticCurveTo(-r * 0.30, 0, -r * 0.42, r * 0.65);
+    ctx.moveTo(r * 0.42, -r * 0.65);
+    ctx.quadraticCurveTo(r * 0.30, 0, r * 0.42, r * 0.65);
+    ctx.stroke();
+
+    // 中央发光能源缝
+    ctx.fillStyle = urgent ? '#FF2A5F' : '#FFFBEB';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.24, r * 0.46, 0, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawChaosVortex(ctx, vortex, time) {
+    if (!vortex) return;
+    var t = time || 0;
+    var r = vortex.radius || 265;
+    var curT = vortex.timer != null ? vortex.timer : 2.0;
+    var fade = Math.max(0, Math.min(1, curT / 0.55));
+    var isRepel = (vortex.polarity != null && vortex.polarity < 0) || vortex.mode === 'repel';
+    var dirSign = isRepel ? 1 : -1;
+
+    // 吸引=冷紫青 (#A855F7 / #38BDF8)，排斥=暖金橙 (#F59E0B / #FDE047)
+    var outerRgb = isRepel ? '245, 158, 11' : '168, 85, 247';
+    var innerRgb = isRepel ? '254, 240, 138' : '56, 189, 248';
+    var coreHex = isRepel ? '#FEF08A' : '#E0F2FE';
+
+    ctx.save();
+    ctx.globalAlpha = fade * 0.84;
+    ctx.translate(vortex.x, vortex.y);
+
+    // 1) 轻柔径向旋涡场底色（高通透度不挡弹幕）
+    var vg = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+    vg.addColorStop(0, 'rgba(' + innerRgb + ', 0.32)');
+    vg.addColorStop(0.42, 'rgba(' + outerRgb + ', 0.16)');
+    vg.addColorStop(0.84, 'rgba(' + outerRgb + ', 0.09)');
+    vg.addColorStop(1, 'rgba(' + outerRgb + ', 0)');
+    ctx.fillStyle = vg;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, TWO_PI);
+    ctx.fill();
+
+    // 2) 外圈柔和风场边界虚环
+    ctx.strokeStyle = 'rgba(' + innerRgb + ', 0.52)';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([16, 12]);
+    ctx.lineDashOffset = dirSign * t * 42;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.96, 0, TWO_PI);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3) 4 道旋转螺旋风纹（吸引逆旋内卷，排斥顺旋外推）
+    ctx.save();
+    ctx.rotate(dirSign * t * 3.8);
+    ctx.strokeStyle = 'rgba(' + innerRgb + ', 0.72)';
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = 'round';
+    for (var arm = 0; arm < 4; arm++) {
+      ctx.rotate(TWO_PI / 4);
+      ctx.beginPath();
+      for (var s = 0; s <= 12; s++) {
+        var f = s / 12;
+        var rad = r * (0.14 + f * 0.80);
+        var ang = dirSign * f * 2.25;
+        var sx = Math.cos(ang) * rad;
+        var sy = Math.sin(ang) * rad;
+        if (s === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4) 4 向清晰推/拉方向箭头脉冲（让玩家一眼分辨吸引 vs 排斥）
+    var waveOffset = (t * 1.4) % 1;
+    var arrowDist = isRepel ? r * (0.34 + waveOffset * 0.50) : r * (0.84 - waveOffset * 0.50);
+    var arrowAlpha = Math.sin(waveOffset * Math.PI) * 0.86;
+    ctx.strokeStyle = 'rgba(' + innerRgb + ', ' + arrowAlpha.toFixed(3) + ')';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var ai = 0; ai < 4; ai++) {
+      ctx.save();
+      ctx.rotate((TWO_PI / 4) * ai + (isRepel ? 0 : Math.PI * 0.25));
+      var tipX = isRepel ? (arrowDist + 9) : (arrowDist - 9);
+      var backX = isRepel ? (arrowDist - 4) : (arrowDist + 4);
+      ctx.beginPath();
+      ctx.moveTo(backX, -7);
+      ctx.lineTo(tipX, 0);
+      ctx.lineTo(backX, 7);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5) 漩涡核心眼与极性标记
+    ctx.fillStyle = 'rgba(' + outerRgb + ', 0.42)';
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(16, (vortex.coreRadius || 48) * 0.62), 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = coreHex;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, TWO_PI);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawNaichongHazards(ctx, hazards, camX, camY, viewW, viewH, time) {
+    if (!hazards) return;
+    var pad = 120;
+    var cull = (camX != null && camY != null && viewW != null && viewH != null);
+    var minX = cull ? (camX - pad) : -Infinity;
+    var maxX = cull ? (camX + viewW + pad) : Infinity;
+    var minY = cull ? (camY - pad) : -Infinity;
+    var maxY = cull ? (camY + viewH + pad) : Infinity;
+    var i;
+
+    // 1) 钻地翻土轨迹
+    var trails = hazards.burrowTrails || [];
+    for (i = 0; i < trails.length; i++) {
+      var tr = trails[i];
+      if (!tr) continue;
+      if (tr.x + 80 < minX || tr.x - 80 > maxX || tr.y + 80 < minY || tr.y - 80 > maxY) continue;
+      drawBurrowTrail(ctx, tr, time);
+    }
+
+    // 2) 奶丝粘液网
+    var webs = hazards.milkWebs || [];
+    for (i = 0; i < webs.length; i++) {
+      var w = webs[i];
+      if (!w) continue;
+      var wr = (w.radius || 96) + 20;
+      if (w.x + wr < minX || w.x - wr > maxX || w.y + wr < minY || w.y - wr > maxY) continue;
+      drawMilkWeb(ctx, w, time);
+    }
+
+    // 3) 触角乱流漩涡
+    var vortices = hazards.chaosVortices || [];
+    for (i = 0; i < vortices.length; i++) {
+      var v = vortices[i];
+      if (!v) continue;
+      var vr = (v.radius || 265) + 20;
+      if (v.x + vr < minX || v.x - vr > maxX || v.y + vr < minY || v.y - vr > maxY) continue;
+      drawChaosVortex(ctx, v, time);
+    }
+
+    // 4) 蜕壳延迟地雷 & 十字爆裂光束
+    var mines = hazards.moltMines || [];
+    for (i = 0; i < mines.length; i++) {
+      var m = mines[i];
+      if (!m) continue;
+      var mr = (m.crossLength || 240);
+      if (m.x + mr < minX || m.x - mr > maxX || m.y + mr < minY || m.y - mr > maxY) continue;
+      drawMoltMine(ctx, m, time);
+    }
+
+    var blasts = hazards.moltCrossBlasts || [];
+    for (i = 0; i < blasts.length; i++) {
+      var bl = blasts[i];
+      if (!bl) continue;
+      var br = (bl.crossLength || 240);
+      if (bl.x + br < minX || bl.x - br > maxX || bl.y + br < minY || bl.y - br > maxY) continue;
+      drawMoltCrossBlast(ctx, bl, time);
+    }
+
+    // 5) 十二足踏地波（若独立数组传入）
+    var stomps = hazards.stompWaves || [];
+    for (i = 0; i < stomps.length; i++) {
+      var sw = stomps[i];
+      if (!sw) continue;
+      var sr = (sw.maxRadius || 160) + 20;
+      if (sw.x + sr < minX || sw.x - sr > maxX || sw.y + sr < minY || sw.y - sr > maxY) continue;
+      drawStompWave(ctx, sw, time);
+    }
+  }
+
+  function drawNaichongAirHazards(ctx, hazards, camX, camY, viewW, viewH, time) {
+    if (!hazards) return;
+    var beams = hazards.electricBeams || [];
+    for (var i = 0; i < beams.length; i++) {
+      if (beams[i]) drawElectricBeam(ctx, beams[i], time);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     顶部极简无框奶虫血条同步（复用右上角小地图正左侧 #finalBossBar）
+     - 启用 phase-3 类自动隐藏 50% 中间竖杠，沿用无黑底厚框极简样式
+     ------------------------------------------------------------------------ */
+  function syncNaichongBossBar(boss) {
+    if (typeof document === 'undefined') return;
+    var bar = document.getElementById('finalBossBar');
+    if (!bar) return;
+
+    if (!boss || boss.dead) {
+      if (naichongBarActive) {
+        naichongBarActive = false;
+        var E = global.NaiwaEnemies;
+        var hasFinal = !!(E && typeof E.getFinalBoss === 'function' && E.getFinalBoss());
+        if (!hasFinal) {
+          bar.classList.add('hidden');
+          bar.classList.remove('phase-3');
+        }
+      }
+      return;
+    }
+
+    naichongBarActive = true;
+    var hpPct = Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100));
+    var isFrenzy = !!(boss.isFrenzy || boss.frenzy || hpPct <= 50);
+    var emergeProg = boss.emergeProgress != null ? Math.max(0, Math.min(1, boss.emergeProgress)) : 1;
+
+    bar.classList.remove('hidden', 'phase-2');
+    bar.classList.add('phase-3');
+
+    var nameEl = document.getElementById('finalBossName');
+    var badgeEl = document.getElementById('finalBossPhaseBadge');
+    var hpTextEl = document.getElementById('finalBossHpText');
+    var hpFillEl = document.getElementById('finalBossHpFill');
+    var hpDelEl = document.getElementById('finalBossHpDelayed');
+    var rageWrap = document.getElementById('finalBossRageWrap');
+    var rageFill = document.getElementById('finalBossRageFill');
+    var rageLabel = document.getElementById('finalBossRageLabel');
+    var triRow = document.getElementById('triBrotherRow');
+    var midBar = document.getElementById('midBossBar');
+
+    if (triRow) triRow.classList.add('hidden');
+    if (midBar) midBar.classList.add('hidden');
+    if (nameEl) nameEl.textContent = isFrenzy ? '🐛 禁忌狂乱：奶虫' : '🐛 禁忌终极 Boss：奶虫';
+    if (badgeEl) {
+      badgeEl.className = 'boss-phase-badge phase-2';
+      badgeEl.textContent = isFrenzy ? '狂乱暴走 · 触角超载' : '禁忌降临 · 十二足巨虫';
+    }
+    if (hpFillEl) hpFillEl.style.width = hpPct.toFixed(1) + '%';
+    if (hpDelEl) hpDelEl.style.width = hpPct.toFixed(1) + '%';
+    if (hpTextEl) hpTextEl.textContent = Math.ceil(hpPct) + '%';
+
+    if (rageWrap && rageFill && rageLabel) {
+      rageWrap.classList.remove('locked');
+      rageWrap.classList.toggle('crazy', isFrenzy);
+      if (emergeProg < 1) {
+        rageFill.style.width = Math.round(emergeProg * 100) + '%';
+        rageLabel.textContent = '🕳️ 破土钻出中';
+      } else {
+        rageFill.style.width = isFrenzy ? '100%' : '65%';
+        rageLabel.textContent = isFrenzy ? '⚡ 3~4技能狂乱并发' : '🐛 十二足禁忌压制';
+      }
+    }
   }
 
   /* ========================================================================
@@ -5047,6 +7866,31 @@
     ctx.save();
     ctx.globalAlpha = pulse;
     ctx.drawImage(trueBattleVignetteCanvas, 0, 0, viewW, viewH);
+    ctx.restore();
+  }
+
+  function drawNaichongVignette(ctx, viewW, viewH, time) {
+    if (!naichongVignetteCanvas && typeof document !== 'undefined') {
+      var nc = document.createElement('canvas');
+      nc.width = 256;
+      nc.height = 256;
+      var nctx = nc.getContext('2d');
+      if (nctx) {
+        var ng = nctx.createRadialGradient(128, 128, 72, 128, 128, 148);
+        ng.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        ng.addColorStop(0.68, 'rgba(76, 29, 149, 0.24)');
+        ng.addColorStop(0.88, 'rgba(161, 98, 7, 0.42)');
+        ng.addColorStop(1, 'rgba(30, 10, 48, 0.68)');
+        nctx.fillStyle = ng;
+        nctx.fillRect(0, 0, 256, 256);
+        naichongVignetteCanvas = nc;
+      }
+    }
+    if (!naichongVignetteCanvas) return;
+    var pulse = 0.56 + Math.sin((time || 0) * 4.8) * 0.24;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.drawImage(naichongVignetteCanvas, 0, 0, viewW, viewH);
     ctx.restore();
   }
 
@@ -5411,6 +8255,68 @@
     mCtx.restore();
   }
 
+  function drawMinimapInsect(mCtx, x, y, pulse, isHead) {
+    mCtx.save();
+    mCtx.translate(x, y);
+    var s = isHead ? 1.12 : 0.92;
+    mCtx.scale(s, s);
+
+    // 暗金脉冲底晕
+    mCtx.fillStyle = isHead
+      ? ('rgba(217, 119, 6, ' + (0.34 + (pulse || 0) * 0.28).toFixed(2) + ')')
+      : ('rgba(161, 98, 7, ' + (0.28 + (pulse || 0) * 0.22).toFixed(2) + ')');
+    mCtx.beginPath();
+    mCtx.arc(0, 0, isHead ? 6.4 : 5.2, 0, TWO_PI);
+    mCtx.fill();
+
+    // 双外弯暗金触角
+    mCtx.strokeStyle = '#F59E0B';
+    mCtx.lineWidth = 1.1;
+    mCtx.lineCap = 'round';
+    mCtx.beginPath();
+    mCtx.moveTo(-1.1, -2.5);
+    mCtx.quadraticCurveTo(-2.8, -5.2, -4.2, -3.8);
+    mCtx.moveTo(1.1, -2.5);
+    mCtx.quadraticCurveTo(2.8, -5.2, 4.2, -3.8);
+    mCtx.stroke();
+
+    // 虫头与节段轮廓（暗金主体 + 深黑棕描边）
+    mCtx.fillStyle = isHead ? '#FACC15' : '#D97706';
+    mCtx.strokeStyle = '#3B1D08';
+    mCtx.lineWidth = 0.9;
+    mCtx.beginPath();
+    mCtx.ellipse(0, 0.4, 3.2, 3.6, 0, 0, TWO_PI);
+    mCtx.fill();
+    mCtx.stroke();
+
+    // 两颗微小亮绿/黑眼点
+    mCtx.fillStyle = isHead ? '#14532D' : '#1E1008';
+    mCtx.beginPath();
+    mCtx.arc(-1.2, -0.5, 0.85, 0, TWO_PI);
+    mCtx.arc(1.2, -0.5, 0.85, 0, TWO_PI);
+    mCtx.fill();
+    mCtx.restore();
+  }
+
+  function findActiveNaichong() {
+    var E = global.NaiwaEnemies;
+    if (!E) return null;
+    if (typeof E.getNaichong === 'function') {
+      var nc = E.getNaichong();
+      if (nc && !nc.dead) return nc;
+    }
+    if (typeof E.getActiveBosses === 'function') {
+      var list = E.getActiveBosses();
+      for (var i = 0; i < list.length; i++) {
+        var b = list[i];
+        if (b && !b.dead && (b.bossCategory === 'naichong' || b.typeId === 'naichong')) {
+          return b;
+        }
+      }
+    }
+    return null;
+  }
+
   function drawMinimapExtras(mCtx, mw, mh, worldW, worldH, time) {
     if (!mCtx || mw <= 0 || mh <= 0) return;
     var W = global.NaiwaWorld;
@@ -5418,9 +8324,34 @@
 
     var pulse = 0.5 + 0.5 * Math.sin((time || 0) * 4.2);
 
-    // 1) 标出「大笑奶蛙领地」：醒目紫红/暗红大圆环 + 中心迷你骷髅头
+    // 1) 标出「大笑奶蛙领地」：仅在沉睡未唤醒时显示东北角固定沉睡 Boss 图标；
+    //    一旦存在活跃的最终 Boss（一/二/三阶段）或领地已唤醒，立刻跳过绘制沉睡 Boss 图标（洞口开裂后仅保留东北巨洞暗金虫标）
+    var E = global.NaiwaEnemies;
     var terr = W.getBossTerritory ? W.getBossTerritory() : null;
-    if (terr) {
+    var activeFinalBoss = E && E.getFinalBoss ? E.getFinalBoss() : null;
+    var finalState = E && E.getFinalBossState ? E.getFinalBossState() : null;
+    var eStats = E && E.getStats ? E.getStats() : null;
+    var hasActiveFinal = !!(
+      (activeFinalBoss && !activeFinalBoss.dead) ||
+      (finalState && finalState.active) ||
+      (E && E.isTrueBattleActive && E.isTrueBattleActive()) ||
+      (eStats && eStats.finalBossSpawned && !eStats.finalBossDefeated)
+    );
+    var territoryAwakened = !!(
+      (terr && terr.awakened) ||
+      (W.isFinalBossSleeping && !W.isFinalBossSleeping())
+    );
+    var skipSleepingBossIcon = hasActiveFinal || territoryAwakened;
+
+    var burrowObj = (typeof W.getNeBurrow === 'function')
+      ? W.getNeBurrow()
+      : (W.neBurrow || null);
+    var burrowState = (typeof W.getNeBurrowState === 'function')
+      ? W.getNeBurrowState()
+      : ((burrowObj && burrowObj.state) || W.neBurrowState || 'closed');
+    var burrowVisible = (burrowState === 'cracking' || burrowState === 'open');
+
+    if (terr && (!skipSleepingBossIcon || burrowVisible)) {
       var tx = Math.max(8, Math.min(mw - 8, (terr.x / worldW) * mw));
       var ty = Math.max(8, Math.min(mh - 8, (terr.y / worldH) * mh));
       var tr = Math.max(9.5, (terr.radius / worldW) * mw);
@@ -5433,7 +8364,9 @@
       mCtx.fill();
 
       // 外圈暗红/紫红双层警戒大圆环
-      mCtx.strokeStyle = 'rgba(192, 38, 211, ' + (0.78 + pulse * 0.22) + ')';
+      mCtx.strokeStyle = burrowVisible
+        ? ('rgba(217, 119, 6, ' + (0.82 + pulse * 0.18) + ')')
+        : ('rgba(192, 38, 211, ' + (0.78 + pulse * 0.22) + ')');
       mCtx.lineWidth = 2.0;
       mCtx.beginPath();
       mCtx.arc(tx, ty, tr, 0, TWO_PI);
@@ -5445,9 +8378,52 @@
       mCtx.arc(tx, ty, tr + 2.2 + pulse * 1.4, 0, TWO_PI);
       mCtx.stroke();
 
-      // 领地中心迷你骷髅图标
-      drawMinimapSkull(mCtx, tx, ty);
+      // 领地中心迷你骷髅图标（活跃最终 Boss / 领地已唤醒 / 洞口开裂后一律跳过）
+      if (!skipSleepingBossIcon && !burrowVisible) {
+        drawMinimapSkull(mCtx, tx, ty);
+      }
       mCtx.restore();
+    }
+
+    // 1.5) 标出东北巨洞（cracking / open）：暗紫深坑 + 显眼暗金虫标
+    if (burrowVisible) {
+      var bwx = (burrowObj && burrowObj.x != null) ? burrowObj.x : ((terr && terr.bossX != null) ? terr.bossX : 4950);
+      var bwy = (burrowObj && burrowObj.y != null) ? burrowObj.y : ((terr && terr.bossY != null) ? terr.bossY : 990);
+      var bmx = Math.max(8, Math.min(mw - 8, (bwx / worldW) * mw));
+      var bmy = Math.max(8, Math.min(mh - 8, (bwy / worldH) * mh));
+
+      mCtx.save();
+      mCtx.fillStyle = 'rgba(20, 6, 34, 0.85)';
+      mCtx.strokeStyle = 'rgba(245, 158, 11, ' + (0.75 + pulse * 0.25) + ')';
+      mCtx.lineWidth = 1.4;
+      mCtx.beginPath();
+      mCtx.arc(bmx, bmy, 5.4 + pulse * 0.9, 0, TWO_PI);
+      mCtx.fill();
+      mCtx.stroke();
+      drawMinimapInsect(mCtx, bmx, bmy, pulse, false);
+      mCtx.restore();
+    }
+
+    // 1.6) 标出隐藏禁忌 Boss「奶虫」身体轨迹与头部显眼暗金虫标
+    var ncBoss = findActiveNaichong();
+    if (ncBoss) {
+      if (ncBoss.segments && ncBoss.segments.length > 1 && ncBoss.burrowState !== 'underground') {
+        mCtx.save();
+        mCtx.fillStyle = 'rgba(217, 119, 6, 0.82)';
+        for (var nsi = ncBoss.segments.length - 1; nsi >= 1; nsi--) {
+          var nseg = ncBoss.segments[nsi];
+          if (!nseg) continue;
+          var nsx = Math.max(4, Math.min(mw - 4, (nseg.x / worldW) * mw));
+          var nsy = Math.max(4, Math.min(mh - 4, (nseg.y / worldH) * mh));
+          mCtx.beginPath();
+          mCtx.arc(nsx, nsy, Math.max(1.5, 2.8 - nsi * 0.22), 0, TWO_PI);
+          mCtx.fill();
+        }
+        mCtx.restore();
+      }
+      var nhx = Math.max(6, Math.min(mw - 6, (ncBoss.x / worldW) * mw));
+      var nhy = Math.max(6, Math.min(mh - 6, (ncBoss.y / worldH) * mh));
+      drawMinimapInsect(mCtx, nhx, nhy, pulse, true);
     }
 
     // 2) 标出地图上随机刷新的急救血包：醒目浅绿十字
@@ -5539,6 +8515,9 @@
       mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawMinimapExtras(mCtx, mw, mh, dims.width || 6000, dims.height || 6000, minimapOverlayTime);
       mCtx.restore();
+
+      // 同步右上角极简无框奶虫血条（离屏、潜地或阵亡时也能精准更新/收起）
+      syncNaichongBossBar(findActiveNaichong());
     };
     if (typeof global.queueMicrotask === 'function') {
       global.queueMicrotask(flush);
@@ -5578,22 +8557,23 @@
 
       var isEaster = (b.bossCategory === 'easter');
       var isFinal = (b.bossCategory === 'final');
+      var isNaichong = (b.bossCategory === 'naichong' || b.typeId === 'naichong');
       var isBrother = (b.bossCategory === 'brother');
       var isCandy = (b.bossCategory === 'candy');
-      var pulse = 1 + Math.sin(time * (isFinal || isBrother ? 10 : 6)) * 0.08;
+      var pulse = 1 + Math.sin(time * (isFinal || isNaichong || isBrother ? 10 : 6)) * 0.08;
       var distM = Math.round(Math.hypot(dx, dy) / 28);
 
       ctx.save();
       ctx.translate(ix, iy);
 
       // 小巧半透明脉冲方向胶囊提示（绝不遮挡主视野）
-      var labelPrefix = isCandy ? '🍬奶糖' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4));
-      var pillW = isBrother ? 72 : (isCandy ? 56 : 52);
+      var labelPrefix = isCandy ? '🍬奶糖' : (isNaichong ? '🐛奶虫' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4)));
+      var pillW = isBrother ? 72 : (isCandy || isNaichong ? 58 : 52);
       var pillH = 22;
 
-      ctx.fillStyle = isCandy ? 'rgba(66, 32, 6, 0.82)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)'));
-      ctx.strokeStyle = isCandy ? '#FDE047' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171')));
-      ctx.lineWidth = isFinal || isBrother || isCandy ? 2 : 1.5;
+      ctx.fillStyle = isCandy ? 'rgba(66, 32, 6, 0.82)' : (isNaichong ? 'rgba(34, 14, 48, 0.84)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)')));
+      ctx.strokeStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171'))));
+      ctx.lineWidth = isFinal || isNaichong || isBrother || isCandy ? 2 : 1.5;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
       else ctx.rect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
@@ -5603,7 +8583,7 @@
       // 外侧指向箭头
       ctx.save();
       ctx.rotate(angle);
-      ctx.fillStyle = isCandy ? '#FDE047' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171')));
+      ctx.fillStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171'))));
       ctx.beginPath();
       ctx.moveTo((pillW * 0.5 + 9) * pulse, 0);
       ctx.lineTo((pillW * 0.5 + 1) * pulse, -5.5);
@@ -5615,7 +8595,7 @@
       ctx.font = '800 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = isCandy || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
+      ctx.fillStyle = isCandy || isNaichong || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
       ctx.fillText(labelPrefix + ' ' + distM + 'm', 0, 0.5);
 
       ctx.restore();
@@ -5625,6 +8605,7 @@
   global.NaiwaRenderer = {
     drawBackground: drawBackground,
     drawBossTerritory: drawBossTerritory,
+    drawNeBurrow: drawNeBurrow,
     drawTallGrass: drawTallGrass,
     drawTree: drawTree,
     drawRock: drawRock,
@@ -5634,16 +8615,27 @@
     drawVictoryLaughingStickman: drawVictoryLaughingStickman,
     drawMinion: drawMinion,
     drawBoss: drawBoss,
+    drawNaichong: drawNaichong,
     drawBrotherNiulai: drawBrotherNiulai,
     drawBrotherDaishu: drawBrotherDaishu,
     drawFinalBoss: drawFinalBoss,
     drawSleepingFinalBoss: drawSleepingFinalBoss,
     drawPickup: drawPickup,
     drawSonicWave: drawSonicWave,
+    drawStompWave: drawStompWave,
     drawTelegraph: drawTelegraph,
     drawAcidPool: drawAcidPool,
     drawHealZone: drawHealZone,
     drawEnemyProjectile: drawEnemyProjectile,
+    drawTailBlade: drawTailBlade,
+    drawElectricBeam: drawElectricBeam,
+    drawMilkWeb: drawMilkWeb,
+    drawBurrowTrail: drawBurrowTrail,
+    drawMoltMine: drawMoltMine,
+    drawMoltCrossBlast: drawMoltCrossBlast,
+    drawChaosVortex: drawChaosVortex,
+    drawNaichongHazards: drawNaichongHazards,
+    drawNaichongAirHazards: drawNaichongAirHazards,
     drawStinkCloud: drawStinkCloud,
     drawSmallPoop: drawSmallPoop,
     drawBrotherSoul: drawBrotherSoul,
@@ -5652,6 +8644,8 @@
     drawPlayerSkillEffects: drawPlayerSkillEffects,
     drawPhase2Vignette: drawPhase2Vignette,
     drawTrueBattleVignette: drawTrueBattleVignette,
+    drawNaichongVignette: drawNaichongVignette,
+    syncNaichongBossBar: syncNaichongBossBar,
     getMinionCacheSize: getMinionCacheSize,
     drawParticle: drawParticle,
     drawFloatingText: drawFloatingText,

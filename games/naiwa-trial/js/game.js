@@ -484,7 +484,9 @@
     if (global.NaiwaAudio) {
       if (global.NaiwaAudio.stopFinaleLaugh) global.NaiwaAudio.stopFinaleLaugh();
       if (global.NaiwaAudio.stopNaigeJi) global.NaiwaAudio.stopNaigeJi();
+      if (global.NaiwaAudio.stopKangarooVoice) global.NaiwaAudio.stopKangarooVoice();
       if (global.NaiwaAudio.preloadNaigeJi) global.NaiwaAudio.preloadNaigeJi();
+      if (global.NaiwaAudio.preloadKangarooVoice) global.NaiwaAudio.preloadKangarooVoice();
     }
     elapsedSec = 0;
     accumulator = 0;
@@ -529,6 +531,13 @@
         },
         onDamageShake: addScreenShake
       });
+      var freshPlayer = global.NaiwaSkills.getPlayer();
+      if (freshPlayer) {
+        freshPlayer.invertControlTimer = 0;
+        freshPlayer.milkWebSlowTimer = 0;
+        freshPlayer.vortexPullX = 0;
+        freshPlayer.vortexPullY = 0;
+      }
     }
 
     if (global.NaiwaEnemies) {
@@ -561,7 +570,7 @@
       dom.midBossBar.classList.remove('phase-2');
     }
     if (dom.finalBossBar) {
-            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.remove('hidden', 'phase-2', 'phase-3');
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
@@ -607,6 +616,41 @@
           if (dom.rageVignette) dom.rageVignette.classList.add('active');
           showAlert('⚡ 三兄弟总攻', '🐂 牛来 & 🦘 袋鼠从屏幕外压境进场！', '击败大笑奶蛙三兄弟全部成员才算真正通关！', 'rage');
         },
+        onTriBrothersCleared: function () {
+          if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.remove('active');
+        },
+        onNaichongCrack: function () {
+          addScreenShake(10);
+        },
+        onNaichongEmergeStart: function () {
+          if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.add('phase-3');
+          }
+          if (dom.finalBossName) dom.finalBossName.textContent = '🐛 禁忌终极 Boss：奶虫';
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          addScreenShake(16);
+        },
+        onNaichongBattleStart: function () {
+          if (dom.finalBossBar) {
+            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.add('phase-3');
+          }
+          if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+          if (dom.rageVignette) dom.rageVignette.classList.add('active');
+          addScreenShake(18);
+        },
+        onNaichongFrenzy: function () {
+          if (dom.finalBossName) dom.finalBossName.textContent = '🐛 禁忌狂乱：奶虫';
+          addScreenShake(16);
+        },
+        onNaichongDefeated: function (boss) {
+          finishRun(true, { trueEnding: true, naichongDefeated: true });
+        },
         onMidBossSpawn: function () {
           if (dom.midBossBar) {
             dom.midBossBar.classList.remove('hidden', 'phase-2');
@@ -641,7 +685,7 @@
       dom.midBossBar.classList.remove('phase-2');
     }
     if (dom.finalBossBar) {
-            dom.finalBossBar.classList.remove('hidden', 'phase-2');
+            dom.finalBossBar.classList.remove('hidden', 'phase-2', 'phase-3');
           }
           if (dom.finalBossPhaseBadge) {
             dom.finalBossPhaseBadge.className = 'boss-phase-badge phase-1';
@@ -691,6 +735,9 @@
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
+    }
 
     var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : { kills: 0 };
     if (dom.pauseTimeVal) dom.pauseTimeVal.textContent = formatTime(elapsedSec);
@@ -729,6 +776,9 @@
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
+    }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
     if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
@@ -750,8 +800,16 @@
 
   function finishRun(isVictory, opts) {
     if (state === 'gameover' || state === 'victory') return;
-    state = isVictory ? 'victory' : 'gameover';
-    var isTrueEnding = !!(isVictory && ((opts && opts.trueEnding) || (global.NaiwaEnemies && global.NaiwaEnemies.getStats && global.NaiwaEnemies.getStats().trueEndingAchieved)));
+    var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : {
+      kills: 0, zodiacDefeated: 0, easterDefeated: 0
+    };
+    var triCleared = !!(eStats.triBrothersCleared || eStats.trueEndingAchieved);
+    var isNaichongDefeated = !!(isVictory && ((opts && opts.naichongDefeated) || eStats.naichongDefeated));
+    var isHonorableNaichongLoss = !!(!isVictory && triCleared);
+    var effectiveVictory = !!(isVictory || isHonorableNaichongLoss);
+    var isTrueEnding = !!(effectiveVictory && ((opts && opts.trueEnding) || triCleared || isNaichongDefeated));
+
+    state = effectiveVictory ? 'victory' : 'gameover';
     if (global.NaiwaSkills) global.NaiwaSkills.resetJoystick();
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
@@ -759,13 +817,21 @@
     if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
 
     var p = global.NaiwaSkills ? global.NaiwaSkills.getPlayer() : null;
-    if (p) p.fakeCelebrateTimer = 0;
+    if (p) {
+      p.fakeCelebrateTimer = 0;
+      p.milkWebSlowTimer = 0;
+      p.vortexPullX = 0;
+      p.vortexPullY = 0;
+    }
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
     }
+    if (global.NaiwaAudio && global.NaiwaAudio.stopKangarooVoice) {
+      global.NaiwaAudio.stopKangarooVoice();
+    }
     if (dom.midBossBar) dom.midBossBar.classList.add('hidden');
     if (dom.finalBossBar) dom.finalBossBar.classList.add('hidden');
-    if (isVictory) {
+    if (effectiveVictory) {
       if (p) p.victoryLaugh = true;
       if (dom.victoryLaughStage) dom.victoryLaughStage.classList.remove('hidden');
       if (global.NaiwaAudio && global.NaiwaAudio.playFinaleLaugh) {
@@ -780,24 +846,21 @@
         global.NaiwaAudio.stopFinaleLaugh();
       }
     }
-    var eStats = global.NaiwaEnemies ? global.NaiwaEnemies.getStats() : {
-      kills: 0, zodiacDefeated: 0, easterDefeated: 0
-    };
 
-    // 更新历史记录
+    // 更新历史记录（死于奶虫但已击败三兄弟，仍计入通关纪录）
     var secInt = Math.floor(elapsedSec);
     if (secInt > records.bestTime) records.bestTime = secInt;
     if (eStats.kills > records.bestKills) records.bestKills = eStats.kills;
-    if (isVictory) records.clears += 1;
+    if (effectiveVictory) records.clears += 1;
     saveRecords();
     refreshStartRecordsUI();
 
     if (global.NaiwaAudio && global.NaiwaAudio.playResult) {
-      global.NaiwaAudio.playResult(isVictory);
+      global.NaiwaAudio.playResult(effectiveVictory);
     }
 
-    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋与通关/真结局奖励）
-    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (isVictory ? 5000 : 0) + (isTrueEnding ? 8000 : 0);
+    // 对接全站排行榜存储（分数 = 生存秒数 + 击杀 + 生肖/彩蛋 + 通关/三兄弟/弑神奖励）
+    var scoreVal = secInt * 10 + eStats.kills * 2 + eStats.zodiacDefeated * 300 + eStats.easterDefeated * 500 + (effectiveVictory ? 5000 : 0) + (isTrueEnding ? 8000 : 0) + (isNaichongDefeated ? 20000 : 0);
     var uidText = '------------';
     var rankText = '未上榜';
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
@@ -805,9 +868,13 @@
         var submitMeta = {
           kills: eStats.kills,
           timeSec: secInt,
-          victory: isVictory
+          victory: effectiveVictory
         };
-        if (isTrueEnding) {
+        if (isNaichongDefeated) {
+          submitMeta.trueEnding = true;
+          submitMeta.naichongDefeated = true;
+          submitMeta.badge = '🐛弑神';
+        } else if (isTrueEnding) {
           submitMeta.trueEnding = true;
           submitMeta.badge = '👑真结局';
         }
@@ -821,24 +888,36 @@
     }
 
     if (dom.resultBadge) {
-      dom.resultBadge.className = 'brand-badge ' + (isVictory ? 'win-badge' : 'over-badge');
-      dom.resultBadge.textContent = isTrueEnding
-        ? '👑 真结局通关 · TRUE ENDING'
-        : (isVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败');
+      dom.resultBadge.className = 'brand-badge ' + (effectiveVictory ? 'win-badge' : 'over-badge');
+      dom.resultBadge.textContent = isNaichongDefeated
+        ? '🌌 隐藏真结局 · GODSLAYER 🐛弑神'
+        : (isHonorableNaichongLoss
+          ? '👑 荣耀通关 · 三兄弟制霸'
+          : (isTrueEnding
+            ? '👑 真结局通关 · TRUE ENDING'
+            : (effectiveVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败')));
     }
     if (dom.resultTitle) {
-      dom.resultTitle.textContent = isTrueEnding
-        ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
-        : (isVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！');
+      dom.resultTitle.textContent = isNaichongDefeated
+        ? '🌌 弑神传说 · 击败禁忌存在「奶虫」！！'
+        : (isHonorableNaichongLoss
+          ? '👑 三兄弟制霸 · 止步禁忌「奶虫」'
+          : (isTrueEnding
+            ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
+            : (effectiveVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！')));
     }
     if (dom.resultSub) {
-      dom.resultSub.textContent = isTrueEnding
-        ? '你识破了奶蛙十秒诈死陷阱，硬刚完全体狂暴音波与「牛来」「袋鼠」三兄弟合围，成就传奇真结局！'
-        : (isVictory
-          ? (eStats.earlyProvoked
-              ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
-              : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
-          : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！');
+      dom.resultSub.textContent = isNaichongDefeated
+        ? '不可思议的奇迹！你横扫三兄弟并正面击溃了从东北巨洞破土而出的十二足禁忌存在「奶虫」，独占【🐛弑神】至高荣誉！'
+        : (isHonorableNaichongLoss
+          ? '你已完美击败完全体大笑奶蛙与「牛来」「袋鼠」三兄弟并直面禁忌隐藏 Boss「奶虫」，三兄弟通关成绩与排行榜荣誉完整保留！'
+          : (isTrueEnding
+            ? '你识破了奶蛙十秒诈死陷阱，硬刚完全体狂暴音波与「牛来」「袋鼠」三兄弟合围，成就传奇真结局！'
+            : (effectiveVictory
+              ? (eStats.earlyProvoked
+                  ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
+                  : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
+              : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！')));
     }
 
     if (dom.finalTimeVal) dom.finalTimeVal.textContent = formatTime(elapsedSec);
@@ -874,22 +953,82 @@
     var activeChests = (W && W.getActiveChests) ? W.getActiveChests() : [];
     var skillTargets = activeChests.length > 0 ? allEnemies.concat(activeChests) : allEnemies;
 
-    // 1) 更新主角移动 + 6 大自动技能（含自动割草、打破宝箱与敌人伤害触发）
+    // 1) 更新主角移动 + 6 大自动技能（含反转控制、奶丝粘网 -45% 减速、自动割草、打破宝箱与敌人伤害触发）
+    if (typeof player.invertControlTimer !== 'number') {
+      player.invertControlTimer = 0;
+    }
+    if (typeof player.milkWebSlowTimer !== 'number') {
+      player.milkWebSlowTimer = 0;
+    }
+    if (typeof player.vortexPullX !== 'number') {
+      player.vortexPullX = 0;
+    }
+    if (typeof player.vortexPullY !== 'number') {
+      player.vortexPullY = 0;
+    }
+    var invertActive = player.invertControlTimer > 0;
+    var webSlowActive = player.milkWebSlowTimer > 0;
+    var speedFactor = (invertActive ? -1 : 1) * (webSlowActive ? 0.55 : 1);
     if (S) {
-      S.update(dt, skillTargets, viewRect, elapsedSec, {
-        onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
-          if (enemy && enemy.isChest) {
-            if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
-            return;
+      var savedMoveSpeed = player.moveSpeed;
+      var prevWalkPhase = player.walkPhase;
+      if (speedFactor !== 1) {
+        player.moveSpeed = Math.abs(savedMoveSpeed) * speedFactor;
+      }
+      try {
+        S.update(dt, skillTargets, viewRect, elapsedSec, {
+          onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
+            if (enemy && enemy.isChest) {
+              if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
+              return;
+            }
+            if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
           }
-          if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
+        });
+      } finally {
+        if (speedFactor !== 1) {
+          player.moveSpeed = Math.abs(savedMoveSpeed);
+          if (invertActive) {
+            if (Math.abs(player.vx) > 4) {
+              player.facing = player.vx < 0 ? -1 : 1;
+            }
+            if (player.isMoving && player.walkPhase < prevWalkPhase) {
+              player.walkPhase = prevWalkPhase + (prevWalkPhase - player.walkPhase);
+            }
+          }
         }
-      });
+      }
+    }
+    if (player.invertControlTimer > 0) {
+      player.invertControlTimer = Math.max(0, player.invertControlTimer - dt);
+    }
+    if (player.milkWebSlowTimer > 0) {
+      player.milkWebSlowTimer = Math.max(0, player.milkWebSlowTimer - dt);
     }
 
-    // 2) 更新敌人波次、12 生肖 Boss、5 驻守彩蛋 Boss 与终极奶蛙 AI
+    // 2) 更新敌人波次、12 生肖 Boss、5 驻守彩蛋 Boss、终极奶蛙与隐藏禁忌 Boss「奶虫」AI
     if (E) {
       E.update(dt, elapsedSec, player, viewRect);
+    }
+
+    // 2.5) 消费触角乱流漩涡写入的推拉位移向量并做防穿墙边界碰撞校正
+    if (player.vortexPullX !== 0 || player.vortexPullY !== 0) {
+      var pullMag = Math.hypot(player.vortexPullX, player.vortexPullY);
+      var maxPullSpeed = 360;
+      var pxVel = player.vortexPullX;
+      var pyVel = player.vortexPullY;
+      if (pullMag > maxPullSpeed) {
+        var scaleP = maxPullSpeed / pullMag;
+        pxVel *= scaleP;
+        pyVel *= scaleP;
+      }
+      player.x += pxVel * dt;
+      player.y += pyVel * dt;
+      if (W && W.resolveObstacleCollision) {
+        W.resolveObstacleCollision(player, player.radius);
+      }
+      player.vortexPullX = 0;
+      player.vortexPullY = 0;
     }
 
     // 3) 更新世界高草丛再生、固定宝箱阶段刷新、掉落物拾取、粒子与飘字对象池
@@ -1027,14 +1166,28 @@
       dom.midBossBar.classList.add('hidden');
     }
 
-    // 终极 Boss 双阶段大血条 + 真·完全体三联紧凑副血条
+    // 终极 Boss 双阶段大血条 + 真·完全体三联紧凑副血条 + 隐藏禁忌 Boss「奶虫」无框血条
     var fBoss = E ? E.getFinalBoss() : null;
+    var ncBoss = (E && typeof E.getNaichong === 'function') ? E.getNaichong() : null;
     var tfState = E && E.getTrueFightState ? E.getTrueFightState() : null;
     var isFakeDeath = !!(tfState && tfState.state === 'fake_death');
     var isTrueBattleHud = !!(tfState && (tfState.state === 'true_battle' || tfState.state === 'revive_stance'));
 
-    if ((fBoss || isTrueBattleHud) && !isFakeDeath && dom.finalBossBar) {
+    if (ncBoss && !ncBoss.dead && dom.finalBossBar) {
+      if (global.NaiwaRenderer && typeof global.NaiwaRenderer.syncNaichongBossBar === 'function') {
+        global.NaiwaRenderer.syncNaichongBossBar(ncBoss);
+      } else {
+        dom.finalBossBar.classList.remove('hidden', 'phase-2');
+        dom.finalBossBar.classList.add('phase-3');
+        if (dom.triBrotherRow) dom.triBrotherRow.classList.add('hidden');
+        var ncPct = clamp((ncBoss.hp / Math.max(1, ncBoss.maxHp)) * 100, 0, 100);
+        if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = ncPct.toFixed(1) + '%';
+        if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = ncPct.toFixed(1) + '%';
+        if (dom.finalBossHpText) dom.finalBossHpText.textContent = Math.ceil(ncPct) + '%';
+      }
+    } else if ((fBoss || isTrueBattleHud) && !isFakeDeath && dom.finalBossBar) {
       dom.finalBossBar.classList.remove('hidden');
+      dom.finalBossBar.classList.toggle('phase-3', isTrueBattleHud);
       var fPct = fBoss ? clamp((fBoss.hp / Math.max(1, fBoss.maxHp)) * 100, 0, 100) : 0;
       if (dom.finalBossHpFill) dom.finalBossHpFill.style.width = fPct.toFixed(1) + '%';
       if (dom.finalBossHpDelayed) dom.finalBossHpDelayed.style.width = fPct.toFixed(1) + '%';
@@ -1093,7 +1246,7 @@
       var chipCount = 0;
       for (var i = 0; i < bosses.length && chipCount < 5; i++) {
         var b = bosses[i];
-        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige' || b.bossCategory === 'brother') continue;
+        if (b.bossCategory === 'final' || b.bossCategory === 'mid_naige' || b.bossCategory === 'brother' || b.bossCategory === 'naichong') continue;
         if (b.bossCategory === 'easter' && b.peaceful) continue;
         chipCount++;
         var bp = clamp((b.hp / Math.max(1, b.maxHp)) * 100, 0, 100);
@@ -1176,6 +1329,7 @@
     for (var i = 0; i < bosses.length; i++) {
       var b = bosses[i];
       if (!b || b.dead) continue;
+      if (b.bossCategory === 'naichong') continue;
       if (b.bossCategory === 'final') finalList.push(b);
       else if (b.bossCategory === 'easter') easterList.push(b);
       else zodiacList.push(b);
@@ -1339,10 +1493,12 @@
       R.drawOffscreenIndicators(ctx, indicatorBosses, renderCamX, renderCamY, viewW, viewH, visualTime);
     }
 
-    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角 & 完全体金红暗角（静态离屏缓存渐变，移动端防发烫）
+    // 11.4) 终极 Boss 二阶段暗红/暗紫脉动压迫暗角 & 完全体金红暗角 & 奶虫禁忌暗紫金暗角（静态离屏缓存渐变，移动端防发烫）
     if (R && E && state !== 'menu') {
       var tfSt = E.getTrueFightState ? E.getTrueFightState() : null;
-      if (tfSt && (tfSt.state === 'true_battle' || tfSt.state === 'revive_stance') && R.drawTrueBattleVignette) {
+      if (E.isNaichongActive && E.isNaichongActive() && R.drawNaichongVignette) {
+        R.drawNaichongVignette(ctx, viewW, viewH, visualTime);
+      } else if (tfSt && (tfSt.state === 'true_battle' || tfSt.state === 'revive_stance') && R.drawTrueBattleVignette) {
         R.drawTrueBattleVignette(ctx, viewW, viewH, visualTime);
       } else if (R.drawPhase2Vignette && E.getFinalBossState) {
         var fState = E.getFinalBossState();

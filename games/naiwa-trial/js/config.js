@@ -184,9 +184,11 @@
       normalRateMult: 1.5,
       finalBossRateMult: 3.0,
       trueBattleRateMult: 3.5,
+      naichongRateMult: 4.0,
       normalMaxActive: 6,
       finalBossMaxActive: 12,
       trueBattleMaxActive: 14,
+      naichongMaxActive: 16,
       baseIntervalMin: 30,
       baseIntervalMax: 45,
       chestBonusChance: 0.50
@@ -681,10 +683,14 @@
       damage: 34,
       attackType: 'staff_spin',
       splitGenerations: 4,
+      splitHpFactor: 2 / 3,
+      splitSpeedStep: 0.09,
+      splitSpeedCap: 1.38,
       splitBoostDuration: 1.8,
+      splitBurstBonus: 1.275,
       rewardGoldOrbs: 4,
       rewardPurpleOrbs: 7,
-      alertSub: '「奶猴」挥舞金箍棒！击倒时炸开并分裂，清除全族才算击败！'
+      alertSub: '「奶猴」挥舞金箍棒！击倒时炸开并分裂，体型越小速度越快，清除全族才算击败！'
     },
     {
       id: 'dog',
@@ -746,6 +752,7 @@
       panicWindow: 1.5,
       panicThreshold: 0.09,
       panicDuration: 2.75,
+      panicSpeedBonus: 1.275, // 原 0.85 × 1.5，狂暴加速再强 0.5 倍
       panicCooldown: 4.5,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 9,
@@ -789,11 +796,12 @@
       attackType: 'horse_dash',
       attackCooldown: 7.4,
       chargeSpeed: 610,
-      chargeWindup: 0.9,
-      chargeDuration: 0.62,
+      chargeWindup: 0.8,
+      sprintBoostDuration: 2.5,
+      sprintBoostBonus: 1.55,
       rewardGoldOrbs: 7,
       rewardPurpleOrbs: 11,
-      alertSub: '「奶马」顺势追击会加速，刨地蓄力后将沿红金轨迹冲刺！'
+      alertSub: '「奶马」顺势追击会持续加速，原地蓄力后将爆发极速冲刺追击！'
     },
     {
       id: 'dragon',
@@ -956,6 +964,7 @@
       spawnZoneName: '正西秘境蘑菇林',
       spawnPos: { x: 1650, y: 2950 },
       radius: 40,
+      maxRadius: 96,        // 吸收小奶屎成长封顶：严格不超过一阶段大笑奶蛙体型 (96)
       hp: 155000,
       wanderSpeed: 78,
       aggroSpeed: 178,
@@ -998,7 +1007,8 @@
       spawnTime: 350,       // 05:50
       spawnZoneName: '东南硬汉岩台',
       spawnPos: { x: 4250, y: 3650 },
-      radius: 39,
+      radius: 47,           // 体型半径与缩放增大约 20%（原 39）
+      bodyScale: 1.2,
       hp: 215000,
       wanderSpeed: 82,
       aggroSpeed: 180,
@@ -1013,6 +1023,13 @@
       chargeWindup: 0.65,
       chargeDuration: 0.64,
       ringRadius: 205,
+      reflectCooldown: 8.5,
+      reflectTelegraph: 0.6,
+      reflectDuration: 3.0,
+      reflectHitCooldown: 0.45,
+      reflectDamageMin: 6,
+      reflectDamageMax: 10,
+      reflectDamageRatio: 0.08,
       medkitDrops: 3,
       bonusGoldChest: 1,
       freeUpgradeChoices: 1,
@@ -1103,9 +1120,10 @@
       healCooldown: 12.0,
       healRadius: 290,
       healDuration: 3.8,
-      healBossMaxPct: 0.05,   // 严格限制单次光圈总回血上限 <= 5% 最大生命
+      healBossMaxPct: 0.18,      // 单次完整光圈强自疗 18% 最大生命，肉眼可见血条明显回涨
+      healBossMaxTotalPct: 0.5,  // 奶鸽累计自疗硬上限：最多回复 50% 最大生命
       healMinionPerSec: 45,
-      healChickPerSec: 180,   // 对 Q 版篮球鸡仔高额优先治疗
+      healChickPerSec: 180,      // 对 Q 版篮球鸡仔高额优先治疗
       ultCooldown: 15.0,
       ultWindup: 0.90,
       ultPillarCount: 6,
@@ -1228,9 +1246,13 @@
       fakeDeathDuration: 10.0,
       glitchStartSec: 8.0,
       fakeCelebrateDuration: 8.0,
-      stanceDuration: 2.5,
-      stanceLeftStart: 0.5,
-      stanceRightStart: 1.25,
+      stanceDuration: 2.65,
+      stanceRiseDuration: 0.45,
+      stanceLeftStart: 0.45,
+      stanceLeftDuration: 0.85,
+      stanceRightStart: 1.30,
+      stanceRightDuration: 0.85,
+      stanceBellyDuration: 0.50,
       rageWaveIntervalMin: 2.2,
       rageWaveIntervalMax: 2.8,
       rageWaveRadius: 390,
@@ -1241,6 +1263,12 @@
       frenzyFreqMult: 1.30,
       frenzyDmgMult: 1.20,
       frenzyScale: 1.12,
+      zodiacLaughBurstDuration: 2.0,
+      zodiacLaughBurstBonus: 0.35,
+      cudgelSpeed: 580,
+      cudgelDamage: 42,
+      cudgelRadius: 18,
+      cudgelRange: 980,
       medkitRateMult: 3.5,
       summonCooldown: 7,
       summonFuse: 7.5,
@@ -1326,12 +1354,13 @@
       hp: 412500,
       speed: 162,
       contactDamage: 40,
-      rockCooldown: 6.5,
-      rockWindup: 0.8,
-      rockSpeed: 365,
-      rockDamage: 48,
-      rockRadius: 19,
-      rockSplashRadius: 94,
+      sonicCooldown: 5.8,
+      sonicWindup: 0.45,
+      sonicSpeed: 980,
+      sonicDamage: 26,
+      sonicRadius: 16,
+      sonicRange: 1180,
+      sonicInvertDuration: 2.8,
       hopCooldown: 6.6,
       hopWindup: 0.60,
       hopCount: 3,
@@ -1360,6 +1389,205 @@
         freeUpgradeChoices: 1
       }
     }
+  };
+
+  /* ------------------------------------------------------------------------
+     【隐藏禁忌终极 Boss】奶虫（三阶段三兄弟全灭 4 秒后从东北巨洞钻出）
+     - 定位：几乎无法战胜的隐藏禁忌存在，但保持合理血量与补给使极限操作存在理论通关可能
+     - 血量：1,560,000（约为三阶段完全体奶蛙 972,000 的 1.60 倍）
+     - 体型：头部基准半径 68px + 6 节平滑递减身体（总计 7 节，展开长度 ~403px ≈ 1/3 屏幕）
+     - AI：高速大惯性乱撞不锁头 + 3~4 技能高并发 + 7 大原创技能 + 18s 终局强化中立召唤
+     ------------------------------------------------------------------------ */
+  var NAICHONG = {
+    id: 'naichong',
+    name: '禁忌终极 Boss：奶虫',
+    shortName: '奶虫',
+    tier: 'forbidden_apex',
+    badgeNormal: '禁忌降临 · 十二足巨虫',
+    badgeFrenzy: '狂乱暴走 · 触角超载',
+
+    // 血量与体型（7 节多段链式身躯）
+    hp: 1560000,                  // 三阶段完全体奶蛙 (972,000) × 1.605
+    frenzyThreshold: 0.50,
+    radius: 68,                   // 头部基准半径（66~72px 区间）
+    headRadius: 68,
+    segmentCount: 7,              // 1 头 + 6 节平滑递减身躯
+    segmentRadii: [68, 62, 56, 50, 44, 38, 30],
+    segmentSpacing: [66, 60, 54, 48, 42, 35],
+    legPairs: 6,                  // 十二足
+
+    // 触发与钻出演出时间轴
+    preludeDuration: 4.0,         // 三兄弟全灭后喘息时间
+    burrowCrackAt: 2.5,           // 2.5s 时东北巨洞开始开裂
+    emergeDuration: 2.2,          // 2.2s 逐节钻出动画（霸体免疫偷刀）
+    preludeCandies: 1,
+    preludeMedkits: 2,
+
+    // 高速乱撞不锁头移动参数
+    speed: 288,
+    frenzySpeed: 338,
+    contactDamage: 76,
+    frenzyContactDamage: 88,
+    turnRate: 2.35,               // 大惯性弧线转向（弧度/秒）
+    frenzyTurnRate: 2.75,
+    slitherFreq: 3.8,             // 正弦蛇形摆动频率
+    slitherAmp: 0.50,             // 正弦蛇形摆动幅度（弧度）
+    overshootMin: 150,            // 围绕主角随机偏移/过冲最小半径
+    overshootMax: 280,            // 围绕主角随机偏移/过冲最大半径
+    retargetMin: 1.05,
+    retargetMax: 1.85,
+    wallBounceShake: 5.5,
+
+    // 多槽并发调度器参数（常态 3 并发，半血狂乱 3~4 并发）
+    concurrentNormal: 3,
+    concurrentFrenzyMin: 3,
+    concurrentFrenzyMax: 4,
+    schedulerTick: 0.35,
+    staggerGap: 0.32,             // 并发起手错峰间隔，避免同帧预警重叠
+    multiSegmentWindow: 0.055,    // 高频防同帧多节叠加瞬秒保护窗口
+
+    // 终局强化版中立彩蛋召唤配置
+    summons: {
+      pool: ['dounai', 'naidan', 'naicha', 'naishi', 'sigma_nai'],
+      firstDelay: 8.5,
+      interval: 18.0,             // 每 18 秒召唤 1 只
+      maxActive: 2,               // 场上最多同时存在 2 只防卡顿
+      medkitDropCount: 1,         // 击杀直接掉落 1 个急救血包（不给永久 Buff）
+      candyDropChance: 0.28,      // 小概率额外掉 1 颗奶糖
+      scaling: {
+        dounai:    { hpMult: 6.20, dmgMult: 1.35, speedMult: 1.12 }, // ~162,750 HP
+        naidan:    { hpMult: 3.10, dmgMult: 1.25, speedMult: 1.10 }, // ~192,200 HP
+        naicha:    { hpMult: 1.65, dmgMult: 1.15, speedMult: 1.10 }, // ~189,750 HP
+        naishi:    { hpMult: 1.35, dmgMult: 1.12, speedMult: 1.08 }, // ~209,250 HP
+        sigma_nai: { hpMult: 1.12, dmgMult: 1.12, speedMult: 1.08 }  // ~240,800 HP
+      }
+    },
+
+    // 7 大奶虫专属原创技能参数（完全不复用 12 生肖技能）
+    skills: {
+      // 1. 触角高压电网
+      antenna_grid: {
+        cooldown: 6.8,
+        frenzyCooldown: 5.4,
+        warnDuration: 0.75,
+        activeDuration: 2.35,
+        beamCountNormal: 3,
+        beamCountFrenzy: 4,
+        beamLength: 1080,
+        beamWidth: 22,
+        rotSpeed: 0.36,
+        frenzyRotSpeed: 0.48,
+        damage: 52,
+        tickInterval: 0.36,
+        maxActiveBeams: 8
+      },
+      // 2. 十二足踏地波
+      leg_stomp_wave: {
+        cooldown: 6.2,
+        frenzyCooldown: 4.9,
+        segmentInterval: 0.15,
+        waveRadius: 158,
+        waveSpeed: 295,
+        damage: 40,
+        thickness: 12
+      },
+      // 3. 巨尾横扫
+      tail_sweep: {
+        cooldown: 5.6,
+        frenzyCooldown: 4.5,
+        warnDuration: 0.58,
+        arcDeg: 160,
+        bladeCountNormal: 5,
+        bladeCountFrenzy: 6,
+        bladeSpeed: 470,
+        bladeDamage: 50,
+        bladeRadius: 16,
+        bladeLife: 2.1
+      },
+      // 4. 奶丝粘液网
+      milk_web: {
+        cooldown: 6.6,
+        frenzyCooldown: 5.4,
+        globCount: 3,
+        leadTime: 0.52,
+        spread: 118,
+        flightSpeed: 540,
+        arcHeight: 82,
+        impactDamage: 30,
+        webRadius: 96,
+        webDuration: 7.0,
+        slowDuration: 0.40,
+        slowFactor: 0.55,         // 踩入减速 -45%
+        pullStrength: 62,         // 轻微粘滞拉拽
+        maxActiveWebs: 9
+      },
+      // 5. 钻地乱窜突袭
+      burrow_rush: {
+        cooldown: 13.0,
+        frenzyCooldown: 10.5,
+        diveDuration: 0.65,
+        undergroundDuration: 2.0,
+        emergeWarnDuration: 0.48,
+        undergroundSpeed: 455,
+        frenzyUndergroundSpeed: 515,
+        trailInterval: 0.11,
+        trailLife: 0.95,
+        eruptRadius: 124,
+        eruptDamage: 58,
+        eruptProjNormal: 10,
+        eruptProjFrenzy: 12,
+        eruptProjSpeed: 365,
+        eruptProjDamage: 46,
+        eruptProjRadius: 10
+      },
+      // 6. 蜕壳延迟地雷
+      molt_mine: {
+        cooldown: 7.2,
+        frenzyCooldown: 5.8,
+        mineCountNormal: 3,
+        mineCountFrenzy: 4,
+        dropInterval: 0.30,
+        armDelay: 0.45,
+        fuseDuration: 3.2,
+        triggerRadius: 64,
+        mineRadius: 24,
+        crossLength: 235,
+        crossWidth: 44,
+        damage: 54,
+        blastVisualDuration: 0.45,
+        maxActiveMines: 12
+      },
+      // 7. 触角乱流漩涡
+      chaos_vortex: {
+        cooldown: 9.2,
+        frenzyCooldown: 7.6,
+        count: 2,
+        duration: 5.5,
+        radius: 265,
+        spawnMinDist: 165,
+        spawnMaxDist: 340,
+        attractStrength: 215,
+        repelStrength: 205,
+        coreRadius: 48,
+        coreDamage: 34,
+        tickInterval: 0.52,
+        maxActiveVortices: 4
+      }
+    },
+
+    // 奶虫战持续补给配置（奶糖 + 急救血包）
+    candy: {
+      interval: 7.0,
+      maxActive: 2,
+      minDist: 160,
+      maxDist: 380,
+      instantHeal: 0.30,
+      healPerSecond: 0.08,
+      speedBoost: 0.45,
+      buffDuration: 4.5
+    },
+    medkitRateMult: 4.0,
+    medkitMaxActive: 16
   };
 
   /* ------------------------------------------------------------------------
@@ -1753,6 +1981,7 @@
     MID_BOSS_NAIGE: MID_BOSS_NAIGE,
     FINAL_BOSS: FINAL_BOSS,
     BROTHER_BOSSES: BROTHER_BOSSES,
+    NAICHONG: NAICHONG,
     DYNAMIC_PACING: DYNAMIC_PACING,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     PASSIVE_SKILLS: PASSIVE_SKILLS,

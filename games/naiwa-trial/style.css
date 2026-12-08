@@ -725,6 +725,10 @@ body {
   background: rgba(255, 248, 220, 0.85);
 }
 
+.boss-bar-panel.phase-3 .boss-phase-divider {
+  display: none;
+}
+
 .boss-rage-wrap {
   margin-top: 2px;
 }
