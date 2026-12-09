@@ -49,7 +49,7 @@
         myNick = Store.setNickname(next);
         if (nickValueEl) nickValueEl.textContent = myNick;
         if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
-        if (activeBoardGameId) openGameLeaderboard(activeBoardGameId);
+        if (activeBoardGameId) openGameLeaderboard(activeBoardGameId, true);
       }
     });
   }
@@ -71,7 +71,7 @@
     });
   }
 
-  // ==================== 2. 渲染游戏目录（9 款游戏 + 个人最佳纪录） ====================
+  // ==================== 2. 渲染游戏目录（全部游戏 + 个人最佳纪录） ====================
   function renderCatalog() {
     if (!grid) return;
     grid.innerHTML = '';
@@ -151,14 +151,14 @@
       });
       content.appendChild(tags);
 
-      // 个人最佳纪录展示条
+      // 个人最佳纪录展示条（本地 + 全服排名）
       if (Store && Store.getLeaderboardGameConfig && Store.getPlayerBest) {
         var lbCfg = Store.getLeaderboardGameConfig(game.id);
         var bestInfo = Store.getPlayerBest(game.id);
         var bestStrip = document.createElement('div');
         bestStrip.className = 'card-best-strip' + (bestInfo && bestInfo.entry ? ' has-record' : '');
         if (lbCfg && bestInfo && bestInfo.entry) {
-          bestStrip.textContent = '🏆 个人最佳：' + bestInfo.entry.score + lbCfg.unit + ' (第 ' + bestInfo.rank + ' 名)';
+          bestStrip.textContent = '🏆 个人最佳：' + bestInfo.entry.score + lbCfg.unit + ' (全服第 ' + bestInfo.rank + ' 名)';
         } else {
           bestStrip.textContent = '🎯 暂无个人纪录 · 等你来冲榜';
         }
@@ -189,7 +189,17 @@
 
   renderCatalog();
 
-  // ==================== 3. 大厅同级视图切换：游戏目录 <-> 全站 9 游戏排行榜 ====================
+  function updateSectionNoteForLeaderboard() {
+    if (!sectionNote) return;
+    var status = Store && Store.getCloudStatus ? Store.getCloudStatus() : { online: true, syncing: false };
+    var syncBadge = status.syncing
+      ? ' · 🌐 正在同步全服榜单...'
+      : (status.online ? ' · 🌐 全服实时榜已连接' : ' · 📴 离线模式（显示本地缓存）');
+    sectionNote.innerHTML =
+      '全站 ' + games.length + ' 款游戏 Top 10 战绩总榜' + syncBadge + ' <span aria-hidden="true">🏆</span>';
+  }
+
+  // ==================== 3. 大厅同级视图切换：游戏目录 <-> 全站游戏排行榜 ====================
   function switchHallView(viewName) {
     var isLb = viewName === 'leaderboard';
     if (tabCatalog) {
@@ -204,9 +214,11 @@
     if (leaderboardView) leaderboardView.classList.toggle('hidden', !isLb);
 
     if (sectionNote) {
-      sectionNote.innerHTML = isLb
-        ? '全站 ' + games.length + ' 款游戏 Top 10 战绩总榜 <span aria-hidden="true">🏆</span>'
-        : '挑一款，马上开局 <span aria-hidden="true">↘</span>';
+      if (isLb) {
+        updateSectionNoteForLeaderboard();
+      } else {
+        sectionNote.innerHTML = '挑一款，马上开局 <span aria-hidden="true">↘</span>';
+      }
     }
 
     if (isLb) {
@@ -219,6 +231,10 @@
     if (lbHub) lbHub.classList.remove('hidden');
     if (lbDetail) lbDetail.classList.add('hidden');
     renderLeaderboardGameList();
+    if (Store && typeof Store.syncAllLeaderboards === 'function') {
+      Store.syncAllLeaderboards();
+      updateSectionNoteForLeaderboard();
+    }
   }
 
   function formatDateTime(ts) {
@@ -251,13 +267,13 @@
       btn.className = 'lb-qtab' + (g.id === selectedId ? ' active' : '');
       btn.textContent = g.title.replace(/（.*?）/g, '');
       btn.addEventListener('click', function () {
-        openGameLeaderboard(g.id);
+        openGameLeaderboard(g.id, false);
       });
       lbQuickTabs.appendChild(btn);
     });
   }
 
-  // 排行榜第一层：展示全部 9 款游戏排行榜入口卡片
+  // 排行榜第一层：展示全部游戏排行榜入口卡片
   function renderLeaderboardGameList() {
     if (!lbGameList || !Store) return;
     lbGameList.innerHTML = '';
@@ -285,7 +301,7 @@
 
       var statusChip = document.createElement('span');
       statusChip.className = 'lb-status-chip' + (item.enabled ? ' is-open' : '');
-      statusChip.textContent = item.enabled ? 'TOP 10 开放中' : '即将开放';
+      statusChip.textContent = item.enabled ? '🌐 全服 TOP 10' : '即将开放';
       thumb.appendChild(statusChip);
 
       var info = document.createElement('div');
@@ -305,8 +321,8 @@
       if (item.enabled) {
         var champion = document.createElement('span');
         champion.textContent = topEntry
-          ? '榜首：' + topEntry.nickname + ' · ' + topEntry.score + item.unit
-          : '榜首：虚位以待';
+          ? '全服榜首：' + topEntry.nickname + ' · ' + topEntry.score + item.unit
+          : '全服榜首：虚位以待';
         metaRow.appendChild(champion);
 
         var myStat = document.createElement('span');
@@ -324,7 +340,7 @@
 
       if (item.enabled) {
         card.addEventListener('click', function () {
-          openGameLeaderboard(item.id);
+          openGameLeaderboard(item.id, false);
         });
       }
 
@@ -332,8 +348,8 @@
     });
   }
 
-  // 排行榜第二层：具体游戏前 10 名详情表（动态列渲染，严禁 undefined/NaN）
-  function openGameLeaderboard(gameId) {
+  // 排行榜第二层：具体游戏前 10 名详情表
+  function openGameLeaderboard(gameId, skipFetch) {
     if (!Store) return;
     var cfg = Store.getLeaderboardGameConfig(gameId);
     if (!cfg || !cfg.enabled) return;
@@ -345,7 +361,11 @@
     renderQuickTabs(gameId);
 
     if (lbDetailTitle) lbDetailTitle.textContent = cfg.title;
-    if (lbDetailSubtitle) lbDetailSubtitle.textContent = cfg.boardTitle;
+    if (lbDetailSubtitle) {
+      var st = Store.getCloudStatus ? Store.getCloudStatus() : { online: true, syncing: false };
+      var stStr = st.syncing ? ' · 🌐 同步全服榜中...' : (st.online ? ' · 🌐 全服实时榜' : ' · 📴 离线缓存榜');
+      lbDetailSubtitle.textContent = cfg.boardTitle + stStr;
+    }
     if (lbDetailPlayLink) lbDetailPlayLink.href = cfg.playPath || './index.html';
 
     var board = Store.getLeaderboard(gameId);
@@ -362,7 +382,7 @@
       var rightSpan = document.createElement('span');
       if (myBest.rank > 0 && myBest.entry) {
         rightSpan.innerHTML =
-          '个人最佳：<strong>第 ' +
+          '个人最佳：<strong>全服第 ' +
           myBest.rank +
           ' 名</strong> · <strong>' +
           myBest.entry.score +
@@ -384,7 +404,7 @@
       var cols = Array.isArray(cfg.columns) ? cfg.columns : [];
       var thead = document.createElement('thead');
       var htr = document.createElement('tr');
-      var headers = ['排名', '玩家昵称 / UID', cfg.metricLabel];
+      var headers = ['排名', '玩家昵称', cfg.metricLabel];
       for (var c = 0; c < cols.length; c++) headers.push(cols[c].label);
       headers.push('记录时间');
       headers.forEach(function (h) {
@@ -401,7 +421,7 @@
       for (var i = 0; i < Store.TOP_LIMIT; i++) {
         var entry = board[i] || null;
         var tr = document.createElement('tr');
-        var isMe = !!(entry && entry.uid === myUid);
+        var isMe = !!(entry && (entry.uid === myUid || entry.isMe));
         var isPersonalBest = !!(entry && myBest.entry && entry.runId === myBest.entry.runId);
         if (isPersonalBest) tr.classList.add('is-me');
         if (!entry) tr.classList.add('is-empty-slot');
@@ -414,7 +434,11 @@
         var uidTd = document.createElement('td');
         uidTd.className = 'col-uid';
         if (entry) {
-          uidTd.textContent = (entry.nickname || '奶蛙玩家') + ' (' + entry.uid.slice(-4) + ')';
+          var displayName = entry.nickname || '奶蛙玩家';
+          if (!entry.isCloud && entry.uid && displayName.indexOf('#') === -1) {
+            displayName += ' (' + entry.uid.slice(-4) + ')';
+          }
+          uidTd.textContent = displayName;
           if (isMe) {
             var meBadge = document.createElement('span');
             meBadge.className = 'me-chip';
@@ -448,6 +472,33 @@
       table.appendChild(tbody);
       lbTableWrap.appendChild(table);
     }
+
+    if (!skipFetch && Store && typeof Store.syncLeaderboard === 'function') {
+      Store.syncLeaderboard(gameId);
+      if (lbDetailSubtitle) {
+        lbDetailSubtitle.textContent = cfg.boardTitle + ' · 🌐 同步全服榜中...';
+      }
+    }
+  }
+
+  // 监听云端榜单更新回调，自动刷新当前大厅界面
+  if (Store && typeof Store.onLeaderboardUpdate === 'function') {
+    Store.onLeaderboardUpdate(function (updatedGameId) {
+      renderCatalog();
+      if (leaderboardView && !leaderboardView.classList.contains('hidden')) {
+        updateSectionNoteForLeaderboard();
+        if (activeBoardGameId && (!updatedGameId || updatedGameId === activeBoardGameId)) {
+          openGameLeaderboard(activeBoardGameId, true);
+        } else if (!activeBoardGameId) {
+          renderLeaderboardGameList();
+        }
+      }
+    });
+  }
+
+  // 页面加载后静默同步一次全服榜单，让首页卡片的「个人最佳：全服第 X 名」保持最新
+  if (Store && typeof Store.syncAllLeaderboards === 'function') {
+    Store.syncAllLeaderboards();
   }
 
   if (tabCatalog) {
@@ -478,7 +529,7 @@
   window.addEventListener('storage', function () {
     renderCatalog();
     if (activeBoardGameId) {
-      openGameLeaderboard(activeBoardGameId);
+      openGameLeaderboard(activeBoardGameId, true);
     } else if (leaderboardView && !leaderboardView.classList.contains('hidden')) {
       renderLeaderboardGameList();
     }

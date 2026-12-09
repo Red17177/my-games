@@ -8,26 +8,26 @@
 
   var LOGICAL_W = 960;
   var LOGICAL_H = 540;
-  var RECORDS_KEY = 'naiwa_quest_records_v2';
+  var RECORDS_KEY = 'naiwa_quest_arcade_v2';
   var MIN_FRAME_MS = 1000 / 60.5;
 
   // 甜品元数据（兼容 HUD 展示与稀有度样式）
   var DESSERT_META = {
-    bare_hum: { name: '清唱小调', tier: '空手', rarity: 'none', emoji: '🎵' },
+    bare_hum: { name: '空手干唱', tier: '默认', rarity: 'bare', emoji: '🎵' },
     ice_cream_cone: { name: '脆筒冰淇淋', tier: '白', rarity: 'white', emoji: '🍦' },
-    donut_ring: { name: '彩虹甜甜圈', tier: '绿', rarity: 'green', emoji: '🍩' },
-    croissant_wave: { name: '黄金牛角包', tier: '蓝', rarity: 'blue', emoji: '🥐' },
-    burger_bass: { name: '重低音汉堡', tier: '紫', rarity: 'purple', emoji: '🍔' },
-    boba_chord: { name: '黑糖珍珠茶', tier: '金', rarity: 'gold', emoji: '🧋' },
-    popcorn_symphony: { name: '交响爆米花', tier: '彩', rarity: 'rainbow', emoji: '🍿' }
+    donut_ring: { name: '草莓甜甜圈', tier: '绿', rarity: 'green', emoji: '🍩' },
+    croissant_wave: { name: '法式牛角包', tier: '蓝', rarity: 'blue', emoji: '🥐' },
+    burger_bass: { name: '巨无霸汉堡', tier: '紫', rarity: 'purple', emoji: '🍔' },
+    boba_chord: { name: '黑糖珍珠奶茶', tier: '金', rarity: 'gold', emoji: '🧋' },
+    popcorn_symphony: { name: '黄金爆米花桶', tier: '彩', rarity: 'rainbow', emoji: '🍿' }
   };
 
   // 内置 3 大关完整战区配置（若 window.QuestStages 提供同名配置则自动合并）
   var BUILTIN_STAGES = [
     {
       index: 0,
-      name: '第1关 · 甜品商业街',
-      shortName: '1关·甜品商业街',
+      name: '甜品商业街',
+      shortName: '1关 · 甜品商业街',
       length: 2640,
       demoMobs: ['banana_naiwa', 'cheese_naiwa', 'cactus_naiwa'],
       zones: [
@@ -78,8 +78,8 @@
     },
     {
       index: 1,
-      name: '第2关 · 热带甜品绿洲',
-      shortName: '2关·热带绿洲',
+      name: '热带甜品绿洲',
+      shortName: '2关 · 热带甜品绿洲',
       length: 2700,
       demoMobs: ['sushi_naiwa', 'donut_naiwa', 'cactus_naiwa'],
       zones: [
@@ -130,8 +130,8 @@
     },
     {
       index: 2,
-      name: '第3关 · 星际零食天空城',
-      shortName: '3关·星际天空城',
+      name: '星际零食天空城',
+      shortName: '3关 · 星际零食天空城',
       length: 2760,
       demoMobs: ['rage_naiwa', 'donut_naiwa', 'cheese_naiwa'],
       zones: [
@@ -237,20 +237,11 @@
 
   function getStageDef(idx) {
     var i = clamp(idx || 0, 0, BUILTIN_STAGES.length - 1);
-    var base = BUILTIN_STAGES[i];
-    if (global.QuestStages && typeof global.QuestStages.getStage === 'function') {
-      try {
-        var ext = global.QuestStages.getStage(i);
-        if (ext && Array.isArray(ext.zones) && ext.zones.length > 0) {
-          return ext;
-        }
-      } catch (e) {}
-    }
-    return base;
+    return BUILTIN_STAGES[i];
   }
 
   // =========================================================================
-  // 本地战绩存储（键名 naiwa_quest_records_v2）与排行榜对接
+  // 本地战绩存储（键名 naiwa_quest_arcade_v2）与排行榜对接
   // =========================================================================
   function loadRecords() {
     var def = { bestScore: 0, bestCombo: 0, clearedStages: [false, false, false], stageScores: [0, 0, 0] };
@@ -281,17 +272,19 @@
   function refreshStartRecordsUI() {
     var rec = loadRecords();
     if (dom.startBestScore) dom.startBestScore.textContent = String(rec.bestScore);
-    if (dom.startBestCombo) dom.startBestCombo.textContent = String(rec.bestCombo);
     var clearedCount = (rec.clearedStages[0] ? 1 : 0) + (rec.clearedStages[1] ? 1 : 0) + (rec.clearedStages[2] ? 1 : 0);
-    if (dom.startClearedCount) dom.startClearedCount.textContent = clearedCount + '/3';
+    if (dom.startClearedCount) dom.startClearedCount.textContent = clearedCount + ' / 3';
 
+    var defaultMarks = ['街区开演', '热浪甜潮', '终极星域'];
     if (typeof document !== 'undefined') {
       for (var i = 0; i < 3; i++) {
-        var el = document.querySelector('[data-stage-status="' + i + '"]');
+        var el = document.querySelector('[data-clear-mark="' + i + '"]');
         if (el) {
-          el.textContent = rec.clearedStages[i] ? '已通关 ★' : '可挑战';
-          if (rec.clearedStages[i]) el.classList.add('cleared');
-          else el.classList.remove('cleared');
+          el.textContent = rec.clearedStages[i] ? '已通关 ★' : defaultMarks[i];
+        }
+        var card = document.querySelector('.stage-card[data-stage="' + i + '"]');
+        if (card) {
+          card.classList.toggle('cleared', !!rec.clearedStages[i]);
         }
       }
     }
@@ -367,10 +360,12 @@
     }
 
     if (zone.alertTitle && mode === 'playing') {
-      showAlertBanner(zone.isBossZone ? 'BOSS' : 'WARNING', zone.alertTitle, zone.alertSub || '');
+      showWaveBanner(zone.isBossZone ? 'FINAL BOSS' : 'MINI BOSS', zone.alertTitle, zone.alertSub || '');
       callAudio('playBossWarning');
+    } else if (mode === 'playing' && zoneIndex === 0) {
+      showWaveBanner('ZONE 1 / 3', currentStageDef.name + ' · 开演！', '用「跳」连招积气，砸开补给箱换装强力甜品');
     }
-    updateZonePipsUI();
+    updateZoneProgressUI();
   }
 
   function spawnDropItem(x, y, dropId) {
@@ -420,7 +415,7 @@
     var p = state.player;
     var gravity = Combat ? Combat.DEFAULTS.GRAVITY : 1680;
 
-    // 1. 零食箱受击检测（主角舞步、俯冲落地、我方弹幕均可砸碎箱子）
+    // 1. 零食箱受击检测（主角舞步、我方弹幕均可砸碎箱子）
     for (var i = 0; i < state.props.length; i++) {
       var prop = state.props[i];
       if (!prop || prop.broken) continue;
@@ -482,7 +477,7 @@
           if (Combat) Combat.addFloatText(state, p.x, p.y, 82, '+' + (healAmt || 78) + ' HP 🥛', '#4ADE80', 1.2);
           if (mode === 'playing') callAudio('playHeal');
         } else if (it.kind === 'dessert' && p.weaponId === 'bare_hum' && distX <= 42 && distY <= 30) {
-          // 空手时路过甜品自动装备，丝滑零门槛！
+          // 空手时路过甜品自动装备
           pickupDessertItem(it);
         }
       }
@@ -636,7 +631,7 @@
     if (global.QuestCombat) {
       global.QuestCombat.triggerShake(state, 11, 0.32);
     }
-    callAudio('playEnemyDefeat');
+    callAudio('playEnemyDefeat', [true]);
   }
 
   function updateVictorySequence(dt) {
@@ -731,7 +726,7 @@
     var finalScore = Math.round((state.score || 0) + (state.maxCombo || 0) * 18 + clearBonus);
     var grade = isWin ? calcGrade(finalScore, hpRatio, stageElapsed) : 'C';
 
-    // 更新本地战绩 (naiwa_quest_records_v2)
+    // 更新本地战绩 (naiwa_quest_arcade_v2)
     var rec = loadRecords();
     if (finalScore > rec.bestScore) rec.bestScore = finalScore;
     if ((state.maxCombo || 0) > rec.bestCombo) rec.bestCombo = state.maxCombo || 0;
@@ -774,6 +769,7 @@
     if (dom.endScore) dom.endScore.textContent = String(finalScore);
     if (dom.endCombo) dom.endCombo.textContent = String(state.maxCombo || 0);
     if (dom.endTime) dom.endTime.textContent = formatTime(stageElapsed);
+    if (dom.endStageName) dom.endStageName.textContent = currentStageDef.name;
     if (dom.endGrade) dom.endGrade.textContent = grade;
 
     if (dom.btnNextStage) {
@@ -805,7 +801,7 @@
       { id: 'demo_p2', type: 'drink_barrel', x: 780, y: 454, hp: 50, maxHp: 50, radius: 26, drop: 'burger_bass', broken: false }
     ];
     state.items = [
-      { id: 'demo_it1', kind: 'dessert', dessertId: 'burger_bass', label: '重低音汉堡', x: 640, y: 422, z: 0, vz: 0, phase: 0, collected: false }
+      { id: 'demo_it1', kind: 'dessert', dessertId: 'burger_bass', label: '巨无霸汉堡', x: 640, y: 422, z: 0, vz: 0, phase: 0, collected: false }
     ];
 
     var demoPool = currentStageDef.demoMobs || ['banana_naiwa', 'cheese_naiwa', 'cactus_naiwa'];
@@ -819,11 +815,13 @@
       }
     }
 
-    // 同步选中卡片高亮
+    // 同步选中卡片高亮与 aria-checked
     if (typeof document !== 'undefined') {
-      var cards = document.querySelectorAll('#stageList .stage-card');
+      var cards = document.querySelectorAll('#stageCards .stage-card');
       for (var c = 0; c < cards.length; c++) {
-        cards[c].classList.toggle('active', Number(cards[c].getAttribute('data-stage')) === selectedStageIdx);
+        var isAct = Number(cards[c].getAttribute('data-stage')) === selectedStageIdx;
+        cards[c].classList.toggle('active', isAct);
+        cards[c].setAttribute('aria-checked', isAct ? 'true' : 'false');
       }
     }
     refreshStartRecordsUI();
@@ -869,7 +867,7 @@
 
     hideAllModals();
     showHudForPlay();
-    if (dom.hudStageName) dom.hudStageName.textContent = currentStageDef.name;
+    if (dom.hudStageName) dom.hudStageName.textContent = currentStageDef.shortName;
     updateHud(0);
   }
 
@@ -878,8 +876,8 @@
       mode = 'paused';
       clearKeys();
       callAudio('suspend');
-      if (dom.pauseStageInfo) {
-        dom.pauseStageInfo.textContent = currentStageDef.shortName + ' · 战区 ' + (activeZoneIdx + 1) + '/' + currentStageDef.zones.length;
+      if (dom.pauseSub) {
+        dom.pauseSub.textContent = currentStageDef.shortName + ' · 战区 ' + (activeZoneIdx + 1) + ' / ' + currentStageDef.zones.length + '，随时继续开跳！';
       }
       showModal(dom.pauseModal);
     } else if (mode === 'paused' && !forcePause) {
@@ -905,38 +903,40 @@
 
   function showHudForPlay() {
     if (dom.topHud) dom.topHud.classList.remove('hidden');
-    if (dom.desktopKeyBar) dom.desktopKeyBar.classList.toggle('hidden', isTouchMode);
+    if (dom.desktopSkillBar) dom.desktopSkillBar.classList.toggle('hidden', isTouchMode);
     if (dom.touchControls) dom.touchControls.classList.toggle('hidden', !isTouchMode);
   }
 
   function hideHudForModal() {
     if (dom.topHud) dom.topHud.classList.add('hidden');
-    if (dom.desktopKeyBar) dom.desktopKeyBar.classList.add('hidden');
+    if (dom.desktopSkillBar) dom.desktopSkillBar.classList.add('hidden');
     if (dom.touchControls) dom.touchControls.classList.add('hidden');
     if (dom.goBanner) dom.goBanner.classList.add('hidden');
     if (dom.rapBanner) dom.rapBanner.classList.add('hidden');
     if (dom.comboBadge) dom.comboBadge.classList.add('hidden');
-    if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
+    if (dom.waveBanner) dom.waveBanner.classList.add('hidden');
+    if (dom.pickupToast) dom.pickupToast.classList.add('hidden');
   }
 
-  function showAlertBanner(badge, title, sub) {
-    if (!dom.alertBanner) return;
-    if (dom.alertBadge) dom.alertBadge.textContent = badge || 'WARNING';
-    if (dom.alertTitle) dom.alertTitle.textContent = title || '';
-    if (dom.alertSub) dom.alertSub.textContent = sub || '';
-    dom.alertBanner.classList.remove('hidden');
+  function showWaveBanner(badge, title, sub) {
+    if (!dom.waveBanner) return;
+    if (dom.waveBannerBadge) dom.waveBannerBadge.textContent = badge || 'WARNING';
+    if (dom.waveBannerTitle) dom.waveBannerTitle.textContent = title || '';
+    if (dom.waveBannerSub) dom.waveBannerSub.textContent = sub || '';
+    dom.waveBanner.classList.remove('hidden');
     alertTimer = 2.6;
   }
 
-  function updateZonePipsUI() {
+  function updateZoneProgressUI(aliveCount) {
     var total = currentStageDef ? currentStageDef.zones.length : 3;
-    if (dom.hudZoneText) dom.hudZoneText.textContent = '战区 ' + (activeZoneIdx + 1) + '/' + total;
-    if (dom.hudZonePips) {
-      var pips = dom.hudZonePips.querySelectorAll('.zone-pip');
-      for (var i = 0; i < pips.length; i++) {
-        pips[i].classList.toggle('done', i < activeZoneIdx);
-        pips[i].classList.toggle('active', i === activeZoneIdx);
-      }
+    if (dom.hudZoneLabel) dom.hudZoneLabel.textContent = '战区 ' + (activeZoneIdx + 1) + ' / ' + total;
+    if (dom.hudRemainLabel && typeof aliveCount === 'number') {
+      dom.hudRemainLabel.textContent = '剩余敌军 ' + aliveCount;
+    }
+    if (dom.hudStageProgressBar && state && state.player && currentStageDef) {
+      var stageLen = Math.max(960, currentStageDef.length || 2640);
+      var pct = clamp((state.player.x / (stageLen - 180)) * 100, 0, 100);
+      dom.hudStageProgressBar.style.width = pct.toFixed(1) + '%';
     }
   }
 
@@ -956,24 +956,47 @@
     var qiPct = p.rapActive
       ? clamp((p.rapTimer / Math.max(0.1, p.rapMaxDuration || 9)) * 100, 0, 100)
       : clamp((p.qi / Math.max(1, p.maxQi || 100)) * 100, 0, 100);
-    if (dom.hudRapBar) dom.hudRapBar.style.width = qiPct.toFixed(1) + '%';
-    if (dom.hudRapText) dom.hudRapText.textContent = p.rapActive ? (p.rapTimer.toFixed(1) + 's') : (Math.floor(p.qi) + '/100');
+    var isRapReady = !p.rapActive && p.qi >= 100 && p.rapCd <= 0;
+    if (dom.hudQiBar) dom.hudQiBar.style.width = qiPct.toFixed(1) + '%';
+    if (dom.hudQiText) dom.hudQiText.textContent = p.rapActive ? (p.rapTimer.toFixed(1) + 's') : (Math.floor(p.qi) + '%');
+    if (dom.hudQiRow) {
+      dom.hudQiRow.classList.toggle('rap-ready', isRapReady);
+      dom.hudQiRow.classList.toggle('rap-active', !!p.rapActive);
+      dom.hudQiRow.classList.toggle('rap-cooling', !p.rapActive && p.rapCd > 0.1);
+    }
     if (dom.hudRapCd) {
-      var showCd = !p.rapActive && p.rapCd > 0.1;
-      dom.hudRapCd.classList.toggle('hidden', !showCd);
-      if (showCd) dom.hudRapCd.textContent = 'CD ' + Math.ceil(p.rapCd) + 's';
+      if (p.rapActive) {
+        dom.hudRapCd.textContent = '觉醒中';
+      } else if (p.rapCd > 0.1) {
+        dom.hudRapCd.textContent = 'CD ' + Math.ceil(p.rapCd) + 's';
+      } else if (p.qi >= 100) {
+        dom.hudRapCd.textContent = '就绪!';
+      } else {
+        dom.hudRapCd.textContent = '蓄力';
+      }
     }
-    if (dom.hudRapActiveTag) dom.hudRapActiveTag.classList.toggle('hidden', !p.rapActive);
+    if (dom.hudRapCrown) dom.hudRapCrown.classList.toggle('hidden', !p.rapActive);
     if (dom.rapBanner) dom.rapBanner.classList.toggle('hidden', !p.rapActive);
-    if (dom.rapVignette) dom.rapVignette.classList.toggle('active', !!p.rapActive);
-    if (dom.damageVignette) dom.damageVignette.classList.toggle('active', p.hitFlash > 0.05);
 
-    // 触控 Rap & 唱按钮动态反馈
-    if (dom.touchRapFill) dom.touchRapFill.style.height = qiPct.toFixed(1) + '%';
-    if (dom.touchRapSub) {
-      dom.touchRapSub.textContent = p.rapActive ? '大笑中!' : (p.rapCd > 0.1 ? ('CD ' + Math.ceil(p.rapCd) + 's') : (p.qi >= 100 ? '就绪!' : Math.floor(qiPct) + '%'));
+    // 触控 Rap / 唱 / 跃 按钮动态反馈
+    if (dom.touchRapBadge) {
+      dom.touchRapBadge.textContent = p.rapActive ? (p.rapTimer.toFixed(1) + 's') : (p.rapCd > 0.1 ? ('CD ' + Math.ceil(p.rapCd) + 's') : (p.qi >= 100 ? '就绪!' : Math.floor(qiPct) + '%'));
     }
-    if (dom.btnTouchRap) dom.btnTouchRap.classList.toggle('ready', !p.rapActive && p.qi >= 100 && p.rapCd <= 0);
+    if (dom.btnTouchRap) dom.btnTouchRap.classList.toggle('rap-ready', isRapReady);
+
+    var nearDessert = findNearbyDessertItem();
+    if (dom.pickupToast) {
+      dom.pickupToast.classList.toggle('hidden', !nearDessert || mode !== 'playing');
+      if (nearDessert && dom.pickupToastName) {
+        dom.pickupToastName.textContent = nearDessert.label || '甜品';
+      }
+    }
+    if (dom.btnTouchLeap) {
+      dom.btnTouchLeap.classList.toggle('can-pickup', !!nearDessert);
+    }
+    if (dom.touchLeapLabel) {
+      dom.touchLeapLabel.textContent = nearDessert ? '拾取' : '跃';
+    }
 
     // 当前手持甜品槽
     var wId = p.weaponId || 'bare_hum';
@@ -983,31 +1006,33 @@
       if (dom.hudDessertName) dom.hudDessertName.textContent = meta.name;
       if (dom.hudDessertTier) dom.hudDessertTier.textContent = meta.tier;
       if (dom.hudDessertIcon) dom.hudDessertIcon.textContent = meta.emoji;
+      if (dom.touchSingIcon) dom.touchSingIcon.textContent = meta.emoji;
       if (dom.hudDessertSlot) {
         dom.hudDessertSlot.className = 'dessert-slot rarity-' + meta.rarity;
-      }
-      if (dom.touchSingSub) dom.touchSingSub.textContent = meta.name;
-      if (Renderer && dom.hudDessertCanvas) {
-        Renderer.drawHudDessertIcon(dom.hudDessertCanvas, wId);
-        if (dom.hudDessertIcon) dom.hudDessertIcon.style.display = 'none';
       }
     }
     var durPct = (wId === 'bare_hum' || p.rapActive) ? 100 : clamp((p.weaponDurability / Math.max(1, p.weaponMaxDurability || 1)) * 100, 0, 100);
     if (dom.hudDessertDurBar) dom.hudDessertDurBar.style.width = durPct.toFixed(1) + '%';
     if (dom.hudDessertDurText) dom.hudDessertDurText.textContent = wId === 'bare_hum' ? '∞' : (p.rapActive ? 'FREE' : (p.weaponDurability + '/' + p.weaponMaxDurability));
     if (dom.touchSingDur) {
-      dom.touchSingDur.classList.toggle('hidden', wId === 'bare_hum');
-      dom.touchSingDur.textContent = p.rapActive ? '∞' : String(p.weaponDurability || 0);
+      dom.touchSingDur.textContent = wId === 'bare_hum' ? '干唱' : (p.rapActive ? '∞' : (p.weaponDurability + '次'));
     }
 
     // 分数与连击
     if (dom.hudScore) dom.hudScore.textContent = String(state.score || 0);
     var showCombo = (state.combo || 0) >= 2;
-    if (dom.hudComboPill) dom.hudComboPill.classList.toggle('hidden', !showCombo);
-    if (dom.hudCombo) dom.hudCombo.textContent = String(state.combo || 0);
+    if (dom.hudComboMini) dom.hudComboMini.classList.toggle('hidden', !showCombo);
+    if (dom.hudComboMiniNum) dom.hudComboMiniNum.textContent = String(state.combo || 0);
     if (dom.comboBadge) dom.comboBadge.classList.toggle('hidden', !showCombo || mode !== 'playing');
     if (dom.comboNum) dom.comboNum.textContent = String(state.combo || 0);
     if (dom.goBanner) dom.goBanner.classList.toggle('hidden', !state.showGoCue || mode !== 'playing');
+
+    // 战区进度与剩余敌军数
+    var aliveEnemies = 0;
+    for (var ei = 0; ei < state.enemies.length; ei++) {
+      if (state.enemies[ei] && !state.enemies[ei].dead) aliveEnemies += 1;
+    }
+    updateZoneProgressUI(aliveEnemies);
 
     // Boss 多管血条
     var boss = global.QuestEnemies ? global.QuestEnemies.getActiveBoss(state) : null;
@@ -1019,9 +1044,15 @@
         var curBarIdx = Math.min(bars - 1, Math.floor(Math.max(0, boss.hp - 0.01) / perBar));
         var curBarPct = clamp(((boss.hp - curBarIdx * perBar) / perBar) * 100, 0, 100);
         delayedBossPct += (curBarPct - delayedBossPct) * Math.min(1, (dt || 0.016) * 7);
-        if (dom.bossName) dom.bossName.textContent = boss.name;
-        if (dom.bossPhaseBadge) dom.bossPhaseBadge.textContent = boss.phase >= 2 ? 'P2 失重' : (boss.isBoss ? 'BOSS' : 'MINI');
-        if (dom.bossBarsLeft) dom.bossBarsLeft.textContent = '×' + (curBarIdx + 1);
+        if (dom.bossName) dom.bossName.textContent = boss.name + (bars > 1 ? (' ×' + (curBarIdx + 1)) : '');
+        if (dom.bossPhaseTag) {
+          dom.bossPhaseTag.textContent = boss.phase >= 2 ? 'P2 失重' : (boss.isBoss ? 'BOSS' : 'MINI');
+          dom.bossPhaseTag.classList.toggle('phase-2', boss.phase >= 2);
+        }
+        if (dom.bossHpText) {
+          var totalPct = Math.ceil((Math.max(0, boss.hp) / Math.max(1, boss.maxHp)) * 100);
+          dom.bossHpText.textContent = totalPct + '%';
+        }
         if (dom.bossCurFill) dom.bossCurFill.style.width = curBarPct.toFixed(1) + '%';
         if (dom.bossDelayedFill) dom.bossDelayedFill.style.width = Math.max(curBarPct, delayedBossPct).toFixed(1) + '%';
         if (dom.bossUnderFill) dom.bossUnderFill.style.width = curBarIdx > 0 ? '100%' : '0%';
@@ -1031,15 +1062,15 @@
 
     // 头像小画布低频刷新（省电）
     hudPortraitTick -= (dt || 0.016);
-    if (hudPortraitTick <= 0 && Renderer && dom.hudPortraitCanvas) {
+    if (hudPortraitTick <= 0 && Renderer && dom.hudAvatarCanvas) {
       hudPortraitTick = 0.12;
-      Renderer.drawHudPortrait(dom.hudPortraitCanvas, state);
-      if (dom.hudPortraitFallback) dom.hudPortraitFallback.style.display = 'none';
+      Renderer.drawHudPortrait(dom.hudAvatarCanvas, state);
+      if (dom.hudAvatar) dom.hudAvatar.classList.add('has-canvas');
     }
 
     if (alertTimer > 0) {
       alertTimer -= (dt || 0.016);
-      if (alertTimer <= 0 && dom.alertBanner) dom.alertBanner.classList.add('hidden');
+      if (alertTimer <= 0 && dom.waveBanner) dom.waveBanner.classList.add('hidden');
     }
   }
 
@@ -1269,7 +1300,7 @@
       if (code === 'KeyJ') doDance();
       else if (code === 'KeyK') doSing();
       else if (code === 'KeyL' || code === 'KeyU' || code === 'KeyR') doRap();
-      else if (code === 'Space') doJump(false);
+      else if (code === 'Space' || code === 'KeyI') doJump(true);
       else if (code === 'KeyE') tryPickupOrSwap();
     });
 
@@ -1326,13 +1357,13 @@
         joy.axisX = 0;
         joy.axisY = 0;
         try { dom.joystickZone.setPointerCapture(ev.pointerId); } catch (e) {}
-        if (dom.touchJoystick) {
+        if (dom.touchJoystick && dom.joystickBase) {
           var rect = dom.stageFrame ? dom.stageFrame.getBoundingClientRect() : { left: 0, top: 0 };
-          dom.touchJoystick.style.left = (ev.clientX - rect.left) + 'px';
-          dom.touchJoystick.style.top = (ev.clientY - rect.top) + 'px';
+          dom.joystickBase.style.left = (ev.clientX - rect.left) + 'px';
+          dom.joystickBase.style.top = (ev.clientY - rect.top) + 'px';
           dom.touchJoystick.classList.remove('hidden');
         }
-        if (dom.joystickKnob) dom.joystickKnob.style.transform = 'translate(-50%, -50%)';
+        if (dom.joystickKnob) dom.joystickKnob.style.transform = 'translate(0px, 0px)';
       });
 
       dom.joystickZone.addEventListener('pointermove', function (ev) {
@@ -1348,7 +1379,7 @@
         joy.axisX = dist > 7 ? (kx / MAX_R) : 0;
         joy.axisY = dist > 7 ? (ky / MAX_R) : 0;
         if (dom.joystickKnob) {
-          dom.joystickKnob.style.transform = 'translate(calc(-50% + ' + kx.toFixed(1) + 'px), calc(-50% + ' + ky.toFixed(1) + 'px))';
+          dom.joystickKnob.style.transform = 'translate(' + kx.toFixed(1) + 'px, ' + ky.toFixed(1) + 'px)';
         }
       });
 
@@ -1383,15 +1414,16 @@
     bindTouchBtn(dom.btnTouchDance, doDance);
     bindTouchBtn(dom.btnTouchSing, doSing);
     bindTouchBtn(dom.btnTouchRap, doRap);
-    bindTouchBtn(dom.btnTouchJump, function () { doJump(true); });
+    bindTouchBtn(dom.btnTouchLeap, function () { doJump(true); });
   }
 
   function toggleMuteUI() {
     var muted = false;
-    if (global.QuestAudio && typeof global.QuestAudio.toggleMute === 'function') {
-      muted = global.QuestAudio.toggleMute();
+    if (global.QuestAudio && typeof global.QuestAudio.toggleMuted === 'function') {
+      muted = global.QuestAudio.toggleMuted();
     }
     if (dom.btnMute) dom.btnMute.textContent = muted ? '🔇' : '🔊';
+    if (dom.btnPauseMute) dom.btnPauseMute.textContent = muted ? '🔇 音效：关' : '🔊 音效：开';
   }
 
   function openLeaderboard() {
@@ -1403,8 +1435,8 @@
 
   function bindUIButtons() {
     // 选关卡片切换：立刻切换背后实时街景演示！
-    if (dom.stageList) {
-      dom.stageList.addEventListener('click', function (ev) {
+    if (dom.stageCards) {
+      dom.stageCards.addEventListener('click', function (ev) {
         var card = ev.target && ev.target.closest ? ev.target.closest('.stage-card') : null;
         if (!card) return;
         var idx = Number(card.getAttribute('data-stage')) || 0;
@@ -1416,19 +1448,20 @@
     if (dom.btnStartGame) dom.btnStartGame.addEventListener('click', function () { startStage(selectedStageIdx); });
     if (dom.btnStartBoard) dom.btnStartBoard.addEventListener('click', openLeaderboard);
     if (dom.btnMute) dom.btnMute.addEventListener('click', toggleMuteUI);
+    if (dom.btnPauseMute) dom.btnPauseMute.addEventListener('click', toggleMuteUI);
     if (dom.btnPause) dom.btnPause.addEventListener('click', function () { togglePause(); });
     if (dom.btnResume) dom.btnResume.addEventListener('click', function () { togglePause(false); });
     if (dom.btnRestartStage) dom.btnRestartStage.addEventListener('click', function () { startStage(selectedStageIdx); });
-    if (dom.btnPauseStart) dom.btnPauseStart.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
+    if (dom.btnBackTitle) dom.btnBackTitle.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
 
     if (dom.btnNextStage) {
       dom.btnNextStage.addEventListener('click', function () {
         startStage(Math.min(BUILTIN_STAGES.length - 1, selectedStageIdx + 1));
       });
     }
-    if (dom.btnRetryStage) dom.btnRetryStage.addEventListener('click', function () { startStage(selectedStageIdx); });
-    if (dom.btnEndBoard) dom.btnEndBoard.addEventListener('click', openLeaderboard);
-    if (dom.btnEndStart) dom.btnEndStart.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
+    if (dom.btnReplayStage) dom.btnReplayStage.addEventListener('click', function () { startStage(selectedStageIdx); });
+    if (dom.btnBoardEnd) dom.btnBoardEnd.addEventListener('click', openLeaderboard);
+    if (dom.btnEndTitle) dom.btnEndTitle.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
   }
 
   // =========================================================================
@@ -1442,75 +1475,76 @@
 
     dom = {
       stageFrame: $('stageFrame'),
-      damageVignette: $('damageVignette'),
-      rapVignette: $('rapVignette'),
       topHud: $('topHud'),
-      hudPortraitCanvas: $('hudPortraitCanvas'),
-      hudPortraitFallback: $('hudPortraitFallback'),
-      hudRapActiveTag: $('hudRapActiveTag'),
+      hudAvatar: $('hudAvatar'),
+      hudAvatarCanvas: $('hudAvatarCanvas'),
+      hudRapCrown: $('hudRapCrown'),
       hudHpDelayed: $('hudHpDelayed'),
       hudHpBar: $('hudHpBar'),
       hudHpText: $('hudHpText'),
-      hudRapBar: $('hudRapBar'),
-      hudRapText: $('hudRapText'),
+      hudQiRow: $('hudQiRow'),
+      hudQiBar: $('hudQiBar'),
+      hudQiText: $('hudQiText'),
       hudRapCd: $('hudRapCd'),
       hudDessertSlot: $('hudDessertSlot'),
-      hudDessertCanvas: $('hudDessertCanvas'),
       hudDessertIcon: $('hudDessertIcon'),
       hudDessertName: $('hudDessertName'),
       hudDessertTier: $('hudDessertTier'),
       hudDessertDurBar: $('hudDessertDurBar'),
       hudDessertDurText: $('hudDessertDurText'),
       hudStageName: $('hudStageName'),
-      hudZoneText: $('hudZoneText'),
-      hudZonePips: $('hudZonePips'),
+      hudZoneLabel: $('hudZoneLabel'),
+      hudRemainLabel: $('hudRemainLabel'),
+      hudStageProgressBar: $('hudStageProgressBar'),
       bossHud: $('bossHud'),
-      bossPhaseBadge: $('bossPhaseBadge'),
+      bossPhaseTag: $('bossPhaseTag'),
       bossName: $('bossName'),
-      bossBarsLeft: $('bossBarsLeft'),
+      bossHpText: $('bossHpText'),
       bossUnderFill: $('bossUnderFill'),
       bossDelayedFill: $('bossDelayedFill'),
       bossCurFill: $('bossCurFill'),
       bossPhaseDivider: $('bossPhaseDivider'),
       hudScore: $('hudScore'),
-      hudComboPill: $('hudComboPill'),
-      hudCombo: $('hudCombo'),
+      hudComboMini: $('hudComboMini'),
+      hudComboMiniNum: $('hudComboMiniNum'),
       btnMute: $('btnMute'),
       btnPause: $('btnPause'),
       goBanner: $('goBanner'),
       comboBadge: $('comboBadge'),
       comboNum: $('comboNum'),
       rapBanner: $('rapBanner'),
-      alertBanner: $('alertBanner'),
-      alertBadge: $('alertBadge'),
-      alertTitle: $('alertTitle'),
-      alertSub: $('alertSub'),
-      desktopKeyBar: $('desktopKeyBar'),
+      waveBanner: $('waveBanner'),
+      waveBannerBadge: $('waveBannerBadge'),
+      waveBannerTitle: $('waveBannerTitle'),
+      waveBannerSub: $('waveBannerSub'),
+      pickupToast: $('pickupToast'),
+      pickupToastName: $('pickupToastName'),
+      desktopSkillBar: $('desktopSkillBar'),
       touchControls: $('touchControls'),
       joystickZone: $('joystickZone'),
       touchJoystick: $('touchJoystick'),
       joystickBase: $('joystickBase'),
       joystickKnob: $('joystickKnob'),
       btnTouchRap: $('btnTouchRap'),
-      touchRapFill: $('touchRapFill'),
-      touchRapSub: $('touchRapSub'),
+      touchRapBadge: $('touchRapBadge'),
       btnTouchSing: $('btnTouchSing'),
+      touchSingIcon: $('touchSingIcon'),
       touchSingDur: $('touchSingDur'),
-      touchSingSub: $('touchSingSub'),
-      btnTouchJump: $('btnTouchJump'),
+      btnTouchLeap: $('btnTouchLeap'),
+      touchLeapLabel: $('touchLeapLabel'),
       btnTouchDance: $('btnTouchDance'),
       startModal: $('startModal'),
       startBestScore: $('startBestScore'),
-      startBestCombo: $('startBestCombo'),
       startClearedCount: $('startClearedCount'),
-      stageList: $('stageList'),
+      stageCards: $('stageCards'),
       btnStartGame: $('btnStartGame'),
       btnStartBoard: $('btnStartBoard'),
       pauseModal: $('pauseModal'),
-      pauseStageInfo: $('pauseStageInfo'),
+      pauseSub: $('pauseSub'),
       btnResume: $('btnResume'),
       btnRestartStage: $('btnRestartStage'),
-      btnPauseStart: $('btnPauseStart'),
+      btnPauseMute: $('btnPauseMute'),
+      btnBackTitle: $('btnBackTitle'),
       endModal: $('endModal'),
       endBadge: $('endBadge'),
       endTitle: $('endTitle'),
@@ -1518,11 +1552,12 @@
       endScore: $('endScore'),
       endCombo: $('endCombo'),
       endTime: $('endTime'),
+      endStageName: $('endStageName'),
       endGrade: $('endGrade'),
       btnNextStage: $('btnNextStage'),
-      btnRetryStage: $('btnRetryStage'),
-      btnEndBoard: $('btnEndBoard'),
-      btnEndStart: $('btnEndStart')
+      btnReplayStage: $('btnReplayStage'),
+      btnBoardEnd: $('btnBoardEnd'),
+      btnEndTitle: $('btnEndTitle')
     };
 
     resizeCanvas();

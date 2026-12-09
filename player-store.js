@@ -4,8 +4,27 @@
   var UID_STORAGE_KEY = 'playroom_player_uid_v1';
   var UID_COOKIE_KEY = 'playroom_uid_v1';
   var NICK_STORAGE_KEY = 'playroom_player_nick_v1';
-  var BOARD_STORAGE_KEY = 'playroom_leaderboards_v1';
+  // 升级为 v2 新赛季存储键：自动隔离旧版低难度本地高分，仅记录新赛季成绩（玩家 UID 与昵称保留）
+  var BOARD_STORAGE_KEY = 'playroom_leaderboards_v2';
   var TOP_LIMIT = 10;
+
+  // -------------------- Supabase 云端排行榜配置 --------------------
+  var SUPABASE_REST_URL = 'https://gippgiqmwrhoeizcloow.supabase.co/rest/v1/leaderboard';
+  var SUPABASE_KEY = 'sb_publishable_gmZq4XOMTVtM2QhmC54wDQ_jq0rZjDs';
+  var CLOUD_TIMEOUT_MS = 4500;
+  var CLOUD_BOARDS_STORAGE_KEY = 'playroom_cloud_boards_v2';
+  var CLOUD_MY_IDS_STORAGE_KEY = 'playroom_cloud_my_ids_v2';
+  var CLOUD_SYNCED_RUNS_KEY = 'playroom_cloud_synced_runs_v2';
+  var PENDING_UPLOADS_KEY = 'playroom_pending_uploads_v2';
+
+  var cloudStatus = {
+    online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    syncing: false,
+    lastSyncAt: 0
+  };
+  var boardListeners = [];
+  var isFlushingQueue = false;
+  var modalCurrentGameId = null;
 
   function safeStr(v, fallback) {
     if (v === null || v === undefined) return fallback || '--';
@@ -28,6 +47,18 @@
     return m > 0 ? (m + '分' + (r < 10 ? '0' : '') + r + '秒') : (r + '秒');
   }
 
+  function renderCloudColumn(e, colIdx) {
+    var raw = safeStr(e && (e.badge || (e.meta && e.meta.badge)), '');
+    if (!raw || raw === '--') {
+      return colIdx === 0 ? '🌐 全服榜' : '--';
+    }
+    var parts = raw.split(' · ');
+    if (parts.length >= 2) {
+      return colIdx === 0 ? parts[0] : parts.slice(1).join(' · ');
+    }
+    return colIdx === 0 ? raw : '🌐 全服榜';
+  }
+
   var LEADERBOARD_GAMES = [
     {
       id: 'tank-trouble',
@@ -40,8 +71,12 @@
       enabled: true,
       description: '统计经典模式胜场/连胜与合作打 Boss 通关用时、输出伤害。',
       columns: [
-        { label: '模式/连胜', render: function (e) { return safeStr(e.meta && e.meta.modeLabel, '经典竞技'); } },
+        { label: '模式/连胜', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          return safeStr(e.meta && e.meta.modeLabel, '经典竞技');
+        } },
         { label: '输出/用时', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
           var dmg = safeNum(e.meta && e.meta.damage, 0);
           var t = safeNum(e.meta && e.meta.clearTime, 0);
           if (dmg > 0) return dmg + ' DMG' + (t > 0 ? (' / ' + formatDuration(t)) : '');
@@ -61,6 +96,7 @@
       description: '记录割草试炼积分、存活/速通耗时与击杀数。',
       columns: [
         { label: '存活/速通', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var t = safeNum((e.meta && e.meta.timeSec) || e.timeSec, 0);
           var base = t > 0 ? formatDuration(t) : '--';
           if (e.meta && (e.meta.naichongDefeated || e.meta.badge === '🐛弑神')) {
@@ -71,7 +107,10 @@
           }
           return base;
         } },
-        { label: '击杀数', render: function (e) { return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只'; } }
+        { label: '击杀数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只';
+        } }
       ]
     },
     {
@@ -86,12 +125,16 @@
       description: '记录噩梦试炼积分、存活时间、结局与击杀数。',
       columns: [
         { label: '存活 / 结局', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var meta = e.meta || {};
           var time = safeNum(meta.timeSec || e.timeSec, 0);
           var badge = meta.naichongDefeated ? '🌌噩梦弑神' : (meta.trueEnding ? '🔥噩梦三兄弟' : '');
           return (badge ? badge + ' · ' : '') + (time > 0 ? formatDuration(time) : '--');
         } },
-        { label: '击杀数', render: function (e) { return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只'; } }
+        { label: '击杀数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只';
+        } }
       ]
     },
     {
@@ -105,8 +148,14 @@
       enabled: true,
       description: '统计 7 大主题关卡最高闯关总分、到达进度与用时。',
       columns: [
-        { label: '通关进度', render: function (e) { return safeStr(e.meta && e.meta.stage, '1-1 阳光草地'); } },
-        { label: '挑战用时', render: function (e) { return formatDuration(e.meta && e.meta.clearTime); } }
+        { label: '通关进度', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          return safeStr(e.meta && e.meta.stage, '1-1 阳光草地');
+        } },
+        { label: '挑战用时', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return formatDuration(e.meta && e.meta.clearTime);
+        } }
       ]
     },
     {
@@ -120,8 +169,14 @@
       enabled: true,
       description: '统计前 10 次最远奔跑纪录，附最高奶蛙阵容数与珍珠收集数。',
       columns: [
-        { label: '最高奶蛙数', render: function (e) { return Math.max(1, Math.floor(safeNum(e.maxSwarm || (e.meta && e.meta.maxSwarm), 1))) + ' 只'; } },
-        { label: '收集珍珠', render: function (e) { return Math.max(0, Math.floor(safeNum(e.pearls || (e.meta && e.meta.pearls), 0))) + ' 颗'; } }
+        { label: '最高奶蛙数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          return Math.max(1, Math.floor(safeNum(e.maxSwarm || (e.meta && e.meta.maxSwarm), 1))) + ' 只';
+        } },
+        { label: '收集珍珠', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return Math.max(0, Math.floor(safeNum(e.pearls || (e.meta && e.meta.pearls), 0))) + ' 颗';
+        } }
       ]
     },
     {
@@ -135,8 +190,16 @@
       enabled: true,
       description: '记录互动爆笑最高分贝、持续狂笑时长与综合爆笑评分。',
       columns: [
-        { label: '最高分贝', render: function (e) { var d = safeNum(e.meta && e.meta.maxDb, 0); return d > 0 ? (d + ' dB') : '--'; } },
-        { label: '狂笑时长', render: function (e) { var t = safeNum(e.meta && e.meta.laughSec, 0); return t > 0 ? (t.toFixed(1) + 's') : '--'; } }
+        { label: '最高分贝', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          var d = safeNum(e.meta && e.meta.maxDb, 0);
+          return d > 0 ? (d + ' dB') : '--';
+        } },
+        { label: '狂笑时长', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          var t = safeNum(e.meta && e.meta.laughSec, 0);
+          return t > 0 ? (t.toFixed(1) + 's') : '--';
+        } }
       ]
     },
     {
@@ -150,8 +213,12 @@
       enabled: true,
       description: '统计 3 分钟争霸赛与无尽吞噬模式的最大长度、击杀数与总得分。',
       columns: [
-        { label: '模式', render: function (e) { return safeStr(e.meta && e.meta.mode, '3分钟争霸'); } },
+        { label: '模式', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          return safeStr(e.meta && e.meta.mode, '3分钟争霸');
+        } },
         { label: '长度 / 击杀', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
           var len = Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxLength, 0)));
           var k = Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0)));
           return len + ' 节 · ' + k + ' 杀';
@@ -169,8 +236,14 @@
       enabled: true,
       description: '统计 4 大关卡及无尽周目的最高作战得分与击落数。',
       columns: [
-        { label: '关卡/波次', render: function (e) { return safeStr(e.meta && e.meta.stage, '1关'); } },
-        { label: '击落敌机', render: function (e) { return Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0))) + ' 架'; } }
+        { label: '关卡/波次', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          return safeStr(e.meta && e.meta.stage, '1关');
+        } },
+        { label: '击落敌机', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0))) + ' 架';
+        } }
       ]
     },
     {
@@ -185,18 +258,22 @@
       description: '统计战役星级、最快通关耗时与自由对战连胜纪录。',
       columns: [
         { label: '关卡/星级', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var st = safeStr(e.meta && e.meta.stage, '战役');
           var stars = Math.max(0, Math.floor(safeNum(e.meta && e.meta.stars, 0)));
           var streak = Math.max(0, Math.floor(safeNum(e.meta && e.meta.streak, 0)));
           return st + (stars > 0 ? (' · ' + stars + '★') : '') + (streak > 0 ? (' · ' + streak + '连胜') : '');
         } },
-        { label: '通关用时', render: function (e) { return formatDuration(e.meta && e.meta.clearTime); } }
+        { label: '通关用时', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          return formatDuration(e.meta && e.meta.clearTime);
+        } }
       ]
     },
     {
       id: 'naiwa-quest',
       title: '闯关吧奶蛙',
-      boardTitle: '凌霄西游战神榜 · TOP 10',
+      boardTitle: '甜品街机大乱斗榜 · TOP 10',
       metricLabel: '巅峰评分',
       unit: '分',
       coverImage: './games/naiwa-quest/cover.svg',
@@ -205,11 +282,13 @@
       description: '统计最高通关关卡、评级、最高连击数与总战力。',
       columns: [
         { label: '关卡 & 评级', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var st = safeStr(e.meta && e.meta.stage, '1关');
           var gr = safeStr(e.meta && e.meta.grade, 'A');
           return st + ' (' + gr + '级)';
         } },
         { label: '连击 / 战力', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
           var c = Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCombo, 0)));
           var p = Math.max(0, Math.floor(safeNum(e.meta && e.meta.power, 0)));
           return c + ' 连击 · 战力' + p;
@@ -228,12 +307,14 @@
       description: '统计 10 轮守卫战最高总分、通关轮数与击杀战绩。',
       columns: [
         { label: '通关轮数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var meta = e.meta || {};
           if (meta.cleared) return '👑10/10 全通关';
           var w = Math.max(1, Math.min(10, Math.floor(safeNum(meta.wave, 1))));
           return '第 ' + w + ' / 10 轮';
         } },
         { label: '等级 / 击杀', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
           var meta = e.meta || {};
           var lv = Math.max(1, Math.floor(safeNum(meta.level, 1)));
           var k = Math.max(0, Math.floor(safeNum(meta.kills, 0)));
@@ -253,6 +334,7 @@
       description: '统计 7 大关卡累计通关关数、总用时、星级与最高连击。',
       columns: [
         { label: '通关关数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
           var meta = e.meta || {};
           var cl = Math.max(0, Math.floor(safeNum(meta.clearedLevels || meta.level, 0)));
           var stars = Math.max(0, Math.floor(safeNum(meta.totalStars, 0)));
@@ -260,6 +342,7 @@
           return stars > 0 ? (prefix + ' · ' + stars + '★') : prefix;
         } },
         { label: '总用时 / 连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
           var meta = e.meta || {};
           var t = safeNum(meta.totalTimeSec || meta.clearTimeSec, 0);
           var c = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
@@ -306,6 +389,23 @@
       }
     } catch (e) {}
     return false;
+  }
+
+  function readJsonStorage(key, fallback) {
+    try {
+      var raw = readStorage(key);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      return parsed !== null && parsed !== undefined ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeJsonStorage(key, val) {
+    try {
+      writeStorage(key, JSON.stringify(val));
+    } catch (e) {}
   }
 
   function generateUniqueUid() {
@@ -364,7 +464,361 @@
     return clean;
   }
 
-  // -------------------- 多游戏 Top 10 排行榜存取 --------------------
+  // -------------------- Supabase REST API 请求与数据同步 --------------------
+  function buildSupabaseHeaders(extra) {
+    var h = {
+      'apikey': SUPABASE_KEY,
+      'Content-Type': 'application/json'
+    };
+    if (SUPABASE_KEY.indexOf('eyJ') === 0) {
+      h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+    }
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) {
+          h[k] = extra[k];
+        }
+      }
+    }
+    return h;
+  }
+
+  function fetchWithTimeout(url, options) {
+    if (typeof fetch !== 'function') {
+      return Promise.reject(new Error('fetch unavailable'));
+    }
+    var opts = options || {};
+    if (typeof AbortController === 'function') {
+      var controller = new AbortController();
+      var timer = setTimeout(function () {
+        try { controller.abort(); } catch (e) {}
+      }, CLOUD_TIMEOUT_MS);
+      opts.signal = controller.signal;
+      return fetch(url, opts).finally(function () {
+        clearTimeout(timer);
+      });
+    }
+    return fetch(url, opts);
+  }
+
+  function buildCloudBadge(gameId, meta) {
+    var m = meta || {};
+    var text = '';
+    if (gameId === 'naiwa-trial') {
+      var t1 = safeNum(m.timeSec, 0);
+      var tStr1 = t1 > 0 ? formatDuration(t1) : '';
+      if (m.naichongDefeated || m.badge === '🐛弑神') {
+        text = tStr1 ? ('🐛弑神 · ' + tStr1) : '🐛弑神';
+      } else if (m.trueEnding) {
+        text = tStr1 ? ('👑真结局 · ' + tStr1) : '👑真结局';
+      } else if (tStr1) {
+        text = tStr1;
+      }
+    } else if (gameId === 'naiwa-trial-nightmare') {
+      var t2 = safeNum(m.timeSec, 0);
+      var tStr2 = t2 > 0 ? formatDuration(t2) : '';
+      if (m.naichongDefeated) {
+        text = '🌌噩梦弑神';
+      } else if (m.trueEnding) {
+        text = '🔥噩梦三兄弟';
+      } else if (tStr2) {
+        text = tStr2;
+      }
+    } else if (gameId === 'naiwa-crisis') {
+      if (m.cleared) {
+        text = '👑10/10全通';
+      } else if (m.wave) {
+        text = '第' + Math.max(1, Math.min(10, Math.floor(safeNum(m.wave, 1)))) + '/10轮 · LV.' + Math.max(1, Math.floor(safeNum(m.level, 1)));
+      }
+    } else if (gameId === 'naiwa-puzzle') {
+      var cl = Math.max(0, Math.floor(safeNum(m.clearedLevels || m.level, 0)));
+      if (m.allCleared || cl >= 7) {
+        text = '👑7/7全通';
+      } else if (cl > 0) {
+        text = cl + '/7关' + (m.totalStars ? (' · ' + m.totalStars + '★') : '');
+      }
+    } else if (gameId === 'naigua-run') {
+      var sw = Math.max(1, Math.floor(safeNum(m.maxSwarm, 1)));
+      var pe = Math.max(0, Math.floor(safeNum(m.pearls, 0)));
+      text = sw + '只 · ' + pe + '珠';
+    } else if (gameId === 'laughing-naiwa') {
+      var db = Math.round(safeNum(m.maxDb, 0));
+      var ls = safeNum(m.laughSec, 0);
+      if (db > 0 || ls > 0) {
+        text = (db > 0 ? (db + 'dB · ') : '') + (ls > 0 ? (ls.toFixed(1) + 's') : '');
+      }
+    } else if (gameId === 'naiwa-snake') {
+      var len = Math.max(0, Math.floor(safeNum(m.maxLength, 0)));
+      var kl = Math.max(0, Math.floor(safeNum(m.kills, 0)));
+      if (len > 0 || kl > 0) text = len + '节 · ' + kl + '杀';
+    } else if (gameId === 'naiwa-quest') {
+      var qst = safeStr(m.stage, '');
+      var qgr = safeStr(m.grade, '');
+      if (qst && qst !== '--') text = qgr && qgr !== '--' ? (qst + '(' + qgr + '级)') : qst;
+    } else if (gameId === 'naiwa-mario' || gameId === 'naiwa-shooter' || gameId === 'naiwa-war') {
+      var st = safeStr(m.stage, '');
+      if (st && st !== '--') text = st;
+    } else if (gameId === 'tank-trouble') {
+      var ml = safeStr(m.modeLabel, '');
+      if (ml && ml !== '--') text = ml;
+    }
+    if (!text && m.badge) {
+      text = safeStr(m.badge, '');
+    }
+    if (text === '--') text = '';
+    return String(text).trim().slice(0, 20);
+  }
+
+  function getMyCloudIdSet() {
+    var arr = readJsonStorage(CLOUD_MY_IDS_STORAGE_KEY, []);
+    var map = {};
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length; i++) {
+        map[String(arr[i])] = true;
+      }
+    }
+    return map;
+  }
+
+  function recordMyCloudId(cloudId) {
+    if (cloudId === null || cloudId === undefined) return;
+    var idStr = String(cloudId);
+    var arr = readJsonStorage(CLOUD_MY_IDS_STORAGE_KEY, []);
+    if (!Array.isArray(arr)) arr = [];
+    if (arr.indexOf(idStr) === -1) {
+      arr.push(idStr);
+      if (arr.length > 300) arr = arr.slice(-300);
+      writeJsonStorage(CLOUD_MY_IDS_STORAGE_KEY, arr);
+    }
+  }
+
+  function getSyncedRunSet() {
+    var arr = readJsonStorage(CLOUD_SYNCED_RUNS_KEY, []);
+    var map = {};
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length; i++) {
+        map[String(arr[i])] = true;
+      }
+    }
+    return map;
+  }
+
+  function recordSyncedRunId(runId) {
+    if (!runId) return;
+    var rStr = String(runId);
+    var arr = readJsonStorage(CLOUD_SYNCED_RUNS_KEY, []);
+    if (!Array.isArray(arr)) arr = [];
+    if (arr.indexOf(rStr) === -1) {
+      arr.push(rStr);
+      if (arr.length > 300) arr = arr.slice(-300);
+      writeJsonStorage(CLOUD_SYNCED_RUNS_KEY, arr);
+    }
+  }
+
+  function normalizeCloudRow(row, myCloudIds, myUid) {
+    if (!row || typeof row !== 'object') return null;
+    var cid = row.id !== undefined && row.id !== null ? String(row.id) : '';
+    var score = Math.max(0, Math.floor(safeNum(row.score, 0)));
+    if (score <= 0) return null;
+    var isMine = !!(cid && myCloudIds[cid]);
+    var badgeStr = safeStr(row.badge, '');
+    if (badgeStr === '--') badgeStr = '';
+    var ts = row.created_at ? new Date(row.created_at).getTime() : Date.now();
+    if (!isFinite(ts) || isNaN(ts)) ts = Date.now();
+    return {
+      runId: cid ? ('cloud_' + cid) : ('cloud_' + score + '_' + ts),
+      cloudId: cid,
+      uid: isMine ? myUid : (cid ? ('cloud_' + cid) : 'cloud_guest'),
+      nickname: safeStr(row.nickname, '奶蛙玩家').slice(0, 16),
+      score: score,
+      badge: badgeStr,
+      isCloud: true,
+      isMe: isMine,
+      meta: { badge: badgeStr },
+      updatedAt: ts
+    };
+  }
+
+  function readCloudBoards() {
+    var parsed = readJsonStorage(CLOUD_BOARDS_STORAGE_KEY, {});
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  }
+
+  function saveCloudBoards(boards) {
+    writeJsonStorage(CLOUD_BOARDS_STORAGE_KEY, boards || {});
+  }
+
+  function notifyBoardListeners(gameId) {
+    for (var i = 0; i < boardListeners.length; i++) {
+      try {
+        boardListeners[i](gameId, cloudStatus);
+      } catch (e) {}
+    }
+    if (typeof document !== 'undefined' && modalCurrentGameId && (!gameId || gameId === modalCurrentGameId)) {
+      var overlay = document.getElementById('playroomLbModalOverlay');
+      if (overlay) {
+        refreshOpenModal(modalCurrentGameId);
+      }
+    }
+  }
+
+  function enqueuePendingUpload(item) {
+    var queue = readJsonStorage(PENDING_UPLOADS_KEY, []);
+    if (!Array.isArray(queue)) queue = [];
+    queue.push(item);
+    if (queue.length > 30) queue = queue.slice(-30);
+    writeJsonStorage(PENDING_UPLOADS_KEY, queue);
+  }
+
+  function uploadPayloadToSupabase(item) {
+    var gameId = String(item.gameId || '').trim().slice(0, 40);
+    var nickname = String(item.nickname || getNickname()).trim().slice(0, 16) || '奶蛙玩家';
+    var score = Math.min(99999999, Math.max(0, Math.floor(safeNum(item.score, 0))));
+    var badge = String(item.badge || '').trim().slice(0, 20);
+
+    if (!gameId || score <= 0) {
+      return Promise.resolve(false);
+    }
+
+    return fetchWithTimeout(SUPABASE_REST_URL, {
+      method: 'POST',
+      headers: buildSupabaseHeaders({ 'Prefer': 'return=representation' }),
+      body: JSON.stringify({
+        game_id: gameId,
+        nickname: nickname,
+        score: score,
+        badge: badge
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      cloudStatus.online = true;
+      return res.json().catch(function () { return []; });
+    }).then(function (rows) {
+      if (Array.isArray(rows) && rows.length > 0 && rows[0].id !== undefined) {
+        recordMyCloudId(rows[0].id);
+        if (item.localRunId) recordSyncedRunId(item.localRunId);
+        var boards = readCloudBoards();
+        var cur = Array.isArray(boards[gameId]) ? boards[gameId] : [];
+        cur.push(rows[0]);
+        cur.sort(function (a, b) {
+          var ds = safeNum(b.score, 0) - safeNum(a.score, 0);
+          if (ds !== 0) return ds;
+          return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+        });
+        boards[gameId] = cur.slice(0, TOP_LIMIT);
+        saveCloudBoards(boards);
+      } else if (item.localRunId) {
+        recordSyncedRunId(item.localRunId);
+      }
+      syncLeaderboard(gameId);
+      return true;
+    });
+  }
+
+  function flushPendingUploads() {
+    if (isFlushingQueue) return Promise.resolve();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
+
+    var queue = readJsonStorage(PENDING_UPLOADS_KEY, []);
+    if (!Array.isArray(queue) || queue.length === 0) return Promise.resolve();
+
+    isFlushingQueue = true;
+    writeJsonStorage(PENDING_UPLOADS_KEY, []);
+
+    var remaining = [];
+    var idx = 0;
+
+    function next() {
+      if (idx >= queue.length) {
+        if (remaining.length > 0) {
+          var latestQueue = readJsonStorage(PENDING_UPLOADS_KEY, []);
+          var merged = remaining.concat(Array.isArray(latestQueue) ? latestQueue : []);
+          writeJsonStorage(PENDING_UPLOADS_KEY, merged.slice(-30));
+        }
+        isFlushingQueue = false;
+        return Promise.resolve();
+      }
+      var current = queue[idx++];
+      return uploadPayloadToSupabase(current).catch(function () {
+        cloudStatus.online = false;
+        remaining.push(current);
+      }).then(next);
+    }
+
+    return next();
+  }
+
+  function syncLeaderboard(gameId) {
+    if (!gameId) return Promise.resolve(getLeaderboard(gameId));
+    cloudStatus.syncing = true;
+    var query = '?game_id=eq.' + encodeURIComponent(gameId) +
+      '&select=id,game_id,nickname,score,badge,created_at' +
+      '&order=score.desc,created_at.asc&limit=' + TOP_LIMIT;
+
+    return fetchWithTimeout(SUPABASE_REST_URL + query, {
+      method: 'GET',
+      headers: buildSupabaseHeaders()
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (rows) {
+      cloudStatus.online = true;
+      cloudStatus.syncing = false;
+      cloudStatus.lastSyncAt = Date.now();
+      var boards = readCloudBoards();
+      boards[gameId] = Array.isArray(rows) ? rows.slice(0, TOP_LIMIT) : [];
+      saveCloudBoards(boards);
+      notifyBoardListeners(gameId);
+      return getLeaderboard(gameId);
+    }).catch(function () {
+      cloudStatus.online = false;
+      cloudStatus.syncing = false;
+      notifyBoardListeners(gameId);
+      return getLeaderboard(gameId);
+    });
+  }
+
+  function syncAllLeaderboards() {
+    cloudStatus.syncing = true;
+    var query = '?select=id,game_id,nickname,score,badge,created_at' +
+      '&order=score.desc,created_at.asc&limit=250';
+
+    return fetchWithTimeout(SUPABASE_REST_URL + query, {
+      method: 'GET',
+      headers: buildSupabaseHeaders()
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (rows) {
+      cloudStatus.online = true;
+      cloudStatus.syncing = false;
+      cloudStatus.lastSyncAt = Date.now();
+      var grouped = {};
+      for (var g = 0; g < LEADERBOARD_GAMES.length; g++) {
+        grouped[LEADERBOARD_GAMES[g].id] = [];
+      }
+      if (Array.isArray(rows)) {
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (!r || !r.game_id) continue;
+          if (!grouped[r.game_id]) grouped[r.game_id] = [];
+          if (grouped[r.game_id].length < TOP_LIMIT) {
+            grouped[r.game_id].push(r);
+          }
+        }
+      }
+      saveCloudBoards(grouped);
+      notifyBoardListeners(null);
+      return grouped;
+    }).catch(function () {
+      cloudStatus.online = false;
+      cloudStatus.syncing = false;
+      notifyBoardListeners(null);
+      return readCloudBoards();
+    });
+  }
+
+  // -------------------- 多游戏 Top 10 排行榜本地 + 云端融合存取 --------------------
   function readAllBoards() {
     try {
       var raw = readStorage(BOARD_STORAGE_KEY);
@@ -419,7 +873,7 @@
     };
   }
 
-  function getLeaderboard(gameId) {
+  function getLocalLeaderboard(gameId) {
     var boards = readAllBoards();
     var list = Array.isArray(boards[gameId]) ? boards[gameId] : [];
     var clean = [];
@@ -434,7 +888,42 @@
     return clean.slice(0, TOP_LIMIT);
   }
 
-  // 提交单局成绩（保留历史 Top 10 成绩，并标记是否刷新个人最佳）
+  function getLeaderboard(gameId) {
+    var myUid = getUid();
+    var myCloudIds = getMyCloudIdSet();
+    var syncedRuns = getSyncedRunSet();
+
+    var cloudBoards = readCloudBoards();
+    var rawCloudList = Array.isArray(cloudBoards[gameId]) ? cloudBoards[gameId] : [];
+    var merged = [];
+    var seenCloudIds = {};
+
+    for (var i = 0; i < rawCloudList.length; i++) {
+      var cItem = normalizeCloudRow(rawCloudList[i], myCloudIds, myUid);
+      if (cItem) {
+        if (cItem.cloudId) {
+          if (seenCloudIds[cItem.cloudId]) continue;
+          seenCloudIds[cItem.cloudId] = true;
+        }
+        merged.push(cItem);
+      }
+    }
+
+    var localList = getLocalLeaderboard(gameId);
+    for (var j = 0; j < localList.length; j++) {
+      var lItem = localList[j];
+      if (syncedRuns[lItem.runId]) continue;
+      merged.push(lItem);
+    }
+
+    merged.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.updatedAt - b.updatedAt;
+    });
+    return merged.slice(0, TOP_LIMIT);
+  }
+
+  // 提交单局成绩（仅记录本版本上线后的新对局成绩）
   function submitScore(gameId, score, meta) {
     var uid = getUid();
     var nickname = getNickname();
@@ -443,18 +932,20 @@
     var now = Date.now();
 
     var boards = readAllBoards();
-    var list = getLeaderboard(gameId);
+    var list = getLocalLeaderboard(gameId);
 
     var prevBestScore = -1;
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].uid === uid && list[i].score > prevBestScore) {
-        prevBestScore = list[i].score;
+    var mergedBefore = getLeaderboard(gameId);
+    for (var i = 0; i < mergedBefore.length; i++) {
+      if (mergedBefore[i].uid === uid && mergedBefore[i].score > prevBestScore) {
+        prevBestScore = mergedBefore[i].score;
       }
     }
 
     var isPersonalBest = cleanScore > prevBestScore;
+    var runId = uid + '_' + now + '_' + Math.floor(Math.random() * 1000);
     var entry = normalizeEntry({
-      runId: uid + '_' + now + '_' + Math.floor(Math.random() * 1000),
+      runId: runId,
       uid: uid,
       nickname: nickname,
       score: cleanScore,
@@ -478,17 +969,33 @@
     boards[gameId] = list;
     saveAllBoards(boards);
 
+    if (cleanScore > 0 && gameId) {
+      var uploadItem = {
+        gameId: gameId,
+        nickname: nickname.slice(0, 16),
+        score: Math.min(99999999, cleanScore),
+        badge: buildCloudBadge(gameId, cleanMeta),
+        localRunId: runId,
+        ts: now
+      };
+      uploadPayloadToSupabase(uploadItem).catch(function () {
+        cloudStatus.online = false;
+        enqueuePendingUpload(uploadItem);
+      });
+    }
+
+    var combined = getLeaderboard(gameId);
     var rank = -1;
-    for (var j = 0; j < list.length; j++) {
-      if (entry && list[j].runId === entry.runId) {
+    for (var j = 0; j < combined.length; j++) {
+      if (entry && combined[j].runId === entry.runId) {
         rank = j + 1;
         break;
       }
     }
     var runRank = rank;
     if (rank === -1) {
-      for (var k = 0; k < list.length; k++) {
-        if (list[k].uid === uid) { rank = k + 1; break; }
+      for (var k = 0; k < combined.length; k++) {
+        if (combined[k].uid === uid) { rank = k + 1; break; }
       }
     }
 
@@ -499,7 +1006,7 @@
       runRank: runRank,
       isTop10: rank !== -1,
       isPersonalBest: isPersonalBest,
-      board: list
+      board: combined
     };
   }
 
@@ -507,7 +1014,7 @@
     var uid = getUid();
     var board = getLeaderboard(gameId);
     for (var i = 0; i < board.length; i++) {
-      if (board[i].uid === uid) {
+      if (board[i].uid === uid || board[i].isMe) {
         return { rank: i + 1, entry: board[i] };
       }
     }
@@ -525,6 +1032,20 @@
     return null;
   }
 
+  function getCloudStatus() {
+    return {
+      online: cloudStatus.online,
+      syncing: cloudStatus.syncing,
+      lastSyncAt: cloudStatus.lastSyncAt
+    };
+  }
+
+  function onLeaderboardUpdate(listener) {
+    if (typeof listener === 'function') {
+      boardListeners.push(listener);
+    }
+  }
+
   // -------------------- 游戏内通用排行榜弹窗（自包含样式与 DOM） --------------------
   function ensureModalStyle() {
     if (typeof document === 'undefined' || document.getElementById('playroom-lb-modal-style')) return;
@@ -535,8 +1056,12 @@
       '.pr-lb-card{width:min(620px,100%);max-height:88vh;overflow-y:auto;background:#11131e;border:1.5px solid rgba(199,250,104,0.4);border-radius:16px;padding:18px;color:#f1f5f9;box-shadow:0 20px 50px rgba(0,0,0,0.55);}' +
       '.pr-lb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;}' +
       '.pr-lb-head h3{margin:0;font-size:18px;color:#ffe045;}' +
-      '.pr-lb-sub{margin:3px 0 0;font-size:12px;color:#94a3b8;}' +
-      '.pr-lb-close{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f1f5f9;border-radius:8px;padding:4px 10px;font-size:14px;cursor:pointer;}' +
+      '.pr-lb-sub{margin:3px 0 0;font-size:12px;color:#94a3b8;display:flex;flex-wrap:wrap;align-items:center;gap:8px;}' +
+      '.pr-lb-cloud-tag{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;font-size:11px;background:rgba(199,250,104,0.12);border:1px solid rgba(199,250,104,0.34);color:#c7fa68;}' +
+      '.pr-lb-cloud-tag.is-offline{background:rgba(148,163,184,0.12);border-color:rgba(148,163,184,0.3);color:#94a3b8;}' +
+      '.pr-lb-head-actions{display:flex;align-items:center;gap:6px;}' +
+      '.pr-lb-close{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#f1f5f9;border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer;}' +
+      '.pr-lb-close:hover{background:rgba(255,255,255,0.16);}' +
       '.pr-lb-me{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:rgba(199,250,104,0.08);border:1px solid rgba(199,250,104,0.28);font-size:12px;margin-bottom:12px;}' +
       '.pr-lb-me strong{color:#c7fa68;}' +
       '.pr-lb-table-wrap{overflow-x:auto;}' +
@@ -554,6 +1079,7 @@
   }
 
   function closeModal() {
+    modalCurrentGameId = null;
     if (typeof document === 'undefined') return;
     var el = document.getElementById('playroomLbModalOverlay');
     if (el && el.parentNode) el.parentNode.removeChild(el);
@@ -567,27 +1093,14 @@
     return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  function openModal(gameId) {
-    if (typeof document === 'undefined') return null;
-    closeModal();
-    ensureModalStyle();
-
-    var cfg = getLeaderboardGameConfig(gameId) || LEADERBOARD_GAMES[0];
+  function renderModalContent(card, cfg) {
     var board = getLeaderboard(cfg.id);
     var myUid = getUid();
     var myNick = getNickname();
     var best = getPlayerBest(cfg.id);
     var cols = cfg.columns || [];
 
-    var overlay = document.createElement('div');
-    overlay.id = 'playroomLbModalOverlay';
-    overlay.className = 'pr-lb-overlay';
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) closeModal();
-    });
-
-    var card = document.createElement('div');
-    card.className = 'pr-lb-card';
+    card.innerHTML = '';
 
     var head = document.createElement('div');
     head.className = 'pr-lb-head';
@@ -596,17 +1109,55 @@
     h3.textContent = '🏆 ' + cfg.title;
     var sub = document.createElement('p');
     sub.className = 'pr-lb-sub';
-    sub.textContent = cfg.boardTitle;
+
+    var subText = document.createElement('span');
+    subText.textContent = cfg.boardTitle;
+    sub.appendChild(subText);
+
+    var statusTag = document.createElement('span');
+    statusTag.id = 'pr-lb-sync-tag';
+    if (cloudStatus.syncing) {
+      statusTag.className = 'pr-lb-cloud-tag';
+      statusTag.textContent = '🌐 同步全服榜中...';
+    } else if (cloudStatus.online) {
+      statusTag.className = 'pr-lb-cloud-tag';
+      statusTag.textContent = '🌐 全服实时榜';
+    } else {
+      statusTag.className = 'pr-lb-cloud-tag is-offline';
+      statusTag.textContent = '📴 离线缓存榜';
+    }
+    sub.appendChild(statusTag);
+
     titleWrap.appendChild(h3);
     titleWrap.appendChild(sub);
+
+    var headActions = document.createElement('div');
+    headActions.className = 'pr-lb-head-actions';
+
+    var refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'pr-lb-close';
+    refreshBtn.title = '刷新全服最新排行';
+    refreshBtn.textContent = '↻';
+    refreshBtn.addEventListener('click', function () {
+      var tag = document.getElementById('pr-lb-sync-tag');
+      if (tag) {
+        tag.className = 'pr-lb-cloud-tag';
+        tag.textContent = '🌐 同步全服榜中...';
+      }
+      syncLeaderboard(cfg.id);
+    });
 
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'pr-lb-close';
     closeBtn.textContent = '✕';
     closeBtn.addEventListener('click', closeModal);
+
+    headActions.appendChild(refreshBtn);
+    headActions.appendChild(closeBtn);
     head.appendChild(titleWrap);
-    head.appendChild(closeBtn);
+    head.appendChild(headActions);
     card.appendChild(head);
 
     var meBar = document.createElement('div');
@@ -655,21 +1206,23 @@
       var tdName = document.createElement('td');
       if (entry) {
         tdName.textContent = entry.nickname;
-        if (cfg.id === 'naiwa-trial' && entry.meta) {
-          var isGodSlayer = !!(entry.meta.naichongDefeated || entry.meta.badge === '🐛弑神');
+        var entryBadge = safeStr((entry.meta && entry.meta.badge) || entry.badge, '');
+        if (cfg.id === 'naiwa-trial') {
+          var isGodSlayer = !!(entry.meta && entry.meta.naichongDefeated) || entryBadge.indexOf('🐛弑神') !== -1;
+          var isTrueEnd = !!(entry.meta && entry.meta.trueEnding) || entryBadge.indexOf('👑真结局') !== -1;
           if (isGodSlayer) {
             var gsBadge = document.createElement('span');
             gsBadge.className = 'pr-lb-badge pr-lb-badge-godslayer';
             gsBadge.textContent = '🐛弑神';
             tdName.appendChild(gsBadge);
-          } else if (entry.meta.trueEnding) {
+          } else if (isTrueEnd) {
             var teBadge = document.createElement('span');
             teBadge.className = 'pr-lb-badge pr-lb-badge-true';
             teBadge.textContent = '👑真结局';
             tdName.appendChild(teBadge);
           }
         }
-        if (entry.uid === myUid) {
+        if (entry.uid === myUid || entry.isMe) {
           var badge = document.createElement('span');
           badge.className = 'pr-lb-badge';
           badge.textContent = isBestRow ? '个人最佳' : '我';
@@ -708,13 +1261,63 @@
     hallLink.textContent = '查看全站游戏总榜 ↗';
     foot.appendChild(hallLink);
     card.appendChild(foot);
+  }
+
+  function refreshOpenModal(gameId) {
+    if (typeof document === 'undefined') return;
+    var overlay = document.getElementById('playroomLbModalOverlay');
+    if (!overlay) return;
+    var card = overlay.querySelector('.pr-lb-card');
+    if (!card) return;
+    var cfg = getLeaderboardGameConfig(gameId) || LEADERBOARD_GAMES[0];
+    renderModalContent(card, cfg);
+  }
+
+  function openModal(gameId) {
+    if (typeof document === 'undefined') return null;
+    closeModal();
+    ensureModalStyle();
+
+    var cfg = getLeaderboardGameConfig(gameId) || LEADERBOARD_GAMES[0];
+    modalCurrentGameId = cfg.id;
+    cloudStatus.syncing = true;
+
+    var overlay = document.createElement('div');
+    overlay.id = 'playroomLbModalOverlay';
+    overlay.className = 'pr-lb-overlay';
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) closeModal();
+    });
+
+    var card = document.createElement('div');
+    card.className = 'pr-lb-card';
+    renderModalContent(card, cfg);
 
     overlay.appendChild(card);
     document.body.appendChild(overlay);
+
+    syncLeaderboard(cfg.id);
     return overlay;
   }
 
+  // 初始化：生成/保留 UID、补偿离线队列（不再同步旧版历史成绩）
   getUid();
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('online', function () {
+      cloudStatus.online = true;
+      flushPendingUploads();
+    });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        flushPendingUploads();
+      }
+    });
+  }
+  setTimeout(function () {
+    flushPendingUploads();
+  }, 400);
 
   global.PlayroomStore = {
     TOP_LIMIT: TOP_LIMIT,
@@ -727,6 +1330,11 @@
     submitScore: submitScore,
     getPlayerRank: getPlayerBest,
     getPlayerBest: getPlayerBest,
+    syncLeaderboard: syncLeaderboard,
+    syncAllLeaderboards: syncAllLeaderboards,
+    flushPendingUploads: flushPendingUploads,
+    getCloudStatus: getCloudStatus,
+    onLeaderboardUpdate: onLeaderboardUpdate,
     openModal: openModal,
     closeModal: closeModal
   };

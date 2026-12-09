@@ -1,0 +1,16 @@
+name: Keep Supabase Leaderboard Alive
+
+on:
+  schedule:
+    - cron: '0 4 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          curl -s -o /dev/null -w "HTTP %{http_code}\n" \
+            "https://gippgiqmwrhoeizcloow.supabase.co/rest/v1/leaderboard?select=id&limit=1" \
+            -H "apikey: sb_publishable_gmZq4XOMTVtM2QhmC54wDQ_jq0rZjDs"

@@ -459,6 +459,38 @@
     playTone('sine', 640, 860, 0.055, 0.14, 0);
   }
 
+  function playGoCue() {
+    playTone('triangle', 587.3, 659.3, 0.09, 0.20, 0);
+    playTone('triangle', 880.0, 1174.7, 0.14, 0.22, 0.07);
+  }
+
+  function playEnemyDefeat(isBoss) {
+    if (isBoss) {
+      playNoise(0.24, 0.28, 'lowpass', 640, 0.9, 0);
+      playTone('sawtooth', 180, 44, 0.34, 0.30, 0);
+      playTone('triangle', 523.3, 1046.5, 0.22, 0.22, 0.08);
+    } else {
+      playNoise(0.08, 0.18, 'bandpass', 1400, 1.1, 0);
+      playTone('triangle', 320, 540, 0.10, 0.18, 0);
+    }
+  }
+
+  function playDefeat() {
+    var notes = [329.6, 293.7, 246.9, 174.6];
+    for (var i = 0; i < notes.length; i++) {
+      playTone('sawtooth', notes[i], notes[i] * 0.88, 0.18, 0.18, i * 0.13);
+    }
+  }
+
+  function playBossSkill() {
+    playTone('sawtooth', 240, 420, 0.14, 0.18, 0);
+    playNoise(0.08, 0.14, 'bandpass', 1600, 1.0, 0.02);
+  }
+
+  function playShoot() {
+    playTone('triangle', 480, 260, 0.07, 0.14, 0);
+  }
+
   function setMuted(m) {
     muted = !!m;
     if (masterGain && ctx) {
@@ -512,22 +544,39 @@
     unlock: unlock,
     playVictoryLaugh: playVictoryLaugh,
     playRapLaugh: playRapLaugh,
+    playRapActivate: playRapLaugh,
     stopRapLaugh: stopRapLaugh,
     stopAllLaugh: stopAllLaugh,
+    stopLaugh: stopAllLaugh,
     playDanceSwing: playDanceSwing,
+    playDanceStep: playDanceSwing,
     playDanceHit: playDanceHit,
+    playHit: function (isFinisher) { playDanceHit(isFinisher ? 4 : 2, !!isFinisher); },
     playSingDessert: playSingDessert,
+    playSing: playSingDessert,
     playCrateBreak: playCrateBreak,
+    playCrateSmash: playCrateBreak,
     playPickup: playPickup,
     playHeal: playHeal,
     playLeap: playLeap,
+    playJump: playLeap,
     playRapBeat: playRapBeat,
     playHurt: playHurt,
+    playPlayerHurt: playHurt,
     playBossWarning: playBossWarning,
+    playBossWarn: playBossWarning,
+    playBossPhase: playRapLaugh,
+    playBossSkill: playBossSkill,
+    playBossDash: playBossSkill,
+    playShoot: playShoot,
+    playGoCue: playGoCue,
+    playEnemyDefeat: playEnemyDefeat,
+    playDefeat: playDefeat,
     playVictoryFanfare: playVictoryFanfare,
     playUiClick: playUiClick,
     setMuted: setMuted,
     toggleMuted: toggleMuted,
+    toggleMute: toggleMuted,
     getMuted: function () { return muted; },
     suspend: suspend,
     resume: resume

@@ -159,8 +159,8 @@
     {
       id: 'naiwa-quest',
       title: '闯关吧奶蛙（Naiwa Quest）',
-      description: '横版分区动作闯关冒险！打出三段连招与「唱、跳、Rap」招牌绝技，开启 10 秒金身捧腹无双，横扫 5 大关卡 Boss、爆宝箱刷装养成！',
-      tags: ['横版动作', '刷装养成', '触屏适配'],
+      description: '横版纵深甜品清版大乱斗！用魔性舞步「跳」连招攒气、砸箱抢 6 档品质甜品「唱」出千变音浪，满气开「Rap」变身大笑奶蛙霸体狂飙，激战 3 大主题关食物 Boss！',
+      tags: ['横版清版', '唱跳Rap', '触屏适配'],
       path: './games/naiwa-quest/index.html',
       coverImage: './games/naiwa-quest/cover.svg',
       coverEmoji: '🔥'

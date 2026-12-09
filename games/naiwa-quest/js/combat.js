@@ -267,25 +267,28 @@
     var base = DEFAULT_WEAPONS[id];
     var cfg = getCfg();
     var ext = null;
-    if (cfg.WEAPONS) {
-      if (Array.isArray(cfg.WEAPONS)) {
-        for (var i = 0; i < cfg.WEAPONS.length; i++) {
-          if (cfg.WEAPONS[i] && cfg.WEAPONS[i].id === id) {
-            ext = cfg.WEAPONS[i];
+    var table = cfg.DESSERTS || cfg.WEAPONS;
+    if (table) {
+      if (Array.isArray(table)) {
+        for (var i = 0; i < table.length; i++) {
+          if (table[i] && table[i].id === id) {
+            ext = table[i];
             break;
           }
         }
-      } else if (cfg.WEAPONS[id]) {
-        ext = cfg.WEAPONS[id];
+      } else if (table[id]) {
+        ext = table[id];
       }
     }
     if (!ext) return base;
+    var dur = (typeof ext.durability === 'number' && isFinite(ext.durability)) ? ext.durability : base.durability;
+    var cdVal = typeof ext.cd === 'number' ? ext.cd : (typeof ext.cooldown === 'number' ? ext.cooldown : base.cd);
     return {
       id: id,
       name: ext.name || base.name,
-      durability: typeof ext.durability === 'number' ? ext.durability : base.durability,
+      durability: dur,
       infinite: typeof ext.infinite === 'boolean' ? ext.infinite : base.infinite,
-      cd: typeof ext.cd === 'number' ? ext.cd : base.cd,
+      cd: cdVal,
       dmgMult: typeof ext.dmgMult === 'number' ? ext.dmgMult : base.dmgMult,
       splashMult: typeof ext.splashMult === 'number' ? ext.splashMult : base.splashMult,
       qiGain: typeof ext.qiGain === 'number' ? ext.qiGain : base.qiGain,
