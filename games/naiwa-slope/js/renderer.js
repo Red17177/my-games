@@ -1,7 +1,7 @@
 /* ============================================================================
  * 《奶蛙大滑坡》(Naiwa Slope) — 多生态森林渲染器 (js/renderer.js)
  * ----------------------------------------------------------------------------
- * - 纯原生 Canvas 2D / ES5+ 兼容 IIFE，严禁 ES Module，全程零 shadowBlur
+ * - 纯原生 Canvas 2D / ES5+ 兼容 IIFE，严禁 ES Module，全程零 阴影模糊
  * - 全局挂载: window.SlopeRenderer
  * - 安全对接:
  *     · window.SlopeConfig（生态配色与像素/米换算，内置安全回退）
@@ -643,7 +643,7 @@
     ctx.translate(bean.x, bean.y);
     ctx.scale(pulse, pulse);
 
-    // 柔和外晕（无 shadowBlur）
+    // 柔和外晕（无 阴影模糊）
     ctx.fillStyle = 'rgba(255, 224, 102, 0.28)';
     ctx.beginPath();
     ctx.arc(0, 0, 17, 0, Math.PI * 2);
@@ -941,7 +941,7 @@
   function drawFallbackPlayer(ctx, player, time, flame) {
     ctx.save();
 
-    // 火焰狂飙流光罩（零 shadowBlur）
+    // 火焰狂飙流光罩（零 阴影模糊）
     if (flame) {
       var fg = ctx.createRadialGradient(-4, -22, 6, 0, -22, 44);
       fg.addColorStop(0, 'rgba(255, 245, 180, 0.72)');
@@ -1683,7 +1683,7 @@
     ctx.restore();
   };
 
-  // --- 4.5 粒子池渲染（零 shadowBlur） ---
+  // --- 4.5 粒子池渲染（零 阴影模糊） ---
   SlopeRenderer.prototype.drawParticles = function (ctx, particlePool, viewLeft, viewRight) {
     if (!particlePool || !particlePool.items) return;
     var items = particlePool.items;
