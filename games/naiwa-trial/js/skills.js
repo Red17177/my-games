@@ -49,6 +49,8 @@
   // 火柴人主角运行时状态
   var player = null;
   var grantedRelicLocks = {};
+  var currentElapsedSec = 0;
+  var nextSkillProjId = 1;
 
   // 技能运行时实体与计时器
   var skillState = {
@@ -343,6 +345,7 @@
       mudSlowTimer: 0,
       dragonSlowTimer: 0,
       daishuSlowTimer: 0,
+      naichongPoisonSlowTimer: 0,
 
       // 技能释放动作联动计时器
       attackAnim: null,
@@ -735,6 +738,8 @@
     keys = {};
     resetJoystick();
     grantedRelicLocks = {};
+    currentElapsedSec = 0;
+    nextSkillProjId = 1;
 
     player = createFreshPlayer(cb.startingSkill);
     skillState.orbitAngle = 0;
@@ -781,13 +786,13 @@
 
   function damagePlayer(rawAmount, srcX, srcY, enemyList, opts) {
     if (!player || player.dead || rawAmount <= 0) return false;
-    if (player.invulnTimer > 0) return false;
+    if (player.invulnTimer > 0 && !(opts && opts.isPoisonOrb)) return false;
 
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
 
-    // 重力/奶蛋免伤护盾格挡并弹开周围小兵
-    if (player.hasShield) {
+    // 重力/奶蛋免伤护盾格挡并弹开周围小兵（bypassShield: true 可直接穿透护盾完成斩杀）
+    if (player.hasShield && !(opts && opts.bypassShield)) {
       player.hasShield = false;
       player.shieldCooldown = player.shieldInterval || 12;
       player.invulnTimer = 0.55;
@@ -1588,6 +1593,30 @@
 
   function dealDamage(enemy, rawDamage, opts, callbacks) {
     if (!enemy || enemy.dead) return;
+
+    // 奶虫按技能分槽防多节重复命中：在 Roll 暴击之前拦截，不同技能互不洗白（无敌反伤冲锋期放行触发反伤）
+    var hpTarget = ((enemy.isNaichongSegment || enemy.isNaichongSegmentProxy) && enemy.parentNaichong)
+      ? enemy.parentNaichong
+      : enemy;
+    if (!hpTarget || hpTarget.dead) return;
+    var segSkillId = (opts && opts.skillId) ? String(opts.skillId) : 'generic';
+    var segChecked = false;
+    if (hpTarget.bossCategory === 'naichong') {
+      if (hpTarget.burrowState === 'underground') return;
+      if (!hpTarget.naichongInvulnReflect) {
+        if (hpTarget.invulnerable) return;
+        if (!hpTarget._segHitCooldowns) hpTarget._segHitCooldowns = {};
+        var ncCfg = (hpTarget.cfg || (getCfg() && getCfg().NAICHONG)) || {};
+        var segWin = (ncCfg.multiSegmentWindow != null && ncCfg.multiSegmentWindow > 0) ? ncCfg.multiSegmentWindow : 0.075;
+        var lastHitT = hpTarget._segHitCooldowns[segSkillId];
+        if (lastHitT != null && (currentElapsedSec - lastHitT) < segWin) {
+          return;
+        }
+        hpTarget._segHitCooldowns[segSkillId] = currentElapsedSec;
+        segChecked = true;
+      }
+    }
+
     var isCrit = Math.random() < player.critChance;
     var dmg = Math.max(1, Math.round(rawDamage * player.damageMult * (isCrit ? player.critMult : 1)));
 
@@ -1604,14 +1633,23 @@
     }
 
     // 先完成实际扣血（含奶羊正面角盾 92% 减伤 / 背面 120% 增伤、马/奶蛙冲刺 60% 减伤等），再弹出真实扣血飘字
-    var hpTarget = (enemy.isNaichongSegment && enemy.parentNaichong) ? enemy.parentNaichong : enemy;
     var hpBefore = (hpTarget && typeof hpTarget.hp === 'number') ? hpTarget.hp : null;
     var wasSleepingFinal = !!enemy.isSleepingFinal;
     if (hpTarget) hpTarget._lastActualDamage = undefined;
 
     var actualDmg = dmg;
     if (callbacks && callbacks.onDamageEnemy) {
-      var cbRet = callbacks.onDamageEnemy(enemy, dmg, isCrit, kbX, kbY, opts && opts.slow ? opts.slow : 0, srcX, srcY);
+      var cbRet = callbacks.onDamageEnemy(
+        enemy,
+        dmg,
+        isCrit,
+        kbX,
+        kbY,
+        opts && opts.slow ? opts.slow : 0,
+        srcX,
+        srcY,
+        { skillId: segSkillId, segChecked: segChecked }
+      );
       if (typeof cbRet === 'number' && isFinite(cbRet)) {
         actualDmg = Math.max(0, Math.round(cbRet));
       } else if (hpTarget && typeof hpTarget._lastActualDamage === 'number' && isFinite(hpTarget._lastActualDamage)) {
@@ -1814,6 +1852,7 @@
 
       hitCount++;
       dealDamage(en, spec.damage, {
+        skillId: 'gale_slash_' + (spec.comboIndex != null ? spec.comboIndex : 0),
         color: isFinisher ? '#FDE047' : '#FDA4AF',
         knockback: en.isBoss ? Math.round(spec.knockback * 0.14) : spec.knockback,
         originX: player.x,
@@ -1936,6 +1975,9 @@
 
   function update(dt, enemies, viewRect, elapsedSec, callbacks) {
     if (!player || player.dead) return;
+    currentElapsedSec = (typeof elapsedSec === 'number' && isFinite(elapsedSec))
+      ? elapsedSec
+      : ((currentElapsedSec || 0) + dt);
     var W = global.NaiwaWorld;
 
     updatePlayerMovement(dt, callbacks);
@@ -1984,7 +2026,8 @@
         for (var ei = 0; ei < enemies.length; ei++) {
           var en = enemies[ei];
           if (!en || en.dead) continue;
-          var key = 'ob_' + bi + '_' + en.uid;
+          var hitKey = en.rootUid || en.uid;
+          var key = 'ob_' + bi + '_' + hitKey;
           if (skillState.hitCooldowns[key]) continue;
           var rr = hitR + (en.radius || 14);
           var dx = en.x - bx;
@@ -1994,6 +2037,7 @@
             var hitAng = Math.atan2(en.y - player.y, en.x - player.x);
             triggerAttackAnim('slash', 0.20, hitAng, '#7DD3FC', 1);
             dealDamage(en, bladeCfg.damage, {
+              skillId: 'orbit_blade_' + bi,
               color: '#7DD3FC',
               knockback: en.isBoss ? 8 : 26,
               originX: player.x,
@@ -2135,6 +2179,7 @@
             }
             anyFlameHit = true;
             dealDamage(fe, flameCfg.damage, {
+              skillId: 'flame_ring',
               color: '#FB923C',
               knockback: fe.isBoss ? 4 : flameCfg.knockback,
               originX: player.x,
@@ -2170,6 +2215,7 @@
           var tdy = ten.y - tr.y;
           if (tdx * tdx + tdy * tdy <= trr * trr) {
             dealDamage(ten, tr.damage, {
+              skillId: 'flame_trail',
               color: '#FDBA74',
               trailSlowFactor: tr.slowFactor
             }, callbacks);
@@ -2204,6 +2250,7 @@
             blizCastAngle = Math.atan2(sy - player.y, sx - player.x);
           }
           skillState.blizzards.push({
+            id: nextSkillProjId++,
             x: sx,
             y: sy,
             radius: blizCfg.radius * area,
@@ -2231,6 +2278,7 @@
           var oAng = oi === 0 ? firstOrbAng : (firstOrbAng + (oi * TWO_PI) / orbCount + (Math.random() - 0.5) * 0.35);
           var oSpd = 350 + oi * 22;
           skillState.sonicOrbs.push({
+            id: nextSkillProjId++,
             x: player.x,
             y: player.y,
             vx: Math.cos(oAng) * oSpd,
@@ -2268,7 +2316,7 @@
           var bdx = ben.x - bz.x;
           var bdy = ben.y - bz.y;
           if (bdx * bdx + bdy * bdy <= brr * brr) {
-            dealDamage(ben, bz.damage, { color: '#93C5FD', slow: bz.slow }, callbacks);
+            dealDamage(ben, bz.damage, { skillId: 'blizzard_vortex_' + (bz.id != null ? bz.id : bi2), color: '#93C5FD', slow: bz.slow }, callbacks);
           }
         }
       }
@@ -2320,7 +2368,9 @@
 
       for (var sei = 0; sei < enemies.length; sei++) {
         var sen = enemies[sei];
-        if (!sen || sen.dead || orb.hitCd[sen.uid]) continue;
+        if (!sen || sen.dead) continue;
+        var hitKey = sen.rootUid || sen.uid;
+        if (orb.hitCd[hitKey]) continue;
         var srr = orb.radius + (sen.radius || 14);
         var sdx = sen.x - orb.x;
         var sdy = sen.y - orb.y;
@@ -2330,10 +2380,11 @@
           var orbSrcX = orbAtSheepCenter ? orb.x - orb.vx * dt : orb.x;
           var orbSrcY = orbAtSheepCenter ? orb.y - orb.vy * dt : orb.y;
           var orbAbsorbedBySheep = isSheepHornShieldFrontHit(sen, orbSrcX, orbSrcY);
-          orb.hitCd[sen.uid] = 0.24;
+          orb.hitCd[hitKey] = 0.24;
           orb.squashTimer = 0.20;
           orb.squashAngle = Math.atan2(orb.vy, orb.vx);
           dealDamage(sen, orb.damage, {
+            skillId: 'blizzard_orb_' + (orb.id != null ? orb.id : si),
             color: '#FDE68A',
             slow: orb.slow,
             knockback: sen.isBoss ? 4 : 22,
@@ -2359,25 +2410,33 @@
       skillState.timers.thunder -= dt;
       if (skillState.timers.thunder <= 0) {
         var visibleBosses = [];
+        var seenBossRoots = {};
         var visibleMinions = [];
         for (var vi = 0; vi < enemies.length; vi++) {
           var ve = enemies[vi];
           if (!ve || ve.dead) continue;
+          if (ve.isNaichongSegmentProxy || ve.isNaichongSegment) continue;
           var inRange = viewRect
             ? (ve.x >= viewRect.x - 40 && ve.x <= viewRect.x + viewRect.w + 40 &&
                ve.y >= viewRect.y - 40 && ve.y <= viewRect.y + viewRect.h + 40)
             : (Math.hypot(ve.x - player.x, ve.y - player.y) < 580);
           if (!inRange) continue;
-          if (ve.isBoss) visibleBosses.push(ve);
-          else visibleMinions.push(ve);
+          if (ve.isBoss) {
+            var bossKey = ve.rootUid || ve.uid;
+            if (seenBossRoots[bossKey]) continue;
+            seenBossRoots[bossKey] = true;
+            visibleBosses.push(ve);
+          } else {
+            visibleMinions.push(ve);
+          }
         }
 
         if (visibleBosses.length > 0 || visibleMinions.length > 0) {
-          skillState.timers.thunder = thCfg.cooldown * cdMult;
+          skillState.timers.thunder = Math.max(0.28, thCfg.cooldown * cdMult);
           // 终极 Boss 优先级最高，其次生肖 Boss，再彩蛋 Boss
           visibleBosses.sort(function (a, b) {
-            var pa = a.bossCategory === 'final' ? 3 : a.bossCategory === 'zodiac' ? 2 : 1;
-            var pb = b.bossCategory === 'final' ? 3 : b.bossCategory === 'zodiac' ? 2 : 1;
+            var pa = (a.bossCategory === 'final' || a.bossCategory === 'naichong') ? 3 : a.bossCategory === 'zodiac' ? 2 : 1;
+            var pb = (b.bossCategory === 'final' || b.bossCategory === 'naichong') ? 3 : b.bossCategory === 'zodiac' ? 2 : 1;
             return pb - pa;
           });
           var primaryThTarget = visibleBosses[0] || visibleMinions[0];
@@ -2419,6 +2478,7 @@
               var ldy = ene.y - ly;
               if (ldx * ldx + ldy * ldy <= lrr * lrr) {
                 dealDamage(ene, thCfg.damage, {
+                  skillId: 'thunder_strike_' + st,
                   color: '#FEF08A',
                   thunderSlowFactor: thCfg.thunderSlowFactor,
                   thunderSlowDuration: thCfg.thunderSlowDuration
@@ -2457,6 +2517,7 @@
         for (var bci = 0; bci < boomCfg.count; bci++) {
           var bAng = dirBase + (bci - (boomCfg.count - 1) * 0.5) * bSpread;
           skillState.projectiles.push({
+            id: nextSkillProjId++,
             kind: 'boomerang',
             x: player.x,
             y: player.y,
@@ -2519,7 +2580,9 @@
 
         for (var bei2 = 0; bei2 < enemies.length; bei2++) {
           var ben2 = enemies[bei2];
-          if (!ben2 || ben2.dead || pr.hitMap[ben2.uid]) continue;
+          if (!ben2 || ben2.dead) continue;
+          var hitKey = ben2.rootUid || ben2.uid;
+          if (pr.hitMap[hitKey]) continue;
           var brr2 = pr.size * 0.72 + (ben2.radius || 14);
           var bdx2 = ben2.x - pr.x;
           var bdy2 = ben2.y - pr.y;
@@ -2529,10 +2592,11 @@
             var boomSrcY = boomDistToEnemy > 4 ? pr.y : (pr.y - pr.vy * dt);
             var boomIsSheep = isSheepEnemy(ben2);
             var boomAbsorbedBySheep = isSheepHornShieldFrontHit(ben2, boomSrcX, boomSrcY);
-            pr.hitMap[ben2.uid] = true;
+            pr.hitMap[hitKey] = true;
             pr.squashTimer = 0.22;
             if (W && !boomAbsorbedBySheep) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
             dealDamage(ben2, pr.damage, {
+              skillId: 'boomerang_' + (pr.id != null ? pr.id : pi) + (pr.returning ? '_r' : '_o'),
               color: '#FEF9C3',
               knockback: ben2.isBoss ? 6 : 26,
               originX: boomIsSheep ? boomSrcX : player.x,
@@ -2720,6 +2784,7 @@
     getSkillSlotStates: getSkillSlotStates,
     healPlayer: healPlayer,
     damagePlayer: damagePlayer,
+    takePlayerDamage: damagePlayer,
     applyRelic: applyRelic,
     grantRelic: grantRelic,
     hasRelic: hasRelic,

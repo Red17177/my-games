@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#3c6e47" />
+  <title>奶蛙大滑坡 // Naiwa Slope</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="slope-app">
+    <!-- 全屏画布舞台（逻辑 960×540 自适应铺满） -->
+    <main id="stageWrap" class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="奶蛙大滑坡游戏画布"></canvas>
+
+      <!-- 局内紧凑 HUD（开局前隐藏，滑行中显示） -->
+      <section id="gameHud" class="game-hud hidden" aria-label="游戏状态栏">
+        <!-- 左上：距离（米）+ 总分 + 连击倍率（x1~x8） -->
+        <div class="hud-top-left">
+          <div class="hud-stat-group">
+            <div class="hud-pill dist-pill" title="当前滑行距离">
+              <span class="hud-icon" aria-hidden="true">⛷️</span>
+              <strong id="hudDistance" class="hud-val">0m</strong>
+            </div>
+
+            <div class="hud-pill score-pill" title="当前总分">
+              <span class="hud-label">分数</span>
+              <strong id="hudScore" class="hud-val">0</strong>
+            </div>
+
+            <div id="hudComboWrap" class="hud-combo-badge" data-tier="1" title="当前连击倍率 (x1~x8)">
+              <span class="combo-prefix">倍率</span>
+              <strong id="hudMultiplier" class="combo-val">x1</strong>
+              <span id="hudFlameTag" class="flame-tag hidden" aria-hidden="true">🔥</span>
+            </div>
+          </div>
+
+          <div class="hud-sub-row">
+            <span id="hudBiomeName" class="hud-biome-chip">🌲 晨光松林</span>
+          </div>
+        </div>
+
+        <!-- 中上：飘字提示容器（如「后空翻 +1x」「冲破木屋!」「火焰狂飙!」） -->
+        <div id="hudFloatFeed" class="hud-top-center" aria-live="polite">
+          <div id="hudToast" class="hud-toast hidden"></div>
+        </div>
+
+        <!-- 右上：当前坐骑槽 + 声音 / 暂停键 -->
+        <div class="hud-top-right">
+          <div id="hudMountSlot" class="mount-slot" data-mount="none" title="当前坐骑与载客">
+            <div id="hudMountIcon" class="mount-icon" aria-hidden="true">🏂</div>
+            <div class="mount-meta">
+              <div class="mount-name-row">
+                <strong id="hudMountName" class="mount-name">徒步滑雪</strong>
+                <span id="hudMountPassengers" class="mount-passengers hidden">0/0</span>
+              </div>
+              <div id="hudMountShield" class="mount-shield-bar" aria-label="坐骑护盾">
+                <span class="shield-text">无护盾</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button type="button" id="btnMute" class="hud-icon-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+            <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P)" aria-label="暂停游戏">⏸</button>
+          </div>
+        </div>
+
+        <!-- 左侧：泥石流接近警示条 -->
+        <aside id="mudslideWarning" class="mudslide-warning" data-level="safe" aria-label="泥石流接近警示">
+          <div class="mudslide-badge" aria-hidden="true">🌋</div>
+          <div class="mudslide-track">
+            <div id="mudslideMeterFill" class="mudslide-fill" style="height: 12%;"></div>
+          </div>
+          <strong id="mudslideDistText" class="mudslide-dist">35m</strong>
+          <span class="mudslide-label">泥石流</span>
+        </aside>
+      </section>
+
+      <!-- 摔倒狂点爬起提示条 -->
+      <div id="recoverPrompt" class="recover-prompt hidden" aria-live="assertive">
+        <div class="recover-title">💥 摔倒啦！狂点屏幕 / 空格 爬起来！</div>
+        <div class="recover-track">
+          <div id="recoverBarFill" class="recover-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- 开局透明叠层：完整透出画布里的黄色森林木屋与睡觉奶蛙 -->
+      <div id="startModal" class="start-modal" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
+        <!-- 上方：标题、角标按钮与个人纪录 -->
+        <header class="start-top-zone">
+          <div class="start-corner-bar">
+            <a class="corner-pill-btn" href="../../index.html" title="返回游戏合集大厅">← 返回大厅</a>
+            <div class="start-corner-right">
+              <button type="button" id="btnStartMute" class="corner-icon-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+            </div>
+          </div>
+
+          <div class="start-title-block">
+            <div class="start-kicker">NAIWA SLOPE · 森林泥石流大逃亡</div>
+            <h1 id="startGameTitle" class="start-title">奶蛙大滑坡</h1>
+
+            <div class="start-records" aria-label="个人最佳纪录">
+              <div class="record-item">
+                <span class="record-icon" aria-hidden="true">🏔️</span>
+                <span class="record-label">最远</span>
+                <strong id="bestDistanceVal">0m</strong>
+              </div>
+              <span class="record-sep" aria-hidden="true"></span>
+              <div class="record-item">
+                <span class="record-icon" aria-hidden="true">⭐</span>
+                <span class="record-label">最高分</span>
+                <strong id="bestScoreVal">0</strong>
+              </div>
+              <span class="record-sep" aria-hidden="true"></span>
+              <div class="record-item">
+                <span class="record-icon" aria-hidden="true">🔥</span>
+                <span class="record-label">最高倍率</span>
+                <strong id="bestComboVal">x1</strong>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- 中部完全透明留白窗口：无遮挡展示黄色森林木屋与呼呼大睡的奶蛙 -->
+        <div class="start-middle-window" aria-hidden="true"></div>
+
+        <!-- 下方：开始按钮、排行榜按钮与操作提示 -->
+        <footer class="start-bottom-zone">
+          <div class="start-btn-row">
+            <button type="button" id="btnStartGame" class="btn-start-main">
+              <span class="btn-shine" aria-hidden="true"></span>
+              <span class="btn-icon" aria-hidden="true">⚡</span>
+              <span class="btn-label">开始逃亡！</span>
+            </button>
+
+            <button type="button" id="btnLeaderboard" class="btn-start-board">
+              <span aria-hidden="true">🏆</span>
+              <span>排行榜</span>
+            </button>
+          </div>
+
+          <div class="start-hint-pill">
+            点按 / <kbd>Space</kbd> 跳跃 · 空中长按后空翻 · 摔倒狂点爬起
+          </div>
+        </footer>
+      </div>
+
+      <!-- 暂停弹窗 -->
+      <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card">
+          <div class="modal-badge">PAUSED</div>
+          <h2 id="pauseTitle" class="modal-title">林间歇口气</h2>
+          <p class="modal-desc">泥石流暂时定格，拍拍肚皮随时继续冲刺下坡！</p>
+          <div class="modal-actions vertical-actions">
+            <button type="button" id="btnResume" class="btn-primary">继续滑坡</button>
+            <button type="button" id="btnPauseRestart" class="btn-secondary">重新开局</button>
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- 结算弹窗 -->
+      <div id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="modal-card">
+          <div class="modal-badge-row">
+            <span id="overBadge" class="modal-badge over-badge">ESCAPE OVER</span>
+            <span id="newRecordBadge" class="modal-badge record-badge hidden">★ 新纪录</span>
+          </div>
+          <h2 id="overTitle" class="modal-title">被泥石流埋进土里啦！</h2>
+          <p id="overSub" class="modal-desc">多做后空翻叠倍率，骑上坐骑一路撞碎木屋吧！</p>
+
+          <div class="result-metrics">
+            <div class="metric-row">
+              <span>本次滑行距离</span>
+              <strong id="finalDistanceVal">0m</strong>
+            </div>
+            <div class="metric-row">
+              <span>最终总分</span>
+              <strong id="finalScoreVal">0</strong>
+            </div>
+            <div class="metric-row">
+              <span>最高连击倍率</span>
+              <strong id="finalMaxMultVal">x1</strong>
+            </div>
+            <div class="metric-row">
+              <span>后空翻次数</span>
+              <strong id="finalFlipsVal">0 次</strong>
+            </div>
+            <div class="metric-row">
+              <span>到达森林生态</span>
+              <strong id="finalBiomeVal">晨光松林</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnRestartGame" class="btn-primary">再来一局</button>
+            <button type="button" id="btnOverLeaderboard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+          <div class="modal-foot-link">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- 排行榜与玩家数据存储 -->
+  <script src="../../player-store.js"></script>
+  <!-- 核心模块按依赖顺序加载 -->
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sprites-chars.js"></script>
+  <script src="js/sprites-world.js"></script>
+  <script src="js/terrain.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

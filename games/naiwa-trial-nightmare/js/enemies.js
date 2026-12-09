@@ -94,6 +94,17 @@
   var shrinkingCages = [];
   var naichongStompQueues = [];
   var naichongMineDrops = [];
+  var naichongPoisonOrbs = [];
+  var naichongPoisonClouds = [];
+  var bossHazardPuddles = [];
+  var naiwaActiveCombatTime = 0;
+  var naiwaFartDropTimer = 0;
+  var naiwaFartDmgTimer = 0;
+  var naiwaFartEnrageNotified = false;
+  var naichongActiveCombatTime = 0;
+  var naichongSlimeDropTimer = 0;
+  var naichongSlimeDmgTimer = 0;
+  var naichongSlimeEnrageNotified = false;
   var NAICHONG_SKILL_IDS = [
     'antenna_grid', 'leg_stomp_wave', 'tail_sweep', 'milk_web',
     'burrow_rush', 'molt_mine', 'chaos_vortex',
@@ -307,6 +318,17 @@
     shrinkingCages = [];
     naichongStompQueues = [];
     naichongMineDrops = [];
+    naichongPoisonOrbs = [];
+    naichongPoisonClouds = [];
+    bossHazardPuddles = [];
+    naiwaActiveCombatTime = 0;
+    naiwaFartDropTimer = 0;
+    naiwaFartDmgTimer = 0;
+    naiwaFartEnrageNotified = false;
+    naichongActiveCombatTime = 0;
+    naichongSlimeDropTimer = 0;
+    naichongSlimeDmgTimer = 0;
+    naichongSlimeEnrageNotified = false;
     if (global.NaiwaWorld) {
       if (typeof global.NaiwaWorld.setNeBurrowState === 'function') {
         global.NaiwaWorld.setNeBurrowState('closed');
@@ -2443,10 +2465,10 @@
   function damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY, dmgOpts) {
     if (!enemy || enemy.dead || enemy.isAllyDounai || !Number.isFinite(dmg) || dmg <= 0) return false;
 
-    // 奶虫分段受击代理：任意一节命中均导向本体，并附带同源短窗防多节瞬秒保护
+    // 奶虫分段受击代理：任意一节命中均导向本体，并附带按技能分槽防多节瞬秒保护
     var hitSegIndex = -1;
     var hitSegObj = null;
-    if (enemy.isNaichongSegment && enemy.parentNaichong) {
+    if ((enemy.isNaichongSegment || enemy.isNaichongSegmentProxy) && enemy.parentNaichong) {
       hitSegIndex = enemy.segmentIndex != null ? enemy.segmentIndex : 1;
       hitSegObj = enemy;
       enemy = enemy.parentNaichong;
@@ -2482,16 +2504,21 @@
     }
     if (enemy.bossCategory === 'naichong') {
       if (enemy.burrowState === 'underground') return false;
-      var ncCfg = enemy.cfg || getCfg().NAICHONG || {};
-      var win = ncCfg.multiSegmentWindow != null ? ncCfg.multiSegmentWindow : 0.055;
-      var nowT = typeof elapsedSec === 'number' ? elapsedSec : hazardVisualTime;
-      var sig = Math.round(dmg || 0) + ':' + Math.round((srcX || 0) * 0.2) + ':' + Math.round((srcY || 0) * 0.2);
-      if (enemy._lastMultiSig === sig && (nowT - (enemy._lastMultiTime || -99)) < win && hitSegIndex !== enemy._lastMultiSeg) {
-        return false;
+      if (!(dmgOpts && dmgOpts.segChecked)) {
+        var ncCfg = enemy.cfg || getCfg().NAICHONG || {};
+        var win = ncCfg.multiSegmentWindow != null ? ncCfg.multiSegmentWindow : 0.075;
+        var nowT = typeof elapsedSec === 'number' ? elapsedSec : hazardVisualTime;
+        var skKey = (dmgOpts && dmgOpts.skillId)
+          ? String(dmgOpts.skillId)
+          : ((dmgOpts && dmgOpts.fromAlly) ? 'ally_dounai' : 'direct');
+        if (!enemy._segHitCooldowns) enemy._segHitCooldowns = {};
+        var prevSegT = enemy._segHitCooldowns[skKey];
+        if (prevSegT != null && (nowT - prevSegT) < win) {
+          enemy._lastActualDamage = 0;
+          return false;
+        }
+        enemy._segHitCooldowns[skKey] = nowT;
       }
-      enemy._lastMultiSig = sig;
-      enemy._lastMultiTime = nowT;
-      enemy._lastMultiSeg = hitSegIndex;
       if (enemy.segments && enemy.segments[hitSegIndex]) {
         enemy.segments[hitSegIndex].hitFlash = 0.14;
       }
@@ -3148,6 +3175,7 @@
         kingWaves.length = 0;
         dragonBeams.length = 0;
         candies.length = 0;
+        clearBossHazardPuddlesByKind('naiwa_fart');
         if (callbacks.onScreenShake) callbacks.onScreenShake(20);
         if (callbacks.onFinalBossDefeated) callbacks.onFinalBossDefeated(enemy, { trueEnding: false });
       }
@@ -3157,6 +3185,9 @@
       trueFightState = 'naichong_defeated';
       naichongSegmentProxies.length = 0;
       clearNaichongHazards();
+      naichongPoisonOrbs.length = 0;
+      naichongPoisonClouds.length = 0;
+      clearBossHazardPuddlesByKind('naichong_slime');
       // 清除所有残余奶虫中立召唤体与敌弹
       enemyProjectiles.length = 0;
       sonicWaves.length = 0;
@@ -3318,6 +3349,7 @@
       slowPits.length = 0;
       kingWaves.length = 0;
       dragonBeams.length = 0;
+      clearBossHazardPuddlesByKind('naiwa_fart');
       clearNaichongHazards();
       // 清除残余小怪与炸弹生肖，给玩家 8 秒干净喘息期
       for (var ci = enemies.length - 1; ci >= 0; ci--) {
@@ -5388,6 +5420,7 @@
 
     // C) 真·最终彩蛋阶段 3：完全体持续前仰后合狂笑 + 狂暴音波光环 + 招架冲掌
     if (trueFightState === 'true_battle' && boss.phase === 3) {
+      updateNaiwaPermanentFart(boss, dt);
       boss.laughTimer = 999;
       phase3AudioWatchdog -= dt;
       if (phase3AudioWatchdog <= 0) {
@@ -5542,6 +5575,7 @@
     // 二阶段狂笑怒气系统（满格触发 5.5s 疯狂大笑加速狂追 + 中小范围声波震荡）
     var crazySpeedMult = 1.0;
     if (boss.phase === 2) {
+      updateNaiwaPermanentFart(boss, dt);
       if (boss.crazyLaughTimer > 0) {
         boss.crazyLaughTimer = Math.max(0, boss.crazyLaughTimer - dt);
         var cDur = pCfg.crazyLaughDuration || 5.5;
@@ -6524,6 +6558,290 @@
     naichongMineDrops.length = 0;
   }
 
+  function clearBossHazardPuddlesByKind(kind) {
+    for (var i = bossHazardPuddles.length - 1; i >= 0; i--) {
+      if (!kind || (bossHazardPuddles[i] && bossHazardPuddles[i].kind === kind)) {
+        bossHazardPuddles.splice(i, 1);
+      }
+    }
+  }
+
+  function tryDropBossHazardPuddle(x, y, radius, kind, maxCount, minSpacing) {
+    var minSpSq = (minSpacing || 55) * (minSpacing || 55);
+    var count = 0;
+    var oldestIdx = -1;
+    for (var i = 0; i < bossHazardPuddles.length; i++) {
+      var p = bossHazardPuddles[i];
+      if (!p || p.kind !== kind) continue;
+      count++;
+      if (oldestIdx < 0) oldestIdx = i;
+      var dx = p.x - x;
+      var dy = p.y - y;
+      if (dx * dx + dy * dy < minSpSq) {
+        return false;
+      }
+    }
+    if (count >= maxCount && oldestIdx >= 0) {
+      bossHazardPuddles.splice(oldestIdx, 1);
+    }
+    bossHazardPuddles.push({
+      x: x,
+      y: y,
+      radius: radius,
+      kind: kind,
+      age: 0
+    });
+    return true;
+  }
+
+  function updateNaiwaPermanentFart(boss, dt) {
+    if (!boss || boss.dead) return;
+    naiwaActiveCombatTime += dt;
+    if (naiwaActiveCombatTime < 180.0) return;
+    if (!naiwaFartEnrageNotified) {
+      naiwaFartEnrageNotified = true;
+      if (callbacks.onAlert) {
+        callbacks.onAlert(
+          '☠️ 3 分钟毒屁警戒',
+          '大笑奶蛙激战超 3 分钟 · 脚下开始遗留永久毒屁！',
+          '毒屁持续存在直至三兄弟全灭，踩踏造成 8% 最大生命伤害与 0.65× 减速！',
+          'rage'
+        );
+      }
+    }
+    naiwaFartDropTimer -= dt;
+    if (naiwaFartDropTimer <= 0) {
+      if (tryDropBossHazardPuddle(boss.x, boss.y, 115, 'naiwa_fart', 120, 55)) {
+        naiwaFartDropTimer = 1.6;
+      } else {
+        naiwaFartDropTimer = 0.2;
+      }
+    }
+  }
+
+  function updateNaichongPermanentSlime(boss, dt) {
+    if (!boss || boss.dead) return;
+    naichongActiveCombatTime += dt;
+    if (naichongActiveCombatTime < 180.0) return;
+    if (!naichongSlimeEnrageNotified) {
+      naichongSlimeEnrageNotified = true;
+      if (callbacks.onAlert) {
+        callbacks.onAlert(
+          '☠️ 3 分钟毒液警戒',
+          '奶虫跨阶段激战超 3 分钟 · 沿途留下永久腐蚀毒液！',
+          '毒液持续存在直至奶虫二阶段彻底陨落，踩踏造成 10% 最大生命伤害与 0.58× 减速！',
+          'phase2_crimson'
+        );
+      }
+    }
+    if (boss.burrowState === 'underground') return;
+    naichongSlimeDropTimer -= dt;
+    if (naichongSlimeDropTimer <= 0) {
+      if (tryDropBossHazardPuddle(boss.x, boss.y, 120, 'naichong_slime', 120, 55)) {
+        naichongSlimeDropTimer = 1.4;
+      } else {
+        naichongSlimeDropTimer = 0.2;
+      }
+    }
+  }
+
+  function spawnNaichongPoisonOrb(boss, player) {
+    if (!boss || boss.dead || !player || player.dead) return false;
+    var dx = player.x - boss.x;
+    var dy = player.y - boss.y;
+    var dist = Math.hypot(dx, dy);
+    if (dist > 3000) return false;
+
+    boss.poisonOrbCastCount = (boss.poisonOrbCastCount || 0) + 1;
+    var k = boss.poisonOrbCastCount;
+    var hpRatio = 0.075 + 0.017 * k + 0.00155 * k * k;
+    var pCfg = getCfg().PLAYER || {};
+    var playerBaseSpeed = (typeof player.moveSpeed === 'number' && player.moveSpeed > 0)
+      ? player.moveSpeed
+      : (pCfg.moveSpeed || 222);
+    var initSpeed = Math.max(245, playerBaseSpeed * 1.10);
+    var aimAng = Math.atan2(dy, dx);
+
+    naichongPoisonOrbs.push({
+      id: nextUid++,
+      x: boss.x,
+      y: boss.y,
+      vx: Math.cos(aimAng) * initSpeed,
+      vy: Math.sin(aimAng) * initSpeed,
+      angle: aimAng,
+      radius: 22,
+      speed: initSpeed,
+      baseSpeed: initSpeed,
+      age: 0,
+      castIndex: k,
+      hpRatio: hpRatio,
+      lethal: hpRatio >= 1.0,
+      phase2: boss.phase === 2
+    });
+
+    var W = global.NaiwaWorld;
+    if (W) {
+      W.spawnRing(boss.x, boss.y, 130, hpRatio >= 1.0 ? '#E879F9' : '#84CC16', 6, 0.42);
+      W.spawnBurst(boss.x, boss.y, 12, hpRatio >= 1.0 ? '#C084FC' : '#A3E635', 190, 'dot');
+      W.spawnFloatingText(
+        boss.x,
+        boss.y - (boss.headRadius || 102) - 24,
+        hpRatio >= 1.0 ? ('☠️ 第' + k + '发 · 穿盾斩杀毒气弹！') : ('☠️ 第' + k + '发 · 追踪毒气弹'),
+        hpRatio >= 1.0 ? '#F472B6' : '#BEF264',
+        true
+      );
+    }
+    if (global.NaiwaAudio && global.NaiwaAudio.playNaichongWeb) {
+      global.NaiwaAudio.playNaichongWeb();
+    }
+    return true;
+  }
+
+  function updateNaichongPoisonOrbsAndClouds(dt, player) {
+    var W = global.NaiwaWorld;
+    var i;
+    for (i = naichongPoisonOrbs.length - 1; i >= 0; i--) {
+      var orb = naichongPoisonOrbs[i];
+      if (!orb) {
+        naichongPoisonOrbs.splice(i, 1);
+        continue;
+      }
+      orb.age = (orb.age || 0) + dt;
+      if (!player || player.dead) {
+        orb.x += (orb.vx || 0) * dt;
+        orb.y += (orb.vy || 0) * dt;
+        if (orb.age > 20) naichongPoisonOrbs.splice(i, 1);
+        continue;
+      }
+
+      var pCfg = getCfg().PLAYER || {};
+      var pBaseSpd = (typeof player.moveSpeed === 'number' && player.moveSpeed > 0)
+        ? player.moveSpeed
+        : (pCfg.moveSpeed || 222);
+      var pCandyMult = (player.candyTimer || 0) > 0 ? (1 + (player.candySpeedBoost || 0.45)) : 1;
+      var playerCurrentSpeed = Math.max(
+        pBaseSpd * pCandyMult,
+        Math.hypot(player.vx || 0, player.vy || 0)
+      );
+      var maxOrbSpeed = Math.max(orb.baseSpeed || 245, playerCurrentSpeed * 1.45);
+      if (orb.age > 3.0) {
+        orb.speed = Math.min(maxOrbSpeed, (orb.speed || orb.baseSpeed || 245) * Math.pow(1.22, dt));
+      } else {
+        orb.speed = Math.min(maxOrbSpeed, Math.max(orb.speed || 245, orb.baseSpeed || 245));
+      }
+
+      var dx = player.x - orb.x;
+      var dy = player.y - orb.y;
+      var targetAng = Math.atan2(dy, dx);
+      var turnDiff = normalizeAngle(targetAng - (orb.angle || 0));
+      var maxTurn = (orb.age > 3.0 ? 15.0 : 10.0) * dt;
+      if (Math.abs(turnDiff) <= maxTurn) {
+        orb.angle = targetAng;
+      } else {
+        orb.angle = normalizeAngle((orb.angle || 0) + (turnDiff > 0 ? maxTurn : -maxTurn));
+      }
+
+      orb.vx = Math.cos(orb.angle) * orb.speed;
+      orb.vy = Math.sin(orb.angle) * orb.speed;
+      orb.x += orb.vx * dt;
+      orb.y += orb.vy * dt;
+
+      var hitR = (orb.radius || 22) + (player.radius || 15);
+      var hdx = player.x - orb.x;
+      var hdy = player.y - orb.y;
+      if (hdx * hdx + hdy * hdy <= hitR * hitR) {
+        var hpRatio = orb.hpRatio || 0.092;
+        var dmg = Math.max(18, Math.round((player.maxHp || 110) * hpRatio));
+        if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
+          global.NaiwaSkills.damagePlayer(dmg, orb.x, orb.y, enemies, {
+            pierceDrRatio: 1.0,
+            bypassShield: hpRatio >= 1.0,
+            isPoisonOrb: true
+          });
+        }
+        player.naichongPoisonSlowTimer = Math.max(player.naichongPoisonSlowTimer || 0, 2.2);
+        naichongPoisonClouds.push({
+          x: orb.x,
+          y: orb.y,
+          radius: 170,
+          timer: 0.85,
+          maxTimer: 0.85,
+          age: 0,
+          lethal: hpRatio >= 1.0
+        });
+        if (W) {
+          W.spawnRing(orb.x, orb.y, 170, hpRatio >= 1.0 ? '#E879F9' : '#84CC16', 7, 0.48);
+          W.spawnBurst(orb.x, orb.y, 18, hpRatio >= 1.0 ? '#C084FC' : '#A3E635', 220, 'dot');
+          W.spawnFloatingText(
+            orb.x,
+            orb.y - 28,
+            hpRatio >= 1.0 ? '☠️ 穿盾剧毒斩杀！' : ('☠️ 毒气弹命中 (-40%速)'),
+            hpRatio >= 1.0 ? '#F472B6' : '#BEF264',
+            true
+          );
+        }
+        if (callbacks.onScreenShake) callbacks.onScreenShake(hpRatio >= 1.0 ? 18 : 9);
+        naichongPoisonOrbs.splice(i, 1);
+      }
+    }
+
+    for (i = naichongPoisonClouds.length - 1; i >= 0; i--) {
+      var pc = naichongPoisonClouds[i];
+      if (!pc) {
+        naichongPoisonClouds.splice(i, 1);
+        continue;
+      }
+      pc.age = (pc.age || 0) + dt;
+      pc.timer -= dt;
+      if (pc.timer <= 0) {
+        naichongPoisonClouds.splice(i, 1);
+      }
+    }
+  }
+
+  function updateBossHazardPuddles(dt, player) {
+    if (naiwaFartDmgTimer > 0) naiwaFartDmgTimer = Math.max(0, naiwaFartDmgTimer - dt);
+    if (naichongSlimeDmgTimer > 0) naichongSlimeDmgTimer = Math.max(0, naichongSlimeDmgTimer - dt);
+
+    var hitFart = null;
+    var hitSlime = null;
+    var pr = (player && player.radius ? player.radius : 15) * 0.4;
+    for (var i = 0; i < bossHazardPuddles.length; i++) {
+      var p = bossHazardPuddles[i];
+      if (!p) continue;
+      p.age = (p.age || 0) + dt;
+      if (!player || player.dead) continue;
+      var rr = (p.radius || 115) + pr;
+      var dx = player.x - p.x;
+      var dy = player.y - p.y;
+      if (dx * dx + dy * dy <= rr * rr) {
+        if (p.kind === 'naiwa_fart' && !hitFart) hitFart = p;
+        else if (p.kind === 'naichong_slime' && !hitSlime) hitSlime = p;
+      }
+    }
+
+    if (hitFart && player && !player.dead) {
+      applyPlayerSlow(player, 0.25, 0.65);
+      if (naiwaFartDmgTimer <= 0) {
+        naiwaFartDmgTimer = 0.45;
+        var fartDmg = Math.max(1, Math.round((player.maxHp || 110) * 0.08));
+        if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
+          global.NaiwaSkills.damagePlayer(fartDmg, hitFart.x, hitFart.y, enemies);
+        }
+      }
+    }
+    if (hitSlime && player && !player.dead) {
+      applyPlayerSlow(player, 0.25, 0.58);
+      if (naichongSlimeDmgTimer <= 0) {
+        naichongSlimeDmgTimer = 0.45;
+        var slimeDmg = Math.max(1, Math.round((player.maxHp || 110) * 0.10));
+        if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
+          global.NaiwaSkills.damagePlayer(slimeDmg, hitSlime.x, hitSlime.y, enemies);
+        }
+      }
+    }
+  }
+
   function hasAliveAllyDounai() {
     if (allyDounai && !allyDounai.dead && allyDounai.isAllyDounai) return true;
     for (var i = 0; i < enemies.length; i++) {
@@ -6847,8 +7165,10 @@
       var idx = naichongSegmentProxies.length + 1;
       naichongSegmentProxies.push({
         uid: nextUid++,
+        rootUid: boss.uid,
         isBoss: true,
         isNaichongSegment: true,
+        isNaichongSegmentProxy: true,
         parentNaichong: boss,
         segmentIndex: idx,
         bossCategory: 'naichong_seg',
@@ -6864,6 +7184,9 @@
     }
     for (var i = 1; i < segs.length; i++) {
       var proxy = naichongSegmentProxies[i - 1];
+      proxy.rootUid = boss.uid;
+      proxy.isNaichongSegment = true;
+      proxy.isNaichongSegmentProxy = true;
       proxy.parentNaichong = boss;
       proxy.x = segs[i].x;
       proxy.y = segs[i].y;
@@ -7023,11 +7346,13 @@
       });
     }
 
-    var hpVal = ncCfg.hp || 2340000;
+    var hpVal = ncCfg.hp || 4680000;
     var headR = ncCfg.headRadius || ncCfg.radius || 102;
     var pwCfg = ncCfg.poisonWorm || {};
+    var headUid = nextUid++;
     var boss = {
-      uid: nextUid++,
+      uid: headUid,
+      rootUid: headUid,
       isBoss: true,
       bossCategory: 'naichong',
       phase: 1,
@@ -7108,6 +7433,9 @@
       schedulerTimer: 0.25,
       staggerTimer: 0,
       battleElapsed: 0,
+      _segHitCooldowns: {},
+      poisonOrbTimer: 12.0,
+      poisonOrbCastCount: 0,
       summonTimer: (ncCfg.summons && ncCfg.summons.firstDelay != null) ? ncCfg.summons.firstDelay : 8.5,
       poisonWormTimer: pwCfg.spawnInterval != null ? pwCfg.spawnInterval : 1.45,
       dead: false
@@ -7563,6 +7891,7 @@
     if (runStats) runStats.maxNaichongP2Ramp = 1;
     boss.castSpeedMult = 1;
     boss.hazardSpeedMult = 1;
+    boss.noHeal = true;
     boss.maxHp = Math.round(boss.cfg.hp * abyss.hpMultiplier);
     boss.hp = boss.maxHp;
     boss.speed = boss.cfg.speed * abyss.speedMultiplier;
@@ -7580,7 +7909,11 @@
     boss.schedulerTimer = 0;
     boss.summonTimer = abyss.summonInterval;
     boss.poisonWormTimer = abyss.wormInterval;
+    // 严格保留跨一/二阶段累计的 poisonOrbCastCount 与 poisonOrbTimer，严禁重置为 0
+    if (boss.poisonOrbCastCount == null) boss.poisonOrbCastCount = 0;
+    if (boss.poisonOrbTimer == null) boss.poisonOrbTimer = 15.0;
     pickNaichongOvershootTarget(boss, player);
+    syncNaichongSegmentProxies(boss);
     trueFightState = 'naichong_battle';
     var W = global.NaiwaWorld;
     if (W) W.spawnRing(boss.x, boss.y, 620, '#e879f9', 12, 0.8);
@@ -7675,6 +8008,17 @@
 
     // 2) 钻地乱窜突袭状态机（diving -> underground -> emerging -> surface）
     boss.battleElapsed = (boss.battleElapsed || 0) + dt;
+    // 跨一/二阶段累计活跃战斗计时（3 分钟起每 1.4s 留永久腐蚀毒液）
+    updateNaichongPermanentSlime(boss, dt);
+    // 半图追踪毒气弹独立固定时钟（严禁乘 freqMult：首次 12.0s，后续每 15.0s）
+    boss.poisonOrbTimer = (boss.poisonOrbTimer != null ? boss.poisonOrbTimer : 12.0) - dt;
+    if (boss.poisonOrbTimer <= 0 && boss.burrowState !== 'underground') {
+      if (spawnNaichongPoisonOrb(boss, player)) {
+        boss.poisonOrbTimer = 15.0;
+      } else {
+        boss.poisonOrbTimer = 0.5;
+      }
+    }
     updateNaichongSpawns(boss, dt, player, abyss);
     var brCfg = (ncCfg.skills && ncCfg.skills.burrow_rush) || {};
     if (boss.burrowState === 'diving') {
@@ -8357,6 +8701,10 @@
         shrinkingCages.splice(i, 1);
       }
     }
+
+    // 9) 奶虫半图追踪毒气弹与爆炸毒雾 + 3 分钟永久毒屁/毒液地面池
+    updateNaichongPoisonOrbsAndClouds(dt, player);
+    updateBossHazardPuddles(dt, player);
   }
 
   /* ========================================================================
@@ -9537,8 +9885,23 @@
       moltCrossBlasts: moltCrossBlasts,
       chaosVortices: chaosVortices,
       burrowTrails: burrowTrails,
-      shrinkingCages: shrinkingCages
+      shrinkingCages: shrinkingCages,
+      poisonOrbs: naichongPoisonOrbs,
+      poisonClouds: naichongPoisonClouds,
+      bossHazardPuddles: bossHazardPuddles
     };
+  }
+
+  function getNaichongPoisonOrbs() {
+    return naichongPoisonOrbs;
+  }
+
+  function getNaichongPoisonClouds() {
+    return naichongPoisonClouds;
+  }
+
+  function getBossHazardPuddles() {
+    return bossHazardPuddles;
   }
 
   function isNaichongActive() {
@@ -9617,6 +9980,9 @@
       chaosVortices: chaosVortices,
       burrowTrails: burrowTrails,
       shrinkingCages: shrinkingCages,
+      naichongPoisonOrbs: naichongPoisonOrbs,
+      naichongPoisonClouds: naichongPoisonClouds,
+      bossHazardPuddles: bossHazardPuddles,
       prepPhaseActive: prepPhaseActive,
       effectiveFinalTime: effectiveFinalTime,
       dynamicNaigeTime: dynamicNaigeTime,
@@ -9735,6 +10101,9 @@
     getBrotherBosses: getBrotherBosses,
     getNaichong: getNaichong,
     getNaichongHazards: getNaichongHazards,
+    getNaichongPoisonOrbs: getNaichongPoisonOrbs,
+    getNaichongPoisonClouds: getNaichongPoisonClouds,
+    getBossHazardPuddles: getBossHazardPuddles,
     isNaichongActive: isNaichongActive,
     getTrueFightState: getTrueFightState,
     isTrueBattleActive: isTrueBattleActive,

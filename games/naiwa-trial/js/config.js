@@ -1522,7 +1522,7 @@
     badgeFrenzy: '狂乱暴走 · 触角超载',
 
     // 血量与体型（14 节多段链式巨型身躯：1.5 倍粗、2 倍长）
-    hp: 2340000,                  // 1,560,000 × 1.5
+    hp: 4680000,                  // 2,340,000 × 2（基础血量翻倍）
     frenzyThreshold: 0.50,
     radius: 102,                  // 头部基准半径（68 × 1.5）
     headRadius: 102,
@@ -1559,7 +1559,26 @@
     concurrentFrenzyMax: 4,
     schedulerTick: 0.35,
     staggerGap: 0.32,             // 并发起手错峰间隔，避免同帧预警重叠
-    multiSegmentWindow: 0.055,    // 高频防同帧多节叠加瞬秒保护窗口
+    multiSegmentWindow: 0.075,    // 按技能分槽防多节重复命中窗口（0.075s）
+
+    // 独立固定时钟：半图追踪毒气弹（3 分钟半血、5 分钟破盾斩杀）
+    poisonOrb: {
+      firstDelay: 12.0,
+      interval: 15.0,
+      maxRange: 3000,
+      radius: 22,
+      minSpeed: 245,
+      baseSpeedMult: 1.10,
+      accelDelay: 3.0,
+      accelRatePerSec: 0.22,
+      maxSpeedMult: 1.45,
+      maxAge: 18.0,
+      cloudRadius: 140,
+      cloudDuration: 0.85,
+      slowDuration: 2.2,
+      slowFactor: 0.60,
+      minDamage: 18
+    },
 
     // 终局强化版中立彩蛋召唤配置
     summons: {
@@ -1978,7 +1997,7 @@
     orbit_blade: [111, 180, 278, 405, 565, 757, 985, 1278],
     gale_slash: [150, 188, 232, 282, 340, 405, 477, 559],
     flame_ring: [94, 145, 205, 276, 358, 452, 558, 678],
-    thunder_strike: [199, 250, 309, 376, 451, 534, 627, 732]
+    thunder_strike: [192, 235, 285, 342, 405, 474, 550, 634]
   };
 
   function buildExtraActiveLevel(skill, lv) {

@@ -1,0 +1,418 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 天空与阳光绿林氛围渐变 -->
+    <linearGradient id="skyForest" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#89D9A4" />
+      <stop offset="42%" stop-color="#53B66E" />
+      <stop offset="100%" stop-color="#226839" />
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="82%" cy="14%" r="54%">
+      <stop offset="0%" stop-color="#FFF9C4" stop-opacity="0.72" />
+      <stop offset="48%" stop-color="#D9F99D" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#4ADE80" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="slopeGround" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#76C84D" />
+      <stop offset="50%" stop-color="#4C9B34" />
+      <stop offset="100%" stop-color="#296123" />
+    </linearGradient>
+    <linearGradient id="slopeDirt" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#467C2B" />
+      <stop offset="100%" stop-color="#1E411B" />
+    </linearGradient>
+
+    <!-- 泥石流翻滚棕泥渐变 -->
+    <linearGradient id="mudWave" x1="0%" y1="0%" x2="100%" y2="85%">
+      <stop offset="0%" stop-color="#472B15" />
+      <stop offset="52%" stop-color="#744B28" />
+      <stop offset="86%" stop-color="#9A6A3E" />
+      <stop offset="100%" stop-color="#5A381D" />
+    </linearGradient>
+    <radialGradient id="mudLobe" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#BA8B59" />
+      <stop offset="55%" stop-color="#845832" />
+      <stop offset="100%" stop-color="#492D17" />
+    </radialGradient>
+    <radialGradient id="dustCloud" cx="45%" cy="40%" r="55%">
+      <stop offset="0%" stop-color="#E7CE9F" stop-opacity="0.78" />
+      <stop offset="60%" stop-color="#BC905E" stop-opacity="0.40" />
+      <stop offset="100%" stop-color="#8A6139" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 软粘土奶蛙与奶黄道具通用渐变 -->
+    <radialGradient id="clayBody" cx="36%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFF7B4" />
+      <stop offset="44%" stop-color="#FCD44A" />
+      <stop offset="82%" stop-color="#E89D20" />
+      <stop offset="100%" stop-color="#B5680F" />
+    </radialGradient>
+    <radialGradient id="clayBelly" cx="46%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="64%" stop-color="#FAF0CE" />
+      <stop offset="100%" stop-color="#E6C987" />
+    </radialGradient>
+    <radialGradient id="mouthGrad" cx="50%" cy="55%" r="60%">
+      <stop offset="0%" stop-color="#6A1E24" />
+      <stop offset="58%" stop-color="#330B10" />
+      <stop offset="100%" stop-color="#190407" />
+    </radialGradient>
+    <radialGradient id="mintRim" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#DCF1C6" />
+      <stop offset="62%" stop-color="#A6CA8B" />
+      <stop offset="100%" stop-color="#6F9358" />
+    </radialGradient>
+    <linearGradient id="cabinWall" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF4B5" />
+      <stop offset="50%" stop-color="#FAD04C" />
+      <stop offset="100%" stop-color="#C97E14" />
+    </linearGradient>
+    <linearGradient id="cabinRoof" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F2B124" />
+      <stop offset="52%" stop-color="#FFE36E" />
+      <stop offset="100%" stop-color="#FFF7BC" />
+    </linearGradient>
+    <linearGradient id="atvYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5A8" />
+      <stop offset="48%" stop-color="#FAC82E" />
+      <stop offset="100%" stop-color="#B96E0B" />
+    </linearGradient>
+    <linearGradient id="flameJet" x1="100%" y1="50%" x2="0%" y2="50%">
+      <stop offset="0%" stop-color="#FFFBE8" />
+      <stop offset="32%" stop-color="#FDE047" />
+      <stop offset="70%" stop-color="#F97316" />
+      <stop offset="100%" stop-color="#DC2626" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="headlightCone" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.56" />
+      <stop offset="65%" stop-color="#FDE047" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="coinGold" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#FFFDF0" />
+      <stop offset="48%" stop-color="#FFE252" />
+      <stop offset="85%" stop-color="#F0A512" />
+      <stop offset="100%" stop-color="#B36606" />
+    </radialGradient>
+    <radialGradient id="coinGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.70" />
+      <stop offset="60%" stop-color="#FBBF24" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="flipTrail" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFE66D" stop-opacity="0" />
+      <stop offset="55%" stop-color="#FDE047" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#FFFDF2" stop-opacity="0.88" />
+    </linearGradient>
+    <radialGradient id="tireShade" cx="38%" cy="34%" r="65%">
+      <stop offset="0%" stop-color="#565F6A" />
+      <stop offset="58%" stop-color="#31373F" />
+      <stop offset="100%" stop-color="#191C21" />
+    </radialGradient>
+    <linearGradient id="longBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5B0" />
+      <stop offset="30%" stop-color="#FCD248" />
+      <stop offset="76%" stop-color="#E39A22" />
+      <stop offset="100%" stop-color="#AC6411" />
+    </linearGradient>
+    <filter id="softShadow" x="-18%" y="-18%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#142C12" flood-opacity="0.38" />
+    </filter>
+  </defs>
+
+  <!-- 1. 绿意盎然的阳光森林背景 -->
+  <rect width="640" height="360" fill="url(#skyForest)" />
+  <rect width="640" height="360" fill="url(#sunGlow)" />
+
+  <!-- 远景绵延绿林山脊 -->
+  <path d="M0,132 Q125,88 265,122 T525,134 L640,154 L640,360 L0,360 Z" fill="#2F7E41" opacity="0.65" />
+  <path d="M0,162 Q170,130 330,178 T640,214 L640,360 L0,360 Z" fill="#246831" opacity="0.78" />
+
+  <!-- 远景层次松林与一抹红枫剪影 -->
+  <g opacity="0.88">
+    <!-- 左中远景红枫树 -->
+    <g transform="translate(274, 152) scale(0.76)">
+      <rect x="-5" y="-18" width="10" height="32" rx="3" fill="#633D22" />
+      <circle cx="-18" cy="-36" r="18" fill="#C92C23" />
+      <circle cx="18" cy="-34" r="17" fill="#D43525" />
+      <circle cx="0" cy="-48" r="21" fill="#F05E28" />
+      <circle cx="-4" cy="-54" r="12" fill="#FBA63C" opacity="0.85" />
+    </g>
+    <!-- 中右背景苍翠松树群 -->
+    <g transform="translate(348, 174) scale(0.84)">
+      <rect x="-4" y="-12" width="8" height="22" fill="#59381E" />
+      <polygon points="0,-78 28,-22 -28,-22" fill="#225B28" />
+      <polygon points="0,-92 22,-42 -22,-42" fill="#2E7430" />
+      <polygon points="0,-104 15,-64 -15,-64" fill="#47963B" />
+    </g>
+    <g transform="translate(590, 214) scale(1.06)">
+      <rect x="-5" y="-16" width="10" height="28" fill="#59381E" />
+      <polygon points="0,-82 32,-18 -32,-18" fill="#1E5225" />
+      <polygon points="0,-98 25,-40 -25,-40" fill="#2B6B2E" />
+      <polygon points="0,-112 17,-64 -17,-64" fill="#448E3A" />
+    </g>
+    <g transform="translate(534, 212) scale(0.76)">
+      <rect x="-4" y="-12" width="8" height="20" fill="#59381E" />
+      <polygon points="0,-74 26,-16 -26,-16" fill="#26612B" />
+      <polygon points="0,-90 19,-40 -19,-40" fill="#3B8235" />
+    </g>
+  </g>
+
+  <!-- 2. 主体绿意斜坡山道（左上向右下俯冲） -->
+  <path d="M-10,174 C128,194 266,226 420,276 C508,304 584,322 652,334 L652,370 L-10,370 Z" fill="url(#slopeGround)" />
+  <path d="M-10,188 C134,210 272,244 422,294 C508,320 584,338 652,348 L652,370 L-10,370 Z" fill="url(#slopeDirt)" opacity="0.42" />
+  <!-- 坡面阳光草地高光带 -->
+  <path d="M90,192 C215,215 340,252 490,298 C545,315 595,326 640,334" fill="none" stroke="#B7EF75" stroke-width="4" stroke-linecap="round" opacity="0.58" />
+
+  <!-- 3. 左后方：翻滚森林泥石流巨浪与倾斜的黄色森林木屋 -->
+  <!-- 漫天尘烟云团 -->
+  <g>
+    <circle cx="54" cy="126" r="56" fill="url(#dustCloud)" />
+    <circle cx="112" cy="144" r="52" fill="url(#dustCloud)" />
+    <circle cx="164" cy="176" r="46" fill="url(#dustCloud)" />
+  </g>
+
+  <!-- 倾斜的奶黄色森林木屋（即将被泥石流卷走 + 飞溅木片） -->
+  <g transform="translate(178, 206) rotate(16)" filter="url(#softShadow)">
+    <!-- 暖黄砖砌烟囱 -->
+    <rect x="20" y="-68" width="14" height="26" rx="2.5" fill="#E8A222" stroke="#A65E0B" stroke-width="1.2" />
+    <rect x="18" y="-71" width="18" height="5" rx="2" fill="#FFF3AE" />
+    <!-- 暖黄木板墙面 -->
+    <polygon points="-44,0 -44,-30 44,-54 44,0" fill="url(#cabinWall)" />
+    <line x1="-43" y1="-10" x2="43" y2="-10" stroke="#A9620D" stroke-width="1.2" opacity="0.35" />
+    <line x1="-43" y1="-21" x2="43" y2="-21" stroke="#A9620D" stroke-width="1.2" opacity="0.35" />
+    <line x1="-22" y1="-32" x2="43" y2="-32" stroke="#A9620D" stroke-width="1.2" opacity="0.35" />
+    <!-- 拱顶小木门 -->
+    <path d="M-28,0 L-28,-16 A9,9 0 0 1 -10,-16 L-10,0 Z" fill="#C97F14" />
+    <circle cx="-14" cy="-10" r="1.8" fill="#FFF5B2" />
+    <!-- 发光暖窗 -->
+    <rect x="8" y="-32" width="20" height="18" rx="4" fill="#FFF4A8" stroke="#C97F14" stroke-width="2.5" />
+    <line x1="18" y1="-32" x2="18" y2="-14" stroke="#C97F14" stroke-width="1.8" />
+    <line x1="8" y1="-23" x2="28" y2="-23" stroke="#C97F14" stroke-width="1.8" />
+    <!-- 斜坡黄木屋顶 -->
+    <polygon points="-54,-27 52,-60 54,-52 -51,-20" fill="url(#cabinRoof)" />
+    <line x1="-50" y1="-26" x2="50" y2="-57" stroke="#FFFDF0" stroke-width="2" opacity="0.7" />
+    <!-- 飞出的奶黄木片 -->
+    <rect x="46" y="-68" width="22" height="5.5" rx="2" transform="rotate(-24 57 -65)" fill="#FAD34E" stroke="#B66E0E" stroke-width="1" />
+    <rect x="60" y="-44" width="18" height="5" rx="2" transform="rotate(28 69 -41)" fill="#FFE678" stroke="#B66E0E" stroke-width="1" />
+    <rect x="34" y="-82" width="14" height="4.5" rx="2" transform="rotate(14 41 -80)" fill="#F5B928" />
+  </g>
+
+  <!-- 追击的棕色泥石流巨浪主体 -->
+  <g>
+    <path d="M-12,98 C44,96 98,118 142,148 C178,172 192,216 176,262 L-12,276 Z" fill="url(#mudWave)" />
+    <circle cx="48" cy="166" r="36" fill="url(#mudLobe)" />
+    <circle cx="96" cy="184" r="34" fill="url(#mudLobe)" />
+    <circle cx="136" cy="212" r="30" fill="url(#mudLobe)" />
+    <circle cx="82" cy="232" r="38" fill="url(#mudLobe)" />
+    <circle cx="28" cy="224" r="42" fill="url(#mudLobe)" />
+    <!-- 滚动原木 -->
+    <g transform="translate(88, 172) rotate(26)">
+      <rect x="-24" y="-7" width="48" height="14" rx="5" fill="#6F4726" />
+      <ellipse cx="22" cy="0" rx="3.5" ry="6.2" fill="#F2D7A1" />
+    </g>
+    <!-- 翻滚青石与绿苔 -->
+    <g transform="translate(136, 188) rotate(-18)">
+      <ellipse cx="0" cy="0" rx="14" ry="11" fill="#6E7F87" />
+      <ellipse cx="-3" cy="-5" rx="7" ry="3.5" fill="#68BC40" />
+    </g>
+    <g transform="translate(152, 232) rotate(14)">
+      <ellipse cx="0" cy="0" rx="11" ry="8.5" fill="#5D6D74" />
+      <ellipse cx="-2" cy="-3" rx="5" ry="2.5" fill="#7AD04C" />
+    </g>
+    <!-- 飞溅泥点与断枝 -->
+    <circle cx="186" cy="196" r="4.5" fill="#8C5F36" />
+    <circle cx="198" cy="218" r="3.4" fill="#D9B684" />
+    <circle cx="184" cy="242" r="5" fill="#704724" />
+    <path d="M164,158 L184,148 M174,153 L180,141" stroke="#59351A" stroke-width="2.6" stroke-linecap="round" />
+    <ellipse cx="182" cy="140" rx="4.5" ry="2.4" transform="rotate(-25 182 140)" fill="#58AE3B" />
+  </g>
+
+  <!-- 坡上奶黄木质越野跳台（大笑奶蛙刚从中起飞） -->
+  <g transform="translate(274, 238) rotate(17)">
+    <polygon points="-32,0 32,-26 32,0" fill="#B66C0E" />
+    <polygon points="-36,-2 32,-31 36,-25 -30,2" fill="url(#cabinRoof)" />
+    <path d="M-6,-10 L2,-13 L-4,-6 M4,-14 L12,-17 L6,-10" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- 后空翻金色动感尾迹弧 -->
+  <path d="M294,202 C318,128 368,108 418,144" fill="none" stroke="url(#flipTrail)" stroke-width="11" stroke-linecap="round" />
+  <path d="M306,210 C328,144 372,126 414,154" fill="none" stroke="#FFFDF0" stroke-width="3" stroke-linecap="round" opacity="0.65" />
+
+  <!-- 4. 金色奶豆弧线（沿下坡引导视觉） -->
+  <g>
+    <g transform="translate(284, 272)">
+      <circle r="15" fill="url(#coinGlow)" />
+      <circle r="8.5" fill="url(#coinGold)" />
+      <circle cx="-2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <circle cx="2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <path d="M-2,2 Q0,3.8 2,2" fill="none" stroke="#5A350A" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+    <g transform="translate(328, 256)">
+      <circle r="16" fill="url(#coinGlow)" />
+      <circle r="9" fill="url(#coinGold)" />
+      <circle cx="-2.8" cy="-1" r="1.3" fill="#2A1A07" />
+      <circle cx="2.8" cy="-1" r="1.3" fill="#2A1A07" />
+      <path d="M-2.2,2.2 Q0,4 2.2,2.2" fill="none" stroke="#5A350A" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+    <g transform="translate(476, 256)">
+      <circle r="16" fill="url(#coinGlow)" />
+      <circle r="9" fill="url(#coinGold)" />
+      <circle cx="-2.8" cy="-1" r="1.3" fill="#2A1A07" />
+      <circle cx="2.8" cy="-1" r="1.3" fill="#2A1A07" />
+      <path d="M-2.2,2.2 Q0,4 2.2,2.2" fill="none" stroke="#5A350A" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+    <g transform="translate(526, 272)">
+      <circle r="15" fill="url(#coinGlow)" />
+      <circle r="8.5" fill="url(#coinGold)" />
+      <circle cx="-2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <circle cx="2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <path d="M-2,2 Q0,3.8 2,2" fill="none" stroke="#5A350A" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+    <g transform="translate(570, 294)">
+      <circle r="15" fill="url(#coinGlow)" />
+      <circle r="8.5" fill="url(#coinGold)" />
+      <circle cx="-2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <circle cx="2.6" cy="-1" r="1.2" fill="#2A1A07" />
+      <path d="M-2,2 Q0,3.8 2,2" fill="none" stroke="#5A350A" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- 5. 坡上奔跑的长条奶蛙 -->
+  <g transform="translate(384, 302) rotate(16) scale(0.95)" filter="url(#softShadow)">
+    <ellipse cx="-2" cy="19" rx="58" ry="6.5" fill="#163513" opacity="0.34" />
+    <!-- 四条短小灰棕脚 -->
+    <g fill="#4A3A29">
+      <ellipse cx="-42" cy="14" rx="5.5" ry="3.2" transform="rotate(-18 -42 14)" />
+      <ellipse cx="-32" cy="15" rx="5.5" ry="3.2" transform="rotate(14 -32 15)" />
+      <ellipse cx="32" cy="15" rx="5.5" ry="3.2" transform="rotate(-14 32 15)" />
+      <ellipse cx="42" cy="14" rx="5.5" ry="3.2" transform="rotate(18 42 14)" />
+    </g>
+    <!-- 超长圆润圆柱奶黄躯干 + 小奶蛙头 -->
+    <path d="M-48,-13 L34,-14 C44,-15 52,-19 58,-13 C62,-8 61,-2 55,0 C60,5 57,15 44,16 C33,17 26,13 16,13 L-44,13 C-58,13 -62,6 -61,-1 C-60,-9 -55,-13 -48,-13 Z" fill="url(#longBody)" />
+    <!-- 前突奶油胸腹 -->
+    <ellipse cx="46" cy="7" rx="12.5" ry="8.5" fill="url(#clayBelly)" />
+    <!-- 顶部柔光 -->
+    <ellipse cx="-8" cy="-8.5" rx="38" ry="3.4" fill="#FFFDE8" opacity="0.42" />
+    <!-- 薄荷绿眼圈小眼与微笑 -->
+    <circle cx="51" cy="-11" r="3.1" fill="url(#mintRim)" />
+    <circle cx="51.4" cy="-11" r="1.9" fill="#151412" />
+    <circle cx="50.8" cy="-11.6" r="0.7" fill="#FFFFFF" />
+    <path d="M52,-6 Q56,-5 59.5,-6.5" fill="none" stroke="#523717" stroke-width="1.3" stroke-linecap="round" />
+  </g>
+
+  <!-- 6. 伴飞的奶蛙始祖鸟（右上方安全区内） -->
+  <g transform="translate(534, 92) rotate(12) scale(0.95)" filter="url(#softShadow)">
+    <!-- 长羽尾 -->
+    <g transform="translate(-14, 6) rotate(18)">
+      <ellipse cx="-16" cy="-4" rx="18" ry="4.2" transform="rotate(-12 -16 -4)" fill="#F0B024" />
+      <ellipse cx="-18" cy="3" rx="18" ry="4.2" transform="rotate(12 -18 3)" fill="#FFE048" />
+      <ellipse cx="-26" cy="0" rx="17" ry="4.4" fill="#FFE65E" />
+    </g>
+    <!-- 远侧黄羽翼 -->
+    <g transform="translate(0, -6) rotate(-26)">
+      <ellipse cx="-10" cy="-22" rx="9" ry="24" transform="rotate(-18 -10 -22)" fill="#E39E1E" />
+      <ellipse cx="-2" cy="-26" rx="8.5" ry="26" transform="rotate(-4 -2 -26)" fill="#F6C434" />
+      <ellipse cx="7" cy="-23" rx="7.5" ry="22" transform="rotate(12 7 -23)" fill="#FFE04B" />
+    </g>
+    <!-- 鸟龙奶黄身躯与优美颈部 -->
+    <path d="M-18,4 C-12,-7 0,-11 11,-17 C17,-22 23,-27 31,-25 C39,-23 41,-17 37,-14 C32,-12 25,-13 21,-9 C22,3 14,13 1,15 C-10,16 -18,11 -18,4 Z" fill="url(#clayBody)" />
+    <ellipse cx="13" cy="2" rx="10" ry="11" transform="rotate(-18 13 2)" fill="url(#clayBelly)" />
+    <!-- 脑后飘逸小冠羽 -->
+    <path d="M24,-24 L16,-29 L22,-21 L14,-24 L21,-18" fill="#FFE34C" />
+    <!-- 标志薄荷绿眼圈大黑瞳 + 笑嘴 -->
+    <circle cx="29.5" cy="-21.5" r="4.2" fill="url(#mintRim)" />
+    <circle cx="30" cy="-21.5" r="2.7" fill="#141412" />
+    <circle cx="29" cy="-22.4" r="1.0" fill="#FFFFFF" />
+    <path d="M31,-17.5 Q35,-17 38.5,-17.8" fill="none" stroke="#452B0D" stroke-width="1.3" stroke-linecap="round" />
+    <!-- 黄爪与深棕弯爪 -->
+    <path d="M-2,13 L-6,24 M-6,24 L-12,25 M-6,24 L2,26 M-6,24 L5,23" stroke="#DD9D24" stroke-width="3" stroke-linecap="round" />
+    <circle cx="5.5" cy="23.5" r="1.4" fill="#4B2B14" />
+    <circle cx="2.5" cy="26.5" r="1.4" fill="#4B2B14" />
+    <!-- 近侧精细分层黄羽翼 -->
+    <g transform="translate(-4, -2) rotate(14)">
+      <ellipse cx="-18" cy="-16" rx="8" ry="26" transform="rotate(-48 -18 -16)" fill="#F7C534" />
+      <ellipse cx="-10" cy="-24" rx="8.5" ry="29" transform="rotate(-28 -10 -24)" fill="#FFE049" />
+      <ellipse cx="0" cy="-28" rx="8.5" ry="28" transform="rotate(-10 0 -28)" fill="#FFEA6A" />
+      <ellipse cx="8" cy="-22" rx="7" ry="22" transform="rotate(8 8 -22)" fill="#FFF5A6" />
+      <ellipse cx="-4" cy="-12" rx="14" ry="8" transform="rotate(-24 -4 -12)" fill="#FCD247" />
+    </g>
+  </g>
+
+  <!-- 7. 核心主角：中右侧凌空后空翻的软粘土大笑奶蛙 + 奶黄越野摩托 ATV -->
+  <g transform="translate(414, 168) rotate(-22) scale(1.12)" filter="url(#softShadow)">
+    <!-- 排气管喷火火焰 -->
+    <path d="M-46,8 C-66,-2 -86,2 -102,10 C-86,18 -66,22 -46,12 Z" fill="url(#flameJet)" />
+    <ellipse cx="-58" cy="10" rx="14" ry="4.5" fill="#FFFDF0" opacity="0.88" />
+    <circle cx="-90" cy="4" r="2.2" fill="#FDE047" />
+    <circle cx="-102" cy="14" r="1.8" fill="#FB923C" />
+
+    <!-- 黄色大灯柔光锥 -->
+    <polygon points="48,-9 116,-24 118,16 48,0" fill="url(#headlightCone)" />
+
+    <!-- 奶黄越野摩托防滚架（后半环绕） -->
+    <path d="M-32,-8 Q-28,-42 -4,-44 L16,-41 Q29,-38 32,-12" fill="none" stroke="#B0680B" stroke-width="6.8" stroke-linecap="round" />
+    <path d="M-32,-8 Q-28,-42 -4,-44 L16,-41 Q29,-38 32,-12" fill="none" stroke="#FACC15" stroke-width="4.4" stroke-linecap="round" />
+    <path d="M-29,-16 Q-25,-40 -4,-42 L15,-39" fill="none" stroke="#FFFCE0" stroke-width="1.6" stroke-linecap="round" opacity="0.72" />
+
+    <!-- 骑乘在座垫上的软粘土大笑奶蛙（仰天/冲锋狂笑姿） -->
+    <g transform="translate(-4, -22) rotate(8)">
+      <!-- 梨形奶黄粘土躯干 -->
+      <path d="M2,-36 C15,-35 20,-22 22,-8 C27,6 22,20 8,21 C-6,22 -20,16 -20,2 C-20,-10 -14,-21 -9,-30 C-6,-35 -2,-36 2,-36 Z" fill="url(#clayBody)" />
+      <!-- 奶油大肚皮 -->
+      <ellipse cx="4" cy="5" rx="14.5" ry="12.5" fill="url(#clayBelly)" />
+      <!-- 柔光高光 -->
+      <ellipse cx="-6" cy="-16" rx="6.5" ry="3.6" transform="rotate(-24 -6 -16)" fill="#FFFCE6" opacity="0.45" />
+      <!-- 狂笑弯月眯眼 -->
+      <path d="M-2,-25 Q4,-31 10,-25" fill="none" stroke="#24180F" stroke-width="2.6" stroke-linecap="round" />
+      <path d="M12,-24 Q16,-29 20,-23" fill="none" stroke="#24180F" stroke-width="2.4" stroke-linecap="round" />
+      <!-- 标志性大笑嘴 + 洁白上牙 + 粉舌 -->
+      <path d="M1,-19 Q11,-24 20,-17 C20,-8 14,-3 7,-4 C1,-5 -2,-11 1,-19 Z" fill="url(#mouthGrad)" />
+      <path d="M3,-18 Q11,-22 18,-17 L16,-13 Q11,-16 4,-14 Z" fill="#FFFDF6" />
+      <ellipse cx="9" cy="-7" rx="5.5" ry="2.8" fill="#E0626A" />
+      <!-- 紧握车把与高举欢呼的奶黄手臂 + 灰棕三指爪 -->
+      <path d="M12,-4 Q22,2 28,6" fill="none" stroke="#F8C63A" stroke-width="7.2" stroke-linecap="round" />
+      <circle cx="29" cy="6.5" r="4.2" fill="#463729" />
+      <path d="M-12,-4 Q-24,-14 -28,-26" fill="none" stroke="#F8C63A" stroke-width="7.2" stroke-linecap="round" />
+      <circle cx="-28.5" cy="-27" r="4.4" fill="#463729" />
+    </g>
+
+    <!-- ATV 底盘与排气管 -->
+    <rect x="-34" y="4" width="68" height="12" rx="4" fill="#2A2F37" />
+    <polygon points="-24,7 -47,4 -47,12 -24,13" fill="#5B636E" />
+    <!-- 奶黄厚实越野车身与翼子板 -->
+    <path d="M-46,-2 C-45,-14 -34,-17 -22,-14 L-4,-10 L14,-14 C28,-19 45,-16 49,-6 C50,0 45,5 37,5 Q29,-4 18,6 L-14,6 Q-28,-4 -38,5 Q-45,5 -46,-2 Z" fill="url(#atvYellow)" />
+    <ellipse cx="26" cy="-12" rx="13" ry="3.2" transform="rotate(8 26 -12)" fill="#FFFCE6" opacity="0.48" />
+    <!-- 座垫与车把 -->
+    <path d="M-22,-12 Q-8,-15 8,-12 L5,-7 L-20,-7 Z" fill="#312923" />
+    <path d="M22,-13 L18,-23 L10,-22" fill="none" stroke="#454C56" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- 黄色发光大灯 -->
+    <ellipse cx="47" cy="-7" rx="4.5" ry="6" fill="#434952" />
+    <ellipse cx="48" cy="-7" rx="3.3" ry="4.6" fill="#FEF08A" />
+    <!-- 前后粗纹深灰越野胎 -->
+    <g transform="translate(-30, 14)">
+      <circle r="15.5" fill="#1D2126" stroke="#181B20" stroke-width="3" stroke-dasharray="5 3.5" />
+      <circle r="13.5" fill="url(#tireShade)" />
+      <circle r="7.2" fill="url(#atvYellow)" />
+      <circle r="2.4" fill="#323840" />
+    </g>
+    <g transform="translate(32, 14)">
+      <circle r="15.5" fill="#1D2126" stroke="#181B20" stroke-width="3" stroke-dasharray="5 3.5" />
+      <circle r="13.5" fill="url(#tireShade)" />
+      <circle r="7.2" fill="url(#atvYellow)" />
+      <circle r="2.4" fill="#323840" />
+    </g>
+  </g>
+
+  <!-- 8. 前景边角松树与草丛点缀（安全框外缘增强纵深） -->
+  <g opacity="0.92">
+    <polygon points="18,266 56,360 -20,360" fill="#1B4B20" />
+    <polygon points="622,258 662,360 582,360" fill="#1A481E" />
+  </g>
+
+  <!-- 9. 左上统一圆角深底金边标题牌（对齐 naiwa-trial 规范，安全边距 translate(28, 22)） -->
+  <g transform="translate(28, 22)">
+    <rect width="236" height="60" rx="16" fill="#122114" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.62" stroke-width="2" />
+    <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">滑坡大冒险</text>
+    <text x="18" y="51" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" fill="#D9F99D">森林越野速降 · 坐骑叠乘狂飙</text>
+  </g>
+</svg>

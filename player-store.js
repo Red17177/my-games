@@ -1,6 +1,7 @@
 (function (global) {
   'use strict';
 
+  var CURRENT_SYNC_EPOCH = '202612_v5';
   var UID_STORAGE_KEY = 'playroom_player_uid_v1';
   var UID_COOKIE_KEY = 'playroom_uid_v1';
   var NICK_STORAGE_KEY = 'playroom_player_nick_v1';
@@ -662,33 +663,52 @@
     }
   }
 
+  function allowsCloudScore(gameId) {
+    // 拼图提交的是存档累计最高分。大笑奶蛙的打开榜单和结算共用同一提交入口。
+    return gameId !== 'naiwa-puzzle' && gameId !== 'laughing-naiwa';
+  }
+
+  function isCurrentUpload(item) {
+    if (!item || typeof item !== 'object') return false;
+    var patchTag = item.clientPatch || item.syncEpoch;
+    if (patchTag !== CURRENT_SYNC_EPOCH) return false;
+    var body = item.body;
+    return !!body && typeof body === 'object' && !Array.isArray(body) &&
+      Object.keys(body).length === 4 &&
+      typeof body.game_id === 'string' && !!body.game_id.trim() && body.game_id.length <= 40 &&
+      allowsCloudScore(body.game_id) &&
+      typeof body.nickname === 'string' && !!body.nickname && body.nickname.length <= 16 &&
+      Number.isInteger(body.score) && body.score > 0 && body.score <= 99999999 &&
+      typeof body.badge === 'string' && body.badge.length <= 20;
+  }
+
+  function readCurrentPendingUploads() {
+    var raw = readStorage(PENDING_UPLOADS_KEY);
+    if (raw === null) return [];
+    var queue;
+    try { queue = JSON.parse(raw); } catch (e) {}
+    var currentQueue = Array.isArray(queue) ? queue.filter(isCurrentUpload) : [];
+    if (!Array.isArray(queue) || currentQueue.length !== queue.length) {
+      writeJsonStorage(PENDING_UPLOADS_KEY, currentQueue);
+    }
+    return currentQueue;
+  }
+
   function enqueuePendingUpload(item) {
-    var queue = readJsonStorage(PENDING_UPLOADS_KEY, []);
-    if (!Array.isArray(queue)) queue = [];
+    var queue = readCurrentPendingUploads();
     queue.push(item);
     if (queue.length > 30) queue = queue.slice(-30);
     writeJsonStorage(PENDING_UPLOADS_KEY, queue);
   }
 
   function uploadPayloadToSupabase(item) {
-    var gameId = String(item.gameId || '').trim().slice(0, 40);
-    var nickname = String(item.nickname || getNickname()).trim().slice(0, 16) || '奶蛙玩家';
-    var score = Math.min(99999999, Math.max(0, Math.floor(safeNum(item.score, 0))));
-    var badge = String(item.badge || '').trim().slice(0, 20);
-
-    if (!gameId || score <= 0) {
-      return Promise.resolve(false);
-    }
+    if (!isCurrentUpload(item)) return Promise.resolve(false);
+    var gameId = item.body.game_id;
 
     return fetchWithTimeout(SUPABASE_REST_URL, {
       method: 'POST',
       headers: buildSupabaseHeaders({ 'Prefer': 'return=representation' }),
-      body: JSON.stringify({
-        game_id: gameId,
-        nickname: nickname,
-        score: score,
-        badge: badge
-      })
+      body: JSON.stringify(item.body)
     }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       cloudStatus.online = true;
@@ -716,11 +736,9 @@
   }
 
   function flushPendingUploads() {
-    if (isFlushingQueue) return Promise.resolve();
+    var queue = readCurrentPendingUploads();
+    if (isFlushingQueue || queue.length === 0) return Promise.resolve();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
-
-    var queue = readJsonStorage(PENDING_UPLOADS_KEY, []);
-    if (!Array.isArray(queue) || queue.length === 0) return Promise.resolve();
 
     isFlushingQueue = true;
     writeJsonStorage(PENDING_UPLOADS_KEY, []);
@@ -731,8 +749,7 @@
     function next() {
       if (idx >= queue.length) {
         if (remaining.length > 0) {
-          var latestQueue = readJsonStorage(PENDING_UPLOADS_KEY, []);
-          var merged = remaining.concat(Array.isArray(latestQueue) ? latestQueue : []);
+          var merged = remaining.concat(readCurrentPendingUploads());
           writeJsonStorage(PENDING_UPLOADS_KEY, merged.slice(-30));
         }
         isFlushingQueue = false;
@@ -944,7 +961,7 @@
 
     var isPersonalBest = cleanScore > prevBestScore;
     var runId = uid + '_' + now + '_' + Math.floor(Math.random() * 1000);
-    var entry = normalizeEntry({
+    var currentRunRecord = normalizeEntry({
       runId: runId,
       uid: uid,
       nickname: nickname,
@@ -956,8 +973,8 @@
       updatedAt: now
     });
 
-    if (entry && (cleanScore > 0 || list.length < TOP_LIMIT)) {
-      list.push(entry);
+    if (currentRunRecord && (cleanScore > 0 || list.length < TOP_LIMIT)) {
+      list.push(currentRunRecord);
     }
 
     list.sort(function (a, b) {
@@ -969,25 +986,34 @@
     boards[gameId] = list;
     saveAllBoards(boards);
 
-    if (cleanScore > 0 && gameId) {
+    var cloudGameId = String(gameId || '').trim().slice(0, 40);
+    if (currentRunRecord && currentRunRecord.score > 0 && cloudGameId && allowsCloudScore(cloudGameId)) {
       var uploadItem = {
-        gameId: gameId,
-        nickname: nickname.slice(0, 16),
-        score: Math.min(99999999, cleanScore),
-        badge: buildCloudBadge(gameId, cleanMeta),
-        localRunId: runId,
-        ts: now
+        clientPatch: CURRENT_SYNC_EPOCH,
+        syncEpoch: CURRENT_SYNC_EPOCH,
+        body: {
+          game_id: cloudGameId,
+          nickname: currentRunRecord.nickname.trim().slice(0, 16) || '奶蛙玩家',
+          score: Math.min(99999999, currentRunRecord.score),
+          badge: buildCloudBadge(gameId, currentRunRecord.meta)
+        },
+        localRunId: currentRunRecord.runId
       };
-      uploadPayloadToSupabase(uploadItem).catch(function () {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         cloudStatus.online = false;
         enqueuePendingUpload(uploadItem);
-      });
+      } else {
+        uploadPayloadToSupabase(uploadItem).catch(function () {
+          cloudStatus.online = false;
+          enqueuePendingUpload(uploadItem);
+        });
+      }
     }
 
     var combined = getLeaderboard(gameId);
     var rank = -1;
     for (var j = 0; j < combined.length; j++) {
-      if (entry && combined[j].runId === entry.runId) {
+      if (currentRunRecord && combined[j].runId === currentRunRecord.runId) {
         rank = j + 1;
         break;
       }
@@ -1300,8 +1326,9 @@
     return overlay;
   }
 
-  // 初始化：生成/保留 UID、补偿离线队列（不再同步旧版历史成绩）
+  // 初始化时立即清理旧队列，断网时也进行清理。
   getUid();
+  readCurrentPendingUploads();
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('online', function () {
       cloudStatus.online = true;

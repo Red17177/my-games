@@ -702,6 +702,7 @@
       if (freshPlayer) {
         freshPlayer.invertControlTimer = 0;
         freshPlayer.milkWebSlowTimer = 0;
+        freshPlayer.naichongPoisonSlowTimer = 0;
         freshPlayer.rootTimer = 0;
         freshPlayer.rootImmunityTimer = 0;
         freshPlayer.mudSlowTimer = 0;
@@ -1029,6 +1030,7 @@
     if (p) {
       p.fakeCelebrateTimer = 0;
       p.milkWebSlowTimer = 0;
+      p.naichongPoisonSlowTimer = 0;
       p.rootTimer = 0;
       p.rootImmunityTimer = 0;
       p.mudSlowTimer = 0;
@@ -1121,9 +1123,9 @@
     }
     if (dom.resultTitle) {
       dom.resultTitle.textContent = isNaichongDefeated
-        ? '🌌 不可思议！你亲手击穿了《奶蛙的试炼：噩梦难度》！！'
+        ? '🌌 噩梦弑神全通'
         : (isHonorableNaichongLoss
-          ? '👑 三兄弟制霸 · 止步禁忌「奶虫」'
+          ? '🔥 噩梦三兄弟制霸（止步深渊奶虫）'
           : (isTrueEnding
             ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
             : (effectiveVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！')));
@@ -1263,23 +1265,25 @@
       slowFactor = Math.min(slowFactor, dragon.breath.slowFactor);
     }
     if (player.daishuSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.daishu.slowFactor);
+    if (player.naichongPoisonSlowTimer > 0) slowFactor = Math.min(slowFactor, 0.60);
 
     S.update(dt, skillTargets, viewRect, elapsedSec, {
       rooted: rooted,
       invertMovement: player.invertControlTimer > 0,
       slowFactor: slowFactor,
-      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
+      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY, dmgOpts) {
         if (enemy && enemy.isChest) {
           if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
           return;
         }
-        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
+        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY, dmgOpts);
       }
     });
 
     if (state === 'victory' || state === 'gameover') return;
     player.invertControlTimer = Math.max(0, (player.invertControlTimer || 0) - dt);
     player.milkWebSlowTimer = Math.max(0, (player.milkWebSlowTimer || 0) - dt);
+    player.naichongPoisonSlowTimer = Math.max(0, (player.naichongPoisonSlowTimer || 0) - dt);
     player.mudSlowTimer = Math.max(0, (player.mudSlowTimer || 0) - dt);
     player.dragonSlowTimer = Math.max(0, (player.dragonSlowTimer || 0) - dt);
     player.daishuSlowTimer = Math.max(0, (player.daishuSlowTimer || 0) - dt);

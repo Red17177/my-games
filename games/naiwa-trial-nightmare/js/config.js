@@ -1570,7 +1570,7 @@
     badgeFrenzy: '狂乱暴走 · 触角超载',
 
     // 血量与体型（14 节多段链式巨型身躯：1.5 倍粗、2 倍长）
-    hp: 2340000,                  // 1,560,000 × 1.5
+    hp: 4680000,                  // 噩梦版奶虫一阶段翻倍（原 2,340,000 → 4,680,000）
     frenzyThreshold: 0.50,
     radius: 102,                  // 头部基准半径（68 × 1.5）
     headRadius: 102,
@@ -1607,7 +1607,7 @@
     concurrentFrenzyMax: 5,
     schedulerTick: 0.35,
     staggerGap: 0.32,             // 并发起手错峰间隔，避免同帧预警重叠
-    multiSegmentWindow: 0.055,    // 高频防同帧多节叠加瞬秒保护窗口
+    multiSegmentWindow: 0.075,    // 高频防同帧多节叠加瞬秒保护窗口
 
     abyss: {
       transitionDuration: 2.6,
@@ -2041,7 +2041,7 @@
     orbit_blade: [111, 180, 278, 405, 565, 757, 985, 1278],
     gale_slash: [150, 188, 232, 282, 340, 405, 477, 559],
     flame_ring: [94, 145, 205, 276, 358, 452, 558, 678],
-    thunder_strike: [199, 250, 309, 376, 451, 534, 627, 732]
+    thunder_strike: [192, 235, 285, 342, 405, 475, 551, 634]
   };
 
   function buildExtraActiveLevel(skill, lv) {

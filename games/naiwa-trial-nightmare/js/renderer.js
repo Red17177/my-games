@@ -1638,6 +1638,47 @@
       ctx.lineWidth = 1.3;
       ctx.stroke();
     }
+    if ((player.naichongPoisonSlowTimer || 0) > 0) {
+      var pPulse = 0.5 + 0.5 * Math.sin(time * 10);
+      var pRx = 27 + pPulse * 2.4;
+      var pRy = 9.5 + pPulse * 0.9;
+      ctx.save();
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, pRx, pRy, 0, 0, TWO_PI);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(134, 239, 172, ' + (0.68 + pPulse * 0.24).toFixed(2) + ')';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, pRx, pRy, 0, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = -time * 18;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, pRx * 0.78, pRy * 0.78, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (var pi = 0; pi < 6; pi++) {
+        var bProg = (time * 1.35 + pi * 0.17) % 1;
+        var bAng = pi * (TWO_PI / 6) + time * 1.1;
+        var bx = Math.cos(bAng) * (pRx * 0.74);
+        var by = 14 + Math.sin(bAng) * (pRy * 0.72) - bProg * 13;
+        var br = (1.6 + (pi % 3) * 0.65) * (1 - bProg * 0.35);
+        var bAlpha = Math.sin(bProg * Math.PI) * 0.88;
+        ctx.fillStyle = pi % 2 === 0
+          ? 'rgba(187, 247, 208, ' + bAlpha.toFixed(2) + ')'
+          : 'rgba(74, 222, 128, ' + bAlpha.toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   function drawPlayerControlStatus(ctx, player, time) {
@@ -1652,6 +1693,19 @@
       ctx.fillRect(-23, 26, 46, 15);
       ctx.fillStyle = '#FFEDD5';
       ctx.fillText('🟤泥潭', 0, 34);
+    }
+    if ((player.naichongPoisonSlowTimer || 0) > 0) {
+      var poisonTagY = player.mudSlowTimer > 0 ? 52 : 34;
+      ctx.fillStyle = 'rgba(10, 40, 24, 0.88)';
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-25, poisonTagY - 8, 50, 16, 8);
+      else ctx.rect(-25, poisonTagY - 8, 50, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#BBF7D0';
+      ctx.fillText('☠️毒缓', 0, poisonTagY + 0.5);
     }
     if (player.rootTimer > 0) {
       ctx.lineCap = 'round';
@@ -2179,7 +2233,7 @@
       ctx.fillText('🌀反向', 0, invTagY + 0.5);
       ctx.restore();
     }
-    if (player.rootTimer > 0 || player.mudSlowTimer > 0) drawPlayerControlStatus(ctx, player, time);
+    if (player.rootTimer > 0 || player.mudSlowTimer > 0 || (player.naichongPoisonSlowTimer || 0) > 0) drawPlayerControlStatus(ctx, player, time);
 
     ctx.restore();
   }
@@ -10979,7 +11033,474 @@
     ctx.restore();
   }
 
+  function drawBossHazardPuddles(ctx, camX, camY, viewW, viewH, time) {
+    var E = global.NaiwaEnemies;
+    var puddles = (E && typeof E.getBossHazardPuddles === 'function') ? E.getBossHazardPuddles() : null;
+    if (!puddles || !puddles.length) return;
+
+    var t = (typeof time === 'number' && isFinite(time)) ? time : 0;
+    var pad = 120;
+    var cull = (camX != null && camY != null && viewW != null && viewH != null);
+    var minX = cull ? (camX - pad) : -Infinity;
+    var maxX = cull ? (camX + viewW + pad) : Infinity;
+    var minY = cull ? (camY - pad) : -Infinity;
+    var maxY = cull ? (camY + viewH + pad) : Infinity;
+
+    for (var i = 0; i < puddles.length; i++) {
+      var p = puddles[i];
+      if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') continue;
+      var r = Math.max(24, p.radius || 90);
+      if (p.x + r < minX || p.x - r > maxX || p.y + r < minY || p.y - r > maxY) continue;
+
+      var age = (typeof p.age === 'number' && isFinite(p.age)) ? p.age : 1;
+      var appear = Math.min(1, Math.max(0.22, age / 0.45));
+      var drawR = r * (0.86 + 0.14 * appear);
+      var seed = (p.x * 0.013 + p.y * 0.017) + i * 1.37;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + seed);
+
+      ctx.save();
+      ctx.globalAlpha = appear;
+      ctx.translate(p.x, p.y);
+
+      if (p.kind === 'naiwa_fart') {
+        // 大笑奶蛙 3 分钟永久毒屁：黄绿色半透明沼气圆云 + 虚线毒环描边 + 缓慢翻滚黄绿毒泡
+        ctx.fillStyle = 'rgba(163, 230, 53, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR, 0, TWO_PI);
+        ctx.fill();
+
+        // 外缘缓慢旋转的云团凸瓣，强化沼气云辨识度
+        ctx.fillStyle = 'rgba(163, 230, 53, 0.13)';
+        for (var li = 0; li < 6; li++) {
+          var la = t * 0.24 + seed + li * (TWO_PI / 6);
+          var lx = Math.cos(la) * (drawR * 0.64);
+          var ly = Math.sin(la) * (drawR * 0.64);
+          ctx.beginPath();
+          ctx.arc(lx, ly, drawR * 0.36, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        // 内层淡黄绿沼气云芯与缓慢涡流弧
+        ctx.fillStyle = 'rgba(217, 249, 157, ' + (0.14 + pulse * 0.06).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR * 0.56, 0, TWO_PI);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(236, 252, 203, 0.26)';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+        var swirlA = t * 0.55 + seed;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR * 0.44, swirlA, swirlA + 1.85);
+        ctx.stroke();
+
+        // 暗橄榄外对比细边 + 亮黄绿旋转虚线毒环描边（在草地上清晰锐利）
+        ctx.strokeStyle = 'rgba(54, 83, 20, 0.44)';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR, 0, TWO_PI);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(t * 0.32 + seed * 0.2);
+        ctx.strokeStyle = 'rgba(190, 242, 100, ' + (0.72 + pulse * 0.18).toFixed(2) + ')';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR, 0, TWO_PI);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 缓慢翻滚的黄绿毒泡（5 颗轻量循环）
+        for (var bi = 0; bi < 5; bi++) {
+          var bProg = (t * 0.42 + bi * 0.2 + seed * 0.13) % 1;
+          var bAng = seed + bi * 1.26 + Math.sin(t * 0.9 + bi) * 0.28;
+          var bDist = drawR * (0.18 + ((bi * 29) % 58) * 0.01);
+          var bx = Math.cos(bAng) * bDist;
+          var by = Math.sin(bAng) * bDist - bProg * 14;
+          var br = (3.4 + (bi % 3) * 1.8) * (0.55 + Math.sin(bProg * Math.PI) * 0.55);
+          var bAlpha = Math.sin(bProg * Math.PI) * 0.78;
+          ctx.fillStyle = 'rgba(217, 249, 157, ' + (bAlpha * 0.55).toFixed(2) + ')';
+          ctx.strokeStyle = 'rgba(163, 230, 53, ' + bAlpha.toFixed(2) + ')';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, TWO_PI);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(247, 254, 231, ' + (bAlpha * 0.85).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(bx - br * 0.3, by - br * 0.3, Math.max(1, br * 0.26), 0, TWO_PI);
+          ctx.fill();
+        }
+      } else if (p.kind === 'naichong_slime') {
+        // 奶虫 3 分钟永久腐蚀毒液：暗紫黑绿腐蚀粘液池 + 暗绿毒芯 + 高亮腐蚀边缘环 + 粘稠气泡
+        var slimeG = ctx.createRadialGradient(0, 0, drawR * 0.08, 0, 0, drawR);
+        slimeG.addColorStop(0, 'rgba(14, 58, 34, 0.52)');
+        slimeG.addColorStop(0.36, 'rgba(22, 101, 52, 0.38)');
+        slimeG.addColorStop(0.68, 'rgba(126, 34, 206, 0.28)');
+        slimeG.addColorStop(1, 'rgba(59, 7, 100, 0.38)');
+        ctx.fillStyle = slimeG;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR, 0, TWO_PI);
+        ctx.fill();
+
+        // 边缘 5 颗粘稠腐蚀液滴，强化粘液形态与草地反差
+        ctx.fillStyle = 'rgba(126, 34, 206, 0.34)';
+        for (var di = 0; di < 5; di++) {
+          var da = seed * 0.7 + di * (TWO_PI / 5);
+          var dDist = drawR * (0.94 + (di % 2) * 0.07);
+          var dRad = Math.max(4.5, drawR * (0.085 + (di % 3) * 0.015));
+          ctx.beginPath();
+          ctx.arc(Math.cos(da) * dDist, Math.sin(da) * dDist, dRad, 0, TWO_PI);
+          ctx.fill();
+        }
+
+        // 暗绿毒芯微脉动圆核
+        ctx.fillStyle = 'rgba(74, 222, 128, ' + (0.16 + pulse * 0.08).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR * (0.34 + pulse * 0.04), 0, TWO_PI);
+        ctx.fill();
+
+        // 高亮腐蚀双层边缘环（暗紫底衬 + 亮紫高光 + 酸绿旋转腐蚀虚线内环）
+        ctx.strokeStyle = 'rgba(46, 16, 101, 0.66)';
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR, 0, TWO_PI);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(192, 132, 252, ' + (0.76 + pulse * 0.18).toFixed(2) + ')';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawR - 1, 0, TWO_PI);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(-t * 0.38 + seed * 0.25);
+        ctx.strokeStyle = 'rgba(74, 222, 128, ' + (0.56 + pulse * 0.18).toFixed(2) + ')';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([10, 9]);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(12, drawR - 7), 0, TWO_PI);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 粘稠沸腾毒液气泡（5 颗）
+        for (var si = 0; si < 5; si++) {
+          var sProg = (t * 0.54 + si * 0.21 + seed * 0.19) % 1;
+          var sAng = seed * 1.1 + si * 1.257;
+          var sDist = drawR * (0.16 + ((si * 37) % 60) * 0.01);
+          var sx = Math.cos(sAng) * sDist;
+          var sy = Math.sin(sAng) * sDist;
+          var sr = (3.8 + (si % 3) * 2.0) * Math.sin(sProg * Math.PI);
+          if (sr < 0.8) continue;
+          var sAlpha = Math.sin(sProg * Math.PI) * 0.85;
+          ctx.fillStyle = si % 2 === 0
+            ? 'rgba(88, 28, 135, ' + (sAlpha * 0.78).toFixed(2) + ')'
+            : 'rgba(20, 83, 45, ' + (sAlpha * 0.82).toFixed(2) + ')';
+          ctx.strokeStyle = si % 2 === 0
+            ? 'rgba(216, 180, 254, ' + sAlpha.toFixed(2) + ')'
+            : 'rgba(134, 239, 172, ' + sAlpha.toFixed(2) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, TWO_PI);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(236, 253, 245, ' + (sAlpha * 0.88).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(sx - sr * 0.3, sy - sr * 0.32, Math.max(1, sr * 0.25), 0, TWO_PI);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawNaichongPoisonClouds(ctx, camX, camY, viewW, viewH, time) {
+    var E = global.NaiwaEnemies;
+    var clouds = (E && typeof E.getNaichongPoisonClouds === 'function') ? E.getNaichongPoisonClouds() : null;
+    if (!clouds || !clouds.length) return;
+
+    var t = (typeof time === 'number' && isFinite(time)) ? time : 0;
+    var pad = 80;
+    var cull = (camX != null && camY != null && viewW != null && viewH != null);
+    var minX = cull ? (camX - pad) : -Infinity;
+    var maxX = cull ? (camX + viewW + pad) : Infinity;
+    var minY = cull ? (camY - pad) : -Infinity;
+    var maxY = cull ? (camY + viewH + pad) : Infinity;
+
+    for (var i = 0; i < clouds.length; i++) {
+      var c = clouds[i];
+      if (!c || typeof c.x !== 'number' || typeof c.y !== 'number') continue;
+      var r = Math.max(24, c.radius || 84);
+      if (c.x + r < minX || c.x - r > maxX || c.y + r < minY || c.y - r > maxY) continue;
+
+      var maxT = Math.max(0.05, c.maxTimer || 0.85);
+      var rem = Math.max(0, typeof c.timer === 'number' ? c.timer : maxT * 0.5);
+      var prog = Math.max(0, Math.min(1, 1 - rem / maxT));
+      var fade = Math.max(0, Math.min(1, (1 - prog) * 1.25));
+      var curR = r * (0.32 + 0.68 * easeOutCubic(Math.min(1, prog * 1.45)));
+      var lethal = !!c.lethal;
+      var seed = (c.x * 0.017 + c.y * 0.011) + i * 1.1;
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+
+      // 1) 半透明扩散毒雾体
+      var cg = ctx.createRadialGradient(0, 0, curR * 0.1, 0, 0, curR);
+      if (lethal) {
+        cg.addColorStop(0, 'rgba(244, 63, 94, ' + (0.42 * fade).toFixed(3) + ')');
+        cg.addColorStop(0.55, 'rgba(126, 34, 206, ' + (0.30 * fade).toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(59, 7, 100, 0)');
+      } else {
+        cg.addColorStop(0, 'rgba(134, 239, 172, ' + (0.38 * fade).toFixed(3) + ')');
+        cg.addColorStop(0.55, 'rgba(74, 222, 128, ' + (0.24 * fade).toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      }
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(0, 0, curR, 0, TWO_PI);
+      ctx.fill();
+
+      // 2) 外扩毒气冲击环 + 内层虚线震荡环
+      ctx.strokeStyle = lethal
+        ? 'rgba(244, 63, 94, ' + (0.90 * fade).toFixed(3) + ')'
+        : 'rgba(74, 222, 128, ' + (0.86 * fade).toFixed(3) + ')';
+      ctx.lineWidth = (lethal ? 4.2 : 3.2) * (1 - prog * 0.45);
+      ctx.beginPath();
+      ctx.arc(0, 0, curR, 0, TWO_PI);
+      ctx.stroke();
+
+      ctx.strokeStyle = lethal
+        ? 'rgba(216, 180, 254, ' + (0.72 * fade).toFixed(3) + ')'
+        : 'rgba(192, 132, 252, ' + (0.68 * fade).toFixed(3) + ')';
+      ctx.lineWidth = 2.0 * (1 - prog * 0.4);
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, curR * 0.72, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3) 瞬爆飞散毒泡（7 颗）
+      for (var bi = 0; bi < 7; bi++) {
+        var ang = seed + bi * (TWO_PI / 7) + prog * 0.35;
+        var dist = r * (0.24 + prog * (0.58 + (bi % 3) * 0.11));
+        var bx = Math.cos(ang) * dist;
+        var by = Math.sin(ang) * dist - prog * 10;
+        var br = (4.8 + (bi % 3) * 1.9) * (1 - prog * 0.55);
+        if (br < 0.8) continue;
+        ctx.fillStyle = lethal
+          ? (bi % 2 === 0 ? 'rgba(244, 63, 94, ' + (0.75 * fade).toFixed(2) + ')' : 'rgba(147, 51, 234, ' + (0.72 * fade).toFixed(2) + ')')
+          : (bi % 2 === 0 ? 'rgba(74, 222, 128, ' + (0.75 * fade).toFixed(2) + ')' : 'rgba(192, 132, 252, ' + (0.68 * fade).toFixed(2) + ')');
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, ' + (0.75 * fade).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(bx - br * 0.28, by - br * 0.28, Math.max(0.9, br * 0.28), 0, TWO_PI);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawNaichongPoisonOrbs(ctx, camX, camY, viewW, viewH, time) {
+    var E = global.NaiwaEnemies;
+    var orbs = (E && typeof E.getNaichongPoisonOrbs === 'function') ? E.getNaichongPoisonOrbs() : null;
+    if (!orbs || !orbs.length) return;
+
+    var t = (typeof time === 'number' && isFinite(time)) ? time : 0;
+    var pad = 110;
+    var cull = (camX != null && camY != null && viewW != null && viewH != null);
+    var minX = cull ? (camX - pad) : -Infinity;
+    var maxX = cull ? (camX + viewW + pad) : Infinity;
+    var minY = cull ? (camY - pad) : -Infinity;
+    var maxY = cull ? (camY + viewH + pad) : Infinity;
+
+    for (var i = 0; i < orbs.length; i++) {
+      var orb = orbs[i];
+      if (!orb || typeof orb.x !== 'number' || typeof orb.y !== 'number') continue;
+      var r = Math.max(10, orb.radius || 18);
+      if (orb.x + r < minX || orb.x - r > maxX || orb.y + r < minY || orb.y - r > maxY) continue;
+
+      var hpRatio = (typeof orb.hpRatio === 'number' && isFinite(orb.hpRatio)) ? orb.hpRatio : 0;
+      var tier = hpRatio >= 0.95 ? 2 : (hpRatio >= 0.45 ? 1 : 0);
+      var vx = orb.vx || 0;
+      var vy = orb.vy || 0;
+      var hasVel = (vx * vx + vy * vy > 4);
+      var backAng = hasVel ? (Math.atan2(vy, vx) + Math.PI) : (t * 2.2 + i);
+      var pulse = 0.5 + 0.5 * Math.sin(t * (tier === 2 ? 22 : tier === 1 ? 10 : 7) + i * 1.3);
+
+      ctx.save();
+      ctx.translate(orb.x, orb.y);
+
+      // 1) 气泡拖尾（沿速度反方向拉出 5 颗渐隐毒泡）
+      var cosB = Math.cos(backAng);
+      var sinB = Math.sin(backAng);
+      var perpX = -sinB;
+      var perpY = cosB;
+      for (var ti = 1; ti <= 5; ti++) {
+        var frac = ti / 5;
+        var dist = r * (0.78 + frac * 1.95);
+        var wobble = Math.sin(t * 11 + i * 1.9 + ti * 1.4) * (r * 0.24 * frac);
+        var tx = cosB * dist + perpX * wobble;
+        var ty = sinB * dist + perpY * wobble;
+        var tr = Math.max(2.2, r * (0.34 - frac * 0.20));
+        var tAlpha = (1 - frac * 0.78) * 0.78;
+        if (tier === 2) {
+          ctx.fillStyle = ti % 2 === 0
+            ? 'rgba(59, 7, 100, ' + tAlpha.toFixed(2) + ')'
+            : 'rgba(244, 63, 94, ' + tAlpha.toFixed(2) + ')';
+        } else if (tier === 1) {
+          ctx.fillStyle = ti % 2 === 0
+            ? 'rgba(233, 213, 255, ' + tAlpha.toFixed(2) + ')'
+            : 'rgba(192, 132, 252, ' + tAlpha.toFixed(2) + ')';
+        } else {
+          ctx.fillStyle = ti % 2 === 0
+            ? 'rgba(187, 247, 208, ' + tAlpha.toFixed(2) + ')'
+            : 'rgba(74, 222, 128, ' + tAlpha.toFixed(2) + ')';
+        }
+        ctx.beginPath();
+        ctx.arc(tx, ty, tr, 0, TWO_PI);
+        ctx.fill();
+      }
+
+      // 2) 外层发光毒晕（多层径向渐变替代阴影模糊）
+      var haloR = r * (tier === 2 ? 1.95 + pulse * 0.22 : tier === 1 ? 1.72 + pulse * 0.16 : 1.55);
+      var hg = ctx.createRadialGradient(0, 0, r * 0.45, 0, 0, haloR);
+      if (tier === 2) {
+        hg.addColorStop(0, 'rgba(244, 63, 94, ' + (0.48 + pulse * 0.22).toFixed(2) + ')');
+        hg.addColorStop(0.55, 'rgba(59, 7, 100, ' + (0.42 + pulse * 0.14).toFixed(2) + ')');
+        hg.addColorStop(1, 'rgba(59, 7, 100, 0)');
+      } else if (tier === 1) {
+        hg.addColorStop(0, 'rgba(192, 132, 252, ' + (0.42 + pulse * 0.16).toFixed(2) + ')');
+        hg.addColorStop(0.6, 'rgba(147, 51, 234, 0.22)');
+        hg.addColorStop(1, 'rgba(147, 51, 234, 0)');
+      } else {
+        hg.addColorStop(0, 'rgba(74, 222, 128, 0.36)');
+        hg.addColorStop(0.6, 'rgba(34, 197, 94, 0.16)');
+        hg.addColorStop(1, 'rgba(34, 197, 94, 0)');
+      }
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, TWO_PI);
+      ctx.fill();
+
+      // 3) 脉冲警戒环（tier 1 剧毒亮紫警戒环 / tier 2 高频深渊红脉冲环）
+      if (tier === 1) {
+        var wR1 = r * (1.36 + pulse * 0.26);
+        ctx.strokeStyle = 'rgba(216, 180, 254, ' + (0.45 + pulse * 0.45).toFixed(2) + ')';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, wR1, 0, TWO_PI);
+        ctx.stroke();
+      } else if (tier === 2) {
+        var wR2 = r * (1.32 + pulse * 0.36);
+        ctx.strokeStyle = 'rgba(244, 63, 94, ' + (0.62 + pulse * 0.36).toFixed(2) + ')';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, wR2, 0, TWO_PI);
+        ctx.stroke();
+
+        var shockProg = (t * 2.4 + i * 0.33) % 1;
+        ctx.strokeStyle = 'rgba(251, 113, 133, ' + ((1 - shockProg) * 0.78).toFixed(2) + ')';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.15 + shockProg * 0.95), 0, TWO_PI);
+        ctx.stroke();
+      }
+
+      // 4) 多层渐变发光毒气球主体
+      var og = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.1, 0, 0, r);
+      if (tier === 2) {
+        og.addColorStop(0, '#FFE4E6');
+        og.addColorStop(0.28, '#F43F5E');
+        og.addColorStop(0.68, '#581C87');
+        og.addColorStop(1, '#3B0764');
+      } else if (tier === 1) {
+        og.addColorStop(0, '#FAF5FF');
+        og.addColorStop(0.38, '#C084FC');
+        og.addColorStop(0.78, '#9333EA');
+        og.addColorStop(1, '#581C87');
+      } else {
+        og.addColorStop(0, '#ECFDF5');
+        og.addColorStop(0.38, '#4ADE80');
+        og.addColorStop(0.78, '#16A34A');
+        og.addColorStop(1, '#14532D');
+      }
+      ctx.fillStyle = og;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TWO_PI);
+      ctx.fill();
+
+      // 深渊核爆球暗核裂纹光斑
+      if (tier === 2) {
+        ctx.fillStyle = 'rgba(59, 7, 100, 0.72)';
+        ctx.beginPath();
+        ctx.arc(r * 0.08, r * 0.08, r * 0.42, 0, TWO_PI);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 228, 230, 0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.56, t * 5, t * 5 + 1.5);
+        ctx.stroke();
+      }
+
+      // 球体柔润高光
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.30, -r * 0.32, r * 0.26, r * 0.14, -0.55, 0, TWO_PI);
+      ctx.fill();
+
+      // 5) 旋转外毒环 + 3 颗环绕毒珠
+      ctx.save();
+      ctx.rotate(t * (tier === 2 ? 6.2 : tier === 1 ? 4.4 : 3.2) + i);
+      ctx.strokeStyle = tier === 2 ? '#F43F5E' : (tier === 1 ? '#C084FC' : '#4ADE80');
+      ctx.lineWidth = tier === 2 ? 2.4 : 2.0;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.24, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (var oi = 0; oi < 3; oi++) {
+        var oa = oi * (TWO_PI / 3);
+        ctx.fillStyle = tier === 2 ? '#FFE4E6' : (tier === 1 ? '#F3E8FF' : '#DCFCE7');
+        ctx.beginPath();
+        ctx.arc(Math.cos(oa) * r * 1.24, Math.sin(oa) * r * 1.24, tier === 2 ? 2.8 : 2.2, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 6) 秒杀期紧凑小标「☠️秒杀」
+      if (tier === 2) {
+        var tagY = -r - 16;
+        ctx.font = '900 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(42, 6, 24, 0.90)';
+        ctx.strokeStyle = '#F43F5E';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-24, tagY - 7.5, 48, 15, 7.5);
+        else ctx.rect(-24, tagY - 7.5, 48, 15);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFE4E6';
+        ctx.fillText('☠️秒杀', 0, tagY + 0.5);
+      }
+
+      ctx.restore();
+    }
+  }
+
   function drawNaichongHazards(ctx, hazards, camX, camY, viewW, viewH, time) {
+    // 0) 3 分钟永久毒屁 / 腐蚀毒液地面封锁区（最底层地面渲染，绝不遮挡角色与预警）
+    drawBossHazardPuddles(ctx, camX, camY, viewW, viewH, time);
+
     if (!hazards) return;
     var pad = 120;
     var cull = (camX != null && camY != null && viewW != null && viewH != null);
@@ -11059,11 +11580,15 @@
   }
 
   function drawNaichongAirHazards(ctx, hazards, camX, camY, viewW, viewH, time) {
-    if (!hazards) return;
-    var beams = hazards.electricBeams || [];
-    for (var i = 0; i < beams.length; i++) {
-      if (beams[i]) drawElectricBeam(ctx, beams[i], time);
+    if (hazards) {
+      var beams = hazards.electricBeams || [];
+      for (var i = 0; i < beams.length; i++) {
+        if (beams[i]) drawElectricBeam(ctx, beams[i], time);
+      }
     }
+    // 命中瞬爆毒雾 + 半图追踪毒气弹
+    drawNaichongPoisonClouds(ctx, camX, camY, viewW, viewH, time);
+    drawNaichongPoisonOrbs(ctx, camX, camY, viewW, viewH, time);
   }
 
   /* ------------------------------------------------------------------------
@@ -11997,28 +12522,37 @@
     }
   }
 
-  function drawOffscreenIndicators(ctx, bosses, camX, camY, viewW, viewH, time) {
-    // 同帧同步叠画小地图上的「奶蛙领地」与「急救血包」标记（在 game.js renderMinimap 后立即执行）
-    scheduleMinimapOverlay(time);
+  function drawNaichongPoisonOrbIndicators(ctx, camX, camY, viewW, viewH, time) {
+    var E = global.NaiwaEnemies;
+    var orbs = (E && typeof E.getNaichongPoisonOrbs === 'function') ? E.getNaichongPoisonOrbs() : null;
+    if (!orbs || !orbs.length) return;
 
-    if (!bosses || !bosses.length) return;
-    var padX = 42;
-    var padY = 86;
+    var S = global.NaiwaSkills;
+    var player = (S && typeof S.getPlayer === 'function') ? S.getPlayer() : null;
     var cx = viewW * 0.5;
     var cy = viewH * 0.5;
+    var refX = (player && !player.dead && typeof player.x === 'number') ? player.x : (camX + cx);
+    var refY = (player && !player.dead && typeof player.y === 'number') ? player.y : (camY + cy);
+    var t = (typeof time === 'number' && isFinite(time)) ? time : 0;
+    var padX = 28;
+    var padY = 58;
+    var maxHalfW = Math.max(16, cx - padX);
+    var maxHalfH = Math.max(16, cy - padY);
 
-    for (var i = 0; i < bosses.length; i++) {
-      var b = bosses[i];
-      if (!b || b.dead) continue;
-      var sx = b.x - camX;
-      var sy = b.y - camY;
-      if (sx >= 24 && sx <= viewW - 24 && sy >= 24 && sy <= viewH - 24) continue;
+    for (var i = 0; i < orbs.length; i++) {
+      var orb = orbs[i];
+      if (!orb || typeof orb.x !== 'number' || typeof orb.y !== 'number') continue;
+
+      var sx = orb.x - camX;
+      var sy = orb.y - camY;
+      if (sx >= 18 && sx <= viewW - 18 && sy >= 18 && sy <= viewH - 18) continue;
+
+      var distToPlayer = Math.hypot(orb.x - refX, orb.y - refY);
+      if (distToPlayer > 2600) continue;
 
       var dx = sx - cx;
       var dy = sy - cy;
       var angle = Math.atan2(dy, dx);
-      var maxHalfW = cx - padX;
-      var maxHalfH = cy - padY;
       var scale = Math.min(
         Math.abs(maxHalfW / (dx || 0.001)),
         Math.abs(maxHalfH / (dy || 0.001))
@@ -12026,51 +12560,153 @@
       var ix = cx + dx * scale;
       var iy = cy + dy * scale;
 
-      var isEaster = (b.bossCategory === 'easter');
-      var isFinal = (b.bossCategory === 'final');
-      var isNaichong = (b.bossCategory === 'naichong' || b.typeId === 'naichong');
-      var isBrother = (b.bossCategory === 'brother');
-      var isCandy = (b.bossCategory === 'candy');
-      var pulse = 1 + Math.sin(time * (isFinal || isNaichong || isBrother ? 10 : 6)) * 0.08;
-      var distM = Math.round(Math.hypot(dx, dy) / 28);
+      var hpRatio = (typeof orb.hpRatio === 'number' && isFinite(orb.hpRatio)) ? orb.hpRatio : 0;
+      var tier = hpRatio >= 0.95 ? 2 : (hpRatio >= 0.45 ? 1 : 0);
+      var bounce = Math.sin(t * (tier === 2 ? 16 : tier === 1 ? 11 : 8) + i * 1.7) * 3.5;
+      var pulse = 0.5 + 0.5 * Math.sin(t * (tier === 2 ? 18 : 10) + i * 1.1);
+
+      var accent = tier === 2 ? '#F43F5E' : (tier === 1 ? '#C084FC' : '#4ADE80');
+      var bgFill = tier === 2 ? 'rgba(59, 7, 100, 0.92)' : (tier === 1 ? 'rgba(42, 14, 68, 0.88)' : 'rgba(6, 44, 24, 0.86)');
+      var coreFill = tier === 2 ? '#FFE4E6' : (tier === 1 ? '#F3E8FF' : '#DCFCE7');
 
       ctx.save();
-      ctx.translate(ix, iy);
+      ctx.translate(ix + Math.cos(angle) * bounce, iy + Math.sin(angle) * bounce);
 
-      // 小巧半透明脉冲方向胶囊提示（绝不遮挡主视野）
-      var labelPrefix = isCandy ? '🍬奶糖' : (isNaichong ? '🐛奶虫' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4)));
-      var pillW = isBrother ? 72 : (isCandy || isNaichong ? 58 : 52);
-      var pillH = 22;
+      // 外围脉冲警戒细圈（中/高危更醒目）
+      if (tier >= 1) {
+        ctx.strokeStyle = tier === 2
+          ? 'rgba(244, 63, 94, ' + (0.45 + pulse * 0.45).toFixed(2) + ')'
+          : 'rgba(192, 132, 252, ' + (0.35 + pulse * 0.35).toFixed(2) + ')';
+        ctx.lineWidth = tier === 2 ? 2.2 : 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.5 + pulse * (tier === 2 ? 4.2 : 2.6), 0, TWO_PI);
+        ctx.stroke();
+      }
 
-      ctx.fillStyle = isCandy ? 'rgba(66, 32, 6, 0.82)' : (isNaichong ? 'rgba(34, 14, 48, 0.84)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)')));
-      ctx.strokeStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171'))));
-      ctx.lineWidth = isFinal || isNaichong || isBrother || isCandy ? 2 : 1.5;
+      // 指向屏幕外毒气弹的尖锐跳动箭头
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = 'rgba(15, 8, 20, 0.78)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
-      else ctx.rect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
+      ctx.moveTo(19, 0);
+      ctx.lineTo(9, -6.2);
+      ctx.lineTo(11.4, 0);
+      ctx.lineTo(9, 6.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 小巧毒气圆标
+      ctx.fillStyle = bgFill;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = tier === 2 ? 2.2 : 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, TWO_PI);
       ctx.fill();
       ctx.stroke();
 
-      // 外侧指向箭头
-      ctx.save();
-      ctx.rotate(angle);
-      ctx.fillStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171'))));
-      ctx.beginPath();
-      ctx.moveTo((pillW * 0.5 + 9) * pulse, 0);
-      ctx.lineTo((pillW * 0.5 + 1) * pulse, -5.5);
-      ctx.lineTo((pillW * 0.5 + 1) * pulse, 5.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      ctx.font = '800 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = isCandy || isNaichong || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
-      ctx.fillText(labelPrefix + ' ' + distM + 'm', 0, 0.5);
+      if (tier === 2) {
+        ctx.font = '900 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = coreFill;
+        ctx.fillText('☠', 0, 0.5);
+      } else {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.4, 0, TWO_PI);
+        ctx.fill();
+        ctx.fillStyle = coreFill;
+        ctx.beginPath();
+        ctx.arc(-1.4, -1.4, 1.5, 0, TWO_PI);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
+  }
+
+  function drawOffscreenIndicators(ctx, bosses, camX, camY, viewW, viewH, time) {
+    // 同帧同步叠画小地图上的「奶蛙领地」与「急救血包」标记（在 game.js renderMinimap 后立即执行）
+    scheduleMinimapOverlay(time);
+
+    if (bosses && bosses.length) {
+      var padX = 42;
+      var padY = 86;
+      var cx = viewW * 0.5;
+      var cy = viewH * 0.5;
+
+      for (var i = 0; i < bosses.length; i++) {
+        var b = bosses[i];
+        if (!b || b.dead) continue;
+        var sx = b.x - camX;
+        var sy = b.y - camY;
+        if (sx >= 24 && sx <= viewW - 24 && sy >= 24 && sy <= viewH - 24) continue;
+
+        var dx = sx - cx;
+        var dy = sy - cy;
+        var angle = Math.atan2(dy, dx);
+        var maxHalfW = cx - padX;
+        var maxHalfH = cy - padY;
+        var scale = Math.min(
+          Math.abs(maxHalfW / (dx || 0.001)),
+          Math.abs(maxHalfH / (dy || 0.001))
+        );
+        var ix = cx + dx * scale;
+        var iy = cy + dy * scale;
+
+        var isEaster = (b.bossCategory === 'easter');
+        var isFinal = (b.bossCategory === 'final');
+        var isNaichong = (b.bossCategory === 'naichong' || b.typeId === 'naichong');
+        var isBrother = (b.bossCategory === 'brother');
+        var isCandy = (b.bossCategory === 'candy');
+        var pulse = 1 + Math.sin(time * (isFinal || isNaichong || isBrother ? 10 : 6)) * 0.08;
+        var distM = Math.round(Math.hypot(dx, dy) / 28);
+
+        ctx.save();
+        ctx.translate(ix, iy);
+
+        // 小巧半透明脉冲方向胶囊提示（绝不遮挡主视野）
+        var labelPrefix = isCandy ? '🍬奶糖' : (isNaichong ? '🐛奶虫' : (isBrother ? ((b.brotherId === 'niulai' ? '🐂' : '🦘') + b.shortName + '来袭') : (b.shortName || 'Boss').slice(0, 4)));
+        var pillW = isBrother ? 72 : (isCandy || isNaichong ? 58 : 52);
+        var pillH = 22;
+
+        ctx.fillStyle = isCandy ? 'rgba(66, 32, 6, 0.82)' : (isNaichong ? 'rgba(34, 14, 48, 0.84)' : (isEaster ? 'rgba(42, 30, 8, 0.72)' : (isBrother ? 'rgba(45, 20, 8, 0.78)' : 'rgba(24, 14, 18, 0.72)')));
+        ctx.strokeStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FACC15' : (isBrother ? '#FB923C' : (isFinal ? '#FF2A5F' : '#F87171'))));
+        ctx.lineWidth = isFinal || isNaichong || isBrother || isCandy ? 2 : 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
+        else ctx.rect(-pillW * 0.5, -pillH * 0.5, pillW, pillH);
+        ctx.fill();
+        ctx.stroke();
+
+        // 外侧指向箭头
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.fillStyle = isCandy ? '#FDE047' : (isNaichong ? '#F59E0B' : (isEaster ? '#FDE047' : (isBrother ? '#FACC15' : (isFinal ? '#FF2A5F' : '#F87171'))));
+        ctx.beginPath();
+        ctx.moveTo((pillW * 0.5 + 9) * pulse, 0);
+        ctx.lineTo((pillW * 0.5 + 1) * pulse, -5.5);
+        ctx.lineTo((pillW * 0.5 + 1) * pulse, 5.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.font = '800 9.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = isCandy || isNaichong || isEaster || isBrother ? '#FEF08A' : '#FEE2E2';
+        ctx.fillText(labelPrefix + ' ' + distM + 'm', 0, 0.5);
+
+        ctx.restore();
+      }
+    }
+
+    // 屏外追踪毒气弹方向预警箭头（距主角 <= 2600px）
+    drawNaichongPoisonOrbIndicators(ctx, camX, camY, viewW, viewH, time);
   }
 
   global.NaiwaRenderer = {
@@ -12109,6 +12745,10 @@
     drawMoltCrossBlast: drawMoltCrossBlast,
     drawChaosVortex: drawChaosVortex,
     drawShrinkingCage: drawShrinkingCage,
+    drawBossHazardPuddles: drawBossHazardPuddles,
+    drawNaichongPoisonOrbs: drawNaichongPoisonOrbs,
+    drawNaichongPoisonClouds: drawNaichongPoisonClouds,
+    drawNaichongPoisonOrbIndicators: drawNaichongPoisonOrbIndicators,
     drawNaichongHazards: drawNaichongHazards,
     drawNaichongAirHazards: drawNaichongAirHazards,
     drawStinkCloud: drawStinkCloud,

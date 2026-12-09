@@ -686,6 +686,7 @@
         freshPlayer.mudSlowTimer = 0;
         freshPlayer.dragonSlowTimer = 0;
         freshPlayer.daishuSlowTimer = 0;
+        freshPlayer.naichongPoisonSlowTimer = 0;
         freshPlayer.vortexPullX = 0;
         freshPlayer.vortexPullY = 0;
       }
@@ -1009,6 +1010,7 @@
       p.mudSlowTimer = 0;
       p.dragonSlowTimer = 0;
       p.daishuSlowTimer = 0;
+      p.naichongPoisonSlowTimer = 0;
       p.vortexPullX = 0;
       p.vortexPullY = 0;
     }
@@ -1079,18 +1081,18 @@
     if (dom.resultBadge) {
       dom.resultBadge.className = 'brand-badge ' + (effectiveVictory ? 'win-badge' : 'over-badge');
       dom.resultBadge.textContent = isNaichongDefeated
-        ? '🌌 隐藏真结局 · GODSLAYER 🐛弑神'
+        ? '🐛 弑神全通 · GODSLAYER'
         : (isHonorableNaichongLoss
-          ? '👑 荣耀通关 · 三兄弟制霸'
+          ? '👑 荣耀通关 · 三兄弟制霸（止步禁忌奶虫）'
           : (isTrueEnding
             ? '👑 真结局通关 · TRUE ENDING'
             : (effectiveVictory ? 'TRIAL CLEARED · 试炼通关' : 'TRIAL FAILED · 试炼失败')));
     }
     if (dom.resultTitle) {
       dom.resultTitle.textContent = isNaichongDefeated
-        ? '🌌 弑神传说 · 击败禁忌存在「奶虫」！！'
+        ? '🐛 弑神全通'
         : (isHonorableNaichongLoss
-          ? '👑 三兄弟制霸 · 止步禁忌「奶虫」'
+          ? '👑 三兄弟制霸（止步禁忌奶虫）'
           : (isTrueEnding
             ? '🏆 终极彩蛋制霸 · 击败大笑奶蛙三兄弟！'
             : (effectiveVictory ? '大笑奶蛙被你打服啦！' : '火柴人倒下了！')));
@@ -1154,17 +1156,18 @@
       slowFactor = Math.min(slowFactor, dragon.breath.slowFactor);
     }
     if (player.daishuSlowTimer > 0) slowFactor = Math.min(slowFactor, cfg.BROTHER_BOSSES.daishu.slowFactor);
+    if (player.naichongPoisonSlowTimer > 0) slowFactor = Math.min(slowFactor, 0.60);
 
     S.update(dt, skillTargets, viewRect, elapsedSec, {
       rooted: rooted,
       invertMovement: player.invertControlTimer > 0,
       slowFactor: slowFactor,
-      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY) {
+      onDamageEnemy: function (enemy, dmg, isCrit, kbX, kbY, slowRatio, srcX, srcY, dmgOpts) {
         if (enemy && enemy.isChest) {
           if (W && W.damageChest) W.damageChest(enemy, dmg, isCrit, elapsedSec);
           return;
         }
-        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY);
+        if (E) E.damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY, dmgOpts);
       }
     });
 
@@ -1173,6 +1176,7 @@
     player.mudSlowTimer = Math.max(0, (player.mudSlowTimer || 0) - dt);
     player.dragonSlowTimer = Math.max(0, (player.dragonSlowTimer || 0) - dt);
     player.daishuSlowTimer = Math.max(0, (player.daishuSlowTimer || 0) - dt);
+    player.naichongPoisonSlowTimer = Math.max(0, (player.naichongPoisonSlowTimer || 0) - dt);
     player.rootImmunityTimer = Math.max(0, (player.rootImmunityTimer || 0) - dt);
     // 2) 更新敌人与场地技能
     if (E) E.update(dt, elapsedSec, player, viewRect);
