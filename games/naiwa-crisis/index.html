@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#3c6e47" />
+  <title>奶蛙危机 // Naiwa Crisis</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="game-shell">
+    <!-- 全屏实时游戏与封面演示画布 -->
+    <canvas id="gameCanvas" aria-label="奶蛙危机游戏画布"></canvas>
+
+    <!-- 屏幕受击红晕 / Boss 狂暴压迫暗角 -->
+    <div id="damageVignette" class="screen-vignette" aria-hidden="true"></div>
+    <div id="bossVignette" class="boss-vignette" aria-hidden="true"></div>
+
+    <!-- 移动端左下虚拟摇杆感应区 -->
+    <div id="joystickZone" class="joystick-zone" aria-hidden="true">
+      <div class="joystick-zone-hint">
+        <span class="joystick-ghost-ring"></span>
+        <span class="joystick-ghost-text">拖曳移动</span>
+      </div>
+    </div>
+
+    <!-- 移动端动态虚拟摇杆 -->
+    <div id="touchJoystick" class="touch-joystick hidden" aria-hidden="true">
+      <div id="joystickBase" class="joystick-base">
+        <div id="joystickKnob" class="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- 移动端右下操作按键群：射击 / 翻滚 / 自动瞄准 -->
+    <div id="touchActions" class="touch-actions" aria-label="触屏战斗操作">
+      <button type="button" id="btnTouchAutoAim" class="touch-btn touch-btn-sm active" aria-pressed="true" title="自动瞄准">
+        <span class="touch-btn-ico">🎯</span>
+        <span class="touch-btn-lbl">自瞄开</span>
+      </button>
+      <button type="button" id="btnTouchRoll" class="touch-btn touch-btn-roll" title="翻滚闪避">
+        <span class="touch-btn-ico">💨</span>
+        <span class="touch-btn-lbl">翻滚</span>
+        <span id="touchRollCd" class="touch-btn-cd hidden"></span>
+      </button>
+      <button type="button" id="btnTouchFire" class="touch-btn touch-btn-fire" title="按住射击">
+        <span class="touch-btn-ico">🧋</span>
+        <span class="touch-btn-lbl">开火</span>
+      </button>
+    </div>
+
+    <!-- 顶部全宽经验进度条 -->
+    <div class="exp-bar-wrap" aria-label="经验值进度">
+      <div class="exp-bar-track">
+        <div id="hudExpFill" class="exp-bar-fill" style="width: 0%;"></div>
+      </div>
+      <div id="hudExpText" class="exp-bar-label num-tabular">LV.1 · 0 / 60</div>
+    </div>
+
+    <!-- 战斗主 HUD 浮层 -->
+    <div id="hudLayer" class="hud-layer">
+      <header class="hud-top">
+        <!-- 左上：返回大厅 + 主角血条与等级 -->
+        <div class="hud-left">
+          <div class="hud-left-row">
+            <a class="back-hall-btn" href="../../index.html" title="返回游戏合集大厅">← 大厅</a>
+            <div class="mini-stat-pill" title="已击败怪物">
+              <span class="mini-icon" aria-hidden="true">🎯</span>
+              <strong id="hudKills" class="num-tabular">0</strong>
+            </div>
+            <div class="mini-stat-pill score-pill" title="当前总分">
+              <span class="mini-icon" aria-hidden="true">⭐</span>
+              <strong id="hudScore" class="num-tabular">0</strong>
+            </div>
+          </div>
+
+          <div class="player-status-card" aria-label="主角血量与等级">
+            <div class="level-badge num-tabular" id="hudLevelBadge">LV.1</div>
+            <div class="hp-group">
+              <div class="hp-header">
+                <span class="hp-title">奶蛙特工 HP</span>
+                <strong id="hudHpText" class="hp-value num-tabular">130 / 130</strong>
+              </div>
+              <div class="hp-track">
+                <div id="hudHpDelayed" class="hp-delayed" style="width: 100%;"></div>
+                <div id="hudHpFill" class="hp-fill" style="width: 100%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 连击倍率卡片 -->
+          <div id="hudComboBox" class="combo-card" aria-live="off">
+            <div class="combo-head">
+              <span class="combo-label">COMBO</span>
+              <strong id="hudComboCount" class="combo-count num-tabular">0</strong>
+              <span id="hudComboMult" class="combo-mult num-tabular">×1.0</span>
+            </div>
+            <div class="combo-timer-track">
+              <div id="hudComboBar" class="combo-timer-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 顶部居中：波次胶囊 + 阶段 Boss 顶置大血条 -->
+        <div class="hud-center">
+          <div class="wave-capsule" aria-live="polite">
+            <div class="wave-main">
+              <strong id="hudWaveNum" class="wave-digits num-tabular">第 1 / 10 轮</strong>
+              <span id="hudWaveRemain" class="wave-remain num-tabular">剩余 0</span>
+            </div>
+            <div id="hudWaveTitle" class="wave-sub">零食广场遇袭 · 击败阶段 Boss 狂爆经验与新武器</div>
+          </div>
+
+          <!-- 阶段 Boss 顶置大血条 -->
+          <div id="bossBar" class="boss-bar-panel hidden" role="status" aria-live="polite">
+            <div class="boss-bar-top">
+              <span id="bossPhaseBadge" class="boss-phase-badge">阶段 BOSS</span>
+              <strong id="bossName" class="boss-name">奶象王</strong>
+              <span id="bossHpText" class="boss-hp-num num-tabular">100%</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="bossHpDelayed" class="boss-hp-delayed" style="width: 100%;"></div>
+              <div id="bossHpFill" class="boss-hp-fill" style="width: 100%;"></div>
+              <div class="boss-phase-divider" aria-hidden="true"></div>
+            </div>
+            <div id="bossMetaLine" class="boss-meta-line">击败掉落巨额经验核 + 解锁新零食武器！</div>
+
+            <!-- 第 10 轮三兄弟并排副血条（大笑奶蛙回归 + 河马 + 袋鼠） -->
+            <div id="finalTrioRow" class="trio-sub-row hidden">
+              <div id="subBossHippo" class="mini-boss-card">
+                <div class="mini-boss-head">
+                  <span>🦛 橘子河马</span>
+                  <span id="subBossHippoHp" class="num-tabular">100%</span>
+                </div>
+                <div class="mini-boss-track">
+                  <div id="subBossHippoFill" class="mini-boss-fill hippo" style="width: 100%;"></div>
+                </div>
+              </div>
+              <div id="subBossDaishu" class="mini-boss-card">
+                <div class="mini-boss-head">
+                  <span>🦘 袋鼠</span>
+                  <span id="subBossDaishuHp" class="num-tabular">100%</span>
+                </div>
+                <div class="mini-boss-track">
+                  <div id="subBossDaishuFill" class="mini-boss-fill daishu" style="width: 100%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右上：静音 / 暂停 + 小地图 -->
+        <div class="hud-right">
+          <div class="hud-right-actions">
+            <button type="button" id="btnAutoAimDesktop" class="hud-icon-btn active" title="切换自动瞄准 (Q)" aria-label="切换自动瞄准">🎯</button>
+            <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效 (M)" aria-label="切换音效">🔊</button>
+            <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
+          </div>
+          <div id="minimapWrap" class="minimap-wrap" aria-label="零食广场小地图">
+            <canvas id="minimapCanvas" width="136" height="98"></canvas>
+            <span class="minimap-tag">PLAZA</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Boss 降临 / 武器解锁 / 补给公告横幅 -->
+      <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="assertive">
+        <span id="alertBadge" class="alert-badge">WARNING</span>
+        <div class="alert-text-wrap">
+          <strong id="alertTitle" class="alert-title">阶段 Boss 登场！</strong>
+          <span id="alertSub" class="alert-sub">利用可乐罐与布丁掩体拉扯周旋！</span>
+        </div>
+      </div>
+
+      <!-- 底部紧凑零食武器快捷栏（支持 1-7 快捷键、鼠标点击、触屏点击） -->
+      <nav id="weaponBar" class="weapon-bar" aria-label="零食武器快捷栏">
+        <button type="button" class="weapon-slot active" data-weapon="pearl_pistol" data-slot="1" title="1 · 珍珠手枪（无限弹药）">
+          <span class="weapon-key">1</span>
+          <span class="weapon-ico">🧋</span>
+          <span class="weapon-name">珍珠枪</span>
+          <span class="weapon-ammo num-tabular">∞</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="pearl_uzi" data-slot="2" title="2 · 连射珍珠机枪（击败第1轮Boss解锁）">
+          <span class="weapon-key">2</span>
+          <span class="weapon-ico">🫧</span>
+          <span class="weapon-name">珍珠机枪</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="popcorn_shotgun" data-slot="3" title="3 · 爆米花霰弹（击败第2轮Boss解锁）">
+          <span class="weapon-key">3</span>
+          <span class="weapon-ico">🍿</span>
+          <span class="weapon-name">爆米花</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="cola_barrel" data-slot="4" title="4 · 高压可乐罐（击败第3轮Boss解锁）">
+          <span class="weapon-key">4</span>
+          <span class="weapon-ico">🥫</span>
+          <span class="weapon-name">可乐罐</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="chip_grenade" data-slot="5" title="5 · 脆片手雷（击败第4轮Boss解锁）">
+          <span class="weapon-key">5</span>
+          <span class="weapon-ico">🥔</span>
+          <span class="weapon-name">脆片雷</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="pudding_wall" data-slot="6" title="6 · 焦糖布丁路障（击败第5轮Boss解锁）">
+          <span class="weapon-key">6</span>
+          <span class="weapon-ico">🍮</span>
+          <span class="weapon-name">布丁墙</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+        <button type="button" class="weapon-slot locked" data-weapon="milkshake_rail" data-slot="7" title="7 · 奶昔激光炮（击败第6轮Boss解锁）">
+          <span class="weapon-key">7</span>
+          <span class="weapon-ico">🥤</span>
+          <span class="weapon-name">奶昔炮</span>
+          <span class="weapon-ammo num-tabular">🔒</span>
+          <span class="weapon-cd-mask"></span>
+        </button>
+      </nav>
+
+      <!-- 操作微提示 -->
+      <div id="controlHint" class="control-hint hidden">
+        <span class="hint-pc">WASD 移动 · 鼠标瞄准射击 · Space 翻滚 · 1-7 / 滚轮切武器 · Q 切换自瞄</span>
+        <span class="hint-touch">左手摇杆移动 · 右手开火/翻滚/自瞄 · 点击底部零食栏切武器</span>
+      </div>
+    </div>
+
+    <!-- 清爽全屏实时背景开始弹窗 -->
+    <div id="startModal" class="modal-backdrop poster-modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+      <div class="poster-top-bar">
+        <div class="brand-badge">BOXHEAD × 奶蛙零食广场 · 10 轮 Boss 激战</div>
+        <h1 id="startTitle" class="game-title">奶蛙危机</h1>
+        <p class="game-subtitle">巧用可乐炸弹罐、脆片手雷与焦糖布丁墙绕桩破局，连斩 10 轮奶蛙恐龙军团，迎战终局三巨头！</p>
+        <div class="best-record-bar">
+          <span>🏆 最高得分：<strong id="startBestScore" class="num-tabular">0</strong></span>
+          <span>🔥 最高波次：<strong id="startBestWave" class="num-tabular">0 / 10</strong></span>
+          <span>👑 通关次数：<strong id="startClears" class="num-tabular">0 次</strong></span>
+        </div>
+      </div>
+
+      <!-- 中央透明窗口，让实时演示画布清晰可见 -->
+      <div class="poster-stage-window" aria-hidden="true"></div>
+
+      <div class="poster-bottom-dock">
+        <div class="poster-tip-row">💻 WASD + 鼠标射击 + 1-7 切武器 + Space 翻滚 · 📱 左摇杆 + 右开火/翻滚 · 🥫 打爆红可乐罐连锁清场！</div>
+        <div class="modal-actions">
+          <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始危机突围！</button>
+          <button type="button" id="btnStartBoard" class="btn-secondary">🏆 排行榜</button>
+          <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 升级三选一强化弹窗 -->
+    <div id="levelUpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="levelUpTitle">
+      <div class="modal-card levelup-card">
+        <div class="levelup-header">
+          <div class="levelup-pill" id="levelUpBadge">LEVEL UP · LV.2</div>
+          <h2 id="levelUpTitle" class="modal-title">选择一项零食武装强化</h2>
+          <p class="modal-desc">点击卡片或按数字键 <strong>1 / 2 / 3</strong> 立即生效</p>
+        </div>
+        <div id="upgradeCardsContainer" class="upgrade-cards-grid" role="listbox" aria-label="三选一强化列表"></div>
+        <div class="levelup-footer">
+          <button type="button" id="btnRerollUpgrade" class="btn-secondary btn-sm">
+            🎲 刷新词条 (<span id="rerollCountText">2</span>)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-card compact-card">
+        <div class="brand-badge">PAUSED · 广场暂歇</div>
+        <h2 id="pauseTitle" class="modal-title">喝口奶茶喘口气</h2>
+        <p class="modal-desc">当前 <strong id="pauseWaveVal">第 1 / 10 轮</strong> · 得分 <strong id="pauseScoreVal" class="num-tabular">0</strong></p>
+        <div id="pauseBuildSummary" class="build-summary-box"></div>
+        <div class="modal-actions vertical-actions">
+          <button type="button" id="btnResume" class="btn-primary">继续战斗</button>
+          <button type="button" id="btnPauseRestart" class="btn-secondary">重新开始</button>
+          <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通关 / 战败结算弹窗 -->
+    <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <div class="modal-card result-card">
+        <div id="resultBadge" class="brand-badge over-badge">CRISIS ENDED</div>
+        <h2 id="resultTitle" class="modal-title">零食广场失守了！</h2>
+        <p id="resultSub" class="modal-desc">大笑奶蛙捧着肚皮狂笑，下次把高压可乐罐摆成连环雷阵教训它们！</p>
+
+        <div class="result-metrics">
+          <div class="metric-row">
+            <span>本局总得分</span>
+            <strong id="finalScoreVal" class="num-tabular">0</strong>
+          </div>
+          <div class="metric-row">
+            <span>抵达波次</span>
+            <strong id="finalWaveVal" class="num-tabular">第 1 / 10 轮</strong>
+          </div>
+          <div class="metric-row">
+            <span>最终等级</span>
+            <strong id="finalLevelVal" class="num-tabular">LV.1</strong>
+          </div>
+          <div class="metric-row">
+            <span>最高连击</span>
+            <strong id="finalComboVal" class="num-tabular">0 连击</strong>
+          </div>
+          <div class="metric-row">
+            <span>累计击败怪物</span>
+            <strong id="finalKillsVal" class="num-tabular">0</strong>
+          </div>
+          <div class="metric-row metric-best">
+            <span>历史最高得分</span>
+            <strong id="finalBestScoreVal" class="num-tabular">0</strong>
+          </div>
+          <div class="metric-row metric-rank">
+            <span>排行榜名次 (UID <span id="finalUidVal">------------</span>)</span>
+            <strong id="finalRankVal">未上榜</strong>
+          </div>
+        </div>
+
+        <div id="resultBuildTags" class="result-build-tags"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnRetry" class="btn-primary btn-lg">再来一局！</button>
+          <button type="button" id="btnResultMenu" class="btn-secondary">返回封面</button>
+          <button type="button" id="btnLocalBoard" class="btn-secondary">🏆 排行榜</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原生普通脚本按严格依赖顺序加载（全部相对路径，严禁 ES Module） -->
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

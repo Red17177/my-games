@@ -164,6 +164,24 @@
       path: './games/naiwa-quest/index.html',
       coverImage: './games/naiwa-quest/cover.svg',
       coverEmoji: '🔥'
+    },
+    {
+      id: 'naiwa-crisis',
+      title: '奶蛙危机（Naiwa Crisis）',
+      description: '可爱零食广场上的高压枪战守卫！用珍珠机枪、爆米花霰弹与高压可乐炸弹罐死守 10 轮猛攻，迎战 8 大远古奶蛙巨兽与终极回归的大笑奶蛙三兄弟！',
+      tags: ['零食枪战', '十轮守卫', '触屏适配'],
+      path: './games/naiwa-crisis/index.html',
+      coverImage: './games/naiwa-crisis/cover.svg',
+      coverEmoji: '🥤'
+    },
+    {
+      id: 'naiwa-puzzle',
+      title: '奶蛙急急拼（Naiwa Drift Puzzle）',
+      description: '碎片会不断飘走的限时高能拼图挑战！在越来越快的狂风气流中眼疾手快抓取细碎拼块，连击触发微风缓速，闯过 7 大主题关卡聆听魔性狂笑！',
+      tags: ['限时拼图', '动态飘移', '触屏适配'],
+      path: './games/naiwa-puzzle/index.html',
+      coverImage: './games/naiwa-puzzle/cover.svg',
+      coverEmoji: '🧩'
     }
   ];
 })();

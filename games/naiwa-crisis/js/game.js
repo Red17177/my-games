@@ -1,0 +1,1543 @@
+/* ==========================================================================
+   《奶蛙危机》游戏主循环、全端输入、升级三选一与战绩系统 (js/game.js)
+   - 60 FPS 帧率钳制 + dt <= 0.05s 防切屏瞬移 + visibilitychange 自动休眠
+   - 移动端 DPR 上限 1.5 / 桌面端上限 2.0，零高斯模糊开销
+   - 开局全屏实时演示场景 + WASD/虚拟摇杆 + 战术翻滚 + 自动/手动瞄准
+   - 独立本地档案键 'naiwa_crisis_records_v1' + PlayroomStore.submitScore('naiwa-crisis', ...)
+   - 全局挂载于 window.CrisisGame，严禁 ES Module
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  var CFG = global.CrisisConfig || {};
+  var PLAYER_CFG = CFG.PLAYER || {
+    radius: 20,
+    maxHp: 130,
+    speed: 255,
+    rollSpeed: 640,
+    rollDuration: 0.24,
+    rollCooldown: 1.35,
+    rollInvuln: 0.28,
+    hitInvuln: 0.55,
+    pickupRadius: 72,
+    magnetRadius: 155,
+    autoAimRange: 640
+  };
+
+  var LOCAL_RECORD_KEY = 'naiwa_crisis_records_v1';
+  var isCoarsePointer = false;
+  try {
+    isCoarsePointer = !!(global.matchMedia && global.matchMedia('(pointer: coarse)').matches);
+  } catch (e) {}
+
+  // DOM 缓存
+  var dom = {};
+  var canvas = null;
+  var ctx = null;
+  var minimapCanvas = null;
+  var minimapCtx = null;
+  var viewW = 1280;
+  var viewH = 720;
+
+  // 游戏状态：'TITLE' | 'PLAYING' | 'LEVELUP' | 'PAUSED' | 'GAMEOVER' | 'VICTORY'
+  var gameState = 'TITLE';
+  var worldTime = 0;
+  var lastFrameMs = 0;
+  var rafId = 0;
+
+  // 相机与屏幕震动
+  var camera = { x: 360, y: 360 };
+  var shakeMag = 0;
+  var shakeX = 0;
+  var shakeY = 0;
+
+  // 公告横幅计时
+  var bannerTimer = 0;
+  var hintTimer = 0;
+
+  // 主角与战局统计
+  var player = createFreshPlayer();
+  var stats = {
+    score: 0,
+    kills: 0,
+    maxCombo: 0,
+    combo: 0,
+    comboTimer: 0,
+    comboHealCounter: 0,
+    rerollsLeft: 2,
+    pendingLevelUps: 0,
+    upgradeStacks: {}
+  };
+
+  // 输入状态
+  var keys = {};
+  var mouse = {
+    screenX: 640,
+    screenY: 360,
+    worldX: 1000,
+    worldY: 720,
+    down: false,
+    hasMoved: false
+  };
+  var autoAimEnabled = isCoarsePointer;
+  var touchFireHeld = false;
+  var joystick = {
+    active: false,
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0
+  };
+
+  // 开局实时演示状态
+  var demoState = {
+    angle: 0,
+    fireTimer: 0,
+    spawnTimer: 0
+  };
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function createFreshPlayer() {
+    var startLv = 1;
+    var nextExp = CFG.getExpForLevel ? CFG.getExpForLevel(startLv) : 60;
+    return {
+      x: 1000,
+      y: 720,
+      vx: 0,
+      vy: 0,
+      radius: PLAYER_CFG.radius || 20,
+      hp: PLAYER_CFG.maxHp || 130,
+      maxHp: PLAYER_CFG.maxHp || 130,
+      speed: PLAYER_CFG.speed || 255,
+      aimAngle: 0,
+      movePhase: 0,
+      isMoving: false,
+
+      level: startLv,
+      exp: 0,
+      nextExp: nextExp,
+
+      rollTimer: 0,
+      rollCdTimer: 0,
+      rollDirX: 1,
+      rollDirY: 0,
+      invulnTimer: 0,
+      hitFlash: 0,
+      invertTimer: 0
+    };
+  }
+
+  /* ========================================================================
+     1. 本地独立战绩读写 + PlayroomStore 对接
+     ======================================================================== */
+
+  function readLocalRecords() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(LOCAL_RECORD_KEY);
+      if (!raw) return { bestScore: 0, bestWave: 0, clears: 0, runs: [] };
+      var parsed = JSON.parse(raw);
+      return {
+        bestScore: Number(parsed.bestScore) || 0,
+        bestWave: Number(parsed.bestWave) || 0,
+        clears: Number(parsed.clears) || 0,
+        runs: Array.isArray(parsed.runs) ? parsed.runs : []
+      };
+    } catch (e) {
+      return { bestScore: 0, bestWave: 0, clears: 0, runs: [] };
+    }
+  }
+
+  function writeLocalRecord(entry) {
+    var rec = readLocalRecords();
+    if (entry.score > rec.bestScore) rec.bestScore = entry.score;
+    if (entry.wave > rec.bestWave) rec.bestWave = entry.wave;
+    if (entry.cleared) rec.clears += 1;
+    rec.runs.unshift(entry);
+    rec.runs.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+    rec.runs = rec.runs.slice(0, 10);
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(LOCAL_RECORD_KEY, JSON.stringify(rec));
+      }
+    } catch (e) {}
+    return rec;
+  }
+
+  function refreshStartScreenRecords() {
+    var rec = readLocalRecords();
+    if (dom.startBestScore) dom.startBestScore.textContent = String(rec.bestScore);
+    if (dom.startBestWave) dom.startBestWave.textContent = rec.bestWave + ' / 10';
+    if (dom.startClears) dom.startClears.textContent = rec.clears + ' 次';
+  }
+
+  function openCrisisLeaderboardModal() {
+    var existing = document.getElementById('crisisLbOverlay');
+    if (existing) existing.remove();
+
+    var store = global.PlayroomStore;
+    var board = (store && typeof store.getLeaderboard === 'function')
+      ? store.getLeaderboard(CFG.GAME_ID || 'naiwa-crisis')
+      : [];
+    var localRec = readLocalRecords();
+    var uid = (store && typeof store.getUid === 'function') ? store.getUid() : 'LOCAL';
+    var nick = (store && typeof store.getNickname === 'function') ? store.getNickname() : '奶蛙特工';
+
+    // 合并展示记录
+    var rows = board.length ? board : localRec.runs.map(function (r, idx) {
+      return {
+        uid: uid,
+        nickname: nick,
+        score: r.score || 0,
+        meta: { wave: r.wave || 1, cleared: !!r.cleared, kills: r.kills || 0 },
+        updatedAt: r.ts || (Date.now() - idx * 1000)
+      };
+    });
+
+    var overlay = document.createElement('div');
+    overlay.id = 'crisisLbOverlay';
+    overlay.className = 'modal-backdrop';
+    overlay.style.zIndex = '60';
+    overlay.addEventListener('click', function (ev) {
+      if (ev.target === overlay) overlay.remove();
+    });
+
+    var card = document.createElement('div');
+    card.className = 'modal-card';
+    card.style.maxWidth = '560px';
+
+    var html = '';
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">';
+    html += '<div><div class="brand-badge">TOP 10 · 零食广场英雄榜</div>';
+    html += '<h2 class="modal-title" style="margin:6px 0 2px;font-size:22px;">🏆 奶蛙危机排行榜</h2></div>';
+    html += '<button type="button" id="btnCloseCrisisLb" class="hud-icon-btn" aria-label="关闭">✕</button>';
+    html += '</div>';
+    html += '<p class="modal-desc" style="margin-bottom:10px;">当前玩家：<strong>' + nick + '</strong> · 历史最高：<strong>' + localRec.bestScore + ' 分</strong> · 通关 <strong>' + localRec.clears + ' 次</strong></p>';
+    html += '<div class="result-metrics" style="max-height:52dvh;overflow-y:auto;">';
+
+    var medals = ['🥇', '🥈', '🥉'];
+    for (var i = 0; i < 10; i++) {
+      var item = rows[i];
+      var rankLabel = i < 3 ? (medals[i] + ' #' + (i + 1)) : ('#' + (i + 1));
+      if (item) {
+        var meta = item.meta || {};
+        var tag = meta.cleared ? '👑全通关' : ('第 ' + (meta.wave || 1) + ' 轮');
+        var kills = meta.kills || 0;
+        html += '<div class="metric-row" style="padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">';
+        html += '<span><strong>' + rankLabel + '</strong> ' + (item.nickname || nick) + ' <em style="color:#ffd447;font-style:normal;font-size:11px;">[' + tag + ' · ' + kills + '杀]</em></span>';
+        html += '<strong style="color:#4ade80;">' + item.score + ' 分</strong>';
+        html += '</div>';
+      } else {
+        html += '<div class="metric-row" style="opacity:0.45;padding:3px 0;"><span>' + rankLabel + ' 虚位以待</span><span>--</span></div>';
+      }
+    }
+    html += '</div>';
+    html += '<div class="modal-actions" style="margin-top:12px;">';
+    html += '<button type="button" id="btnCloseCrisisLbBottom" class="btn-primary">返回</button>';
+    html += '<a class="btn-ghost" href="../../index.html#leaderboard">全站总榜 ↗</a>';
+    html += '</div>';
+
+    card.innerHTML = html;
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    var closeFn = function () { overlay.remove(); };
+    var b1 = document.getElementById('btnCloseCrisisLb');
+    var b2 = document.getElementById('btnCloseCrisisLbBottom');
+    if (b1) b1.addEventListener('click', closeFn);
+    if (b2) b2.addEventListener('click', closeFn);
+  }
+
+  /* ========================================================================
+     2. 画布自适应与 DPR 限制（移动端 <= 1.5，桌面 <= 2.0）
+     ======================================================================== */
+
+  function resizeCanvas() {
+    if (!canvas) return;
+    viewW = Math.max(320, global.innerWidth || 1280);
+    viewH = Math.max(240, global.innerHeight || 720);
+    var rawDpr = global.devicePixelRatio || 1;
+    var maxDpr = isCoarsePointer ? 1.5 : 2.0;
+    var dpr = Math.min(maxDpr, Math.max(1, rawDpr));
+
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  function updateCamera(dt, instant) {
+    var mapW = global.CrisisMap ? global.CrisisMap.width : 2000;
+    var mapH = global.CrisisMap ? global.CrisisMap.height : 1440;
+    var targetX = clamp(player.x - viewW * 0.5, 0, Math.max(0, mapW - viewW));
+    var targetY = clamp(player.y - viewH * 0.5, 0, Math.max(0, mapH - viewH));
+
+    if (instant) {
+      camera.x = targetX;
+      camera.y = targetY;
+    } else {
+      var blend = Math.min(1, dt * 8.5);
+      camera.x += (targetX - camera.x) * blend;
+      camera.y += (targetY - camera.y) * blend;
+    }
+
+    if (shakeMag > 0.1) {
+      shakeX = (Math.random() - 0.5) * 2 * shakeMag;
+      shakeY = (Math.random() - 0.5) * 2 * shakeMag;
+      shakeMag *= Math.max(0, 1 - dt * 11);
+    } else {
+      shakeMag = 0;
+      shakeX = 0;
+      shakeY = 0;
+    }
+  }
+
+  function addShake(amount) {
+    shakeMag = Math.min(20, Math.max(shakeMag, amount || 0));
+  }
+
+  /* ========================================================================
+     3. 公告横幅与受击/经验/伤害交互桥接
+     ======================================================================== */
+
+  function showBanner(badge, title, sub, theme) {
+    if (!dom.alertBanner) return;
+    dom.alertBanner.className = 'alert-banner' + (theme ? (' ' + theme) : '');
+    if (dom.alertBadge) dom.alertBadge.textContent = badge || 'NOTICE';
+    if (dom.alertTitle) dom.alertTitle.textContent = title || '';
+    if (dom.alertSub) dom.alertSub.textContent = sub || '';
+    dom.alertBanner.classList.remove('hidden');
+    bannerTimer = 3.8;
+  }
+
+  function addScore(pts) {
+    var tier = global.CrisisWeapons ? global.CrisisWeapons.getComboTier(stats.combo) : { mult: 1.0 };
+    var gained = Math.round((pts || 0) * (tier.mult || 1.0));
+    stats.score += gained;
+    return gained;
+  }
+
+  function registerComboHit() {
+    var decaySec = (CFG.COMBO && CFG.COMBO.decaySec) || 4.2;
+    var extraDecay = (stats.upgradeStacks.sweet_recovery || 0) * 0.65;
+    stats.combo += 1;
+    stats.comboTimer = decaySec + extraDecay;
+    if (stats.combo > stats.maxCombo) stats.maxCombo = stats.combo;
+
+    // 「连击回甘」词条：每 15 连击回血
+    var healStacks = stats.upgradeStacks.sweet_recovery || 0;
+    if (healStacks > 0) {
+      stats.comboHealCounter += 1;
+      if (stats.comboHealCounter >= 15) {
+        stats.comboHealCounter = 0;
+        healPlayer(8 * healStacks);
+      }
+    }
+  }
+
+  function healPlayer(amount) {
+    if (player.hp <= 0) return;
+    var before = player.hp;
+    player.hp = Math.min(player.maxHp, player.hp + Math.round(amount || 0));
+    var healed = player.hp - before;
+    if (healed > 0 && global.CrisisWeapons) {
+      global.CrisisWeapons.pushDamageText(player.x, player.y - 26, '+' + healed + ' HP', '#4ade80', 1.05);
+    }
+  }
+
+  function grantExp(amount) {
+    if (player.hp <= 0) return;
+    player.exp += Math.max(1, Math.round(amount || 0));
+    while (player.exp >= player.nextExp) {
+      player.exp -= player.nextExp;
+      player.level += 1;
+      player.nextExp = CFG.getExpForLevel ? CFG.getExpForLevel(player.level) : Math.round(player.nextExp * 1.55);
+      stats.pendingLevelUps += 1;
+    }
+    if (stats.pendingLevelUps > 0 && gameState === 'PLAYING') {
+      openNextLevelUpModal();
+    }
+  }
+
+  function damagePlayer(amount, meta) {
+    if (gameState !== 'PLAYING' || player.hp <= 0) return false;
+    var m = meta || {};
+
+    // 战术翻滚无敌帧完全躲避炮弹与撞击
+    if (player.rollTimer > 0) return false;
+
+    // 常规无敌帧保护（可乐罐自身 15% 温和提醒伤无视常规无敌但受翻滚保护）
+    if (!m.isSelfBlast && player.invulnTimer > 0) return false;
+
+    var dmg = Math.max(1, Math.round(amount || 10));
+    // 可乐罐自身温和提醒伤：绝不直接秒杀尚有余血的玩家
+    if (m.isSelfBlast && player.hp > 24) {
+      dmg = Math.min(dmg, player.hp - 12);
+    }
+
+    player.hp = Math.max(0, player.hp - dmg);
+    player.hitFlash = 1.0;
+    if (!m.isSelfBlast) {
+      player.invulnTimer = PLAYER_CFG.hitInvuln || 0.55;
+    }
+
+    if (m.invertsControl) {
+      player.invertTimer = Math.max(player.invertTimer, 1.3);
+    }
+
+    if (global.CrisisAudio) global.CrisisAudio.playPlayerHit();
+    if (global.CrisisWeapons) {
+      global.CrisisWeapons.pushDamageText(player.x, player.y - 28, '-' + dmg, '#f87171', 1.15);
+    }
+    addShake(m.isSelfBlast ? 5 : 9);
+
+    if (dom.damageVignette) {
+      dom.damageVignette.classList.add('active');
+      setTimeout(function () {
+        if (dom.damageVignette) dom.damageVignette.classList.remove('active');
+      }, 220);
+    }
+
+    if (player.hp <= 0) {
+      finishGame(false);
+    }
+    return true;
+  }
+
+  function buildCombatContext() {
+    return {
+      player: player,
+      enemies: global.CrisisEnemies ? global.CrisisEnemies.getEnemies() : [],
+      combo: stats.combo,
+      addShake: addShake,
+      addScore: addScore,
+      damagePlayer: damagePlayer,
+      onBanner: showBanner,
+      damageEnemy: function (enemy, dmg, opts) {
+        if (global.CrisisEnemies) {
+          global.CrisisEnemies.damageEnemy(enemy, dmg, opts, player, buildCombatContext());
+        }
+      },
+      onEnemyDamaged: function () {
+        registerComboHit();
+      },
+      onMobKilled: function (mob) {
+        stats.kills += 1;
+        addScore(mob.score || 35);
+        grantExp(mob.exp || 5);
+      },
+      onVictory: function () {
+        finishGame(true);
+      }
+    };
+  }
+
+  /* ========================================================================
+     4. 升级三选一词条系统
+     ======================================================================== */
+
+  function recalcUpgradeModifiers() {
+    var st = stats.upgradeStacks;
+    var dmgMult = 1 + (st.sugar_overdrive || 0) * 0.18;
+    var fireRateMult = 1 + (st.rapid_straw || 0) * 0.15;
+    var blastMult = 1 + (st.soda_pressure || 0) * 0.20;
+    var ammoCapMult = 1 + (st.snack_pouch || 0) * 0.30;
+    var critChance = 0.06 + (st.caramel_crit || 0) * 0.14;
+    var extraPierce = st.pearl_pierce || 0;
+    var puddingHpMult = 1 + (st.elastic_pudding || 0) * 0.45;
+    var knockbackMult = 1 + (st.elastic_pudding || 0) * 0.22;
+
+    player.speed = (PLAYER_CFG.speed || 255) * (1 + (st.agile_roll || 0) * 0.12);
+
+    if (global.CrisisWeapons) {
+      global.CrisisWeapons.setModifiers({
+        damageMult: dmgMult,
+        fireRateMult: fireRateMult,
+        blastMult: blastMult,
+        ammoCapMult: ammoCapMult,
+        critChance: critChance,
+        critMult: 1.75,
+        extraPierce: extraPierce,
+        puddingHpMult: puddingHpMult,
+        knockbackMult: knockbackMult
+      });
+    }
+  }
+
+  function rollUpgradeChoices() {
+    var pool = CFG.UPGRADES || [];
+    var available = [];
+    for (var i = 0; i < pool.length; i++) {
+      var u = pool[i];
+      var curStack = stats.upgradeStacks[u.id] || 0;
+      if (curStack < (u.maxStacks || 5)) {
+        available.push(u);
+      }
+    }
+    if (!available.length) available = pool.slice();
+
+    // 洗牌抽取 3 张
+    var copy = available.slice();
+    for (var j = copy.length - 1; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var tmp = copy[j];
+      copy[j] = copy[k];
+      copy[k] = tmp;
+    }
+    return copy.slice(0, 3);
+  }
+
+  var currentUpgradeChoices = [];
+
+  function renderUpgradeCards() {
+    if (!dom.upgradeCardsContainer) return;
+    currentUpgradeChoices = rollUpgradeChoices();
+    dom.upgradeCardsContainer.innerHTML = '';
+
+    for (var i = 0; i < currentUpgradeChoices.length; i++) {
+      (function (idx, item) {
+        var curStack = stats.upgradeStacks[item.id] || 0;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'upgrade-card';
+        btn.innerHTML =
+          '<span class="upgrade-card-key">' + (idx + 1) + '</span>' +
+          '<span class="upgrade-card-ico">' + item.icon + '</span>' +
+          '<div class="upgrade-card-name">' + item.name + '</div>' +
+          '<span class="upgrade-card-tag">' + item.tag + '</span>' +
+          '<div class="upgrade-card-desc">' + item.desc + '</div>' +
+          '<div class="upgrade-card-stack">层数：' + curStack + ' / ' + (item.maxStacks || 5) + '</div>';
+        btn.addEventListener('click', function () {
+          selectUpgradeChoice(idx);
+        });
+        dom.upgradeCardsContainer.appendChild(btn);
+      })(i, currentUpgradeChoices[i]);
+    }
+
+    if (dom.rerollCountText) {
+      dom.rerollCountText.textContent = String(stats.rerollsLeft);
+    }
+    if (dom.btnRerollUpgrade) {
+      dom.btnRerollUpgrade.disabled = stats.rerollsLeft <= 0;
+    }
+  }
+
+  function openNextLevelUpModal() {
+    if (stats.pendingLevelUps <= 0) return;
+    stats.pendingLevelUps -= 1;
+    gameState = 'LEVELUP';
+    mouse.down = false;
+    touchFireHeld = false;
+
+    if (global.CrisisAudio) {
+      global.CrisisAudio.playLevelUp();
+      global.CrisisAudio.pauseLoopingAudio();
+    }
+    if (dom.levelUpBadge) {
+      dom.levelUpBadge.textContent = 'LEVEL UP · LV.' + player.level;
+    }
+    renderUpgradeCards();
+    if (dom.levelUpModal) dom.levelUpModal.classList.remove('hidden');
+  }
+
+  function selectUpgradeChoice(idx) {
+    var item = currentUpgradeChoices[idx];
+    if (!item) return;
+
+    stats.upgradeStacks[item.id] = (stats.upgradeStacks[item.id] || 0) + 1;
+    recalcUpgradeModifiers();
+
+    if (item.id === 'cream_armor') {
+      player.maxHp += 35;
+      healPlayer(50);
+    } else if (item.id === 'snack_pouch' && global.CrisisWeapons) {
+      global.CrisisWeapons.addCrateAmmo(0.45);
+    }
+
+    if (dom.levelUpModal) dom.levelUpModal.classList.add('hidden');
+
+    if (stats.pendingLevelUps > 0) {
+      openNextLevelUpModal();
+    } else {
+      gameState = 'PLAYING';
+      if (global.CrisisAudio) global.CrisisAudio.resumeLoopingAudio();
+    }
+  }
+
+  /* ========================================================================
+     5. 开局全屏实时演示场景（TITLE 状态在 #gameCanvas 实时上演激烈交火）
+     ======================================================================== */
+
+  function setupTitleDemo() {
+    player = createFreshPlayer();
+    player.x = 1000;
+    player.y = 720;
+    if (global.CrisisMap) global.CrisisMap.reset(player);
+    if (global.CrisisWeapons) {
+      global.CrisisWeapons.reset();
+      global.CrisisWeapons.unlockWeapon('popcorn_shotgun', true);
+    }
+    if (global.CrisisEnemies) {
+      global.CrisisEnemies.reset(null, null);
+      var wCfg = (CFG.WAVES && CFG.WAVES[1]) || { hpMult: 1, dmgMult: 1 };
+      for (var i = 0; i < 6; i++) {
+        global.CrisisEnemies.spawnMob(i % 3 === 0 ? 'milk_elephant' : 'daidai_frog', wCfg, player, false);
+      }
+    }
+    updateCamera(0.016, true);
+  }
+
+  function updateTitleDemo(dt) {
+    demoState.angle += dt * 0.72;
+    var targetX = 1000 + Math.cos(demoState.angle) * 210;
+    var targetY = 720 + Math.sin(demoState.angle * 1.4) * 140;
+    var dx = targetX - player.x;
+    var dy = targetY - player.y;
+    var dist = Math.hypot(dx, dy);
+    if (dist > 4) {
+      player.x += (dx / dist) * 175 * dt;
+      player.y += (dy / dist) * 175 * dt;
+      player.isMoving = true;
+      player.movePhase += dt * 11;
+    }
+    if (global.CrisisMap) {
+      global.CrisisMap.resolveCircleObstacleCollision(player);
+      global.CrisisMap.update(dt, player);
+    }
+
+    var enemies = global.CrisisEnemies ? global.CrisisEnemies.getEnemies() : [];
+    var nearest = null;
+    var bestD = 9999;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e || e.dead || e.hp <= 0) continue;
+      var d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d < bestD) {
+        bestD = d;
+        nearest = e;
+      }
+    }
+
+    var demoCtx = {
+      player: player,
+      enemies: enemies,
+      combo: 8,
+      addShake: function () {},
+      damagePlayer: function () { return false; },
+      damageEnemy: function (enemy, dmg, opts) {
+        if (global.CrisisEnemies) {
+          global.CrisisEnemies.damageEnemy(enemy, dmg, opts, player, demoCtx);
+        }
+      },
+      onMobKilled: function () {}
+    };
+
+    if (nearest) {
+      player.aimAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+      demoState.fireTimer -= dt;
+      if (demoState.fireTimer <= 0 && global.CrisisWeapons) {
+        global.CrisisWeapons.addCrateAmmo(1.0);
+        global.CrisisWeapons.tryFire(player, nearest.x, nearest.y, demoCtx);
+        demoState.fireTimer = 0.42;
+      }
+    }
+
+    demoState.spawnTimer -= dt;
+    if (demoState.spawnTimer <= 0 && enemies.length < 7 && global.CrisisEnemies) {
+      var wCfg = (CFG.WAVES && CFG.WAVES[1]) || { hpMult: 1, dmgMult: 1 };
+      global.CrisisEnemies.spawnMob(Math.random() < 0.3 ? 'milk_elephant' : 'daidai_frog', wCfg, player, false);
+      demoState.spawnTimer = 1.6;
+    }
+
+    if (global.CrisisWeapons) global.CrisisWeapons.update(dt, demoCtx);
+    if (global.CrisisEnemies) global.CrisisEnemies.update(dt, player, demoCtx);
+    updateCamera(dt, false);
+  }
+
+  /* ========================================================================
+     6. 正式开局、暂停、结算与玩家操作更新
+     ======================================================================== */
+
+  function startNewGame() {
+    if (global.CrisisAudio) {
+      global.CrisisAudio.unlock();
+      global.CrisisAudio.stopLaugh();
+      global.CrisisAudio.stopKangaroo();
+    }
+
+    player = createFreshPlayer();
+    stats = {
+      score: 0,
+      kills: 0,
+      maxCombo: 0,
+      combo: 0,
+      comboTimer: 0,
+      comboHealCounter: 0,
+      rerollsLeft: 2,
+      pendingLevelUps: 0,
+      upgradeStacks: {}
+    };
+
+    if (global.CrisisMap) global.CrisisMap.reset(player);
+    if (global.CrisisWeapons) global.CrisisWeapons.reset();
+    recalcUpgradeModifiers();
+
+    var ctxObj = buildCombatContext();
+    if (global.CrisisEnemies) global.CrisisEnemies.reset(player, ctxObj);
+
+    gameState = 'PLAYING';
+    mouse.down = false;
+    touchFireHeld = false;
+    joystick.active = false;
+    if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+
+    if (dom.startModal) dom.startModal.classList.add('hidden');
+    if (dom.levelUpModal) dom.levelUpModal.classList.add('hidden');
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    if (dom.resultModal) dom.resultModal.classList.add('hidden');
+
+    if (dom.controlHint) {
+      dom.controlHint.classList.remove('hidden');
+      hintTimer = 6.5;
+    }
+
+    updateCamera(0.016, true);
+    updateHud();
+  }
+
+  function triggerRoll() {
+    if (gameState !== 'PLAYING' || player.hp <= 0) return false;
+    if (player.rollTimer > 0 || player.rollCdTimer > 0) return false;
+
+    var mv = getMoveVector();
+    var rx = mv.x;
+    var ry = mv.y;
+    if (Math.hypot(rx, ry) < 0.1) {
+      rx = Math.cos(player.aimAngle || 0);
+      ry = Math.sin(player.aimAngle || 0);
+    } else {
+      var len = Math.hypot(rx, ry);
+      rx /= len;
+      ry /= len;
+    }
+
+    var rollCdMult = Math.max(0.45, 1 - (stats.upgradeStacks.agile_roll || 0) * 0.18);
+    player.rollDirX = rx;
+    player.rollDirY = ry;
+    player.rollTimer = PLAYER_CFG.rollDuration || 0.24;
+    player.rollCdTimer = (PLAYER_CFG.rollCooldown || 1.35) * rollCdMult;
+    player.invulnTimer = Math.max(player.invulnTimer, PLAYER_CFG.rollInvuln || 0.28);
+
+    if (global.CrisisAudio) global.CrisisAudio.playRoll();
+    if (global.CrisisWeapons) {
+      global.CrisisWeapons.spawnBurstParticles(player.x, player.y + 8, 8, ['#bae6fd', '#ffffff', '#fde047'], 50, 160, 2.5, 5, 0.26);
+    }
+    return true;
+  }
+
+  function getMoveVector() {
+    var mx = 0;
+    var my = 0;
+    if (keys.KeyW || keys.ArrowUp) my -= 1;
+    if (keys.KeyS || keys.ArrowDown) my += 1;
+    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+    if (keys.KeyD || keys.ArrowRight) mx += 1;
+
+    if (joystick.active) {
+      mx += joystick.dx;
+      my += joystick.dy;
+    }
+
+    var len = Math.hypot(mx, my);
+    if (len > 1) {
+      mx /= len;
+      my /= len;
+    }
+
+    // 袋鼠音波命中后的 1.3s 轻度操作颠倒
+    if (player.invertTimer > 0) {
+      mx = -mx;
+      my = -my;
+    }
+
+    return { x: mx, y: my };
+  }
+
+  function findAutoAimTarget() {
+    var maxRange = PLAYER_CFG.autoAimRange || 640;
+    var bestTarget = null;
+    var bestScore = Infinity;
+
+    var enemies = global.CrisisEnemies ? global.CrisisEnemies.getEnemies() : [];
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e || e.dead || e.hp <= 0) continue;
+      var d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d > maxRange) continue;
+      // 优先锁定无静态墙遮挡的目标，其次 Boss 略微加权
+      var blocked = global.CrisisMap ? global.CrisisMap.segmentHitsStaticCover(player.x, player.y, e.x, e.y, 4) : false;
+      var weight = d + (blocked ? 260 : 0) - (e.isBoss ? 55 : 0);
+      if (weight < bestScore) {
+        bestScore = weight;
+        bestTarget = { x: e.x, y: e.y };
+      }
+    }
+
+    // 若敌人紧贴场内可引爆红可乐罐，优先瞄准红可乐罐引爆连锁！
+    if (global.CrisisMap && enemies.length > 0) {
+      var barrels = global.CrisisMap.getBarrels();
+      for (var b = 0; b < barrels.length; b++) {
+        var br = barrels[b];
+        if (!br.alive || br.detonating) continue;
+        var bd = Math.hypot(br.x - player.x, br.y - player.y);
+        if (bd > maxRange * 0.85) continue;
+        var blockedB = global.CrisisMap.segmentHitsStaticCover(player.x, player.y, br.x, br.y, 4);
+        if (blockedB) continue;
+        for (var j = 0; j < enemies.length; j++) {
+          var em = enemies[j];
+          if (!em || em.dead || em.hp <= 0) continue;
+          if (Math.hypot(em.x - br.x, em.y - br.y) <= 155) {
+            return { x: br.x, y: br.y };
+          }
+        }
+      }
+    }
+
+    return bestTarget;
+  }
+
+  function updatePlayer(dt) {
+    if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt * 5);
+    if (player.invertTimer > 0) player.invertTimer = Math.max(0, player.invertTimer - dt);
+    if (player.rollCdTimer > 0) player.rollCdTimer = Math.max(0, player.rollCdTimer - dt);
+
+    if (player.rollTimer > 0) {
+      player.rollTimer = Math.max(0, player.rollTimer - dt);
+      var rSpd = PLAYER_CFG.rollSpeed || 640;
+      player.vx = player.rollDirX * rSpd;
+      player.vy = player.rollDirY * rSpd;
+      player.isMoving = true;
+    } else {
+      var mv = getMoveVector();
+      player.vx = mv.x * player.speed;
+      player.vy = mv.y * player.speed;
+      player.isMoving = Math.hypot(mv.x, mv.y) > 0.05;
+    }
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    if (player.isMoving) {
+      player.movePhase += dt * (player.rollTimer > 0 ? 18 : 11.5);
+    }
+
+    if (global.CrisisMap) {
+      global.CrisisMap.resolveCircleObstacleCollision(player);
+    }
+
+    // 更新瞄准点（自动瞄准 vs 鼠标瞄准 vs 摇杆前向兜底）
+    mouse.worldX = mouse.screenX + camera.x;
+    mouse.worldY = mouse.screenY + camera.y;
+
+    var aimTargetX = mouse.worldX;
+    var aimTargetY = mouse.worldY;
+    if (autoAimEnabled) {
+      var autoTarget = findAutoAimTarget();
+      if (autoTarget) {
+        aimTargetX = autoTarget.x;
+        aimTargetY = autoTarget.y;
+      } else if (player.isMoving) {
+        aimTargetX = player.x + player.vx;
+        aimTargetY = player.y + player.vy;
+      }
+    } else if (!mouse.hasMoved && player.isMoving) {
+      aimTargetX = player.x + player.vx;
+      aimTargetY = player.y + player.vy;
+    }
+
+    var adx = aimTargetX - player.x;
+    var ady = aimTargetY - player.y;
+    if (Math.hypot(adx, ady) > 2) {
+      player.aimAngle = Math.atan2(ady, adx);
+    }
+
+    // 射击 / 放置判断
+    var wantFire = mouse.down || touchFireHeld || !!keys.KeyJ;
+    if (wantFire && global.CrisisWeapons) {
+      global.CrisisWeapons.tryFire(player, aimTargetX, aimTargetY, buildCombatContext());
+    }
+  }
+
+  function updatePickups(dt) {
+    if (!global.CrisisMap) return;
+    var list = global.CrisisMap.getPickups();
+    var baseMag = PLAYER_CFG.magnetRadius || 155;
+    var pickR = PLAYER_CFG.pickupRadius || 72;
+
+    for (var i = 0; i < list.length; i++) {
+      var pk = list[i];
+      if (pk.collected) continue;
+
+      var dx = player.x - pk.x;
+      var dy = player.y - pk.y;
+      var dist = Math.hypot(dx, dy);
+
+      // Boss 掉落的超大升级经验核拥有超大磁吸范围（420px），保证玩家必吃到
+      var magR = pk.kind === 'exp_core' ? 420 : baseMag;
+      if (dist < magR && dist > 1) {
+        var pullSpd = pk.kind === 'exp_core' ? 480 : 340;
+        pk.x += (dx / dist) * pullSpd * dt;
+        pk.y += (dy / dist) * pullSpd * dt;
+      }
+
+      if (dist <= pickR * 0.58 + (pk.radius || 18)) {
+        pk.collected = true;
+        if (global.CrisisAudio) global.CrisisAudio.playPickup(pk.kind);
+
+        if (pk.kind === 'exp_core') {
+          var expVal = pk.value || 100;
+          if (global.CrisisWeapons) {
+            global.CrisisWeapons.pushDamageText(player.x, player.y - 34, '+' + expVal + ' EXP!', '#fde047', 1.25);
+          }
+          grantExp(expVal);
+        } else if (pk.kind === 'heal') {
+          healPlayer(pk.value || 38);
+        } else if (pk.kind === 'ammo') {
+          if (global.CrisisWeapons) {
+            global.CrisisWeapons.addCrateAmmo();
+            global.CrisisWeapons.pushDamageText(player.x, player.y - 28, '全武器弹药 +补给', '#4ade80', 1.0);
+          }
+        }
+      }
+    }
+  }
+
+  function togglePause() {
+    if (gameState === 'PLAYING') {
+      gameState = 'PAUSED';
+      mouse.down = false;
+      touchFireHeld = false;
+      if (global.CrisisAudio) global.CrisisAudio.pauseLoopingAudio();
+      if (dom.pauseWaveVal && global.CrisisEnemies) {
+        dom.pauseWaveVal.textContent = '第 ' + global.CrisisEnemies.getWaveNumber() + ' / 10 轮';
+      }
+      if (dom.pauseScoreVal) dom.pauseScoreVal.textContent = String(stats.score);
+      renderBuildTags(dom.pauseBuildSummary);
+      if (dom.pauseModal) dom.pauseModal.classList.remove('hidden');
+    } else if (gameState === 'PAUSED') {
+      gameState = 'PLAYING';
+      if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+      if (global.CrisisAudio) global.CrisisAudio.resumeLoopingAudio();
+    }
+  }
+
+  function renderBuildTags(container) {
+    if (!container) return;
+    container.innerHTML = '';
+    var pool = CFG.UPGRADES || [];
+    var hasAny = false;
+    for (var i = 0; i < pool.length; i++) {
+      var u = pool[i];
+      var cnt = stats.upgradeStacks[u.id] || 0;
+      if (cnt > 0) {
+        hasAny = true;
+        var span = document.createElement('span');
+        span.className = 'build-tag';
+        span.textContent = u.icon + ' ' + u.name + ' ×' + cnt;
+        container.appendChild(span);
+      }
+    }
+    if (!hasAny) {
+      var emptySpan = document.createElement('span');
+      emptySpan.className = 'build-tag';
+      emptySpan.textContent = '🧋 初始零食装备（击败阶段 Boss 获取升级经验核）';
+      container.appendChild(emptySpan);
+    }
+  }
+
+  function finishGame(isVictory) {
+    if (gameState === 'GAMEOVER' || gameState === 'VICTORY') return;
+    gameState = isVictory ? 'VICTORY' : 'GAMEOVER';
+    mouse.down = false;
+    touchFireHeld = false;
+
+    if (global.CrisisAudio) {
+      global.CrisisAudio.stopLaugh();
+      global.CrisisAudio.stopKangaroo();
+      if (isVictory) global.CrisisAudio.playVictory();
+      else global.CrisisAudio.playGameOver();
+    }
+
+    var waveNum = global.CrisisEnemies ? global.CrisisEnemies.getWaveNumber() : 1;
+    var meta = {
+      wave: waveNum,
+      level: player.level,
+      kills: stats.kills,
+      maxCombo: stats.maxCombo,
+      cleared: !!isVictory
+    };
+
+    var localRec = writeLocalRecord({
+      score: stats.score,
+      wave: waveNum,
+      level: player.level,
+      kills: stats.kills,
+      cleared: !!isVictory,
+      ts: Date.now()
+    });
+    refreshStartScreenRecords();
+
+    var rankText = '已记录';
+    var uidText = '------------';
+    if (global.PlayroomStore) {
+      if (typeof global.PlayroomStore.getUid === 'function') {
+        uidText = global.PlayroomStore.getUid();
+      }
+      if (typeof global.PlayroomStore.submitScore === 'function') {
+        var subRes = global.PlayroomStore.submitScore(CFG.GAME_ID || 'naiwa-crisis', stats.score, meta);
+        if (subRes && subRes.rank > 0) {
+          rankText = '第 ' + subRes.rank + ' 名' + (subRes.isPersonalBest ? ' (新纪录!)' : '');
+        } else {
+          rankText = '未进前 10';
+        }
+      }
+    }
+
+    if (dom.resultBadge) {
+      dom.resultBadge.className = 'brand-badge ' + (isVictory ? 'win-badge' : 'over-badge');
+      dom.resultBadge.textContent = isVictory ? 'PLAZA SAVED · 大胜利！' : 'CRISIS ENDED';
+    }
+    if (dom.resultTitle) {
+      dom.resultTitle.textContent = isVictory ? '零食广场守卫大胜利！' : '零食广场失守了！';
+    }
+    if (dom.resultSub) {
+      dom.resultSub.textContent = isVictory
+        ? '你连破 10 轮奶蛙恐龙军团，彻底击败大笑奶蛙、橘子河马与袋鼠三巨头！'
+        : '大笑奶蛙正在捧腹狂笑，下次巧用高压可乐罐连锁爆破与焦糖布丁墙反击！';
+    }
+    if (dom.finalScoreVal) dom.finalScoreVal.textContent = String(stats.score);
+    if (dom.finalWaveVal) dom.finalWaveVal.textContent = isVictory ? '10 / 10 (全通关)' : ('第 ' + waveNum + ' / 10 轮');
+    if (dom.finalLevelVal) dom.finalLevelVal.textContent = 'LV.' + player.level;
+    if (dom.finalComboVal) dom.finalComboVal.textContent = stats.maxCombo + ' 连击';
+    if (dom.finalKillsVal) dom.finalKillsVal.textContent = String(stats.kills);
+    if (dom.finalBestScoreVal) dom.finalBestScoreVal.textContent = String(localRec.bestScore);
+    if (dom.finalUidVal) dom.finalUidVal.textContent = uidText;
+    if (dom.finalRankVal) dom.finalRankVal.textContent = rankText;
+
+    renderBuildTags(dom.resultBuildTags);
+    if (dom.resultModal) dom.resultModal.classList.remove('hidden');
+  }
+
+  /* ========================================================================
+     7. HUD 同步更新
+     ======================================================================== */
+
+  function updateHud() {
+    // 顶部经验条
+    var expPct = clamp((player.exp / Math.max(1, player.nextExp)) * 100, 0, 100);
+    if (dom.hudExpFill) dom.hudExpFill.style.width = expPct.toFixed(1) + '%';
+    if (dom.hudExpText) dom.hudExpText.textContent = 'LV.' + player.level + ' · ' + player.exp + ' / ' + player.nextExp;
+
+    // 左上状态
+    if (dom.hudKills) dom.hudKills.textContent = String(stats.kills);
+    if (dom.hudScore) dom.hudScore.textContent = String(stats.score);
+    if (dom.hudLevelBadge) dom.hudLevelBadge.textContent = 'LV.' + player.level;
+
+    var hpPct = clamp((player.hp / Math.max(1, player.maxHp)) * 100, 0, 100);
+    if (dom.hudHpText) dom.hudHpText.textContent = Math.max(0, Math.ceil(player.hp)) + ' / ' + player.maxHp;
+    if (dom.hudHpFill) {
+      dom.hudHpFill.style.width = hpPct.toFixed(1) + '%';
+      dom.hudHpFill.className = 'hp-fill' + (hpPct <= 28 ? ' danger' : (hpPct <= 55 ? ' warn' : ''));
+    }
+    if (dom.hudHpDelayed) dom.hudHpDelayed.style.width = hpPct.toFixed(1) + '%';
+
+    // 连击卡片
+    var tier = global.CrisisWeapons ? global.CrisisWeapons.getComboTier(stats.combo) : { label: '×1.0' };
+    var decayMax = ((CFG.COMBO && CFG.COMBO.decaySec) || 4.2) + (stats.upgradeStacks.sweet_recovery || 0) * 0.65;
+    if (dom.hudComboCount) dom.hudComboCount.textContent = String(stats.combo);
+    if (dom.hudComboMult) dom.hudComboMult.textContent = tier.label || '×1.0';
+    if (dom.hudComboBar) {
+      var cPct = stats.combo > 0 ? clamp((stats.comboTimer / Math.max(0.1, decayMax)) * 100, 0, 100) : 0;
+      dom.hudComboBar.style.width = cPct.toFixed(1) + '%';
+    }
+    if (dom.hudComboBox) {
+      dom.hudComboBox.className = 'combo-card' +
+        (stats.combo <= 0 ? ' inactive' : (stats.combo >= 45 ? ' fever' : (stats.combo >= 15 ? ' hot' : '')));
+    }
+
+    // 顶部波次胶囊
+    if (global.CrisisEnemies) {
+      var wHud = global.CrisisEnemies.getWaveHud();
+      if (dom.hudWaveNum) dom.hudWaveNum.textContent = '第 ' + wHud.wave + ' / ' + wHud.totalWaves + ' 轮';
+      if (dom.hudWaveRemain) {
+        if (wHud.state === 'WAVE_CLEAR_DELAY') {
+          dom.hudWaveRemain.textContent = '补给 ' + wHud.stateTimer.toFixed(1) + 's';
+        } else {
+          dom.hudWaveRemain.textContent = '剩余 ' + wHud.remaining;
+        }
+      }
+      if (dom.hudWaveTitle) dom.hudWaveTitle.textContent = wHud.title + ' · ' + wHud.subtitle;
+
+      // 阶段 Boss 顶置大血条
+      var bHud = global.CrisisEnemies.getActiveBossHud();
+      if (bHud && bHud.primary && dom.bossBar) {
+        dom.bossBar.classList.remove('hidden');
+        if (dom.bossVignette) dom.bossVignette.classList.add('active');
+        var pb = bHud.primary;
+        var bPct = clamp((pb.hp / Math.max(1, pb.maxHp)) * 100, 0, 100);
+        if (dom.bossPhaseBadge) dom.bossPhaseBadge.textContent = wHud.wave === 10 ? '终局 BOSS' : ('第 ' + wHud.wave + ' 轮 BOSS');
+        if (dom.bossName) dom.bossName.textContent = pb.name;
+        if (dom.bossHpText) dom.bossHpText.textContent = Math.ceil(bPct) + '%';
+        if (dom.bossHpFill) dom.bossHpFill.style.width = bPct.toFixed(1) + '%';
+        if (dom.bossHpDelayed) dom.bossHpDelayed.style.width = bPct.toFixed(1) + '%';
+        if (dom.bossMetaLine) dom.bossMetaLine.textContent = pb.desc || '击败掉落巨额经验核 + 解锁新零食武器！';
+
+        // 第 10 轮三兄弟并排副血条（大笑奶蛙回归 + 橘子河马 + 袋鼠）
+        if (dom.finalTrioRow) {
+          if (bHud.isTrio && (bHud.hippo || bHud.kangaroo)) {
+            dom.finalTrioRow.classList.remove('hidden');
+            if (dom.subBossHippo) {
+              var hPct = bHud.hippo ? clamp((bHud.hippo.hp / Math.max(1, bHud.hippo.maxHp)) * 100, 0, 100) : 0;
+              if (dom.subBossHippoHp) dom.subBossHippoHp.textContent = bHud.hippo ? (Math.ceil(hPct) + '%') : '已击败';
+              if (dom.subBossHippoFill) dom.subBossHippoFill.style.width = hPct.toFixed(1) + '%';
+            }
+            if (dom.subBossDaishu) {
+              var kPct = bHud.kangaroo ? clamp((bHud.kangaroo.hp / Math.max(1, bHud.kangaroo.maxHp)) * 100, 0, 100) : 0;
+              if (dom.subBossDaishuHp) dom.subBossDaishuHp.textContent = bHud.kangaroo ? (Math.ceil(kPct) + '%') : '已击败';
+              if (dom.subBossDaishuFill) dom.subBossDaishuFill.style.width = kPct.toFixed(1) + '%';
+            }
+          } else {
+            dom.finalTrioRow.classList.add('hidden');
+          }
+        }
+      } else {
+        if (dom.bossBar) dom.bossBar.classList.add('hidden');
+        if (dom.bossVignette) dom.bossVignette.classList.remove('active');
+      }
+    }
+
+    // 底部 7 槽零食武器快捷栏
+    if (global.CrisisWeapons && dom.weaponSlots) {
+      var snap = global.CrisisWeapons.getHudSnapshot();
+      for (var i = 0; i < snap.length; i++) {
+        var s = snap[i];
+        var btn = dom.weaponSlots[s.id];
+        if (!btn) continue;
+        btn.classList.toggle('active', !!s.active);
+        btn.classList.toggle('locked', !s.unlocked);
+        btn.classList.toggle('empty', s.unlocked && !s.infiniteAmmo && s.ammo <= 0);
+        if (btn._ammoEl) {
+          btn._ammoEl.textContent = !s.unlocked ? '🔒' : (s.infiniteAmmo ? '∞' : String(s.ammo));
+        }
+        if (btn._cdEl) {
+          btn._cdEl.style.height = Math.round((s.cdRatio || 0) * 100) + '%';
+        }
+      }
+    }
+
+    // 移动端翻滚冷却显示
+    if (dom.touchRollCd) {
+      if (player.rollCdTimer > 0.05) {
+        dom.touchRollCd.classList.remove('hidden');
+        dom.touchRollCd.textContent = player.rollCdTimer.toFixed(1);
+      } else {
+        dom.touchRollCd.classList.add('hidden');
+      }
+    }
+  }
+
+  function syncAutoAimButtons() {
+    if (dom.btnAutoAimDesktop) {
+      dom.btnAutoAimDesktop.classList.toggle('active', autoAimEnabled);
+      dom.btnAutoAimDesktop.title = autoAimEnabled ? '自动瞄准：开启 (Q)' : '自动瞄准：关闭 (Q)';
+    }
+    if (dom.btnTouchAutoAim) {
+      dom.btnTouchAutoAim.classList.toggle('active', autoAimEnabled);
+      dom.btnTouchAutoAim.setAttribute('aria-pressed', autoAimEnabled ? 'true' : 'false');
+      var lbl = dom.btnTouchAutoAim.querySelector('.touch-btn-lbl');
+      if (lbl) lbl.textContent = autoAimEnabled ? '自瞄开' : '手动瞄';
+    }
+  }
+
+  /* ========================================================================
+     8. 事件绑定与 60 FPS 主循环
+     ======================================================================== */
+
+  function bindEvents() {
+    global.addEventListener('resize', resizeCanvas);
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        mouse.down = false;
+        touchFireHeld = false;
+        if (global.CrisisAudio) global.CrisisAudio.pauseLoopingAudio();
+      } else {
+        lastFrameMs = performance.now();
+        if (gameState === 'PLAYING' && global.CrisisAudio) {
+          global.CrisisAudio.resumeLoopingAudio();
+        }
+      }
+    });
+
+    // 键盘事件
+    global.addEventListener('keydown', function (e) {
+      var code = e.code;
+      keys[code] = true;
+
+      if (global.CrisisAudio) global.CrisisAudio.unlock();
+
+      if (gameState === 'LEVELUP') {
+        if (code === 'Digit1' || code === 'Numpad1') selectUpgradeChoice(0);
+        else if (code === 'Digit2' || code === 'Numpad2') selectUpgradeChoice(1);
+        else if (code === 'Digit3' || code === 'Numpad3') selectUpgradeChoice(2);
+        return;
+      }
+
+      if (code === 'KeyP' || code === 'Escape') {
+        if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+          e.preventDefault();
+          togglePause();
+        }
+        return;
+      }
+
+      if (code === 'KeyM') {
+        if (global.CrisisAudio && dom.btnMute) {
+          var mutedNow = global.CrisisAudio.toggleMute();
+          dom.btnMute.textContent = mutedNow ? '🔇' : '🔊';
+        }
+        return;
+      }
+
+      if (gameState !== 'PLAYING') return;
+
+      if (code === 'Space') {
+        e.preventDefault();
+        triggerRoll();
+      } else if (code === 'KeyQ') {
+        autoAimEnabled = !autoAimEnabled;
+        syncAutoAimButtons();
+        showBanner('AIM', autoAimEnabled ? '已切换：智能自动瞄准' : '已切换：鼠标自由瞄准', '', 'supply');
+      } else if (code >= 'Digit1' && code <= 'Digit7') {
+        var slotNum = Number(code.replace('Digit', ''));
+        if (global.CrisisWeapons) global.CrisisWeapons.switchBySlot(slotNum);
+      }
+    });
+
+    global.addEventListener('keyup', function (e) {
+      keys[e.code] = false;
+    });
+
+    // 鼠标瞄准、开火、右键翻滚、滚轮切武器
+    canvas.addEventListener('mousemove', function (e) {
+      mouse.screenX = e.clientX;
+      mouse.screenY = e.clientY;
+      mouse.hasMoved = true;
+    });
+
+    canvas.addEventListener('mousedown', function (e) {
+      if (global.CrisisAudio) global.CrisisAudio.unlock();
+      if (gameState !== 'PLAYING') return;
+      if (e.button === 0) {
+        mouse.screenX = e.clientX;
+        mouse.screenY = e.clientY;
+        mouse.hasMoved = true;
+        mouse.down = true;
+      } else if (e.button === 2) {
+        triggerRoll();
+      }
+    });
+
+    global.addEventListener('mouseup', function (e) {
+      if (e.button === 0) mouse.down = false;
+    });
+
+    canvas.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+    });
+
+    global.addEventListener('wheel', function (e) {
+      if (gameState !== 'PLAYING' || !global.CrisisWeapons) return;
+      global.CrisisWeapons.cycleWeapon(e.deltaY > 0 ? 1 : -1);
+    }, { passive: true });
+
+    // 底部 7 槽零食武器快捷栏点击/触控切换
+    if (dom.weaponBar) {
+      var btns = dom.weaponBar.querySelectorAll('.weapon-slot');
+      dom.weaponSlots = {};
+      for (var i = 0; i < btns.length; i++) {
+        (function (btn) {
+          var wid = btn.getAttribute('data-weapon');
+          btn._ammoEl = btn.querySelector('.weapon-ammo');
+          btn._cdEl = btn.querySelector('.weapon-cd-mask');
+          dom.weaponSlots[wid] = btn;
+          btn.addEventListener('click', function () {
+            if (global.CrisisAudio) global.CrisisAudio.unlock();
+            if (gameState === 'PLAYING' && global.CrisisWeapons) {
+              global.CrisisWeapons.switchWeapon(wid);
+            }
+          });
+        })(btns[i]);
+      }
+    }
+
+    // 移动端左下动态虚拟摇杆（左半屏下半区触控激活）
+    canvas.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse') return;
+      if (global.CrisisAudio) global.CrisisAudio.unlock();
+      if (dom.app) dom.app.classList.add('touch-enabled');
+      if (gameState !== 'PLAYING') return;
+
+      if (!joystick.active && e.clientX < viewW * 0.52 && e.clientY > viewH * 0.25) {
+        joystick.active = true;
+        joystick.pointerId = e.pointerId;
+        joystick.originX = e.clientX;
+        joystick.originY = e.clientY;
+        joystick.dx = 0;
+        joystick.dy = 0;
+
+        if (dom.touchJoystick && dom.joystickBase && dom.joystickKnob) {
+          dom.touchJoystick.classList.remove('hidden');
+          dom.joystickBase.style.left = e.clientX + 'px';
+          dom.joystickBase.style.top = e.clientY + 'px';
+          dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+        }
+      }
+    });
+
+    global.addEventListener('pointermove', function (e) {
+      if (!joystick.active || e.pointerId !== joystick.pointerId) return;
+      var maxR = 46;
+      var rawDx = e.clientX - joystick.originX;
+      var rawDy = e.clientY - joystick.originY;
+      var dist = Math.hypot(rawDx, rawDy);
+      var clamped = Math.min(maxR, dist);
+      var ang = Math.atan2(rawDy, rawDx);
+      var kx = dist > 0.1 ? Math.cos(ang) * clamped : 0;
+      var ky = dist > 0.1 ? Math.sin(ang) * clamped : 0;
+
+      joystick.dx = kx / maxR;
+      joystick.dy = ky / maxR;
+      if (dom.joystickKnob) {
+        dom.joystickKnob.style.transform = 'translate3d(' + kx.toFixed(1) + 'px, ' + ky.toFixed(1) + 'px, 0px)';
+      }
+    });
+
+    var endJoystick = function (e) {
+      if (!joystick.active || e.pointerId !== joystick.pointerId) return;
+      joystick.active = false;
+      joystick.pointerId = null;
+      joystick.dx = 0;
+      joystick.dy = 0;
+      if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+    };
+    global.addEventListener('pointerup', endJoystick);
+    global.addEventListener('pointercancel', endJoystick);
+
+    // 移动端右下按键：开火 / 翻滚 / 自瞄
+    if (dom.btnTouchFire) {
+      dom.btnTouchFire.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        if (global.CrisisAudio) global.CrisisAudio.unlock();
+        touchFireHeld = true;
+        dom.btnTouchFire.classList.add('pressed');
+      });
+      var stopTouchFire = function () {
+        touchFireHeld = false;
+        dom.btnTouchFire.classList.remove('pressed');
+      };
+      dom.btnTouchFire.addEventListener('pointerup', stopTouchFire);
+      dom.btnTouchFire.addEventListener('pointercancel', stopTouchFire);
+    }
+
+    if (dom.btnTouchRoll) {
+      dom.btnTouchRoll.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        if (global.CrisisAudio) global.CrisisAudio.unlock();
+        triggerRoll();
+      });
+    }
+
+    if (dom.btnTouchAutoAim) {
+      dom.btnTouchAutoAim.addEventListener('click', function () {
+        autoAimEnabled = !autoAimEnabled;
+        syncAutoAimButtons();
+      });
+    }
+
+    // 顶部功能按钮 & 弹窗按钮
+    if (dom.btnAutoAimDesktop) {
+      dom.btnAutoAimDesktop.addEventListener('click', function () {
+        autoAimEnabled = !autoAimEnabled;
+        syncAutoAimButtons();
+      });
+    }
+
+    if (dom.btnMute) {
+      dom.btnMute.addEventListener('click', function () {
+        if (!global.CrisisAudio) return;
+        global.CrisisAudio.unlock();
+        var mutedNow = global.CrisisAudio.toggleMute();
+        dom.btnMute.textContent = mutedNow ? '🔇' : '🔊';
+      });
+    }
+
+    if (dom.btnPause) dom.btnPause.addEventListener('click', togglePause);
+    if (dom.btnStartGame) dom.btnStartGame.addEventListener('click', startNewGame);
+    if (dom.btnRetry) dom.btnRetry.addEventListener('click', startNewGame);
+    if (dom.btnPauseRestart) dom.btnPauseRestart.addEventListener('click', startNewGame);
+    if (dom.btnResume) dom.btnResume.addEventListener('click', togglePause);
+
+    if (dom.btnStartBoard) dom.btnStartBoard.addEventListener('click', openCrisisLeaderboardModal);
+    if (dom.btnLocalBoard) dom.btnLocalBoard.addEventListener('click', openCrisisLeaderboardModal);
+
+    if (dom.btnResultMenu) {
+      dom.btnResultMenu.addEventListener('click', function () {
+        if (dom.resultModal) dom.resultModal.classList.add('hidden');
+        if (dom.startModal) dom.startModal.classList.remove('hidden');
+        gameState = 'TITLE';
+        setupTitleDemo();
+      });
+    }
+
+    if (dom.btnRerollUpgrade) {
+      dom.btnRerollUpgrade.addEventListener('click', function () {
+        if (stats.rerollsLeft <= 0) return;
+        stats.rerollsLeft -= 1;
+        renderUpgradeCards();
+      });
+    }
+  }
+
+  function stepSimulation(dt) {
+    worldTime += dt;
+
+    if (bannerTimer > 0) {
+      bannerTimer -= dt;
+      if (bannerTimer <= 0 && dom.alertBanner) {
+        dom.alertBanner.classList.add('hidden');
+      }
+    }
+
+    if (hintTimer > 0) {
+      hintTimer -= dt;
+      if (hintTimer <= 0 && dom.controlHint) {
+        dom.controlHint.classList.add('hidden');
+      }
+    }
+
+    if (gameState === 'TITLE') {
+      updateTitleDemo(dt);
+      return;
+    }
+
+    if (gameState !== 'PLAYING') return;
+
+    // 连击时间衰减
+    if (stats.combo > 0) {
+      stats.comboTimer -= dt;
+      if (stats.comboTimer <= 0) {
+        stats.combo = 0;
+        stats.comboTimer = 0;
+        stats.comboHealCounter = 0;
+      }
+    }
+
+    updatePlayer(dt);
+    if (global.CrisisMap) global.CrisisMap.update(dt, player);
+    if (global.CrisisWeapons) global.CrisisWeapons.update(dt, buildCombatContext());
+    if (global.CrisisEnemies) global.CrisisEnemies.update(dt, player, buildCombatContext());
+    updatePickups(dt);
+    updateCamera(dt, false);
+    updateHud();
+  }
+
+  function mainLoop(nowMs) {
+    rafId = global.requestAnimationFrame(mainLoop);
+    if (document.hidden) return;
+
+    if (!lastFrameMs) lastFrameMs = nowMs;
+    var elapsedMs = nowMs - lastFrameMs;
+    // 60 FPS 上限钳制
+    if (elapsedMs < 15.5) return;
+    lastFrameMs = nowMs;
+
+    var dt = Math.min(0.05, Math.max(0.001, elapsedMs / 1000));
+    stepSimulation(dt);
+
+    if (global.CrisisRenderer && ctx) {
+      global.CrisisRenderer.renderWorld(ctx, viewW, viewH, {
+        player: player,
+        camera: camera,
+        time: worldTime,
+        shakeX: shakeX,
+        shakeY: shakeY
+      });
+      if (minimapCtx && minimapCanvas) {
+        global.CrisisRenderer.renderMinimap(minimapCtx, minimapCanvas.width, minimapCanvas.height, player);
+      }
+    }
+  }
+
+  function init() {
+    var ids = [
+      'app', 'gameCanvas', 'damageVignette', 'bossVignette',
+      'joystickZone', 'touchJoystick', 'joystickBase', 'joystickKnob',
+      'touchActions', 'btnTouchAutoAim', 'btnTouchRoll', 'touchRollCd', 'btnTouchFire',
+      'hudExpFill', 'hudExpText', 'hudKills', 'hudScore', 'hudLevelBadge',
+      'hudHpText', 'hudHpDelayed', 'hudHpFill',
+      'hudComboBox', 'hudComboCount', 'hudComboMult', 'hudComboBar',
+      'hudWaveNum', 'hudWaveRemain', 'hudWaveTitle',
+      'bossBar', 'bossPhaseBadge', 'bossName', 'bossHpText', 'bossHpDelayed', 'bossHpFill', 'bossMetaLine',
+      'finalTrioRow', 'subBossHippo', 'subBossHippoHp', 'subBossHippoFill',
+      'subBossDaishu', 'subBossDaishuHp', 'subBossDaishuFill',
+      'btnAutoAimDesktop', 'btnMute', 'btnPause', 'minimapWrap', 'minimapCanvas',
+      'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
+      'weaponBar', 'controlHint',
+      'startModal', 'startBestScore', 'startBestWave', 'startClears', 'btnStartGame', 'btnStartBoard',
+      'levelUpModal', 'levelUpBadge', 'upgradeCardsContainer', 'btnRerollUpgrade', 'rerollCountText',
+      'pauseModal', 'pauseWaveVal', 'pauseScoreVal', 'pauseBuildSummary', 'btnResume', 'btnPauseRestart',
+      'resultModal', 'resultBadge', 'resultTitle', 'resultSub',
+      'finalScoreVal', 'finalWaveVal', 'finalLevelVal', 'finalComboVal', 'finalKillsVal',
+      'finalBestScoreVal', 'finalUidVal', 'finalRankVal', 'resultBuildTags',
+      'btnRetry', 'btnResultMenu', 'btnLocalBoard'
+    ];
+    for (var i = 0; i < ids.length; i++) {
+      dom[ids[i]] = document.getElementById(ids[i]);
+    }
+
+    canvas = dom.gameCanvas;
+    minimapCanvas = dom.minimapCanvas;
+    if (minimapCanvas) minimapCtx = minimapCanvas.getContext('2d');
+
+    resizeCanvas();
+    bindEvents();
+    syncAutoAimButtons();
+    refreshStartScreenRecords();
+    setupTitleDemo();
+    updateHud();
+
+    lastFrameMs = performance.now();
+    rafId = global.requestAnimationFrame(mainLoop);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  global.CrisisGame = {
+    startNewGame: startNewGame,
+    togglePause: togglePause,
+    getState: function () { return gameState; },
+    getPlayer: function () { return player; },
+    getStats: function () { return stats; }
+  };
+})(window);

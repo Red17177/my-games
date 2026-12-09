@@ -215,6 +215,58 @@
           return c + ' 连击 · 战力' + p;
         } }
       ]
+    },
+    {
+      id: 'naiwa-crisis',
+      title: '奶蛙危机（Naiwa Crisis）',
+      boardTitle: '零食广场十轮守卫榜 · TOP 10',
+      metricLabel: '守卫总分',
+      unit: '分',
+      coverImage: './games/naiwa-crisis/cover.svg',
+      playPath: './games/naiwa-crisis/index.html',
+      enabled: true,
+      description: '统计 10 轮守卫战最高总分、通关轮数与击杀战绩。',
+      columns: [
+        { label: '通关轮数', render: function (e) {
+          var meta = e.meta || {};
+          if (meta.cleared) return '👑10/10 全通关';
+          var w = Math.max(1, Math.min(10, Math.floor(safeNum(meta.wave, 1))));
+          return '第 ' + w + ' / 10 轮';
+        } },
+        { label: '等级 / 击杀', render: function (e) {
+          var meta = e.meta || {};
+          var lv = Math.max(1, Math.floor(safeNum(meta.level, 1)));
+          var k = Math.max(0, Math.floor(safeNum(meta.kills, 0)));
+          return 'LV.' + lv + ' · ' + k + ' 杀';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-puzzle',
+      title: '奶蛙急急拼（Naiwa Drift Puzzle）',
+      boardTitle: '狂风飘移拼图大师榜 · TOP 10',
+      metricLabel: '综合总分',
+      unit: '分',
+      coverImage: './games/naiwa-puzzle/cover.svg',
+      playPath: './games/naiwa-puzzle/index.html',
+      enabled: true,
+      description: '统计 7 大关卡累计通关关数、总用时、星级与最高连击。',
+      columns: [
+        { label: '通关关数', render: function (e) {
+          var meta = e.meta || {};
+          var cl = Math.max(0, Math.floor(safeNum(meta.clearedLevels || meta.level, 0)));
+          var stars = Math.max(0, Math.floor(safeNum(meta.totalStars, 0)));
+          var prefix = meta.allCleared || cl >= 7 ? '👑7/7全通' : (cl + ' / 7 关');
+          return stars > 0 ? (prefix + ' · ' + stars + '★') : prefix;
+        } },
+        { label: '总用时 / 连击', render: function (e) {
+          var meta = e.meta || {};
+          var t = safeNum(meta.totalTimeSec || meta.clearTimeSec, 0);
+          var c = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
+          var tStr = t > 0 ? (t >= 60 ? formatDuration(t) : (t.toFixed(1) + 's')) : '--';
+          return c > 0 ? (tStr + ' · ×' + c) : tStr;
+        } }
+      ]
     }
   ];
 

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#7bc8f6" />
+  <title>奶蛙急急拼 // Naiwa Drift Puzzle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell is-menu">
+    <!-- 游玩顶部 HUD 状态栏（开局全屏封面时自动隐藏） -->
+    <header class="top-hud" aria-label="游戏状态栏">
+      <div class="hud-left">
+        <button type="button" id="btnBackMenu" class="hud-back-btn" title="返回选关首页">← 选关</button>
+
+        <div class="hud-pill" title="当前关卡与飘移风速">
+          <span id="hudLevelCode" class="hud-lv-code">LV.1</span>
+          <span id="hudLevelName" class="hud-lv-name">蒙娜丽蛙</span>
+          <span id="hudDriftTag" class="hud-drift-tag">单向微风</span>
+        </div>
+
+        <div class="hud-pill" title="已拼好碎片进度">
+          <span aria-hidden="true">🧩</span>
+          <strong id="hudProgress">0 / 9</strong>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hudTimerPill" class="timer-pill" aria-live="polite">
+          <div class="timer-top">
+            <span>⏱ <strong id="hudTimerVal" class="timer-val">45.0s</strong></span>
+            <span id="hudSlowBadge" class="slow-badge hidden">🍃 缓速 2.2s</span>
+          </div>
+          <div class="timer-bar-track">
+            <div id="hudTimerBar" class="timer-bar-fill"></div>
+          </div>
+        </div>
+
+        <div id="hudComboPill" class="combo-pill hidden" aria-live="polite">
+          <span aria-hidden="true">🔥</span>
+          <strong id="hudComboVal">×2</strong>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button type="button" id="btnPeek" class="peek-btn" title="按住预览完整原图 1.5s（每关限 3 次 / 快捷键 Space）">
+          <span>👁 偷看</span>
+          <span id="hudPeekCount" class="peek-count">3</span>
+        </button>
+        <button type="button" id="btnRestart" class="hud-icon-btn" title="重开本关 (R)" aria-label="重开本关">↻</button>
+        <button type="button" id="btnMute" class="hud-icon-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+        <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P)" aria-label="暂停游戏">⏸</button>
+      </div>
+    </header>
+
+    <!-- 全屏主画布舞台 -->
+    <main id="stageWrap" class="stage-wrap">
+      <canvas id="gameCanvas" aria-label="奶蛙急急拼游戏画布"></canvas>
+    </main>
+
+    <!-- 全屏动态开局封面 (#startModal：实时透出底部 #gameCanvas 飘移碎片) -->
+    <div id="startModal" class="start-screen-overlay" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
+      <div class="cover-top-zone">
+        <div class="cover-corner-bar">
+          <a class="cover-pill-btn" href="../../index.html" title="返回游戏合集大厅">← 返回大厅</a>
+          <div class="cover-corner-right">
+            <button type="button" id="btnOpenBoard" class="cover-icon-btn" title="查看本游戏排行榜" aria-label="排行榜">🏆</button>
+            <button type="button" id="btnOpenGuide" class="cover-icon-btn" title="玩法说明" aria-label="玩法说明">📖</button>
+            <button type="button" id="btnStartMute" class="cover-icon-btn" title="开关音效 (M)" aria-label="开关音效">🔊</button>
+          </div>
+        </div>
+
+        <div class="cover-title-block">
+          <div class="cover-kicker">NAIWA DRIFT PUZZLE · 七关限时速拼</div>
+          <h1 id="startGameTitle" class="cover-title" aria-label="奶蛙急急拼">
+            <span class="title-char" style="--i:0">奶</span><span class="title-char" style="--i:1">蛙</span><span class="title-char" style="--i:2">急</span><span class="title-char" style="--i:3">急</span><span class="title-char" style="--i:4">拼</span>
+          </h1>
+
+          <div class="cover-records-capsule" aria-label="历史战绩">
+            <div class="cover-rec-item">
+              <span aria-hidden="true">🏁</span>
+              <span class="cover-rec-label">已通</span>
+              <strong id="recClearedVal">0/7</strong>
+            </div>
+            <span class="cover-rec-sep" aria-hidden="true"></span>
+            <div class="cover-rec-item">
+              <span aria-hidden="true">⭐</span>
+              <span class="cover-rec-label">星级</span>
+              <strong id="recStarsVal">★ 0/21</strong>
+            </div>
+            <span class="cover-rec-sep" aria-hidden="true"></span>
+            <div class="cover-rec-item">
+              <span aria-hidden="true">🏅</span>
+              <span class="cover-rec-label">总分</span>
+              <strong id="recScoreVal">0</strong>
+            </div>
+            <span class="cover-rec-sep" aria-hidden="true"></span>
+            <div class="cover-rec-item">
+              <span aria-hidden="true">🔥</span>
+              <span class="cover-rec-label">最高连击</span>
+              <strong id="recComboVal">×0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中部透明舞台：100% 留白展示动态飘移拼图 -->
+      <div class="cover-middle-stage" aria-hidden="true"></div>
+
+      <!-- 底部 7 关选关条 + 开始挑战按钮 -->
+      <div class="cover-bottom-zone">
+        <div class="level-select-panel">
+          <div id="levelGrid" class="level-grid" role="listbox" aria-label="选择关卡"></div>
+          <div id="selectedLevelDesc" class="selected-level-desc">
+            LV.1 蒙娜丽蛙 · 3×3 (9块) · 单向微风 45px/s · 限时 45s
+          </div>
+        </div>
+
+        <button type="button" id="btnStartGame" class="btn-jelly-start">
+          <span class="jelly-shine" aria-hidden="true"></span>
+          <span aria-hidden="true">⚡</span>
+          <span id="startBtnLabel">开始 LV.1 · 蒙娜丽蛙！</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 玩法说明弹窗 -->
+    <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <div class="modal-card modal-wide">
+        <div class="modal-badge">📖 玩法指南</div>
+        <h2 id="guideTitle" class="modal-title">怎么玩《奶蛙急急拼》？</h2>
+        <div class="guide-list">
+          <div class="guide-item">
+            <strong>1. 外围抓碎片，中央咔哒拼：</strong> 未拼上的凹凸拼图会在画框外围气流中不断飘走。鼠标或单指按住碎片即可定住并放大，拖入正确槽位松手自动磁吸锁死！
+          </div>
+          <div class="guide-item">
+            <strong>2. 永远不丢块，漏抓只费时间：</strong> 飘出屏幕的碎片会立即从另一侧错开轨道重新飘入，绝不卡死；拼错位置则会柔和弹回气流并中断连击。
+          </div>
+          <div class="guide-item">
+            <strong>3. 3 连击爽感奖励：</strong> 每连续 3 次零失误拼对，触发 <strong>2.2 秒「微风缓速（45% 速度）」+ 2.0 秒加时奖励</strong>，越拼越顺！
+          </div>
+          <div class="guide-item">
+            <strong>4. 偷看原图辅助：</strong> 每关提供 3 次「👁 偷看」机会（或按住 <kbd>Space</kbd>），每次按住可清晰预览完整原图 1.5 秒。
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnCloseGuide" class="btn-primary">明白啦，开拼！</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="modal-card">
+        <div class="modal-badge">⏸ 暂停中</div>
+        <h2 id="pauseTitle" class="modal-title">喘口气再抓碎片！</h2>
+        <p id="pauseLevelInfo" class="modal-sub">LV.1 阳光草地 · 3×3</p>
+        <div class="modal-actions">
+          <button type="button" id="btnResume" class="btn-primary btn-full">▶ 继续拼图</button>
+          <button type="button" id="btnPauseRestart" class="btn-secondary">↻ 重开本关</button>
+          <button type="button" id="btnPauseMenu" class="btn-secondary">切换关卡</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单关结算弹窗 -->
+    <div id="clearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+      <div class="modal-card">
+        <div id="clearNewBadge" class="modal-badge badge-gold hidden">★ 刷新本关纪录 ★</div>
+        <div class="clear-art-frame">
+          <canvas id="clearArtPreview" class="clear-art-preview" width="280" height="210" aria-label="通关完整原图"></canvas>
+        </div>
+        <div id="clearStarsRow" class="result-stars-row" aria-label="通关星级"></div>
+        <h2 id="clearTitle" class="modal-title">LV.1 蒙娜丽蛙 通关！</h2>
+        <p id="clearSub" class="modal-sub">眼疾手快！大笑奶蛙为你鼓掌！</p>
+
+        <div class="result-metrics">
+          <div class="metric-row">
+            <span>通关用时</span>
+            <strong id="clearTimeVal">18.2s</strong>
+          </div>
+          <div class="metric-row metric-highlight">
+            <span>剩余秒数</span>
+            <strong id="clearRemainVal">+26.8s</strong>
+          </div>
+          <div class="metric-row">
+            <span>最大连击</span>
+            <strong id="clearComboVal">×6</strong>
+          </div>
+          <div class="metric-row metric-highlight">
+            <span>本关得分</span>
+            <strong id="clearScoreVal">1650</strong>
+          </div>
+          <div class="metric-row">
+            <span>7 关累计总分</span>
+            <strong id="clearTotalScoreVal">1650</strong>
+          </div>
+          <div class="metric-row">
+            <span>榜单排名 (UID <span id="clearUidVal">------------</span>)</span>
+            <strong id="clearRankVal">第 1 名</strong>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnNextLevel" class="btn-primary btn-full">挑战下一关 →</button>
+          <button type="button" id="btnClearReplay" class="btn-secondary">↻ 重刷本关</button>
+          <button type="button" id="btnClearMenu" class="btn-secondary">选关首页</button>
+          <button type="button" id="btnClearBoard" class="btn-ghost">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 超时失败弹窗 -->
+    <div id="failModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="failTitle">
+      <div class="modal-card">
+        <div class="modal-badge">⏱ TIME UP</div>
+        <h2 id="failTitle" class="modal-title">时间到啦！</h2>
+        <p id="failSub" class="modal-sub">连续拼对 3 块就能触发微风缓速并 +2.0s 哦！</p>
+
+        <div class="result-metrics">
+          <div class="metric-row">
+            <span>本局完成进度</span>
+            <strong id="failProgressVal">7 / 9 块</strong>
+          </div>
+          <div class="metric-row">
+            <span>本局最大连击</span>
+            <strong id="failComboVal">×3</strong>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnFailRetry" class="btn-primary btn-full">⚡ 立即重来！</button>
+          <button type="button" id="btnFailMenu" class="btn-secondary">返回选关</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 7 关通关：全通炫耀战报弹窗 -->
+    <div id="grandModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="grandTitle">
+      <div class="modal-card modal-wide">
+        <div id="grandTitleBadge" class="modal-badge badge-gold">👑 奶蛙急急拼全通王</div>
+        <h2 id="grandTitle" class="modal-title">🎉 终极第 7 关征服！全通战报</h2>
+
+        <div class="grand-lv7-box">
+          <div id="grandLv7Stars" class="grand-lv7-stars">★★★</div>
+          <div id="grandLv7Sub" class="grand-lv7-sub">终极第 7 关（6×6 狂风急流）完美收官！</div>
+        </div>
+
+        <div class="result-metrics">
+          <div class="metric-row metric-highlight">
+            <span>累计总星级</span>
+            <strong id="grandTotalStars">21 / 21 ★</strong>
+          </div>
+          <div class="metric-row metric-highlight">
+            <span>7 关总积分</span>
+            <strong id="grandTotalScore">24500</strong>
+          </div>
+          <div class="metric-row">
+            <span>累计最佳总用时</span>
+            <strong id="grandTotalTime">210.0s</strong>
+          </div>
+          <div class="metric-row">
+            <span>全关最高连击</span>
+            <strong id="grandBestCombo">×18</strong>
+          </div>
+          <div class="metric-row">
+            <span>排行榜名次 (UID <span id="grandUidVal">------------</span>)</span>
+            <strong id="grandRankVal">🏆 第 1 名</strong>
+          </div>
+        </div>
+
+        <div id="grandLevelList" class="grand-level-grid" aria-label="7关明细"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btnCopyReport" class="btn-primary btn-full">📋 一键复制炫耀战报</button>
+          <button type="button" id="btnGrandBoard" class="btn-secondary">🏆 查看排行榜</button>
+          <button type="button" id="btnGrandMenu" class="btn-secondary">选关冲满星</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 普通脚本按依赖顺序加载（纯相对路径，严禁 ES Module） -->
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/art.js"></script>
+  <script src="js/jigsaw.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

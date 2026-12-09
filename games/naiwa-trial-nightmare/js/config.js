@@ -2154,12 +2154,12 @@
             stats.trailSlowFactor = (85 - 2 * levelIndex) / 100;
             stats.desc += '地面芝士拖尾命中时减速 ' + (15 + 2 * levelIndex) + '%，持续 0.6 秒。';
           } else {
-            // Lv.1 / 6 / 13 分别为 0.15 / 0.28 / 0.50 秒。
-            var control = levelIndex <= 5
-              ? 0.15 + 0.13 * levelIndex / 5
-              : 0.28 + 0.22 * (levelIndex - 5) / 7;
-            stats.controlDuration = Number(control.toFixed(2));
-            stats.desc += '命中麻痹 ' + stats.controlDuration.toFixed(2) + ' 秒，Boss 的控制时间减半且有免控间隔。';
+            // 落雷仅施加短时间略微减速（Lv.1~13：12%~18%，持续 0.20~0.38 秒），不叠成长时间罚站
+            var slowPct = Math.round(12 + 6 * levelIndex / 12);
+            var slowDur = 0.20 + 0.18 * levelIndex / 12;
+            stats.thunderSlowFactor = Number(((100 - slowPct) / 100).toFixed(2));
+            stats.thunderSlowDuration = Number(slowDur.toFixed(2));
+            stats.desc += '命中时短暂略微减速 ' + slowPct + '%，持续 ' + stats.thunderSlowDuration.toFixed(2) + ' 秒。';
           }
         }
       }

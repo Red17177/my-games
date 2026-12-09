@@ -1,239 +1,410 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
   <defs>
-    <!-- 造梦西游风：深紫金棕凌霄殿夕阳天空 -->
-    <linearGradient id="bgLingxiao" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#4C1D95" />
-      <stop offset="52%" stop-color="#7C2D12" />
-      <stop offset="100%" stop-color="#1E1B4B" />
+    <!-- 阳光甜品商业街天空与大道渐变 -->
+    <linearGradient id="skySun" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFE79E" />
+      <stop offset="48%" stop-color="#FFD08A" />
+      <stop offset="100%" stop-color="#F8A878" />
     </linearGradient>
-    <!-- 夕阳金轮光晕 -->
-    <radialGradient id="sunsetDisc" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.72" />
-      <stop offset="48%" stop-color="#F59E0B" stop-opacity="0.30" />
-      <stop offset="100%" stop-color="#7C2D12" stop-opacity="0" />
+    <radialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFDF0" stop-opacity="0.92" />
+      <stop offset="45%" stop-color="#FFE680" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
     </radialGradient>
-    <!-- 奶黄粘土渐变 -->
-    <radialGradient id="clayBody" cx="38%" cy="28%" r="68%">
-      <stop offset="0%" stop-color="#FFF29C" />
-      <stop offset="46%" stop-color="#FFD447" />
-      <stop offset="84%" stop-color="#F2A41A" />
+    <linearGradient id="roadGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F3D8B6" />
+      <stop offset="45%" stop-color="#E5BC8E" />
+      <stop offset="100%" stop-color="#C99460" />
+    </linearGradient>
+    <linearGradient id="sidewalkGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3DE" />
+      <stop offset="100%" stop-color="#E8C69A" />
+    </linearGradient>
+
+    <!-- 统一软粘土角色渐变（严格对齐奶蛙系列质感） -->
+    <radialGradient id="clayBody" cx="36%" cy="26%" r="70%">
+      <stop offset="0%" stop-color="#FFF7B2" />
+      <stop offset="42%" stop-color="#FFE052" />
+      <stop offset="82%" stop-color="#F2A41A" />
       <stop offset="100%" stop-color="#CC750E" />
     </radialGradient>
     <radialGradient id="clayBelly" cx="46%" cy="38%" r="60%">
-      <stop offset="0%" stop-color="#FFFDF5" />
-      <stop offset="65%" stop-color="#FFF0C4" />
-      <stop offset="100%" stop-color="#EED08B" />
+      <stop offset="0%" stop-color="#FFFDF6" />
+      <stop offset="64%" stop-color="#FAF0D1" />
+      <stop offset="100%" stop-color="#E3C790" />
+    </radialGradient>
+    <radialGradient id="clayPaw" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#8A7E66" />
+      <stop offset="58%" stop-color="#5D5342" />
+      <stop offset="100%" stop-color="#3B3429" />
     </radialGradient>
     <radialGradient id="mouthGrad" cx="50%" cy="60%" r="58%">
       <stop offset="0%" stop-color="#A62B2B" />
       <stop offset="60%" stop-color="#4A1115" />
       <stop offset="100%" stop-color="#200507" />
     </radialGradient>
-    <!-- 10 秒金身捧腹无双金光环 -->
-    <radialGradient id="goldenInvuln" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFFBEB" stop-opacity="0.48" />
-      <stop offset="55%" stop-color="#FACC15" stop-opacity="0.28" />
-      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    <radialGradient id="mintIris" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#B8F5BC" />
+      <stop offset="60%" stop-color="#62C774" />
+      <stop offset="100%" stop-color="#348447" />
     </radialGradient>
-    <!-- 古风石砖平台渐变 -->
-    <linearGradient id="stonePlatform" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#78716C" />
-      <stop offset="35%" stop-color="#57534E" />
-      <stop offset="100%" stop-color="#292524" />
+
+    <!-- 汉堡/奶茶/宇航员/香蕉质感渐变 -->
+    <radialGradient id="bunTop" cx="36%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFE69E" />
+      <stop offset="56%" stop-color="#F2A434" />
+      <stop offset="100%" stop-color="#BC6816" />
+    </radialGradient>
+    <linearGradient id="bobaCup" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FBE2BC" />
+      <stop offset="52%" stop-color="#E6AF70" />
+      <stop offset="100%" stop-color="#B9793D" />
     </linearGradient>
-    <!-- 西格玛奶 / 奶龙 Boss 立体粘土渐变 -->
-    <radialGradient id="sigmaBoss" cx="36%" cy="26%" r="72%">
-      <stop offset="0%" stop-color="#FDE68A" />
-      <stop offset="40%" stop-color="#C084FC" />
-      <stop offset="78%" stop-color="#6D28D9" />
-      <stop offset="100%" stop-color="#2E1065" />
+    <radialGradient id="astroSuit" cx="34%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="68%" stop-color="#F2EFE8" />
+      <stop offset="100%" stop-color="#CEC6B8" />
     </radialGradient>
-    <!-- Boss 宝箱金光 -->
-    <radialGradient id="chestGlow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.72" />
-      <stop offset="65%" stop-color="#F59E0B" stop-opacity="0.22" />
+    <radialGradient id="astroAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.34" />
+      <stop offset="60%" stop-color="#FACC15" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#9333EA" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="rapGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFBEB" stop-opacity="0.52" />
+      <stop offset="55%" stop-color="#FACC15" stop-opacity="0.26" />
       <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
     </radialGradient>
-    <filter id="softShadow" x="-20%" y="-20%" width="145%" height="150%">
-      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#110826" flood-opacity="0.52" />
+    <radialGradient id="dropGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4ADE80" stop-opacity="0.58" />
+      <stop offset="70%" stop-color="#4ADE80" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#4ADE80" stop-opacity="0" />
+    </radialGradient>
+    <filter id="softShadow" x="-20%" y="-18%" width="144%" height="146%">
+      <feDropShadow dx="0" dy="7" stdDeviation="5.5" flood-color="#5C3112" flood-opacity="0.34" />
     </filter>
   </defs>
 
-  <!-- 凌霄殿夕阳天空背景 -->
-  <rect width="640" height="360" fill="url(#bgLingxiao)" />
+  <!-- 阳光甜品街天空 -->
+  <rect width="640" height="360" fill="url(#skySun)" />
+  <circle cx="332" cy="86" r="126" fill="url(#sunHalo)" />
 
-  <!-- 夕阳金轮与远景凌霄古殿剪影 -->
-  <circle cx="348" cy="138" r="142" fill="url(#sunsetDisc)" />
-  <g fill="#2E1065" opacity="0.55">
-    <!-- 远景飞檐宝塔剪影 -->
-    <polygon points="316,136 348,112 380,136" />
-    <rect x="328" y="136" width="40" height="28" />
-    <polygon points="304,164 348,144 392,164" />
-    <rect x="316" y="164" width="64" height="44" />
-    <!-- 远山云海 -->
-    <path d="M0,256 Q110,206 236,248 Q356,210 492,248 Q576,220 640,242 L640,360 L0,360 Z" fill="#1E1B4B" opacity="0.72" />
-  </g>
-  <!-- 祥云丝带 -->
-  <g fill="#FDE68A" opacity="0.24">
-    <ellipse cx="148" cy="116" rx="54" ry="12" />
-    <ellipse cx="180" cy="122" rx="34" ry="9" />
-    <ellipse cx="520" cy="76" rx="52" ry="11" />
-    <ellipse cx="552" cy="82" rx="32" ry="8" />
+  <!-- 暖白云朵 -->
+  <g fill="#FFFDF5" opacity="0.68">
+    <ellipse cx="322" cy="56" rx="46" ry="13" />
+    <ellipse cx="352" cy="60" rx="28" ry="10" />
+    <ellipse cx="520" cy="48" rx="42" ry="11" />
+    <ellipse cx="548" cy="52" rx="24" ry="8" />
   </g>
 
-  <!-- 上中层浮空云台 + 闪金光 Boss 宝箱 -->
-  <g transform="translate(348, 122)" filter="url(#softShadow)">
-    <!-- 浮空云石台 -->
-    <ellipse cx="0" cy="24" rx="52" ry="13" fill="#FDE68A" opacity="0.34" />
-    <rect x="-42" y="12" width="84" height="14" rx="7" fill="url(#stonePlatform)" stroke="#F59E0B" stroke-width="1.6" />
-    <!-- 宝箱金光 -->
-    <circle cx="0" cy="-4" r="42" fill="url(#chestGlow)" />
-    <!-- 雕花金边 Boss 宝箱 -->
-    <rect x="-24" y="-14" width="48" height="28" rx="5" fill="#991B1B" stroke="#FACC15" stroke-width="2.6" />
-    <path d="M-24,-4 L24,-4" stroke="#FACC15" stroke-width="3" />
-    <rect x="-6" y="-10" width="12" height="12" rx="2.5" fill="#FEF08A" stroke="#B45309" stroke-width="1.6" />
-    <circle cx="0" cy="-4" r="2.2" fill="#78350F" />
+  <!-- 远景甜品商业街立面剪影与条纹遮阳棚 -->
+  <g opacity="0.92">
+    <!-- 左后甜品屋 -->
+    <rect x="0" y="96" width="128" height="118" rx="6" fill="#FDE6C4" />
+    <rect x="14" y="138" width="44" height="44" rx="5" fill="#9BD7F5" stroke="#D9985A" stroke-width="2.5" />
+    <rect x="70" y="138" width="44" height="44" rx="5" fill="#9BD7F5" stroke="#D9985A" stroke-width="2.5" />
+    <path d="M-4,126 L132,126 L124,142 L4,142 Z" fill="#F46C7C" />
+    <path d="M16,126 L36,126 L32,142 L12,142 Z M56,126 L76,126 L72,142 L52,142 Z M96,126 L116,126 L112,142 L92,142 Z" fill="#FFFDF5" />
+
+    <!-- 中左奶酪咖啡馆 -->
+    <rect x="128" y="112" width="136" height="102" rx="5" fill="#FAD5A5" />
+    <rect x="148" y="146" width="38" height="38" rx="6" fill="#FFECC7" stroke="#C88246" stroke-width="2" />
+    <rect x="202" y="146" width="42" height="38" rx="6" fill="#FFECC7" stroke="#C88246" stroke-width="2" />
+    <path d="M126,134 L266,134 L260,148 L132,148 Z" fill="#38BDF8" />
+    <path d="M144,134 L164,134 L161,148 L141,148 Z M184,134 L204,134 L201,148 L181,148 Z M224,134 L244,134 L241,148 L221,148 Z" fill="#FFFDF5" />
+
+    <!-- 中右烘焙坊（带可爱甜甜圈招牌） -->
+    <rect x="264" y="102" width="152" height="112" rx="6" fill="#FBE0B8" />
+    <circle cx="340" cy="116" r="16" fill="#FA86B3" stroke="#FFFDF5" stroke-width="2.5" />
+    <circle cx="340" cy="116" r="5.5" fill="#FBE0B8" />
+    <path d="M262,136 L418,136 L412,150 L268,150 Z" fill="#F59E0B" />
+    <path d="M282,136 L302,136 L299,150 L279,150 Z M324,136 L344,136 L341,150 L321,150 Z M366,136 L386,136 L383,150 L363,150 Z" fill="#FFFDF5" />
+
+    <!-- 右后奶茶旗舰店 -->
+    <rect x="416" y="88" width="224" height="126" rx="6" fill="#F6CCA0" />
+    <path d="M414,126 L640,126 L640,142 L420,142 Z" fill="#EC4899" />
+    <path d="M438,126 L462,126 L458,142 L434,142 Z M486,126 L510,126 L506,142 L482,142 Z M534,126 L558,126 L554,142 L530,142 Z M582,126 L606,126 L602,142 L578,142 Z" fill="#FFFDF5" />
   </g>
 
-  <!-- 左侧古风石砖主浮台 -->
-  <g filter="url(#softShadow)">
-    <rect x="34" y="284" width="256" height="44" rx="10" fill="url(#stonePlatform)" />
-    <rect x="34" y="284" width="256" height="8" rx="4" fill="#F59E0B" opacity="0.72" />
-    <g stroke="#292524" stroke-width="2" opacity="0.58">
-      <line x1="94" y1="292" x2="94" y2="328" />
-      <line x1="158" y1="292" x2="158" y2="328" />
-      <line x1="224" y1="292" x2="224" y2="328" />
+  <!-- 2.5D 横版纵深商业街大道与人行道 -->
+  <rect x="0" y="208" width="640" height="24" fill="url(#sidewalkGrad)" />
+  <rect x="0" y="232" width="640" height="128" fill="url(#roadGrad)" />
+  <!-- 人行道砖边与透视地砖线 -->
+  <line x1="0" y1="232" x2="640" y2="232" stroke="#C58F5B" stroke-width="3" />
+  <g stroke="#B57E4A" stroke-width="1.4" opacity="0.34">
+    <line x1="0" y1="264" x2="640" y2="264" />
+    <line x1="0" y1="302" x2="640" y2="302" />
+    <line x1="120" y1="232" x2="54" y2="360" />
+    <line x1="230" y1="232" x2="195" y2="360" />
+    <line x1="340" y1="232" x2="345" y2="360" />
+    <line x1="450" y1="232" x2="495" y2="360" />
+    <line x1="555" y1="232" x2="625" y2="360" />
+  </g>
+  <!-- 阳光大道中心温暖虚线 -->
+  <line x1="30" y1="286" x2="610" y2="286" stroke="#FFF4D4" stroke-width="3.5" stroke-dasharray="24 18" opacity="0.52" />
+
+  <!-- 路边点缀：可砸零食木箱（左下/中景偏右） + 发光掉落甜品 -->
+  <g transform="translate(362, 306)" filter="url(#softShadow)">
+    <ellipse cx="0" cy="14" rx="26" ry="7" fill="#6B3C16" opacity="0.34" />
+    <!-- 木箱顶面 -->
+    <polygon points="-20,-24 20,-24 24,-16 -24,-16" fill="#F5CB86" stroke="#8C541A" stroke-width="1.3" />
+    <!-- 木箱正面 -->
+    <rect x="-24" y="-16" width="48" height="30" fill="#DF9F48" stroke="#7A4512" stroke-width="1.6" />
+    <rect x="-19" y="-12" width="38" height="22" fill="none" stroke="#9C5E1C" stroke-width="1.3" />
+    <polygon points="-18,-11 -11,-11 18,9 11,9" fill="#C4822C" />
+    <circle cx="0" cy="-1" r="7.5" fill="#FFF9E8" />
+    <circle cx="0" cy="-2" r="4.2" fill="#FA86B3" />
+    <circle cx="0" cy="-2" r="1.5" fill="#FFF9E8" />
+  </g>
+
+  <!-- 发光掉落绿品质甜甜圈（路面拾取物） -->
+  <g transform="translate(306, 316)">
+    <ellipse cx="0" cy="9" rx="28" ry="10" fill="url(#dropGlow)" />
+    <ellipse cx="0" cy="9" rx="18" ry="6" fill="none" stroke="#22C55E" stroke-width="2.6" />
+    <ellipse cx="0" cy="9" rx="13.5" ry="4.4" fill="none" stroke="#86EFAC" stroke-width="1.4" />
+    <g transform="translate(0, -4)" filter="url(#softShadow)">
+      <circle cx="0" cy="0" r="11.5" fill="#E6A348" />
+      <circle cx="0" cy="-0.6" r="10.4" fill="#FA86B3" />
+      <circle cx="0" cy="0" r="3.6" fill="#D9A874" />
+      <line x1="-6" y1="-4" x2="-3" y2="-6" stroke="#FFF176" stroke-width="2" stroke-linecap="round" />
+      <line x1="4" y1="-5" x2="7" y2="-3" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" />
+      <line x1="3" y1="5" x2="6" y2="3" stroke="#FEF08A" stroke-width="2" stroke-linecap="round" />
+      <line x1="-6" y1="4" x2="-3" y2="6" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
     </g>
+    <circle cx="-13" cy="-12" r="2.2" fill="#BBF7D0" />
+    <circle cx="14" cy="-9" r="1.8" fill="#FFFFFF" />
   </g>
 
-  <!-- 右侧高台 + 底层石阶（Boss 与小怪落脚处） -->
-  <g filter="url(#softShadow)">
-    <rect x="388" y="256" width="218" height="36" rx="10" fill="url(#stonePlatform)" />
-    <rect x="388" y="256" width="218" height="7" rx="3.5" fill="#C084FC" opacity="0.72" />
-    <g stroke="#292524" stroke-width="2" opacity="0.58">
-      <line x1="448" y1="263" x2="448" y2="292" />
-      <line x1="518" y1="263" x2="518" y2="292" />
+  <!-- ===================================================================== -->
+  <!-- 右侧敌方列阵：宇航员奶蛙（紫金失重环） + 双层芝士汉堡奶蛙王 + 香蕉奶蛙 -->
+  <!-- ===================================================================== -->
+
+  <!-- 1. 右上失重浮空：透明头盔宇航员奶蛙（二阶段紫金失重光环） -->
+  <g transform="translate(556, 152)">
+    <circle cx="0" cy="-4" r="56" fill="url(#astroAura)" />
+    <ellipse cx="0" cy="0" rx="50" ry="16" transform="rotate(-14)" fill="none" stroke="#C084FC" stroke-width="3" opacity="0.88" />
+    <ellipse cx="0" cy="-2" rx="44" ry="13" transform="rotate(14)" fill="none" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="11 7" opacity="0.88" />
+
+    <g filter="url(#softShadow)" transform="scale(1.08)">
+      <!-- 背包 -->
+      <ellipse cx="20" cy="4" rx="7" ry="14" fill="#DDD7CC" />
+      <!-- 白色圆脚靴 -->
+      <ellipse cx="-10" cy="24" rx="7" ry="6" fill="#EFECE6" />
+      <ellipse cx="10" cy="24" rx="7" ry="6" fill="#EFECE6" />
+      <ellipse cx="-11" cy="28" rx="8" ry="3.2" fill="url(#clayPaw)" />
+      <ellipse cx="11" cy="28" rx="8" ry="3.2" fill="url(#clayPaw)" />
+      <!-- 宇航服身体 -->
+      <ellipse cx="0" cy="5" rx="22" ry="18.5" fill="url(#astroSuit)" stroke="#CFC7B8" stroke-width="1.2" />
+      <!-- 双臂与灰棕手套 -->
+      <path d="M-18,-2 Q-26,4 -22,12" fill="none" stroke="#EDEAE2" stroke-width="8.5" stroke-linecap="round" />
+      <path d="M18,-2 Q26,4 22,12" fill="none" stroke="#EDEAE2" stroke-width="8.5" stroke-linecap="round" />
+      <circle cx="-22" cy="13" r="4.2" fill="url(#clayPaw)" />
+      <circle cx="22" cy="13" r="4.2" fill="url(#clayPaw)" />
+      <!-- 胸口控制盒 -->
+      <rect x="-7.5" y="-1" width="15" height="9.5" rx="2" fill="#D8D3C9" stroke="#A69F92" stroke-width="1" />
+      <rect x="-5.2" y="1.5" width="3.8" height="2.6" fill="#38BDF8" />
+      <rect x="0.2" y="1.5" width="2.6" height="2.6" fill="#F59E0B" />
+      <rect x="4" y="1.5" width="2.2" height="2.6" fill="#EF4444" />
+      <!-- 头盔内奶蛙头 -->
+      <ellipse cx="0" cy="-20" rx="13" ry="12.5" fill="url(#clayBody)" />
+      <!-- 薄荷眼 -->
+      <circle cx="-5.5" cy="-23.5" r="3.6" fill="url(#mintIris)" />
+      <circle cx="-5.5" cy="-23.5" r="2.2" fill="#141715" />
+      <circle cx="-6.3" cy="-24.3" r="0.9" fill="#FFFFFF" />
+      <circle cx="5.5" cy="-23.5" r="3.6" fill="url(#mintIris)" />
+      <circle cx="5.5" cy="-23.5" r="2.2" fill="#141715" />
+      <circle cx="4.7" cy="-24.3" r="0.9" fill="#FFFFFF" />
+      <path d="M-2.8,-18.5 Q0,-17.2 2.8,-18.5" fill="none" stroke="#4A2C0E" stroke-width="1.4" stroke-linecap="round" />
+      <!-- 透明球形头盔与高光 -->
+      <circle cx="0" cy="-21" r="19" fill="#FFFFFF" fill-opacity="0.22" stroke="#EEF4FA" stroke-width="2.4" />
+      <path d="M-13,-28 A15,15 0 0 1 -2,-35" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity="0.9" />
+      <ellipse cx="0" cy="-8" rx="17" ry="4.2" fill="#E6E1D7" stroke="#B6AEA0" stroke-width="1.1" />
     </g>
-    <!-- 底层小阶 -->
-    <rect x="356" y="308" width="246" height="24" rx="8" fill="#292524" opacity="0.88" />
+    <!-- 轨道星粒 -->
+    <circle cx="-46" cy="9" r="3.2" fill="#FEF08A" />
+    <circle cx="44" cy="-12" r="2.8" fill="#E879F9" />
   </g>
 
-  <!-- 左侧主角脚边：奶茶聚宝壶 / 能量奶瓶盾 -->
-  <g transform="translate(82, 260)" filter="url(#softShadow)">
-    <circle cx="0" cy="-2" r="26" fill="#38BDF8" opacity="0.20" stroke="#7DD3FC" stroke-width="1.6" />
-    <ellipse cx="0" cy="8" rx="18" ry="15" fill="#B45309" />
-    <ellipse cx="0" cy="6" rx="15" ry="11" fill="#F59E0B" />
-    <rect x="-12" y="-10" width="24" height="7" rx="3" fill="#FDE047" />
-    <!-- 溢出奶茶珍珠与金光 -->
-    <circle cx="-5" cy="-12" r="3.4" fill="#3B1D0A" />
-    <circle cx="2" cy="-14" r="3.6" fill="#3B1D0A" />
-    <circle cx="8" cy="-11" r="3.2" fill="#3B1D0A" />
-    <circle cx="0" cy="6" r="5" fill="#FEF08A" opacity="0.85" />
+  <!-- 2. 右中霸气大 Boss：双层芝士汉堡奶蛙王 -->
+  <g transform="translate(494, 248)" filter="url(#softShadow)">
+    <ellipse cx="0" cy="48" rx="48" ry="13" fill="#613614" opacity="0.36" />
+    <!-- 粗壮双腿与鸭蹼脚 -->
+    <path d="M-18,22 L-22,42 M18,22 L22,42" stroke="#EFA822" stroke-width="11" stroke-linecap="round" />
+    <ellipse cx="-24" cy="44" rx="14" ry="5.2" fill="url(#clayPaw)" />
+    <ellipse cx="24" cy="44" rx="14" ry="5.2" fill="url(#clayPaw)" />
+
+    <!-- 底面包 -->
+    <ellipse cx="0" cy="24" rx="44" ry="14" fill="#DF942D" />
+    <!-- 下层牛肉饼 -->
+    <ellipse cx="0" cy="13" rx="48" ry="11.5" fill="#5D2E16" />
+    <!-- 融化双层芝士角 -->
+    <polygon points="-46,7 46,7 30,22 0,25 -30,21" fill="#FFD43B" />
+    <!-- 上层厚牛肉饼 -->
+    <ellipse cx="0" cy="1" rx="49" ry="11" fill="#6E3619" />
+    <!-- 番茄露出 -->
+    <ellipse cx="-24" cy="-6" rx="18" ry="5.5" fill="#E53935" />
+    <ellipse cx="24" cy="-6" rx="18" ry="5.5" fill="#E53935" />
+    <!-- 波浪脆生菜 -->
+    <g fill="#6AD651">
+      <ellipse cx="-38" cy="-12" rx="14" ry="8" />
+      <ellipse cx="-18" cy="-10" rx="15" ry="8.5" />
+      <ellipse cx="4" cy="-12" rx="15" ry="8.5" />
+      <ellipse cx="26" cy="-10" rx="15" ry="8.5" />
+      <ellipse cx="40" cy="-13" rx="12" ry="7.5" />
+    </g>
+    <!-- 顶部巨大芝麻汉堡包 -->
+    <path d="M-47,-20 C-47,-48 47,-48 47,-20 C47,-12 -47,-12 -47,-20 Z" fill="url(#bunTop)" />
+    <g fill="#FFF9DF">
+      <ellipse cx="-28" cy="-30" rx="3.4" ry="1.8" transform="rotate(-18 -28 -30)" />
+      <ellipse cx="-14" cy="-36" rx="3.4" ry="1.8" transform="rotate(10 -14 -36)" />
+      <ellipse cx="15" cy="-36" rx="3.4" ry="1.8" transform="rotate(-12 15 -36)" />
+      <ellipse cx="30" cy="-29" rx="3.4" ry="1.8" transform="rotate(20 30 -29)" />
+      <ellipse cx="-34" cy="-21" rx="3.2" ry="1.6" />
+      <ellipse cx="34" cy="-21" rx="3.2" ry="1.6" />
+    </g>
+    <!-- 两侧灰棕霸王双拳 -->
+    <circle cx="-46" cy="8" r="8.2" fill="url(#clayPaw)" />
+    <circle cx="46" cy="8" r="8.2" fill="url(#clayPaw)" />
+    <!-- 汉堡顶探出的奶蛙王头 -->
+    <ellipse cx="0" cy="-50" rx="20" ry="17" fill="url(#clayBody)" />
+    <!-- 迷你小金冠点缀 -->
+    <polygon points="-10,-64 -13,-74 -4,-68 0,-76 4,-68 13,-74 10,-64" fill="#FACC15" stroke="#B45309" stroke-width="1.2" />
+    <!-- 薄荷眼与淡定表情 -->
+    <circle cx="-9" cy="-54" r="5.6" fill="url(#mintIris)" />
+    <circle cx="-9.8" cy="-54" r="3.4" fill="#141715" />
+    <circle cx="-11" cy="-55.2" r="1.3" fill="#FFFFFF" />
+    <circle cx="8" cy="-54" r="5.6" fill="url(#mintIris)" />
+    <circle cx="7.2" cy="-54" r="3.4" fill="#141715" />
+    <circle cx="6" cy="-55.2" r="1.3" fill="#FFFFFF" />
+    <path d="M-5,-45 Q-0.5,-43 4,-45" fill="none" stroke="#4A2C0E" stroke-width="2" stroke-linecap="round" />
   </g>
 
-  <!-- 左侧核心：10 秒金身捧腹无双大笑奶蛙 + 唱 / 跳 / Rap 华丽连招 -->
-  <g transform="translate(182, 224)">
-    <!-- 10 秒金身无双金光环 -->
-    <circle r="84" fill="url(#goldenInvuln)" />
-    <circle r="66" fill="none" stroke="#FEF08A" stroke-width="4" opacity="0.82" />
-    <circle r="78" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-dasharray="16 10" opacity="0.65" />
+  <!-- 3. 右前先锋：香蕉剥皮奶蛙 -->
+  <g transform="translate(412, 272)" filter="url(#softShadow)">
+    <ellipse cx="0" cy="36" rx="26" ry="8" fill="#613614" opacity="0.34" />
+    <path d="M-9,16 L-12,31 M9,16 L12,31" stroke="#EFA822" stroke-width="7.5" stroke-linecap="round" />
+    <ellipse cx="-13" cy="33" rx="9" ry="3.4" fill="url(#clayPaw)" />
+    <ellipse cx="13" cy="33" rx="9" ry="3.4" fill="url(#clayPaw)" />
+    <!-- 奶黄内体 -->
+    <path d="M0,-38 C13,-38 16,-24 19,-10 C24,4 21,22 0,22 C-21,22 -24,4 -19,-10 C-16,-24 -13,-38 0,-38 Z" fill="url(#clayBody)" />
+    <!-- 三片剥开香蕉皮 -->
+    <path d="M-14,-11 C-32,-10 -37,10 -28,18 C-23,12 -21,2 -14,0 Z" fill="#FFE258" stroke="#D9981A" stroke-width="1" />
+    <path d="M14,-11 C32,-10 37,10 28,18 C23,12 21,2 14,0 Z" fill="#FFE258" stroke="#D9981A" stroke-width="1" />
+    <path d="M-12,-10 Q0,-15 12,-10 C13,5 7,16 0,16.5 C-7,16 -13,5 -12,-10 Z" fill="#FFF3AE" stroke="#DFAC2C" stroke-width="1" />
+    <!-- 薄荷眼 -->
+    <circle cx="-6.2" cy="-27" r="4.0" fill="url(#mintIris)" />
+    <circle cx="-6.8" cy="-27" r="2.4" fill="#141715" />
+    <circle cx="-7.6" cy="-28" r="1.0" fill="#FFFFFF" />
+    <circle cx="5.8" cy="-27" r="4.0" fill="url(#mintIris)" />
+    <circle cx="5.2" cy="-27" r="2.4" fill="#141715" />
+    <circle cx="4.4" cy="-28" r="1.0" fill="#FFFFFF" />
+    <path d="M-3,-21 Q0,-19.5 3,-21" fill="none" stroke="#4A2C0E" stroke-width="1.6" stroke-linecap="round" />
+  </g>
 
-    <!-- 「跳」：凌空回旋光弧 -->
-    <path d="M-66,24 A 74 58 0 0 1 54,-56" fill="none" stroke="#38BDF8" stroke-width="8" stroke-linecap="round" opacity="0.52" />
-    <path d="M-60,18 A 70 54 0 0 1 50,-52" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round" opacity="0.92" />
+  <!-- ===================================================================== -->
+  <!-- 左侧主角：手持闪光黑糖珍珠奶茶、魔性舞步与音符波纹的大笑奶蛙 + RAP! -->
+  <!-- ===================================================================== -->
 
-    <!-- 软粘土大笑奶蛙主体 -->
+  <g transform="translate(154, 224)">
+    <!-- 温暖节拍金光环 -->
+    <circle cx="0" cy="-6" r="88" fill="url(#rapGlow)" />
+    <circle cx="0" cy="-6" r="70" fill="none" stroke="#FFE466" stroke-width="3.6" opacity="0.82" />
+    <circle cx="0" cy="-6" r="82" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-dasharray="14 9" opacity="0.62" />
+
+    <!-- 地面影子 -->
+    <ellipse cx="-2" cy="84" rx="46" ry="13" fill="#633814" opacity="0.34" />
+
+    <!-- 大笑奶蛙主体（魔性高抬踢腿舞步） -->
     <g filter="url(#softShadow)">
-      <ellipse cx="-20" cy="52" rx="13" ry="5.5" fill="#5A503E" />
-      <ellipse cx="20" cy="52" rx="13" ry="5.5" fill="#5A503E" />
-      <path d="M0,-50 C22,-50 29,-29 35,-15 C56,-1 58,34 39,47 C20,57 -20,57 -39,47 C-58,34 -56,-1 -35,-15 C-29,-29 -22,-50 0,-50 Z"
-            fill="url(#clayBody)" />
-      <ellipse cx="0" cy="12" rx="31" ry="26" fill="url(#clayBelly)" />
-      <!-- 捧腹无双双臂 -->
-      <path d="M-38,-7 C-51,6 -46,24 -21,24 C-14,24 -12,16 -18,11 C-26,9 -31,3 -31,-5 Z" fill="url(#clayBody)" />
-      <path d="M38,-7 C51,6 46,24 21,24 C14,24 12,16 18,11 C26,9 31,3 31,-5 Z" fill="url(#clayBody)" />
-      <ellipse cx="-17" cy="17" rx="8.5" ry="5.5" transform="rotate(10 -17 17)" fill="#5F5542" />
-      <ellipse cx="17" cy="17" rx="8.5" ry="5.5" transform="rotate(-10 17 17)" fill="#5F5542" />
-      <!-- 弯弯笑眼 + 狂笑大嘴 -->
-      <path d="M-20,-36 Q-12,-44 -5,-37 M5,-37 Q12,-44 20,-36" fill="none" stroke="#4D2C08" stroke-width="3.6" stroke-linecap="round" />
-      <path d="M-18,-29 Q0,-39 18,-29 C19,-13 11,-7 0,-7 C-11,-7 -19,-13 -18,-29 Z" fill="url(#mouthGrad)" />
-      <path d="M-14,-28 Q0,-35 14,-28 L12,-22 Q0,-26 -12,-22 Z" fill="#FFFDF5" />
-      <ellipse cx="0" cy="-12" rx="9" ry="4.2" fill="#DE5454" />
+      <!-- 支撑左腿 -->
+      <path d="M-16,38 Q-22,60 -16,78" fill="none" stroke="#EFA822" stroke-width="16" stroke-linecap="round" />
+      <ellipse cx="-16" cy="81" rx="17" ry="6.4" fill="url(#clayPaw)" />
+
+      <!-- 魔性高抬右踢腿 -->
+      <path d="M18,34 Q42,26 56,8" fill="none" stroke="#F4B428" stroke-width="15" stroke-linecap="round" />
+      <ellipse cx="60" cy="4" rx="15" ry="6.5" transform="rotate(-42 60 4)" fill="url(#clayPaw)" />
+
+      <!-- 略微后仰狂笑的软粘土梨形躯干 -->
+      <g transform="rotate(-8)">
+        <path d="M0,-68 C25,-68 32,-39 39,-20 C62,-2 64,42 42,57 C20,70 -22,70 -44,57 C-66,42 -62,-2 -39,-20 C-32,-39 -25,-68 0,-68 Z"
+              fill="url(#clayBody)" />
+        <!-- 奶油圆肚皮 -->
+        <ellipse cx="4" cy="16" rx="36" ry="31" fill="url(#clayBelly)" />
+
+        <!-- 左臂托腹狂笑 -->
+        <path d="M-40,-10 C-62,6 -56,34 -24,34 C-16,34 -14,22 -22,16 C-34,12 -38,2 -36,-8 Z" fill="url(#clayBody)" />
+        <ellipse cx="-18" cy="24" rx="11.5" ry="7.6" transform="rotate(14 -18 24)" fill="url(#clayPaw)" />
+
+        <!-- 右臂高举闪光黑糖珍珠奶茶 -->
+        <path d="M38,-14 Q62,-22 72,-42" fill="none" stroke="#FFD648" stroke-width="14.5" stroke-linecap="round" />
+        <circle cx="74" cy="-44" r="9.2" fill="url(#clayPaw)" />
+
+        <!-- 手持闪光黑糖珍珠奶茶 -->
+        <g transform="translate(82, -62) rotate(12)">
+          <!-- 闪光星芒 -->
+          <circle cx="0" cy="-2" r="28" fill="#FEF08A" opacity="0.28" />
+          <path d="M-24,-22 L-21,-15 L-14,-12 L-21,-9 L-24,-2 L-27,-9 L-34,-12 L-27,-15 Z" fill="#FFFDF0" />
+          <path d="M24,-18 L26,-13 L31,-11 L26,-9 L24,-4 L22,-9 L17,-11 L22,-13 Z" fill="#FFE45E" />
+          <!-- 粗吸管 -->
+          <line x1="4" y1="-10" x2="11" y2="-30" stroke="#F97316" stroke-width="5.5" stroke-linecap="round" />
+          <!-- 穹顶盖 -->
+          <path d="M-15,-9 A15,13 0 0 1 15,-9 Z" fill="#FFFDF8" fill-opacity="0.58" stroke="#FFFFFF" stroke-width="1.6" />
+          <!-- 奶茶杯体 -->
+          <polygon points="-15.5,-9 15.5,-9 11.5,20 -11.5,20" fill="url(#bobaCup)" stroke="#A3612B" stroke-width="1.2" />
+          <!-- 黑糖挂壁与黑糖珍珠 -->
+          <path d="M-9,-3 Q-4,6 -7,14 M5,-2 Q9,6 4,14" fill="none" stroke="#6E3514" stroke-width="2.4" stroke-linecap="round" opacity="0.48" />
+          <g fill="#2C1508">
+            <circle cx="-6" cy="15" r="2.8" />
+            <circle cx="0" cy="16" r="2.9" />
+            <circle cx="6" cy="15" r="2.8" />
+            <circle cx="-3" cy="10.5" r="2.6" />
+            <circle cx="3.5" cy="10.8" r="2.6" />
+          </g>
+          <ellipse cx="0" cy="-9" rx="16.5" ry="3.8" fill="#FFF7E6" />
+        </g>
+
+        <!-- 仰天弯弯狂笑眼与大笑白牙嘴（对应图一/图二） -->
+        <g transform="translate(4, -46) rotate(-10)">
+          <path d="M-22,-8 Q-12,-18 -4,-9" fill="none" stroke="#452408" stroke-width="4.2" stroke-linecap="round" />
+          <path d="M5,-9 Q14,-18 24,-8" fill="none" stroke="#452408" stroke-width="4.2" stroke-linecap="round" />
+          <path d="M-20,-1 Q2,-14 23,-1 C25,18 14,27 1,27 C-12,27 -22,18 -20,-1 Z" fill="url(#mouthGrad)" />
+          <path d="M-16,0 Q2,-9 19,0 L16,7 Q2,1 -13,7 Z" fill="#FFFDF5" />
+          <ellipse cx="1.5" cy="19.5" rx="10.5" ry="5" fill="#DF5656" />
+        </g>
+      </g>
     </g>
   </g>
 
-  <!-- 「唱」：飞出的金色音符声波（从主角向右横扫） -->
+  <!-- 「唱跳」音符波纹（从大笑奶蛙向右扩散） -->
   <g>
-    <path d="M248,188 Q276,174 282,202 Q278,230 250,236" fill="none" stroke="#FDE047" stroke-width="4" stroke-linecap="round" opacity="0.82" />
-    <path d="M268,176 Q304,162 312,198 Q308,234 272,244" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" opacity="0.65" />
+    <path d="M242,188 Q272,172 280,204 Q276,236 244,244" fill="none" stroke="#FFE45E" stroke-width="4.2" stroke-linecap="round" opacity="0.88" />
+    <path d="M266,174 Q304,158 312,200 Q306,242 268,254" fill="none" stroke="#F97316" stroke-width="3.2" stroke-linecap="round" opacity="0.68" />
     <!-- 矢量双音符 ♫ -->
-    <g transform="translate(278, 154) rotate(-12)" fill="#FEF08A" stroke="#B45309" stroke-width="1">
-      <ellipse cx="0" cy="14" rx="6" ry="4.5" />
-      <ellipse cx="16" cy="11" rx="6" ry="4.5" />
+    <g transform="translate(274, 152) rotate(-10)" fill="#FFF08A" stroke="#B45309" stroke-width="1.2">
+      <ellipse cx="0" cy="14" rx="6" ry="4.4" />
+      <ellipse cx="16" cy="11" rx="6" ry="4.4" />
       <path d="M5,14 L5,-6 L21,-10 L21,11 L18,11 L18,-5 L8,-2 L8,14 Z" />
     </g>
     <!-- 矢量单音符 ♪ -->
-    <g transform="translate(318, 224) rotate(10)" fill="#FDE047" stroke="#B45309" stroke-width="1">
+    <g transform="translate(324, 232) rotate(12)" fill="#FFE047" stroke="#B45309" stroke-width="1.2">
       <ellipse cx="0" cy="12" rx="5.5" ry="4" />
       <path d="M4,12 L4,-8 C12,-6 16,0 13,6 C12,1 9,-1 7,-1 L7,12 Z" />
     </g>
   </g>
 
-  <!-- 「Rap」：漫画张力发光 RAP! 弹幕字效 -->
-  <g transform="translate(334, 198) rotate(-8)">
-    <!-- 漫画爆发底光 -->
-    <polygon points="-44,-18 -20,-28 -4,-18 22,-30 34,-14 52,-18 42,2 54,18 30,16 14,28 -6,16 -32,24 -26,6 -48,0"
-             fill="#E11D48" opacity="0.86" />
-    <polygon points="-36,-12 -16,-20 -2,-12 18,-22 28,-10 42,-12 34,2 44,12 24,10 12,20 -4,10 -24,16 -18,4 -38,0"
-             fill="#FACC15" opacity="0.92" />
-    <text x="2" y="8" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-size="25" font-weight="900" fill="#1E1B4B" stroke="#FFFBEB" stroke-width="1.6">RAP!</text>
+  <!-- 隐约带感的金色 RAP! 节拍字效 -->
+  <g transform="translate(326, 188) rotate(-9)" opacity="0.92">
+    <polygon points="-38,-14 -16,-24 -2,-14 20,-24 30,-11 46,-14 37,2 47,15 26,13 12,24 -5,13 -28,20 -22,5 -42,0"
+             fill="#F97316" opacity="0.62" />
+    <polygon points="-32,-10 -13,-18 -1,-10 16,-18 24,-8 36,-10 29,2 37,11 20,9 10,17 -3,9 -21,14 -16,4 -33,0"
+             fill="#FDE047" opacity="0.88" />
+    <text x="1" y="7" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-size="22" font-weight="900" fill="#7C2D12" stroke="#FFFBEB" stroke-width="1.4">RAP!</text>
   </g>
 
-  <!-- 右侧高台：线条清晰、粘土质感立体的西格玛奶 / 奶龙 Boss + 小怪 -->
-  <g filter="url(#softShadow)">
-    <!-- Boss 暗紫战袍披风 -->
-    <path d="M484,148 C538,154 578,194 584,254 L468,254 Z" fill="#3B0764" opacity="0.92" />
-    <!-- 龙角 / 王冠尖角 -->
-    <path d="M472,118 C458,86 476,78 488,108 Z" fill="#FDE047" />
-    <path d="M524,118 C538,86 520,78 508,108 Z" fill="#FDE047" />
-    <!-- 西格玛奶龙 Boss 立体粘土躯干 -->
-    <path d="M498,102 C530,102 552,130 554,174 C556,220 534,254 498,254 C462,254 440,220 442,174 C444,130 466,102 498,102 Z"
-          fill="url(#sigmaBoss)" />
-    <!-- 胸口奶油金纹甲 -->
-    <ellipse cx="496" cy="196" rx="34" ry="32" fill="url(#clayBelly)" opacity="0.92" />
-    <text x="496" y="207" text-anchor="middle" font-family="Georgia, serif" font-size="30" font-weight="900" fill="#6D28D9">Σ</text>
-    <!-- 西格玛冷酷眉眼 + 棱角笑嘴 -->
-    <path d="M466,136 L488,144 M528,136 L506,144" stroke="#1E1B4B" stroke-width="4.5" stroke-linecap="round" />
-    <ellipse cx="478" cy="148" rx="8.5" ry="5" fill="#FEF08A" />
-    <circle cx="476" cy="148" r="3" fill="#4C1D95" />
-    <ellipse cx="516" cy="148" rx="8.5" ry="5" fill="#FEF08A" />
-    <circle cx="514" cy="148" r="3" fill="#4C1D95" />
-    <path d="M482,166 Q498,174 514,164" fill="none" stroke="#1E1B4B" stroke-width="3.6" stroke-linecap="round" />
-    <!-- Boss 血条 -->
-    <rect x="448" y="82" width="100" height="7" rx="3.5" fill="#0F172A" opacity="0.86" />
-    <rect x="450" y="84" width="76" height="3.2" rx="1.6" fill="#E879F9" />
-
-    <!-- 下层石阶小怪 1（有角粘土怪） -->
-    <g transform="translate(418, 294)">
-      <path d="M-10,-14 L-16,-24 L-4,-18 Z M10,-14 L16,-24 L4,-18 Z" fill="#FDE047" />
-      <circle cx="0" cy="0" r="17" fill="#7E22CE" />
-      <circle cx="-5" cy="-3" r="3" fill="#FEF08A" />
-      <circle cx="5" cy="-3" r="3" fill="#FEF08A" />
-    </g>
-    <!-- 下层石阶小怪 2（奶黄护卫） -->
-    <g transform="translate(546, 294)">
-      <circle cx="0" cy="0" r="17" fill="url(#clayBody)" />
-      <ellipse cx="0" cy="5" rx="10" ry="8" fill="url(#clayBelly)" />
-      <path d="M-7,-6 L-2,-3 M7,-6 L2,-3" stroke="#4D2C08" stroke-width="2.4" stroke-linecap="round" />
-      <circle cx="-4" cy="-1" r="2.2" fill="#4D2C08" />
-      <circle cx="4" cy="-1" r="2.2" fill="#4D2C08" />
-    </g>
-  </g>
-
-  <!-- 左上统一圆角半透明标题牌 -->
+  <!-- 左上统一圆角标题牌（严格对齐奶蛙系列安全边距 translate(28, 22)） -->
   <g transform="translate(28, 22)">
-    <rect width="234" height="58" rx="16" fill="#1E1036" fill-opacity="0.84" stroke="#F59E0B" stroke-opacity="0.72" stroke-width="2" />
+    <rect width="246" height="58" rx="16" fill="#2B160B" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.78" stroke-width="2" />
     <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">闯关吧奶蛙</text>
-    <text x="18" y="50" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">横版动作闯关 · 唱跳Rap无双</text>
+    <text x="18" y="50" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">横版甜品乱斗 · 唱跳Rap清关</text>
   </g>
 </svg>

@@ -1637,14 +1637,24 @@
     if (actualDmg <= 0) return;
 
     if (opts && !enemy.isChest && !hpTarget.dead) {
-      if (opts.thunderControl && !(hpTarget.thunderControlCooldown > 0)) {
-        hpTarget.thunderControlTimer = opts.thunderControl * (hpTarget.isBoss ? 0.5 : 1);
-        // Boss 的免控窗口包含麻痹时间，多道同帧落雷不会重复生效。
-        if (hpTarget.isBoss) hpTarget.thunderControlCooldown = 1.0;
-      }
-      if (opts.trailSlowFactor != null) {
-        hpTarget.cheeseTrailSlowFactor = opts.trailSlowFactor;
-        hpTarget.cheeseTrailSlowTimer = 0.6;
+      var slowImmune = !!(global.NaiwaEnemies && global.NaiwaEnemies.isEnemySlowImmune && global.NaiwaEnemies.isEnemySlowImmune(hpTarget));
+      if (!slowImmune) {
+        if (typeof opts.thunderSlowFactor === 'number' && isFinite(opts.thunderSlowFactor) &&
+            typeof opts.thunderSlowDuration === 'number' && isFinite(opts.thunderSlowDuration) &&
+            opts.thunderSlowDuration > 0) {
+          var thFactor = Math.max(0.1, Math.min(1, opts.thunderSlowFactor));
+          var hasThSlow = (hpTarget.thunderSlowTimer || 0) > 0 &&
+            typeof hpTarget.thunderSlowFactor === 'number' && isFinite(hpTarget.thunderSlowFactor);
+          hpTarget.thunderSlowFactor = hasThSlow ? Math.min(hpTarget.thunderSlowFactor, thFactor) : thFactor;
+          hpTarget.thunderSlowTimer = Math.max(hpTarget.thunderSlowTimer || 0, opts.thunderSlowDuration);
+        }
+        if (typeof opts.trailSlowFactor === 'number' && isFinite(opts.trailSlowFactor)) {
+          var trFactor = Math.max(0.1, Math.min(1, opts.trailSlowFactor));
+          var hasTrSlow = (hpTarget.cheeseTrailSlowTimer || 0) > 0 &&
+            typeof hpTarget.cheeseTrailSlowFactor === 'number' && isFinite(hpTarget.cheeseTrailSlowFactor);
+          hpTarget.cheeseTrailSlowFactor = hasTrSlow ? Math.min(hpTarget.cheeseTrailSlowFactor, trFactor) : trFactor;
+          hpTarget.cheeseTrailSlowTimer = Math.max(hpTarget.cheeseTrailSlowTimer || 0, 0.6);
+        }
       }
     }
 
@@ -2410,7 +2420,8 @@
               if (ldx * ldx + ldy * ldy <= lrr * lrr) {
                 dealDamage(ene, thCfg.damage, {
                   color: '#FEF08A',
-                  thunderControl: thCfg.controlDuration
+                  thunderSlowFactor: thCfg.thunderSlowFactor,
+                  thunderSlowDuration: thCfg.thunderSlowDuration
                 }, callbacks);
               }
             }

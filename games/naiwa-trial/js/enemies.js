@@ -2271,7 +2271,7 @@
       reflectPlayerDamage(enemy, enemy.cfg.reflect, enemy.x, enemy.y, false);
     }
 
-    if (slowRatio && slowRatio > 0) {
+    if (slowRatio && slowRatio > 0 && !isEnemySlowImmune(enemy)) {
       // Boss 受减速效果折半但依然有效，提升暴风雪拉扯手感
       var effSlow = enemy.isBoss ? Math.min(0.32, slowRatio * 0.55) : slowRatio;
       enemy.slowAmount = Math.max(enemy.slowAmount || 0, effSlow);
@@ -2386,6 +2386,7 @@
     hits.length = 0;
     boss.panicTimer = cfg.panicDuration;
     boss.panicReadyAt = now + cfg.panicCooldown;
+    clearEnemySlows(boss);
     var W = global.NaiwaWorld;
     if (W) W.spawnFloatingText(boss.x, boss.y - boss.radius, '⚡受惊狂暴', '#FB7185', true);
   }
@@ -3144,10 +3145,41 @@
     });
   }
 
+  function clearEnemySlows(enemy) {
+    if (!enemy) return;
+    enemy.slowTimer = 0;
+    enemy.slowAmount = 0;
+    enemy.cheeseTrailSlowTimer = 0;
+    enemy.cheeseTrailSlowFactor = 1;
+    enemy.thunderSlowTimer = 0;
+    enemy.thunderSlowFactor = 1;
+  }
+
+  function isEnemySlowImmune(enemy) {
+    if (!enemy || enemy.isAllyDounai) return false;
+    var cat = enemy.bossCategory;
+    var tid = enemy.typeId || enemy.kind;
+    // 大笑奶蛙全阶段（一/二/三阶段融合形态）、牛来、袋鼠、奶虫全阶段免疫减速
+    if (cat === 'final' || tid === 'naiwa') return true;
+    if (enemy.brotherId === 'niulai' || enemy.brotherId === 'daishu' || tid === 'niulai' || tid === 'daishu') return true;
+    if (cat === 'naichong' || tid === 'naichong' || enemy.isNaichongSegment) return true;
+    // 奶马加速冲刺阶段、奶鼠狂暴/加速阶段免疫减速
+    if (tid === 'horse' && ((enemy.horseSprintTimer || 0) > 0 || (enemy.sprintDrTimer || 0) > 0)) return true;
+    if (tid === 'rat' && ((enemy.panicTimer || 0) > 0 || (enemy.frenzyTimer || 0) > 0)) return true;
+    return false;
+  }
+
   function enemySlowFactor(enemy, slowResistance) {
-    var factor = enemy.slowTimer > 0 ? 1 - enemy.slowAmount * slowResistance : 1;
-    if (enemy.cheeseTrailSlowTimer > 0) factor = Math.min(factor, enemy.cheeseTrailSlowFactor);
-    if (enemy.thunderControlTimer > 0) factor = Math.min(factor, enemy.isBoss ? 0.35 : 0.1);
+    if (!enemy || isEnemySlowImmune(enemy)) return 1;
+    var resist = (typeof slowResistance === 'number' && Number.isFinite(slowResistance)) ? slowResistance : 1;
+    var slowAmt = (typeof enemy.slowAmount === 'number' && Number.isFinite(enemy.slowAmount)) ? enemy.slowAmount : 0;
+    var factor = (enemy.slowTimer || 0) > 0 ? Math.max(0.1, Math.min(1, 1 - slowAmt * resist)) : 1;
+    if ((enemy.cheeseTrailSlowTimer || 0) > 0 && typeof enemy.cheeseTrailSlowFactor === 'number' && Number.isFinite(enemy.cheeseTrailSlowFactor)) {
+      factor = Math.min(factor, Math.max(0.1, Math.min(1, enemy.cheeseTrailSlowFactor)));
+    }
+    if ((enemy.thunderSlowTimer || 0) > 0 && typeof enemy.thunderSlowFactor === 'number' && Number.isFinite(enemy.thunderSlowFactor)) {
+      factor = Math.min(factor, Math.max(0.1, Math.min(1, enemy.thunderSlowFactor)));
+    }
     return factor;
   }
 
@@ -3592,6 +3624,7 @@
           var sprintDurCfg = cfg.sprintBoostDuration || 2.5;
           boss.horseSprintTimer = sprintDurCfg;
           boss.sprintDrTimer = sprintDurCfg;
+          clearEnemySlows(boss);
           boss.sprintDamageReduction = cfg.sprintDamageReduction != null ? cfg.sprintDamageReduction : 0.60;
           boss.attackTimer = cfg.attackCooldown || 7.4;
           boss.headingInit = true;
@@ -7865,12 +7898,21 @@
       if (en.laughBurstTimer > 0) en.laughBurstTimer = Math.max(0, en.laughBurstTimer - dt);
       if ((en.sprintDrTimer || 0) > 0) en.sprintDrTimer = Math.max(0, en.sprintDrTimer - dt);
       if (en.sheepAbsorbFlashTimer > 0) en.sheepAbsorbFlashTimer = Math.max(0, en.sheepAbsorbFlashTimer - dt);
-      if (en.thunderControlTimer > 0) en.thunderControlTimer = Math.max(0, en.thunderControlTimer - dt);
-      if (en.thunderControlCooldown > 0) en.thunderControlCooldown = Math.max(0, en.thunderControlCooldown - dt);
-      if (en.cheeseTrailSlowTimer > 0) en.cheeseTrailSlowTimer = Math.max(0, en.cheeseTrailSlowTimer - dt);
-      if (en.slowTimer > 0) {
-        en.slowTimer = Math.max(0, en.slowTimer - dt);
-        if (en.slowTimer <= 0) en.slowAmount = 0;
+      if (isEnemySlowImmune(en)) {
+        clearEnemySlows(en);
+      } else {
+        if (en.thunderSlowTimer > 0) {
+          en.thunderSlowTimer = Math.max(0, en.thunderSlowTimer - dt);
+          if (en.thunderSlowTimer <= 0) en.thunderSlowFactor = 1;
+        }
+        if (en.cheeseTrailSlowTimer > 0) {
+          en.cheeseTrailSlowTimer = Math.max(0, en.cheeseTrailSlowTimer - dt);
+          if (en.cheeseTrailSlowTimer <= 0) en.cheeseTrailSlowFactor = 1;
+        }
+        if (en.slowTimer > 0) {
+          en.slowTimer = Math.max(0, en.slowTimer - dt);
+          if (en.slowTimer <= 0) en.slowAmount = 0;
+        }
       }
       var kbDecay = Math.pow(0.002, dt);
       en.kbVx *= kbDecay;
@@ -9015,6 +9057,7 @@
     reset: reset,
     update: update,
     damageEnemy: damageEnemy,
+    isEnemySlowImmune: isEnemySlowImmune,
     clearEnemyProjectiles: clearEnemyProjectiles,
     healAllyDounai: healAllyDounai,
     getAllyDounai: getAllyDounai,

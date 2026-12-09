@@ -2,166 +2,319 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#1e1024" />
-  <title>闯关吧奶蛙 · Naiwa Quest</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1a1026" />
+  <title>闯关吧奶蛙 · 甜品街机大乱斗</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app" class="quest-shell">
-    <div class="stage-frame">
-      <canvas id="gameCanvas" width="960" height="540" aria-label="闯关吧奶蛙横版动作"></canvas>
+    <div class="stage-frame" id="stageFrame">
+      <!-- 全屏自适应 960x540 逻辑画布（开局实时演示底图 + 局内战斗主画面） -->
+      <canvas id="gameCanvas" width="960" height="540" aria-label="闯关吧奶蛙 2.5D 横版清版动作画布"></canvas>
 
-      <!-- 顶部战斗 HUD -->
-      <header class="top-hud">
+      <!-- 局内顶部紧凑街机 HUD -->
+      <header class="top-hud hidden" id="topHud">
+        <!-- 左上：头像 + 血条 + Rap气槽/CD + 当前手持甜品武器卡槽 -->
         <div class="hud-left">
-          <a class="hud-pill" href="../../index.html">← 大厅</a>
-          <div class="hud-pill"><span id="hudStage">1关 奶村南天门</span></div>
-          <div class="hud-bars">
-            <div class="bar-row"><span>HP</span><div class="bar-track"><div class="bar-fill hp-fill" id="hudHpBar" style="width:100%"></div></div><strong id="hudHpText">300/300</strong></div>
-            <div class="bar-row"><span>MP</span><div class="bar-track"><div class="bar-fill mp-fill" id="hudMpBar" style="width:100%"></div></div><strong id="hudMpText">150/150</strong></div>
-            <div class="bar-row"><span>无双</span><div class="bar-track"><div class="bar-fill musou-fill" id="hudMusouBar" style="width:0%"></div></div><strong id="hudMusouText">0%</strong></div>
+          <div class="hud-left-top">
+            <a class="hud-pill hud-back-link" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+            <div class="hud-pill hud-stage-pill">
+              <span class="stage-dot" aria-hidden="true"></span>
+              <span id="hudStageName">1关 · 甜品商业街</span>
+            </div>
+          </div>
+
+          <div class="hud-player-strip">
+            <!-- 主角头像 + 血条 + Rap 气槽 -->
+            <div class="player-arcade-card" aria-label="主角状态">
+              <div class="hero-avatar" id="hudAvatar">
+                <canvas id="hudAvatarCanvas" width="48" height="48" aria-hidden="true"></canvas>
+                <span class="hero-avatar-fallback" aria-hidden="true">🐸</span>
+                <span class="rap-crown hidden" id="hudRapCrown" aria-hidden="true">🎙️</span>
+              </div>
+
+              <div class="hero-bars">
+                <div class="meter-row hp-row">
+                  <span class="meter-label">HP</span>
+                  <div class="meter-track hp-track">
+                    <div class="meter-delayed" id="hudHpDelayed" style="width:100%"></div>
+                    <div class="meter-fill hp-fill" id="hudHpBar" style="width:100%"></div>
+                  </div>
+                  <strong class="meter-val num-tabular" id="hudHpText">260/260</strong>
+                </div>
+
+                <div class="meter-row qi-row" id="hudQiRow">
+                  <span class="meter-label">RAP</span>
+                  <div class="meter-track qi-track">
+                    <div class="meter-fill qi-fill" id="hudQiBar" style="width:0%"></div>
+                  </div>
+                  <strong class="meter-val num-tabular" id="hudQiText">0%</strong>
+                  <span class="rap-cd-tag" id="hudRapCd">蓄力</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 当前手持甜品卡槽（图标 + 品质色框 + 剩余耐久） -->
+            <div class="dessert-slot rarity-bare" id="hudDessertSlot" aria-label="当前甜品武器">
+              <div class="dessert-icon-box" id="hudDessertIcon">🎵</div>
+              <div class="dessert-meta">
+                <div class="dessert-head">
+                  <strong class="dessert-name" id="hudDessertName">空手干唱</strong>
+                  <span class="dessert-tier-tag" id="hudDessertTier">默认</span>
+                </div>
+                <div class="dessert-dur-row">
+                  <div class="dessert-dur-track">
+                    <div class="dessert-dur-fill" id="hudDessertDurBar" style="width:100%"></div>
+                  </div>
+                  <span class="dessert-dur-text num-tabular" id="hudDessertDurText">∞</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Boss 多管彩色血条 -->
-        <div class="boss-hud hidden" id="bossHud">
-          <div class="boss-top">
-            <strong id="bossName">BOSS · 奶猪八戒</strong>
-            <span id="bossBarsLeft">×3</span>
+        <!-- 中上：关卡进度条 & 关底 Boss 大血条 -->
+        <div class="hud-center">
+          <div class="stage-progress-card" id="hudProgressWrap">
+            <div class="progress-head">
+              <span id="hudZoneLabel">战区 1 / 3</span>
+              <span id="hudRemainLabel">剩余敌军 0</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="hudStageProgressBar" style="width:0%"></div>
+              <span class="zone-pip" style="left:33.3%" aria-hidden="true"></span>
+              <span class="zone-pip" style="left:66.6%" aria-hidden="true"></span>
+              <span class="zone-pip boss-pip" style="left:98%" aria-hidden="true"></span>
+            </div>
           </div>
-          <div class="boss-track" id="bossTrack">
-            <div class="boss-under-fill" id="bossUnderFill"></div>
-            <div class="boss-cur-fill" id="bossCurFill"></div>
+
+          <div class="boss-hud hidden" id="bossHud" role="status" aria-live="polite">
+            <div class="boss-top">
+              <span class="boss-phase-tag" id="bossPhaseTag">BOSS</span>
+              <strong class="boss-name" id="bossName">汉堡奶蛙王</strong>
+              <span class="boss-hp-meta num-tabular" id="bossHpText">100%</span>
+            </div>
+            <div class="boss-track" id="bossTrack">
+              <div class="boss-under-fill" id="bossUnderFill" style="width:0%"></div>
+              <div class="boss-delayed-fill" id="bossDelayedFill" style="width:100%"></div>
+              <div class="boss-cur-fill" id="bossCurFill" style="width:100%"></div>
+              <div class="boss-phase-divider hidden" id="bossPhaseDivider" title="50% 血量进入二阶段"></div>
+            </div>
           </div>
         </div>
 
+        <!-- 右上：得分 + 连击 + 静音/暂停按钮 -->
         <div class="hud-right">
-          <div class="hud-pill"><span>🔥 灵魂</span><strong id="hudSouls">0</strong></div>
-          <button type="button" class="hud-pill" id="btnMute" title="静音">🔊</button>
-          <button type="button" class="hud-pill" id="btnPause" title="暂停">⏸</button>
+          <div class="score-combo-group">
+            <div class="hud-pill score-pill">
+              <span class="pill-k">SCORE</span>
+              <strong class="num-tabular" id="hudScore">0</strong>
+            </div>
+            <div class="hud-pill combo-mini-pill hidden" id="hudComboMini">
+              <strong class="num-tabular" id="hudComboMiniNum">0</strong>
+              <span>HIT</span>
+            </div>
+          </div>
+
+          <div class="hud-actions">
+            <button type="button" class="hud-icon-btn" id="btnMute" title="切换静音" aria-label="切换静音">🔊</button>
+            <button type="button" class="hud-icon-btn" id="btnPause" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
+          </div>
         </div>
       </header>
 
-      <!-- GO -> 推进提示 & 连击显示 -->
-      <div class="go-banner hidden" id="goBanner">GO ➔</div>
-      <div class="combo-badge hidden" id="comboBadge"><strong id="comboNum">0</strong><span>COMBO!</span></div>
-      <div class="musou-banner hidden" id="musouBanner">😂 捧腹无双 · 战神降临!</div>
+      <!-- 街机浮动提示：GO 推进 / 战区预警 / Rap 觉醒 / 连击大字 / 拾取提示 -->
+      <div class="go-banner hidden" id="goBanner" aria-hidden="true">GO ➔</div>
 
-      <!-- 桌面端技能快捷提示 -->
-      <div class="skill-bar hidden" id="desktopSkillBar">
-        <span><kbd>J</kbd> 三段连击</span>
-        <span><kbd>K</kbd> 二段跳</span>
-        <span><kbd>U</kbd> 🎤 唱·声波</span>
-        <span><kbd>I</kbd> 🤸 跳·铁山砸</span>
-        <span><kbd>O</kbd> 🎙️ Rap·嘴炮</span>
-        <span><kbd>H</kbd> 😂 捧腹无双</span>
-        <span><kbd>F</kbd> 法宝</span>
+      <div class="wave-banner hidden" id="waveBanner" role="status" aria-live="polite">
+        <span class="wave-badge" id="waveBannerBadge">ZONE 1</span>
+        <strong class="wave-title" id="waveBannerTitle">甜品街热身开打！</strong>
+        <span class="wave-sub" id="waveBannerSub">打碎补给箱拾取更强甜品武器</span>
       </div>
 
-      <!-- 移动端触控按键区（左下移动 + 右下扇形 唱/跳/Rap 3技能大按钮） -->
+      <div class="rap-banner hidden" id="rapBanner" aria-live="polite">
+        🎙️ RAP 大笑觉醒 · 甜品无限耐久 · 全属性暴走!
+      </div>
+
+      <div class="combo-badge hidden" id="comboBadge" aria-hidden="true">
+        <strong class="num-tabular" id="comboNum">0</strong>
+        <span id="comboLabel">COMBO!</span>
+      </div>
+
+      <div class="pickup-toast hidden" id="pickupToast" aria-hidden="true">
+        按 <kbd>Space</kbd> / <kbd>跃</kbd> 拾取 <strong id="pickupToastName">甜品</strong>
+      </div>
+
+      <!-- 桌面端底部紧凑键位条 -->
+      <div class="skill-bar hidden" id="desktopSkillBar" aria-hidden="true">
+        <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 2.5D走位</span>
+        <span><kbd>J</kbd> 🕺 跳·4段舞步</span>
+        <span><kbd>K</kbd> 🎤 唱·甜品技</span>
+        <span><kbd>L</kbd>/<kbd>U</kbd> 🎙️ Rap·觉醒</span>
+        <span><kbd>Space</kbd>/<kbd>I</kbd> 💨 跃·闪避/拾取</span>
+        <span><kbd>P</kbd> 暂停</span>
+      </div>
+
+      <!-- 手机触屏自适应控件：左下 360° 虚拟摇杆 + 右下 跳/唱/Rap/跃 四大按键 -->
       <div class="touch-controls hidden" id="touchControls">
-        <div class="touch-dpad">
-          <button type="button" class="t-dir" data-key="left">◀</button>
-          <button type="button" class="t-dir" data-key="right">▶</button>
+        <!-- 左下 360° 虚拟摇杆响应热区（手感对齐《奶蛙的试炼》） -->
+        <div id="joystickZone" class="joystick-zone" aria-hidden="true">
+          <div class="joystick-zone-hint">
+            <span class="joystick-ghost-ring"></span>
+            <span class="joystick-ghost-text">按住滑动移动</span>
+          </div>
         </div>
-        <div class="touch-fan-cluster">
-          <button type="button" class="t-act t-fan-u" data-key="skillU">🎤<small>唱 U</small></button>
-          <button type="button" class="t-act t-fan-i" data-key="skillI">🤸<small>跳 I</small></button>
-          <button type="button" class="t-act t-fan-o" data-key="skillO">🎙️<small>Rap O</small></button>
-          <button type="button" class="t-act t-sm t-fan-h" data-key="musou">😂<small>无双</small></button>
-          <button type="button" class="t-act t-sm t-fan-f" data-key="treasure">F<small>法宝</small></button>
-          <button type="button" class="t-act t-lg t-fan-jump" data-key="jump">跳</button>
-          <button type="button" class="t-act t-lg t-atk t-fan-atk" data-key="atk">攻</button>
+        <div id="touchJoystick" class="touch-joystick hidden" aria-hidden="true">
+          <div id="joystickBase" class="joystick-base">
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- 右下街机四键集群：跳（大圆普攻）、唱（甜品技）、Rap（觉醒）、跃（闪避/拾取） -->
+        <div class="touch-action-cluster" id="touchActionCluster">
+          <button type="button" class="t-btn t-btn-dance" id="btnTouchDance" data-action="dance" aria-label="跳 普攻连招">
+            <span class="t-btn-main">跳</span>
+            <small>舞步普攻</small>
+          </button>
+
+          <button type="button" class="t-btn t-btn-sing" id="btnTouchSing" data-action="sing" aria-label="唱 甜品技">
+            <span class="t-btn-ico" id="touchSingIcon">🎵</span>
+            <span class="t-btn-main">唱</span>
+            <small id="touchSingDur">甜品技</small>
+          </button>
+
+          <button type="button" class="t-btn t-btn-rap" id="btnTouchRap" data-action="rap" aria-label="Rap 觉醒大招">
+            <span class="t-btn-main">Rap</span>
+            <small id="touchRapBadge">0%</small>
+          </button>
+
+          <button type="button" class="t-btn t-btn-leap" id="btnTouchLeap" data-action="leap" aria-label="跃 闪避与拾取">
+            <span class="t-btn-main" id="touchLeapLabel">跃</span>
+            <small>闪避/拾取</small>
+          </button>
         </div>
       </div>
 
-      <!-- 大地图选关实景海报浮层 -->
-      <div class="modal-backdrop poster-modal" id="mapModal">
-        <div class="poster-top-bar">
-          <div class="badge">NAIWA JOURNEY TO THE WEST</div>
-          <h1>闯关吧奶蛙</h1>
-          <p class="desc">战力：<strong id="mapPower">0</strong> · 灵魂：<strong id="mapSouls">0</strong> 🔥 · 已通关：<strong id="mapCleared">0/5</strong></p>
+      <!-- 开局全屏透明海报浮层（上标题与3关选择卡片 + 中间透出实时演示画布 + 下开始与排行榜按钮） -->
+      <div class="modal-backdrop poster-modal" id="startModal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="poster-top-stack">
+          <div class="poster-top-bar">
+            <div class="arcade-badge">NAIWA STREET ARCADE · 2.5D 清版动作</div>
+            <h1 id="startTitle" class="game-title">闯关吧奶蛙</h1>
+            <p class="game-subtitle">🕺 跳出四段舞步 · 🎤 拾取六档甜品开唱 · 🎙️ 满气 Rap 大笑觉醒横扫甜品军团！</p>
+            <div class="best-strip">
+              <span>🏆 最高得分 <strong id="startBestScore" class="num-tabular">0</strong></span>
+              <span>⭐ 已通关 <strong id="startClearedCount" class="num-tabular">0 / 3</strong></span>
+            </div>
+          </div>
+
+          <!-- 3 关选择卡片 -->
+          <div class="stage-cards-grid" id="stageCards" role="radiogroup" aria-label="选择关卡">
+            <button type="button" class="stage-card active" data-stage="0" aria-checked="true">
+              <div class="stage-card-head">
+                <span class="stage-tag">STAGE 1</span>
+                <span class="stage-clear-mark" data-clear-mark="0">街区开演</span>
+              </div>
+              <strong class="stage-card-title">甜品商业街</strong>
+              <span class="stage-card-meta">小Boss 荷包蛋 · 关底 汉堡奶蛙王</span>
+            </button>
+
+            <button type="button" class="stage-card" data-stage="1" aria-checked="false">
+              <div class="stage-card-head">
+                <span class="stage-tag">STAGE 2</span>
+                <span class="stage-clear-mark" data-clear-mark="1">热浪甜潮</span>
+              </div>
+              <strong class="stage-card-title">热带甜品绿洲</strong>
+              <span class="stage-card-meta">双人组 牛角包+冰淇淋 · 关底 珍珠奶茶大王</span>
+            </button>
+
+            <button type="button" class="stage-card" data-stage="2" aria-checked="false">
+              <div class="stage-card-head">
+                <span class="stage-tag">STAGE 3</span>
+                <span class="stage-clear-mark" data-clear-mark="2">终极星域</span>
+              </div>
+              <strong class="stage-card-title">星际零食天空城</strong>
+              <span class="stage-card-meta">小Boss 爆米花 · 二阶段 宇航员奶蛙</span>
+            </button>
+          </div>
         </div>
 
+        <!-- 中部完全透出实时演示 Canvas -->
         <div class="poster-stage-window" aria-hidden="true"></div>
 
+        <!-- 下方开始与排行榜按钮 -->
         <div class="poster-bottom-dock">
-          <div class="stage-list" id="stageList"></div>
+          <div class="poster-controls-tip">
+            💻 <strong>WASD</strong> 走位 · <strong>J</strong> 跳 · <strong>K</strong> 唱 · <strong>L</strong> Rap · <strong>Space</strong> 跃/拾取
+            <span class="tip-sep">|</span>
+            📱 左下 360° 摇杆 + 右下四大街机键
+          </div>
           <div class="modal-actions">
-            <button type="button" class="btn-primary" id="btnStartStage">出征本关！</button>
-            <button type="button" class="btn-secondary" id="btnOpenBag">🎒 行囊强化</button>
-            <button type="button" class="btn-secondary" id="btnBoardMap">🏆 排行榜</button>
+            <button type="button" class="btn-primary btn-start" id="btnStartGame">🚀 开始闯关！</button>
+            <button type="button" class="btn-secondary" id="btnStartBoard">🏆 排行榜</button>
             <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
           </div>
         </div>
       </div>
 
-      <!-- 行囊与强化弹窗 -->
-      <div class="modal-backdrop hidden" id="bagModal">
-        <div class="modal-card bag-card">
-          <div class="badge">EQUIPMENT & SKILLS</div>
-          <h2>行囊与强化（灵魂：<strong id="bagSouls">0</strong> 🔥）</h2>
-          <div class="bag-slots" id="equippedSlots"></div>
-          <div class="bag-toolbar">
-            <button type="button" class="btn-primary btn-sm" id="btnEquipBest">⚡ 一键穿最强</button>
-            <button type="button" class="btn-secondary btn-sm" id="btnSalvageAll">♻️ 一键分解多余装</button>
-          </div>
-          <div class="bag-section-title">背包装备（点击装备 / 强化）</div>
-          <div class="bag-grid" id="bagGrid"></div>
-          <div class="bag-section-title">技能升级</div>
-          <div class="skill-upgrade-grid" id="skillUpgradeGrid"></div>
-          <div class="modal-actions" style="margin-top:12px;">
-            <button type="button" class="btn-primary" id="btnCloseBag">关闭返回</button>
-          </div>
-        </div>
-      </div>
-
       <!-- 暂停弹窗 -->
-      <div class="modal-backdrop hidden" id="pauseModal">
+      <div class="modal-backdrop hidden" id="pauseModal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
         <div class="modal-card compact-card">
-          <h2>打坐调息中</h2>
-          <p class="desc">奶蛙正在运气恢复真元…</p>
+          <div class="arcade-badge">PAUSED · 舞台中场休息</div>
+          <h2 id="pauseTitle">暂停中</h2>
+          <p class="desc" id="pauseSub">奶蛙正在整理甜品麦架，随时继续开跳！</p>
           <div class="modal-actions">
-            <button type="button" class="btn-primary" id="btnResume">继续闯关</button>
-            <button type="button" class="btn-secondary" id="btnRestartStage">重开本关</button>
-            <button type="button" class="btn-ghost" id="btnPauseMap">返回大地图</button>
+            <button type="button" class="btn-primary" id="btnResume">▶ 继续闯关</button>
+            <button type="button" class="btn-secondary" id="btnRestartStage">🔄 重开本关</button>
+            <button type="button" class="btn-secondary" id="btnPauseMute">🔊 音效：开</button>
+            <button type="button" class="btn-ghost" id="btnBackTitle">返回选关</button>
           </div>
         </div>
       </div>
 
-      <!-- 结算弹窗 -->
-      <div class="modal-backdrop hidden" id="endModal">
-        <div class="modal-card compact-card">
-          <div class="badge" id="endBadge">STAGE CLEAR!</div>
-          <h2 id="endTitle">通关成功！</h2>
-          <p class="desc" id="endSub">获得 Boss 宝箱与灵魂！</p>
-          <div class="loot-box hidden" id="endLootBox"></div>
-          <div class="metrics-grid">
-            <div class="metric"><span>巅峰评分</span><strong id="endScore">0</strong></div>
-            <div class="metric"><span>最高连击</span><strong id="endCombo">0</strong></div>
-            <div class="metric"><span>收获灵魂</span><strong id="endSouls">+0</strong></div>
-            <div class="metric"><span>通关评级</span><strong id="endGrade">S</strong></div>
+      <!-- 结算弹窗（通关 / 败北） -->
+      <div class="modal-backdrop hidden" id="endModal" role="dialog" aria-modal="true" aria-labelledby="endTitle">
+        <div class="modal-card compact-card end-card">
+          <div class="arcade-badge" id="endBadge">STAGE CLEAR!</div>
+          <div class="end-headline">
+            <div>
+              <h2 id="endTitle">通关成功！</h2>
+              <p class="desc" id="endSub">奶蛙摆出招牌招架姿势，全场魔性爆笑！</p>
+            </div>
+            <div class="grade-stamp" id="endGrade">S</div>
           </div>
+
+          <div class="metrics-grid">
+            <div class="metric"><span>本局得分</span><strong id="endScore" class="num-tabular">0</strong></div>
+            <div class="metric"><span>最高连击</span><strong id="endCombo" class="num-tabular">0</strong></div>
+            <div class="metric"><span>通关用时</span><strong id="endTime" class="num-tabular">00:00</strong></div>
+            <div class="metric"><span>当前关卡</span><strong id="endStageName">甜品商业街</strong></div>
+          </div>
+
           <div class="modal-actions">
-            <button type="button" class="btn-primary" id="btnEndPrimary">返回大地图</button>
+            <button type="button" class="btn-primary hidden" id="btnNextStage">➡ 挑战下一关</button>
+            <button type="button" class="btn-primary" id="btnReplayStage">🔄 再来一局</button>
             <button type="button" class="btn-secondary" id="btnBoardEnd">🏆 排行榜</button>
-            <a class="btn-ghost" href="../../index.html">大厅</a>
+            <button type="button" class="btn-ghost" id="btnEndTitle">返回选关</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 原生相对路径顺序加载 -->
-  <script src="../../shared/naiwa-sprites.js"></script>
+  <!-- 原生相对路径按序加载（严禁 type="module"） -->
   <script src="../../player-store.js"></script>
   <script src="js/config.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/items.js"></script>
-  <script src="js/player.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/stages.js"></script>
+  <script src="js/combat.js"></script>
   <script src="js/enemies.js"></script>
-  <script src="js/level.js"></script>
+  <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

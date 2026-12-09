@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 暖奶油天空蓝背景 -->
+    <radialGradient id="skyCreamBg" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#FFF9E6" />
+      <stop offset="48%" stop-color="#CFEFFF" />
+      <stop offset="100%" stop-color="#7BC8F6" />
+    </radialGradient>
+
+    <!-- 拼图画框木质奶油底座 -->
+    <linearGradient id="boardWood" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="100%" stop-color="#F2DFBA" />
+    </linearGradient>
+
+    <!-- 拼图内槽阴影背景 -->
+    <linearGradient id="slotWell" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#C8DFEE" />
+      <stop offset="100%" stop-color="#E8F4FC" />
+    </linearGradient>
+
+    <!-- 奶蛙软粘土身体渐变 -->
+    <radialGradient id="clayBody" cx="38%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFF4A3" />
+      <stop offset="46%" stop-color="#FFD447" />
+      <stop offset="84%" stop-color="#F2A41A" />
+      <stop offset="100%" stop-color="#CC750E" />
+    </radialGradient>
+
+    <radialGradient id="clayBelly" cx="46%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="65%" stop-color="#FFF0C4" />
+      <stop offset="100%" stop-color="#EED08B" />
+    </radialGradient>
+
+    <radialGradient id="mouthGrad" cx="50%" cy="60%" r="58%">
+      <stop offset="0%" stop-color="#B83232" />
+      <stop offset="62%" stop-color="#4F1217" />
+      <stop offset="100%" stop-color="#220608" />
+    </radialGradient>
+
+    <!-- 画框内部背景（草地晴空） -->
+    <linearGradient id="innerSceneBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9BE0FF" />
+      <stop offset="64%" stop-color="#D9F5FF" />
+      <stop offset="65%" stop-color="#8BD468" />
+      <stop offset="100%" stop-color="#5BAE42" />
+    </linearGradient>
+
+    <!-- 漂移碎片底色 -->
+    <linearGradient id="pieceBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B5EAFF" />
+      <stop offset="100%" stop-color="#69C4F7" />
+    </linearGradient>
+    <linearGradient id="pieceYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2A0" />
+      <stop offset="100%" stop-color="#F7BA2A" />
+    </linearGradient>
+    <linearGradient id="pieceGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A6E67A" />
+      <stop offset="100%" stop-color="#5DB844" />
+    </linearGradient>
+
+    <filter id="softClayShadow" x="-18%" y="-15%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#2A5880" flood-opacity="0.24" />
+    </filter>
+
+    <filter id="pieceShadow" x="-25%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="6" stdDeviation="4" flood-color="#1E4366" flood-opacity="0.28" />
+    </filter>
+
+    <!-- 半拼好区域裁切（左侧 + 中上已拼好，右下缺口） -->
+    <clipPath id="assembledClip">
+      <path d="M 224,84 H 416 V 162 C 405,162 405,176 416,176 V 208 H 352 C 352,194 336,194 336,208 H 304 V 248 C 292,248 292,264 304,264 V 284 H 224 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="640" height="360" fill="url(#skyCreamBg)" />
+
+  <!-- 柔软奶油云朵 -->
+  <g fill="#FFFFFF" opacity="0.72">
+    <ellipse cx="92" cy="296" rx="68" ry="26" />
+    <ellipse cx="142" cy="288" rx="44" ry="22" />
+    <ellipse cx="554" cy="74" rx="64" ry="24" />
+    <ellipse cx="596" cy="86" rx="42" ry="18" />
+    <ellipse cx="540" cy="316" rx="74" ry="24" />
+  </g>
+
+  <!-- 背景飘动风线与气流丝带 -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M 24,162 Q 112,138 188,162" stroke="#FFFFFF" stroke-width="5" opacity="0.65" />
+    <path d="M 44,186 Q 118,170 176,184" stroke="#74C4F5" stroke-width="3.5" opacity="0.55" />
+    <path d="M 466,118 Q 536,98 614,116" stroke="#FFFFFF" stroke-width="5" opacity="0.7" />
+    <path d="M 476,226 Q 542,208 618,224" stroke="#FFFFFF" stroke-width="4.5" opacity="0.65" />
+    <path d="M 454,254 Q 528,242 598,258" stroke="#F8C84A" stroke-width="3.5" opacity="0.6" />
+    <path d="M 42,256 Q 116,240 190,260" stroke="#FFFFFF" stroke-width="4" opacity="0.55" />
+  </g>
+
+  <!-- 中央：半拼好的大笑奶蛙拼图画框 -->
+  <g filter="url(#softClayShadow)">
+    <!-- 外画框 -->
+    <rect x="208" y="68" width="256" height="232" rx="22" fill="url(#boardWood)" stroke="#DFB977" stroke-width="4" />
+    <!-- 内拼图槽底 -->
+    <rect x="224" y="84" width="224" height="200" rx="12" fill="url(#slotWell)" stroke="#B7D2E6" stroke-width="2" />
+
+    <!-- 淡水印轮廓（右下空槽提示） -->
+    <g opacity="0.22">
+      <ellipse cx="336" cy="198" rx="64" ry="56" fill="#F2A41A" />
+      <ellipse cx="336" cy="212" rx="38" ry="32" fill="#FFF2B8" />
+    </g>
+
+    <!-- 已拼上的拼图画面（裁切出缺口效果） -->
+    <g clip-path="url(#assembledClip)">
+      <rect x="224" y="84" width="224" height="200" fill="url(#innerSceneBg)" />
+      <!-- 小太阳 -->
+      <circle cx="262" cy="116" r="18" fill="#FFE66D" />
+      <!-- 小云 -->
+      <ellipse cx="394" cy="112" rx="26" ry="11" fill="#FFFFFF" opacity="0.88" />
+
+      <!-- 居中大笑奶蛙（软粘土质感） -->
+      <g transform="translate(336, 194) scale(0.76)">
+        <ellipse cx="0" cy="96" rx="70" ry="20" fill="#367A2A" opacity="0.34" />
+        <ellipse cx="-32" cy="92" rx="21" ry="8.5" fill="#5A503E" />
+        <ellipse cx="32" cy="92" rx="21" ry="8.5" fill="#5A503E" />
+        <path d="M0,-90 C36,-90 48,-54 58,-28 C94,-4 98,58 66,80 C34,98 -34,98 -66,80 C-98,58 -94,-4 -58,-28 C-48,-54 -36,-90 0,-90 Z" fill="url(#clayBody)" />
+        <ellipse cx="0" cy="20" rx="50" ry="44" fill="url(#clayBelly)" />
+        <!-- 捂肚双臂 -->
+        <path d="M-62,-10 C-84,12 -76,40 -36,40 C-24,40 -20,26 -30,18 C-44,14 -50,4 -50,-8 Z" fill="url(#clayBody)" />
+        <path d="M62,-10 C84,12 76,40 36,40 C24,40 20,26 30,18 C44,14 50,4 50,-8 Z" fill="url(#clayBody)" />
+        <ellipse cx="-26" cy="28" rx="14" ry="9" transform="rotate(10 -26 28)" fill="#5F5542" />
+        <ellipse cx="26" cy="28" rx="14" ry="9" transform="rotate(-10 26 28)" fill="#5F5542" />
+        <!-- 笑眼 -->
+        <path d="M-34,-66 Q-20,-78 -8,-67" fill="none" stroke="#4D2C08" stroke-width="5.5" stroke-linecap="round" />
+        <path d="M8,-67 Q20,-78 34,-66" fill="none" stroke="#4D2C08" stroke-width="5.5" stroke-linecap="round" />
+        <!-- 大笑嘴巴 -->
+        <path d="M-30,-54 Q0,-70 30,-54 C32,-24 18,-12 0,-12 C-18,-12 -32,-24 -30,-54 Z" fill="url(#mouthGrad)" />
+        <path d="M-24,-53 Q0,-64 24,-53 L20,-43 Q0,-49 -20,-43 Z" fill="#FFFDF5" />
+        <ellipse cx="0" cy="-22" rx="15" ry="7" fill="#E05A5A" />
+      </g>
+    </g>
+
+    <!-- 拼图画框内部凹凸分割线 -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.72">
+      <!-- 竖线 1 -->
+      <path d="M 304,84 V 130 C 318,130 318,150 304,150 V 210 C 290,210 290,230 304,230 V 284" />
+      <!-- 竖线 2 -->
+      <path d="M 380,84 V 126 C 366,126 366,146 380,146 V 208" />
+      <!-- 横线 1 -->
+      <path d="M 224,150 H 256 C 256,136 276,136 276,150 H 336 C 336,164 356,164 356,150 H 416" />
+      <!-- 横线 2 -->
+      <path d="M 224,214 H 258 C 258,228 278,228 278,214 H 304" />
+    </g>
+
+    <!-- 右下缺口虚线槽位提示 -->
+    <g fill="none" stroke="#5A96C4" stroke-width="2.2" stroke-dasharray="5 5" opacity="0.75">
+      <path d="M 380,208 H 448 V 284 H 304 V 264 C 292,264 292,248 304,248 V 208 H 336 C 336,194 352,194 352,208 Z" />
+    </g>
+  </g>
+
+  <!-- 飘走的碎片 1（右上：带风线与奶黄耳朵纹理） -->
+  <g transform="translate(526, 152) rotate(14)" filter="url(#pieceShadow)">
+    <!-- 拖尾风线 -->
+    <line x1="-74" y1="-10" x2="-38" y2="-8" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.9" />
+    <line x1="-66" y1="8" x2="-36" y2="8" stroke="#FFE066" stroke-width="3" stroke-linecap="round" opacity="0.85" />
+    <!-- 凹凸拼图块 -->
+    <path d="M -28,-24 H -8 C -8,-38 8,-38 8,-24 H 28 V -6 C 42,-6 42,10 28,10 V 26 H 8 C 8,14 -8,14 -8,26 H -28 V 8 C -16,8 -16,-8 -28,-8 Z"
+          fill="url(#pieceYellow)" stroke="#FFFDF4" stroke-width="3" stroke-linejoin="round" />
+    <!-- 碎片上的小笑脸细节 -->
+    <circle cx="-4" cy="-2" r="10" fill="#FFF4C8" opacity="0.75" />
+    <path d="M -10,-6 Q -2,-12 6,-6" fill="none" stroke="#6E4110" stroke-width="2.5" stroke-linecap="round" />
+  </g>
+
+  <!-- 飘走的碎片 2（右下：绿色草地 + 鸭蹼角） -->
+  <g transform="translate(534, 266) rotate(-11)" filter="url(#pieceShadow)">
+    <line x1="-76" y1="0" x2="-40" y2="2" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" opacity="0.85" />
+    <line x1="-64" y1="14" x2="-38" y2="14" stroke="#7ED4F7" stroke-width="3" stroke-linecap="round" opacity="0.8" />
+    <path d="M -28,-22 H -8 C -8,-10 8,-10 8,-22 H 28 V -6 C 16,-6 16,10 28,10 V 24 H 8 C 8,36 -8,36 -8,24 H -28 V 8 C -40,8 -40,-8 -28,-8 Z"
+          fill="url(#pieceGreen)" stroke="#FFFDF4" stroke-width="3" stroke-linejoin="round" />
+    <ellipse cx="4" cy="4" rx="12" ry="6" fill="#5A503E" opacity="0.8" />
+  </g>
+
+  <!-- 飘走的碎片 3（左下：天空蓝碎片飞入） -->
+  <g transform="translate(116, 212) rotate(-16)" filter="url(#pieceShadow)">
+    <line x1="40" y1="-8" x2="72" y2="-10" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" opacity="0.85" />
+    <line x1="38" y1="10" x2="64" y2="10" stroke="#FFE066" stroke-width="3" stroke-linecap="round" opacity="0.8" />
+    <path d="M -26,-22 H -6 C -6,-34 10,-34 10,-22 H 26 V -6 C 38,-6 38,10 26,10 V 24 H 10 C 10,12 -6,12 -6,24 H -26 V 8 C -38,8 -38,-8 -26,-8 Z"
+          fill="url(#pieceBlue)" stroke="#FFFDF4" stroke-width="3" stroke-linejoin="round" />
+    <circle cx="4" cy="-2" r="8" fill="#FFE66D" />
+    <ellipse cx="-8" cy="10" rx="10" ry="4.5" fill="#FFFFFF" opacity="0.9" />
+  </g>
+
+  <!-- 闪光星星点缀 -->
+  <g fill="#FFE45E">
+    <path d="M 476,66 L 480,76 L 490,80 L 480,84 L 476,94 L 472,84 L 462,80 L 472,76 Z" />
+    <path d="M 182,118 L 185,125 L 192,128 L 185,131 L 182,138 L 179,131 L 172,128 L 179,125 Z" opacity="0.9" />
+    <circle cx="468" cy="304" r="5" fill="#FF7B54" />
+    <circle cx="176" cy="296" r="4.5" fill="#FFE45E" />
+  </g>
+
+  <!-- 左上统一圆角深底标题牌（留足安全边距） -->
+  <g transform="translate(26, 24)">
+    <rect width="234" height="58" rx="16" fill="#182B3A" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="2" />
+    <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">奶蛙急急拼</text>
+    <text x="18" y="50" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#BAE6FD">七关限时速拼 · 碎片狂飘挑战</text>
+  </g>
+</svg>

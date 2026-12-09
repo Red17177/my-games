@@ -1,541 +1,1558 @@
 (function (global) {
   'use strict';
 
-  var Cfg = global.NaiwaQuestConfig;
-  var Audio = global.NaiwaQuestAudio;
-  var Items = global.NaiwaQuestItems;
-  var Player = global.NaiwaQuestPlayer;
-  var LevelRun = global.NaiwaQuestLevel;
+  // =========================================================================
+  // 闯关吧奶蛙 · 2.5D 主循环、演示模式、操作响应、两拍胜利演出与排行榜
+  // 挂载: window.QuestGame
+  // =========================================================================
 
-  var FIXED_DT = 1 / 60;
-  var MIN_RENDER_INTERVAL_MS = 15.5;
-  var BOSS_COLORS = ['#ef4444', '#f97316', '#facc15', '#4ade80', '#38bdf8', '#c084fc', '#f472b6', '#ffffff'];
+  var LOGICAL_W = 960;
+  var LOGICAL_H = 540;
+  var RECORDS_KEY = 'naiwa_quest_records_v2';
+  var MIN_FRAME_MS = 1000 / 60.5;
 
-  function NaiwaQuestGame() {
-    this.canvas = document.getElementById('gameCanvas');
-    this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
-    this.save = Items.loadSave();
+  // 甜品元数据（兼容 HUD 展示与稀有度样式）
+  var DESSERT_META = {
+    bare_hum: { name: '清唱小调', tier: '空手', rarity: 'none', emoji: '🎵' },
+    ice_cream_cone: { name: '脆筒冰淇淋', tier: '白', rarity: 'white', emoji: '🍦' },
+    donut_ring: { name: '彩虹甜甜圈', tier: '绿', rarity: 'green', emoji: '🍩' },
+    croissant_wave: { name: '黄金牛角包', tier: '蓝', rarity: 'blue', emoji: '🥐' },
+    burger_bass: { name: '重低音汉堡', tier: '紫', rarity: 'purple', emoji: '🍔' },
+    boba_chord: { name: '黑糖珍珠茶', tier: '金', rarity: 'gold', emoji: '🧋' },
+    popcorn_symphony: { name: '交响爆米花', tier: '彩', rarity: 'rainbow', emoji: '🍿' }
+  };
 
-    this.state = 'map'; // map | playing | paused | ended
-    this.selectedStageIdx = Math.min(Cfg.STAGES.length - 1, this.save.maxStageCleared);
-    this.player = new Player(Items.computePlayerStats(this.save), this.save.skillLevels);
-    this.level = new LevelRun(this.selectedStageIdx);
+  // 内置 3 大关完整战区配置（若 window.QuestStages 提供同名配置则自动合并）
+  var BUILTIN_STAGES = [
+    {
+      index: 0,
+      name: '第1关 · 甜品商业街',
+      shortName: '1关·甜品商业街',
+      length: 2640,
+      demoMobs: ['banana_naiwa', 'cheese_naiwa', 'cactus_naiwa'],
+      zones: [
+        {
+          lockX: 0,
+          triggerX: 0,
+          mobs: [
+            { id: 'banana_naiwa', x: 640, y: 340 },
+            { id: 'banana_naiwa', x: 760, y: 420 },
+            { id: 'cheese_naiwa', x: 835, y: 382 },
+            { id: 'banana_naiwa', x: 890, y: 326 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 420, y: 325, drop: 'ice_cream_cone' },
+            { type: 'drink_barrel', x: 700, y: 458, drop: 'donut_ring' }
+          ]
+        },
+        {
+          lockX: 840,
+          triggerX: 980,
+          alertTitle: '小 BOSS · 荷包蛋奶蛙！',
+          alertSub: '小心滚烫蛋黄毒池与油锅滑撞',
+          mobs: [
+            { id: 'fried_egg_boss', x: 1620, y: 384 },
+            { id: 'banana_naiwa', x: 1520, y: 328 },
+            { id: 'cactus_naiwa', x: 1690, y: 448 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 1120, y: 332, drop: 'croissant_wave' },
+            { type: 'vending_cart', x: 1460, y: 462, drop: 'heal' }
+          ]
+        },
+        {
+          lockX: 1680,
+          triggerX: 1820,
+          isBossZone: true,
+          alertTitle: '关底 BOSS · 汉堡奶蛙王！',
+          alertSub: '起跳震地波可用跳跃完美躲避！',
+          mobs: [
+            { id: 'burger_boss', x: 2430, y: 392 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 1940, y: 322, drop: 'burger_bass' },
+            { type: 'drink_barrel', x: 2150, y: 468, drop: 'heal' }
+          ]
+        }
+      ]
+    },
+    {
+      index: 1,
+      name: '第2关 · 热带甜品绿洲',
+      shortName: '2关·热带绿洲',
+      length: 2700,
+      demoMobs: ['sushi_naiwa', 'donut_naiwa', 'cactus_naiwa'],
+      zones: [
+        {
+          lockX: 0,
+          triggerX: 0,
+          mobs: [
+            { id: 'cactus_naiwa', x: 640, y: 334 },
+            { id: 'sushi_naiwa', x: 740, y: 422 },
+            { id: 'donut_naiwa', x: 830, y: 382 },
+            { id: 'sushi_naiwa', x: 895, y: 336 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 430, y: 336, drop: 'donut_ring' },
+            { type: 'drink_barrel', x: 720, y: 460, drop: 'croissant_wave' }
+          ]
+        },
+        {
+          lockX: 870,
+          triggerX: 1010,
+          alertTitle: '双人小 BOSS · 牛角包 & 冰淇淋！',
+          alertSub: '先拉纵深躲开旋风斩与冰霜减速',
+          mobs: [
+            { id: 'croissant_boss', x: 1600, y: 350 },
+            { id: 'ice_cream_boss', x: 1680, y: 436 },
+            { id: 'sushi_naiwa', x: 1520, y: 446 }
+          ],
+          props: [
+            { type: 'vending_cart', x: 1150, y: 324, drop: 'boba_chord' },
+            { type: 'drink_barrel', x: 1470, y: 466, drop: 'heal' }
+          ]
+        },
+        {
+          lockX: 1740,
+          triggerX: 1880,
+          isBossZone: true,
+          alertTitle: '关底 BOSS · 珍珠奶茶大王！',
+          alertSub: '绕开奶茶漩涡与吸管连射珍珠！',
+          mobs: [
+            { id: 'boba_boss', x: 2490, y: 392 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 1990, y: 324, drop: 'boba_chord' },
+            { type: 'drink_barrel', x: 2210, y: 466, drop: 'heal' }
+          ]
+        }
+      ]
+    },
+    {
+      index: 2,
+      name: '第3关 · 星际零食天空城',
+      shortName: '3关·星际天空城',
+      length: 2760,
+      demoMobs: ['rage_naiwa', 'donut_naiwa', 'cheese_naiwa'],
+      zones: [
+        {
+          lockX: 0,
+          triggerX: 0,
+          mobs: [
+            { id: 'donut_naiwa', x: 630, y: 332 },
+            { id: 'rage_naiwa', x: 730, y: 418 },
+            { id: 'cheese_naiwa', x: 820, y: 378 },
+            { id: 'rage_naiwa', x: 890, y: 332 },
+            { id: 'sushi_naiwa', x: 910, y: 446 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 420, y: 330, drop: 'croissant_wave' },
+            { type: 'vending_cart', x: 700, y: 462, drop: 'boba_chord' }
+          ]
+        },
+        {
+          lockX: 900,
+          triggerX: 1040,
+          alertTitle: '小 BOSS · 爆米花轰炸蛙！',
+          alertSub: '全屏红圈延时轰炸，灵活走位闪避！',
+          mobs: [
+            { id: 'popcorn_boss', x: 1660, y: 390 },
+            { id: 'rage_naiwa', x: 1550, y: 336 },
+            { id: 'cheese_naiwa', x: 1710, y: 448 }
+          ],
+          props: [
+            { type: 'snack_crate', x: 1180, y: 326, drop: 'popcorn_symphony' },
+            { type: 'drink_barrel', x: 1500, y: 466, drop: 'heal' }
+          ]
+        },
+        {
+          lockX: 1800,
+          triggerX: 1940,
+          isBossZone: true,
+          alertTitle: '终极 BOSS · 宇航员奶蛙！',
+          alertSub: '半血切入失重紫金二阶段，召唤陨石雨！',
+          mobs: [
+            { id: 'astronaut_boss', x: 2540, y: 390 }
+          ],
+          props: [
+            { type: 'vending_cart', x: 2040, y: 322, drop: 'popcorn_symphony' },
+            { type: 'drink_barrel', x: 2260, y: 468, drop: 'heal' }
+          ]
+        }
+      ]
+    }
+  ];
 
-    this.keys = Object.create(null);
-    this.prevKeys = Object.create(null);
-    this.touchKeys = Object.create(null);
+  // =========================================================================
+  // DOM 缓存与运行时状态
+  // =========================================================================
+  var canvas = null;
+  var ctx = null;
+  var dom = {};
 
-    this.dpr = 1;
-    this.timeSec = 0;
-    this.hudTimer = 0;
-    this.rafId = 0;
-    this.lastFrameMs = 0;
-    this.lastRenderMs = 0;
-    this.accumulator = 0;
-    this.pagePaused = false;
-    this._boundLoop = this.loop.bind(this);
+  var mode = 'demo'; // 'demo' | 'playing' | 'paused' | 'victory' | 'gameover'
+  var selectedStageIdx = 0;
+  var state = null;
+  var currentStageDef = null;
+  var activeZoneIdx = 0;
+  var zoneCleared = false;
+  var stageElapsed = 0;
+  var dessertsUsed = 0;
+  var alertTimer = 0;
+  var rapBeatTimer = 0;
+  var rapBeatStep = 0;
+  var hudPortraitTick = 0;
+  var lastHudWeaponId = '';
+  var delayedHpPct = 100;
+  var delayedBossPct = 100;
+  var isTouchMode = false;
 
-    this.cacheDom();
-    this.bindEvents();
-    this.resize();
-    this.refreshMapUi();
-    this.syncModals();
-    this.rafId = requestAnimationFrame(this._boundLoop);
+  // PC 键盘与触控输入状态
+  var keys = {};
+  var joy = { active: false, pointerId: null, originX: 0, originY: 0, axisX: 0, axisY: 0 };
+
+  // RAF 循环控制
+  var rafId = 0;
+  var lastFrameMs = 0;
+  var lastRenderMs = 0;
+  var demoAiTimer = 0;
+  var demoMoveX = 1;
+  var demoMoveY = 0;
+
+  function $(id) {
+    return typeof document !== 'undefined' ? document.getElementById(id) : null;
   }
 
-  NaiwaQuestGame.prototype.cacheDom = function () {
-    var $ = function (id) { return document.getElementById(id); };
-    this.dom = {
-      hudStage: $('hudStage'),
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function callAudio(name, args) {
+    var aud = global.QuestAudio;
+    if (!aud || typeof aud[name] !== 'function') return;
+    try {
+      aud[name].apply(aud, args || []);
+    } catch (e) {}
+  }
+
+  function getStageDef(idx) {
+    var i = clamp(idx || 0, 0, BUILTIN_STAGES.length - 1);
+    var base = BUILTIN_STAGES[i];
+    if (global.QuestStages && typeof global.QuestStages.getStage === 'function') {
+      try {
+        var ext = global.QuestStages.getStage(i);
+        if (ext && Array.isArray(ext.zones) && ext.zones.length > 0) {
+          return ext;
+        }
+      } catch (e) {}
+    }
+    return base;
+  }
+
+  // =========================================================================
+  // 本地战绩存储（键名 naiwa_quest_records_v2）与排行榜对接
+  // =========================================================================
+  function loadRecords() {
+    var def = { bestScore: 0, bestCombo: 0, clearedStages: [false, false, false], stageScores: [0, 0, 0] };
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(RECORDS_KEY);
+      if (!raw) return def;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return def;
+      return {
+        bestScore: Number(parsed.bestScore) || 0,
+        bestCombo: Number(parsed.bestCombo) || 0,
+        clearedStages: Array.isArray(parsed.clearedStages) ? [!!parsed.clearedStages[0], !!parsed.clearedStages[1], !!parsed.clearedStages[2]] : [false, false, false],
+        stageScores: Array.isArray(parsed.stageScores) ? [Number(parsed.stageScores[0]) || 0, Number(parsed.stageScores[1]) || 0, Number(parsed.stageScores[2]) || 0] : [0, 0, 0]
+      };
+    } catch (e) {
+      return def;
+    }
+  }
+
+  function saveRecords(rec) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(RECORDS_KEY, JSON.stringify(rec));
+      }
+    } catch (e) {}
+  }
+
+  function refreshStartRecordsUI() {
+    var rec = loadRecords();
+    if (dom.startBestScore) dom.startBestScore.textContent = String(rec.bestScore);
+    if (dom.startBestCombo) dom.startBestCombo.textContent = String(rec.bestCombo);
+    var clearedCount = (rec.clearedStages[0] ? 1 : 0) + (rec.clearedStages[1] ? 1 : 0) + (rec.clearedStages[2] ? 1 : 0);
+    if (dom.startClearedCount) dom.startClearedCount.textContent = clearedCount + '/3';
+
+    if (typeof document !== 'undefined') {
+      for (var i = 0; i < 3; i++) {
+        var el = document.querySelector('[data-stage-status="' + i + '"]');
+        if (el) {
+          el.textContent = rec.clearedStages[i] ? '已通关 ★' : '可挑战';
+          if (rec.clearedStages[i]) el.classList.add('cleared');
+          else el.classList.remove('cleared');
+        }
+      }
+    }
+  }
+
+  function formatTime(sec) {
+    var s = Math.max(0, Math.floor(sec || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  // =========================================================================
+  // 画布 DPR 适配（移动端上限 1.5，桌面端上限 2）
+  // =========================================================================
+  function resizeCanvas() {
+    if (!canvas) return;
+    var dpr = Math.min(global.devicePixelRatio || 1, isTouchMode ? 1.5 : 2);
+    var targetW = Math.round(LOGICAL_W * dpr);
+    var targetH = Math.round(LOGICAL_H * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    if (ctx) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  // =========================================================================
+  // 战区、零食箱、甜品掉落与拾取系统
+  // =========================================================================
+  function spawnZoneContent(zoneIndex) {
+    var zone = currentStageDef.zones[zoneIndex];
+    if (!zone) return;
+    var Enemies = global.QuestEnemies;
+
+    state.lockMinX = zone.lockX;
+    state.lockMaxX = zone.lockX + LOGICAL_W;
+    activeZoneIdx = zoneIndex;
+    zoneCleared = false;
+    state.showGoCue = false;
+
+    if (Enemies && Array.isArray(zone.mobs)) {
+      for (var i = 0; i < zone.mobs.length; i++) {
+        var m = zone.mobs[i];
+        var e = Enemies.createEnemy(m.id, {
+          x: m.x,
+          y: m.y,
+          stageIndex: selectedStageIdx
+        });
+        state.enemies.push(e);
+      }
+    }
+
+    if (Array.isArray(zone.props)) {
+      for (var j = 0; j < zone.props.length; j++) {
+        var pr = zone.props[j];
+        state.props.push({
+          id: 'prop_' + zoneIndex + '_' + j + '_' + Math.random().toString(36).slice(2, 6),
+          type: pr.type || 'snack_crate',
+          x: pr.x,
+          y: pr.y,
+          hp: 40,
+          maxHp: 40,
+          radius: 26,
+          hitFlash: 0,
+          hitCooldown: 0,
+          drop: pr.drop || 'ice_cream_cone',
+          broken: false
+        });
+      }
+    }
+
+    if (zone.alertTitle && mode === 'playing') {
+      showAlertBanner(zone.isBossZone ? 'BOSS' : 'WARNING', zone.alertTitle, zone.alertSub || '');
+      callAudio('playBossWarning');
+    }
+    updateZonePipsUI();
+  }
+
+  function spawnDropItem(x, y, dropId) {
+    if (!state || !state.items) return;
+    var isHeal = (dropId === 'heal');
+    var meta = DESSERT_META[dropId] || DESSERT_META.ice_cream_cone;
+    state.items.push({
+      id: 'item_' + Math.random().toString(36).slice(2, 8),
+      kind: isHeal ? 'heal' : 'dessert',
+      dessertId: isHeal ? null : (DESSERT_META[dropId] ? dropId : 'ice_cream_cone'),
+      label: isHeal ? '回血牛奶' : meta.name,
+      x: clamp(x, state.lockMinX + 42, state.lockMaxX - 42),
+      y: clamp(y, state.laneMinY + 10, state.laneMaxY - 10),
+      z: 18,
+      vz: 260,
+      phase: Math.random() * 6.28,
+      collected: false
+    });
+  }
+
+  function smashProp(prop) {
+    if (!prop || prop.broken) return;
+    prop.broken = true;
+    callAudio('playCrateSmash');
+    if (global.QuestCombat) {
+      global.QuestCombat.triggerShake(state, 4, 0.12);
+      for (var d = 0; d < 8; d++) {
+        global.QuestCombat.addEffect(state, {
+          type: 'crate_debris',
+          x: prop.x,
+          y: prop.y,
+          z: 16,
+          vx: (Math.random() - 0.5) * 220,
+          vy: -120 - Math.random() * 140,
+          spin: (Math.random() - 0.5) * 16,
+          color: d % 2 === 0 ? '#E0A450' : '#FFE082',
+          life: 0.45,
+          maxLife: 0.45
+        });
+      }
+    }
+    spawnDropItem(prop.x, prop.y, prop.drop);
+  }
+
+  function updatePropsAndItems(dt) {
+    var Combat = global.QuestCombat;
+    var p = state.player;
+    var gravity = Combat ? Combat.DEFAULTS.GRAVITY : 1680;
+
+    // 1. 零食箱受击检测（主角舞步、俯冲落地、我方弹幕均可砸碎箱子）
+    for (var i = 0; i < state.props.length; i++) {
+      var prop = state.props[i];
+      if (!prop || prop.broken) continue;
+      if (prop.hitFlash > 0) prop.hitFlash = Math.max(0, prop.hitFlash - dt);
+      if (prop.hitCooldown > 0) prop.hitCooldown = Math.max(0, prop.hitCooldown - dt);
+
+      // 近战舞步判定
+      if (p && !p.dead && p.action === 'dance' && prop.hitCooldown <= 0) {
+        var dx = (prop.x - p.x) * p.facing;
+        if (dx >= -26 && dx <= 108 && Math.abs(prop.y - p.y) <= 46) {
+          prop.hp -= 24;
+          prop.hitFlash = 0.18;
+          prop.hitCooldown = 0.22;
+          if (Combat) Combat.addFloatText(state, prop.x, prop.y, 44, '砸!', '#FFE082', 0.95);
+          if (prop.hp <= 0) smashProp(prop);
+          continue;
+        }
+      }
+
+      // 玩家弹幕砸箱
+      for (var j = 0; j < state.projectiles.length; j++) {
+        var pr = state.projectiles[j];
+        if (!pr || pr.owner !== 'player') continue;
+        if (Math.abs(pr.x - prop.x) <= (pr.radius || 20) + prop.radius && Math.abs(pr.y - prop.y) <= 42) {
+          prop.hp -= 26;
+          prop.hitFlash = 0.16;
+          if (!pr.pierce) pr.life = 0;
+          if (prop.hp <= 0) {
+            smashProp(prop);
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. 掉落物弹跳物理 & 自动回血/空手自动拾取
+    for (var k = state.items.length - 1; k >= 0; k--) {
+      var it = state.items[k];
+      if (!it || it.collected) {
+        state.items.splice(k, 1);
+        continue;
+      }
+      if (it.z > 0 || it.vz !== 0) {
+        it.vz -= gravity * dt;
+        it.z += it.vz * dt;
+        if (it.z <= 0) {
+          it.z = 0;
+          it.vz = Math.abs(it.vz) > 120 ? -it.vz * 0.32 : 0;
+        }
+      }
+
+      if (p && !p.dead && it.z <= 12) {
+        var distX = Math.abs(p.x - it.x);
+        var distY = Math.abs(p.y - it.y);
+        if (it.kind === 'heal' && distX <= 46 && distY <= 34) {
+          it.collected = true;
+          var healAmt = Math.min(p.maxHp - p.hp, 78);
+          p.hp = Math.min(p.maxHp, p.hp + 78);
+          if (Combat) Combat.addFloatText(state, p.x, p.y, 82, '+' + (healAmt || 78) + ' HP 🥛', '#4ADE80', 1.2);
+          if (mode === 'playing') callAudio('playHeal');
+        } else if (it.kind === 'dessert' && p.weaponId === 'bare_hum' && distX <= 42 && distY <= 30) {
+          // 空手时路过甜品自动装备，丝滑零门槛！
+          pickupDessertItem(it);
+        }
+      }
+    }
+  }
+
+  function findNearbyDessertItem() {
+    if (!state || !state.player || !state.items) return null;
+    var p = state.player;
+    var best = null;
+    var bestD = 9999;
+    for (var i = 0; i < state.items.length; i++) {
+      var it = state.items[i];
+      if (!it || it.collected || it.kind !== 'dessert') continue;
+      var dx = Math.abs(p.x - it.x);
+      var dy = Math.abs(p.y - it.y);
+      if (dx <= 78 && dy <= 48) {
+        var d = dx + dy * 1.5;
+        if (d < bestD) {
+          bestD = d;
+          best = it;
+        }
+      }
+    }
+    return best;
+  }
+
+  function pickupDessertItem(item) {
+    if (!item || item.collected || !state || !state.player) return false;
+    var p = state.player;
+    var Combat = global.QuestCombat;
+    var prevWeapon = p.weaponId;
+    var prevDur = p.weaponDurability;
+
+    item.collected = true;
+    if (Combat) Combat.equipWeapon(p, item.dessertId, state);
+
+    // 若原本手里已有未耗尽的其他甜品，则换下留在地上方便随时切换
+    if (prevWeapon && prevWeapon !== 'bare_hum' && prevWeapon !== item.dessertId && prevDur > 0) {
+      var swapped = DESSERT_META[prevWeapon] || DESSERT_META.ice_cream_cone;
+      state.items.push({
+        id: 'swap_' + Math.random().toString(36).slice(2, 8),
+        kind: 'dessert',
+        dessertId: prevWeapon,
+        label: swapped.name,
+        x: clamp(p.x - p.facing * 28, state.lockMinX + 42, state.lockMaxX - 42),
+        y: clamp(p.y + 8, state.laneMinY + 10, state.laneMaxY - 10),
+        z: 10,
+        vz: 160,
+        phase: 0,
+        collected: false
+      });
+    }
+    if (mode === 'playing') {
+      var meta = DESSERT_META[item.dessertId] || {};
+      callAudio('playPickup', [meta.rarity || 'white']);
+    }
+    return true;
+  }
+
+  function tryPickupOrSwap() {
+    var near = findNearbyDessertItem();
+    if (!near) return false;
+    return pickupDessertItem(near);
+  }
+
+  // =========================================================================
+  // 战斗操作统一封装（PC & 触屏共用）
+  // =========================================================================
+  function doDance() {
+    if (mode !== 'playing' || !state || state.victoryMode) return;
+    if (global.QuestCombat) {
+      var ok = global.QuestCombat.triggerDance(state);
+      if (ok) callAudio('playDanceSwing', [state.player.comboStep || 1]);
+    }
+  }
+
+  function doSing() {
+    if (mode !== 'playing' || !state || state.victoryMode) return;
+    if (global.QuestCombat) {
+      var prevW = state.player.weaponId;
+      var ok = global.QuestCombat.triggerSing(state);
+      if (ok && prevW && prevW !== 'bare_hum') {
+        dessertsUsed += 1;
+      }
+    }
+  }
+
+  function doRap() {
+    if (mode !== 'playing' || !state || state.victoryMode) return;
+    if (global.QuestCombat) {
+      var ok = global.QuestCombat.triggerRap(state);
+      if (ok) {
+        rapBeatTimer = 0.25;
+        rapBeatStep = 0;
+        callAudio('playRapActivate');
+      }
+    }
+  }
+
+  function doJump(allowPickupFirst) {
+    if (mode !== 'playing' || !state || state.victoryMode) return;
+    if (allowPickupFirst && tryPickupOrSwap()) return;
+    if (global.QuestCombat) {
+      global.QuestCombat.triggerJump(state);
+    }
+  }
+
+  // =========================================================================
+  // 通关两拍胜利演出（0.6s 慢动作定格 -> 0.85s 马步招架 -> 1.8s 狂笑彩带 -> 结算卡）
+  // =========================================================================
+  function spawnVictoryConfetti() {
+    var colors = ['#FFE045', '#FF6B9D', '#38BDF8', '#4ADE80', '#C084FC', '#FB923C', '#FFFFFF'];
+    state.confetti = [];
+    for (var i = 0; i < 96; i++) {
+      state.confetti.push({
+        x: Math.random() * LOGICAL_W,
+        y: -20 - Math.random() * 240,
+        vx: (Math.random() - 0.5) * 140,
+        vy: 110 + Math.random() * 190,
+        w: 6 + Math.random() * 7,
+        h: 4 + Math.random() * 5,
+        rot: Math.random() * 6.28,
+        vrot: (Math.random() - 0.5) * 12,
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  function startVictorySequence() {
+    if (!state || state.victoryMode) return;
+    mode = 'victory';
+    state.victoryMode = true;
+    state.victoryBeat = 'slowmo';
+    state.victoryTimer = 0;
+    state.victoryLaughPhase = 0;
+    state.showGoCue = false;
+    state.confetti = [];
+
+    // 清屏敌弹、敌方地面危险区与残余小怪
+    state.projectiles = [];
+    state.hazards = [];
+    for (var i = 0; i < state.enemies.length; i++) {
+      var e = state.enemies[i];
+      if (e && !e.dead && !e.isBoss) {
+        e.hp = 0;
+        e.dead = true;
+        e.deathTimer = 0;
+      }
+    }
+    if (global.QuestCombat) {
+      global.QuestCombat.triggerShake(state, 11, 0.32);
+    }
+    callAudio('playEnemyDefeat');
+  }
+
+  function updateVictorySequence(dt) {
+    state.victoryTimer += dt;
+    var p = state.player;
+
+    if (state.victoryBeat === 'slowmo') {
+      // 第 0 拍：0.60s 慢动作击杀定格
+      var slowDt = dt * 0.22;
+      if (global.QuestCombat) global.QuestCombat.update(state, slowDt, {});
+      if (global.QuestEnemies) global.QuestEnemies.updateAll(state, slowDt);
+      if (state.victoryTimer >= 0.60) {
+        // 进入第 1 拍：主角归位聚光灯中央，摆出招牌马步招架姿势保持 0.85s
+        state.victoryBeat = 'parry';
+        state.victoryTimer = 0;
+        state.enemies = [];
+        p.action = 'victory';
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
+        p.z = 0;
+        p.facing = 1;
+        p.hurtTimer = 0;
+        p.rapTimer = 0;
+        p.rapActive = false;
+        callAudio('playDanceSwing', [3]);
+      }
+      return;
+    }
+
+    // 聚光灯中心平滑归位
+    var centerX = (state.cameraX || 0) + LOGICAL_W * 0.5;
+    var centerY = 398;
+    p.x += (centerX - p.x) * Math.min(1, dt * 10);
+    p.y += (centerY - p.y) * Math.min(1, dt * 10);
+    p.z = 0;
+    state.time += dt;
+
+    if (state.victoryBeat === 'parry') {
+      if (state.victoryTimer >= 0.85) {
+        // 进入第 2 拍：切换大笑奶蛙前仰后合狂笑 + 彩带礼花 + 播放 finale-laugh.mp3！
+        state.victoryBeat = 'laugh';
+        state.victoryTimer = 0;
+        state.victoryLaughPhase = 0;
+        spawnVictoryConfetti();
+        callAudio('playVictoryLaugh');
+        callAudio('playVictoryFanfare');
+      }
+      return;
+    }
+
+    if (state.victoryBeat === 'laugh' || state.victoryBeat === 'done') {
+      state.victoryLaughPhase += dt * 12;
+      var cf = state.confetti || [];
+      for (var i = 0; i < cf.length; i++) {
+        var c = cf[i];
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vrot * dt;
+        if (c.y > LOGICAL_H + 20) {
+          c.y = -18;
+          c.x = Math.random() * LOGICAL_W;
+        }
+      }
+      if (state.victoryBeat === 'laugh' && state.victoryTimer >= 1.80) {
+        state.victoryBeat = 'done';
+        finishRun(true);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 结算与 PlayroomStore 实时排行榜提交
+  // =========================================================================
+  function calcGrade(score, hpRatio, elapsed) {
+    if (score >= 4200 && hpRatio >= 0.65 && elapsed <= 150) return 'S+';
+    if (score >= 2800 && hpRatio >= 0.40) return 'S';
+    if (score >= 1600) return 'A';
+    return 'B';
+  }
+
+  function finishRun(isWin) {
+    if (!state) return;
+    if (!isWin) {
+      mode = 'gameover';
+      callAudio('playDefeat');
+    }
+
+    var p = state.player;
+    var hpRatio = p ? (p.hp / Math.max(1, p.maxHp)) : 0;
+    var clearBonus = isWin ? (1000 + Math.round(hpRatio * 600) + Math.max(0, 400 - Math.floor(stageElapsed) * 2)) : 0;
+    var finalScore = Math.round((state.score || 0) + (state.maxCombo || 0) * 18 + clearBonus);
+    var grade = isWin ? calcGrade(finalScore, hpRatio, stageElapsed) : 'C';
+
+    // 更新本地战绩 (naiwa_quest_records_v2)
+    var rec = loadRecords();
+    if (finalScore > rec.bestScore) rec.bestScore = finalScore;
+    if ((state.maxCombo || 0) > rec.bestCombo) rec.bestCombo = state.maxCombo || 0;
+    if (isWin) {
+      rec.clearedStages[selectedStageIdx] = true;
+      if (finalScore > (rec.stageScores[selectedStageIdx] || 0)) {
+        rec.stageScores[selectedStageIdx] = finalScore;
+      }
+    }
+    var allCleared = rec.clearedStages[0] && rec.clearedStages[1] && rec.clearedStages[2];
+    saveRecords(rec);
+    refreshStartRecordsUI();
+
+    // 提交实时排行榜 PlayroomStore
+    var rankHint = '';
+    if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function' && (isWin || finalScore > 0)) {
+      try {
+        var stageLabel = allCleared && isWin ? '全通3关' : currentStageDef.shortName;
+        var res = global.PlayroomStore.submitScore('naiwa-quest', finalScore, {
+          stage: stageLabel,
+          grade: grade,
+          maxCombo: state.maxCombo || 0,
+          power: Math.max(100, Math.round(finalScore * 0.25 + dessertsUsed * 15)),
+          clearTime: Math.round(stageElapsed),
+          dessertsUsed: dessertsUsed,
+          allCleared: allCleared
+        });
+        if (res && res.rank > 0) {
+          rankHint = ' · 🏆 实时榜第 ' + res.rank + ' 名' + (res.isPersonalBest ? ' (新纪录!)' : '');
+        }
+      } catch (e) {}
+    }
+
+    // 渲染结算弹窗
+    if (dom.endBadge) dom.endBadge.textContent = isWin ? (allCleared ? 'ALL STAGES CLEAR!' : 'STAGE CLEAR!') : 'KNOCKED OUT';
+    if (dom.endTitle) dom.endTitle.textContent = isWin ? (allCleared && selectedStageIdx === 2 ? '🎉 全通三大甜品圣地！' : '🎉 ' + currentStageDef.shortName + ' 通关大捷！') : '💥 体力耗尽，差一点点！';
+    if (dom.endSub) {
+      dom.endSub.textContent = (isWin ? '使用甜品 ' + dessertsUsed + ' 次 · 招牌招架后爆笑凯旋' : '已使用甜品 ' + dessertsUsed + ' 次，换个甜品再来一战！') + rankHint;
+    }
+    if (dom.endScore) dom.endScore.textContent = String(finalScore);
+    if (dom.endCombo) dom.endCombo.textContent = String(state.maxCombo || 0);
+    if (dom.endTime) dom.endTime.textContent = formatTime(stageElapsed);
+    if (dom.endGrade) dom.endGrade.textContent = grade;
+
+    if (dom.btnNextStage) {
+      var hasNext = isWin && selectedStageIdx < BUILTIN_STAGES.length - 1;
+      dom.btnNextStage.classList.toggle('hidden', !hasNext);
+    }
+    showModal(dom.endModal);
+    hideHudForModal();
+  }
+
+  // =========================================================================
+  // 启动正式关卡 / 实时演示模式 / 暂停切换
+  // =========================================================================
+  function initDemoScene(stageIdx) {
+    selectedStageIdx = clamp(stageIdx || 0, 0, BUILTIN_STAGES.length - 1);
+    currentStageDef = getStageDef(selectedStageIdx);
+    mode = 'demo';
+
+    var Combat = global.QuestCombat;
+    var Enemies = global.QuestEnemies;
+    state = Combat.createCombatState({
+      stageIndex: selectedStageIdx,
+      lockMinX: 0,
+      lockMaxX: currentStageDef.length || 2640,
+      playerOpts: { x: 260, y: 386, weaponId: selectedStageIdx === 0 ? 'donut_ring' : (selectedStageIdx === 1 ? 'boba_chord' : 'popcorn_symphony') }
+    });
+    state.props = [
+      { id: 'demo_p1', type: 'snack_crate', x: 520, y: 332, hp: 50, maxHp: 50, radius: 26, drop: 'ice_cream_cone', broken: false },
+      { id: 'demo_p2', type: 'drink_barrel', x: 780, y: 454, hp: 50, maxHp: 50, radius: 26, drop: 'burger_bass', broken: false }
+    ];
+    state.items = [
+      { id: 'demo_it1', kind: 'dessert', dessertId: 'burger_bass', label: '重低音汉堡', x: 640, y: 422, z: 0, vz: 0, phase: 0, collected: false }
+    ];
+
+    var demoPool = currentStageDef.demoMobs || ['banana_naiwa', 'cheese_naiwa', 'cactus_naiwa'];
+    if (Enemies) {
+      for (var i = 0; i < 3; i++) {
+        state.enemies.push(Enemies.createEnemy(demoPool[i % demoPool.length], {
+          x: 560 + i * 110,
+          y: 340 + i * 44,
+          stageIndex: selectedStageIdx
+        }));
+      }
+    }
+
+    // 同步选中卡片高亮
+    if (typeof document !== 'undefined') {
+      var cards = document.querySelectorAll('#stageList .stage-card');
+      for (var c = 0; c < cards.length; c++) {
+        cards[c].classList.toggle('active', Number(cards[c].getAttribute('data-stage')) === selectedStageIdx);
+      }
+    }
+    refreshStartRecordsUI();
+    showModal(dom.startModal);
+    hideHudForModal();
+  }
+
+  function startStage(stageIdx) {
+    callAudio('unlock');
+    callAudio('stopLaugh');
+    callAudio('playUiClick');
+
+    selectedStageIdx = clamp(stageIdx != null ? stageIdx : selectedStageIdx, 0, BUILTIN_STAGES.length - 1);
+    currentStageDef = getStageDef(selectedStageIdx);
+    mode = 'playing';
+    stageElapsed = 0;
+    dessertsUsed = 0;
+    alertTimer = 0;
+    rapBeatTimer = 0;
+    rapBeatStep = 0;
+    delayedHpPct = 100;
+    delayedBossPct = 100;
+    lastHudWeaponId = '';
+    clearKeys();
+
+    var Combat = global.QuestCombat;
+    state = Combat.createCombatState({
+      stageIndex: selectedStageIdx,
+      lockMinX: 0,
+      lockMaxX: LOGICAL_W,
+      playerOpts: { x: 165, y: 390, weaponId: 'bare_hum' }
+    });
+    state.props = [];
+    state.items = [];
+    state.showGoCue = false;
+    state.victoryMode = false;
+    state.victoryBeat = null;
+    state.victoryTimer = 0;
+    state.victoryLaughPhase = 0;
+    state.confetti = [];
+
+    spawnZoneContent(0);
+
+    hideAllModals();
+    showHudForPlay();
+    if (dom.hudStageName) dom.hudStageName.textContent = currentStageDef.name;
+    updateHud(0);
+  }
+
+  function togglePause(forcePause) {
+    if (mode === 'playing') {
+      mode = 'paused';
+      clearKeys();
+      callAudio('suspend');
+      if (dom.pauseStageInfo) {
+        dom.pauseStageInfo.textContent = currentStageDef.shortName + ' · 战区 ' + (activeZoneIdx + 1) + '/' + currentStageDef.zones.length;
+      }
+      showModal(dom.pauseModal);
+    } else if (mode === 'paused' && !forcePause) {
+      mode = 'playing';
+      callAudio('resume');
+      hideAllModals();
+    }
+  }
+
+  // =========================================================================
+  // UI 显隐与 HUD 实时同步
+  // =========================================================================
+  function hideAllModals() {
+    if (dom.startModal) dom.startModal.classList.add('hidden');
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    if (dom.endModal) dom.endModal.classList.add('hidden');
+  }
+
+  function showModal(el) {
+    hideAllModals();
+    if (el) el.classList.remove('hidden');
+  }
+
+  function showHudForPlay() {
+    if (dom.topHud) dom.topHud.classList.remove('hidden');
+    if (dom.desktopKeyBar) dom.desktopKeyBar.classList.toggle('hidden', isTouchMode);
+    if (dom.touchControls) dom.touchControls.classList.toggle('hidden', !isTouchMode);
+  }
+
+  function hideHudForModal() {
+    if (dom.topHud) dom.topHud.classList.add('hidden');
+    if (dom.desktopKeyBar) dom.desktopKeyBar.classList.add('hidden');
+    if (dom.touchControls) dom.touchControls.classList.add('hidden');
+    if (dom.goBanner) dom.goBanner.classList.add('hidden');
+    if (dom.rapBanner) dom.rapBanner.classList.add('hidden');
+    if (dom.comboBadge) dom.comboBadge.classList.add('hidden');
+    if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
+  }
+
+  function showAlertBanner(badge, title, sub) {
+    if (!dom.alertBanner) return;
+    if (dom.alertBadge) dom.alertBadge.textContent = badge || 'WARNING';
+    if (dom.alertTitle) dom.alertTitle.textContent = title || '';
+    if (dom.alertSub) dom.alertSub.textContent = sub || '';
+    dom.alertBanner.classList.remove('hidden');
+    alertTimer = 2.6;
+  }
+
+  function updateZonePipsUI() {
+    var total = currentStageDef ? currentStageDef.zones.length : 3;
+    if (dom.hudZoneText) dom.hudZoneText.textContent = '战区 ' + (activeZoneIdx + 1) + '/' + total;
+    if (dom.hudZonePips) {
+      var pips = dom.hudZonePips.querySelectorAll('.zone-pip');
+      for (var i = 0; i < pips.length; i++) {
+        pips[i].classList.toggle('done', i < activeZoneIdx);
+        pips[i].classList.toggle('active', i === activeZoneIdx);
+      }
+    }
+  }
+
+  function updateHud(dt) {
+    if (!state || !state.player) return;
+    var p = state.player;
+    var Renderer = global.QuestRenderer;
+
+    // 血条与缓降残影
+    var hpPct = clamp((p.hp / Math.max(1, p.maxHp)) * 100, 0, 100);
+    delayedHpPct += (hpPct - delayedHpPct) * Math.min(1, (dt || 0.016) * 6);
+    if (dom.hudHpBar) dom.hudHpBar.style.width = hpPct.toFixed(1) + '%';
+    if (dom.hudHpDelayed) dom.hudHpDelayed.style.width = Math.max(hpPct, delayedHpPct).toFixed(1) + '%';
+    if (dom.hudHpText) dom.hudHpText.textContent = Math.ceil(p.hp) + '/' + p.maxHp;
+
+    // Rap 气槽 / 觉醒 / CD
+    var qiPct = p.rapActive
+      ? clamp((p.rapTimer / Math.max(0.1, p.rapMaxDuration || 9)) * 100, 0, 100)
+      : clamp((p.qi / Math.max(1, p.maxQi || 100)) * 100, 0, 100);
+    if (dom.hudRapBar) dom.hudRapBar.style.width = qiPct.toFixed(1) + '%';
+    if (dom.hudRapText) dom.hudRapText.textContent = p.rapActive ? (p.rapTimer.toFixed(1) + 's') : (Math.floor(p.qi) + '/100');
+    if (dom.hudRapCd) {
+      var showCd = !p.rapActive && p.rapCd > 0.1;
+      dom.hudRapCd.classList.toggle('hidden', !showCd);
+      if (showCd) dom.hudRapCd.textContent = 'CD ' + Math.ceil(p.rapCd) + 's';
+    }
+    if (dom.hudRapActiveTag) dom.hudRapActiveTag.classList.toggle('hidden', !p.rapActive);
+    if (dom.rapBanner) dom.rapBanner.classList.toggle('hidden', !p.rapActive);
+    if (dom.rapVignette) dom.rapVignette.classList.toggle('active', !!p.rapActive);
+    if (dom.damageVignette) dom.damageVignette.classList.toggle('active', p.hitFlash > 0.05);
+
+    // 触控 Rap & 唱按钮动态反馈
+    if (dom.touchRapFill) dom.touchRapFill.style.height = qiPct.toFixed(1) + '%';
+    if (dom.touchRapSub) {
+      dom.touchRapSub.textContent = p.rapActive ? '大笑中!' : (p.rapCd > 0.1 ? ('CD ' + Math.ceil(p.rapCd) + 's') : (p.qi >= 100 ? '就绪!' : Math.floor(qiPct) + '%'));
+    }
+    if (dom.btnTouchRap) dom.btnTouchRap.classList.toggle('ready', !p.rapActive && p.qi >= 100 && p.rapCd <= 0);
+
+    // 当前手持甜品槽
+    var wId = p.weaponId || 'bare_hum';
+    var meta = DESSERT_META[wId] || DESSERT_META.bare_hum;
+    if (wId !== lastHudWeaponId) {
+      lastHudWeaponId = wId;
+      if (dom.hudDessertName) dom.hudDessertName.textContent = meta.name;
+      if (dom.hudDessertTier) dom.hudDessertTier.textContent = meta.tier;
+      if (dom.hudDessertIcon) dom.hudDessertIcon.textContent = meta.emoji;
+      if (dom.hudDessertSlot) {
+        dom.hudDessertSlot.className = 'dessert-slot rarity-' + meta.rarity;
+      }
+      if (dom.touchSingSub) dom.touchSingSub.textContent = meta.name;
+      if (Renderer && dom.hudDessertCanvas) {
+        Renderer.drawHudDessertIcon(dom.hudDessertCanvas, wId);
+        if (dom.hudDessertIcon) dom.hudDessertIcon.style.display = 'none';
+      }
+    }
+    var durPct = (wId === 'bare_hum' || p.rapActive) ? 100 : clamp((p.weaponDurability / Math.max(1, p.weaponMaxDurability || 1)) * 100, 0, 100);
+    if (dom.hudDessertDurBar) dom.hudDessertDurBar.style.width = durPct.toFixed(1) + '%';
+    if (dom.hudDessertDurText) dom.hudDessertDurText.textContent = wId === 'bare_hum' ? '∞' : (p.rapActive ? 'FREE' : (p.weaponDurability + '/' + p.weaponMaxDurability));
+    if (dom.touchSingDur) {
+      dom.touchSingDur.classList.toggle('hidden', wId === 'bare_hum');
+      dom.touchSingDur.textContent = p.rapActive ? '∞' : String(p.weaponDurability || 0);
+    }
+
+    // 分数与连击
+    if (dom.hudScore) dom.hudScore.textContent = String(state.score || 0);
+    var showCombo = (state.combo || 0) >= 2;
+    if (dom.hudComboPill) dom.hudComboPill.classList.toggle('hidden', !showCombo);
+    if (dom.hudCombo) dom.hudCombo.textContent = String(state.combo || 0);
+    if (dom.comboBadge) dom.comboBadge.classList.toggle('hidden', !showCombo || mode !== 'playing');
+    if (dom.comboNum) dom.comboNum.textContent = String(state.combo || 0);
+    if (dom.goBanner) dom.goBanner.classList.toggle('hidden', !state.showGoCue || mode !== 'playing');
+
+    // Boss 多管血条
+    var boss = global.QuestEnemies ? global.QuestEnemies.getActiveBoss(state) : null;
+    if (dom.bossHud) {
+      dom.bossHud.classList.toggle('hidden', !boss);
+      if (boss) {
+        var bars = Math.max(1, boss.bars || 1);
+        var perBar = boss.maxHp / bars;
+        var curBarIdx = Math.min(bars - 1, Math.floor(Math.max(0, boss.hp - 0.01) / perBar));
+        var curBarPct = clamp(((boss.hp - curBarIdx * perBar) / perBar) * 100, 0, 100);
+        delayedBossPct += (curBarPct - delayedBossPct) * Math.min(1, (dt || 0.016) * 7);
+        if (dom.bossName) dom.bossName.textContent = boss.name;
+        if (dom.bossPhaseBadge) dom.bossPhaseBadge.textContent = boss.phase >= 2 ? 'P2 失重' : (boss.isBoss ? 'BOSS' : 'MINI');
+        if (dom.bossBarsLeft) dom.bossBarsLeft.textContent = '×' + (curBarIdx + 1);
+        if (dom.bossCurFill) dom.bossCurFill.style.width = curBarPct.toFixed(1) + '%';
+        if (dom.bossDelayedFill) dom.bossDelayedFill.style.width = Math.max(curBarPct, delayedBossPct).toFixed(1) + '%';
+        if (dom.bossUnderFill) dom.bossUnderFill.style.width = curBarIdx > 0 ? '100%' : '0%';
+        if (dom.bossPhaseDivider) dom.bossPhaseDivider.classList.toggle('hidden', boss.id !== 'astronaut_boss');
+      }
+    }
+
+    // 头像小画布低频刷新（省电）
+    hudPortraitTick -= (dt || 0.016);
+    if (hudPortraitTick <= 0 && Renderer && dom.hudPortraitCanvas) {
+      hudPortraitTick = 0.12;
+      Renderer.drawHudPortrait(dom.hudPortraitCanvas, state);
+      if (dom.hudPortraitFallback) dom.hudPortraitFallback.style.display = 'none';
+    }
+
+    if (alertTimer > 0) {
+      alertTimer -= (dt || 0.016);
+      if (alertTimer <= 0 && dom.alertBanner) dom.alertBanner.classList.add('hidden');
+    }
+  }
+
+  // =========================================================================
+  // 每帧游戏逻辑（演示 AI + 正式闯关 + 战区推进 + 相机跟踪）
+  // =========================================================================
+  function updateDemoAI(dt) {
+    var p = state.player;
+    var Combat = global.QuestCombat;
+    var Enemies = global.QuestEnemies;
+    if (!p || !Combat) return;
+
+    p.hp = p.maxHp; // 演示模式永不阵亡
+    demoAiTimer -= dt;
+
+    // 补充演示小怪
+    var aliveCount = 0;
+    var nearest = null;
+    var bestD = 9999;
+    for (var i = 0; i < state.enemies.length; i++) {
+      var e = state.enemies[i];
+      if (!e || e.dead) continue;
+      aliveCount += 1;
+      var d = Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+      if (d < bestD) {
+        bestD = d;
+        nearest = e;
+      }
+    }
+    if (aliveCount < 3 && Enemies) {
+      var pool = currentStageDef.demoMobs || ['banana_naiwa', 'cheese_naiwa'];
+      var pick = pool[Math.floor(Math.random() * pool.length)];
+      state.enemies.push(Enemies.createEnemy(pick, {
+        x: clamp(p.x + (Math.random() < 0.65 ? 280 : -240), 80, (currentStageDef.length || 2600) - 80),
+        y: state.laneMinY + 35 + Math.random() * (state.laneMaxY - state.laneMinY - 70),
+        stageIndex: selectedStageIdx
+      }));
+    }
+
+    if (nearest) {
+      var dx = nearest.x - p.x;
+      var dy = nearest.y - p.y;
+      demoMoveX = Math.abs(dx) > 76 ? (dx > 0 ? 1 : -1) : 0;
+      demoMoveY = Math.abs(dy) > 22 ? (dy > 0 ? 1 : -1) : 0;
+      p.facing = dx >= 0 ? 1 : -1;
+      if (demoAiTimer <= 0) {
+        if (Math.abs(dx) <= 105 && Math.abs(dy) <= 36) {
+          Combat.triggerDance(state);
+          demoAiTimer = 0.24;
+        } else if (Math.abs(dx) <= 340 && Math.abs(dy) <= 44 && Math.random() < 0.45) {
+          p.weaponDurability = Math.max(4, p.weaponDurability || 6);
+          Combat.triggerSing(state);
+          demoAiTimer = 0.55;
+        } else {
+          demoAiTimer = 0.18;
+        }
+      }
+    } else {
+      demoMoveX = 1;
+      demoMoveY = 0;
+    }
+
+    // 演示镜头缓慢跟着主角游街
+    var stageLen = currentStageDef.length || 2600;
+    if (p.x > stageLen - 260) p.x = 200;
+    var targetCam = clamp(p.x - LOGICAL_W * 0.36, 0, Math.max(0, stageLen - LOGICAL_W));
+    state.cameraX += (targetCam - state.cameraX) * Math.min(1, dt * 4);
+
+    var hitStopped = Combat.update(state, dt, { axisX: demoMoveX, axisY: demoMoveY });
+    if (!hitStopped && Enemies) {
+      Enemies.updateAll(state, dt);
+    }
+    updatePropsAndItems(dt);
+  }
+
+  function gatherPlayerInput() {
+    var ax = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    var ay = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
+    if (joy.active && (Math.abs(joy.axisX) > 0.05 || Math.abs(joy.axisY) > 0.05)) {
+      ax = joy.axisX;
+      ay = joy.axisY;
+    }
+    return {
+      left: ax < -0.15,
+      right: ax > 0.15,
+      up: ay < -0.15,
+      down: ay > 0.15,
+      axisX: ax,
+      axisY: ay
+    };
+  }
+
+  function updatePlaying(dt) {
+    var Combat = global.QuestCombat;
+    var Enemies = global.QuestEnemies;
+    if (!state || !Combat) return;
+
+    stageElapsed += dt;
+    var input = gatherPlayerInput();
+    var hitStopped = Combat.update(state, dt, input);
+    if (!hitStopped && Enemies) {
+      Enemies.updateAll(state, dt);
+    }
+    updatePropsAndItems(dt);
+
+    // Rap 模式 4 拍节奏鼓点反馈
+    if (state.player && state.player.rapActive) {
+      rapBeatTimer -= dt;
+      if (rapBeatTimer <= 0) {
+        rapBeatTimer = 0.42;
+        callAudio('playRapBeat', [rapBeatStep]);
+        rapBeatStep = (rapBeatStep + 1) % 4;
+      }
+    }
+
+    // 检测玩家阵亡
+    if (state.player && state.player.dead) {
+      finishRun(false);
+      return;
+    }
+
+    // 战区清怪与 GO! ➔ 推进 / 关底 Boss 击杀判定
+    var aliveEnemies = 0;
+    for (var i = 0; i < state.enemies.length; i++) {
+      if (state.enemies[i] && !state.enemies[i].dead) aliveEnemies += 1;
+    }
+
+    var zone = currentStageDef.zones[activeZoneIdx];
+    if (aliveEnemies === 0 && !zoneCleared) {
+      zoneCleared = true;
+      if (zone && zone.isBossZone) {
+        // 击败关底 Boss -> 进入严格两拍胜利演出！
+        startVictorySequence();
+        return;
+      }
+      var nextZone = currentStageDef.zones[activeZoneIdx + 1];
+      if (nextZone) {
+        state.lockMaxX = nextZone.lockX + LOGICAL_W;
+        state.showGoCue = true;
+        callAudio('playGoCue');
+      }
+    }
+
+    // 解锁推进期间：相机随主角前进，踏入下个战区触发新波次
+    if (zoneCleared) {
+      var nextZ = currentStageDef.zones[activeZoneIdx + 1];
+      if (nextZ) {
+        var desiredCam = clamp(state.player.x - LOGICAL_W * 0.35, state.cameraX, nextZ.lockX);
+        state.cameraX += (desiredCam - state.cameraX) * Math.min(1, dt * 6);
+        state.lockMinX = Math.max(state.lockMinX, state.cameraX);
+        if (state.player.x >= nextZ.triggerX) {
+          state.cameraX = nextZ.lockX;
+          spawnZoneContent(activeZoneIdx + 1);
+        }
+      }
+    } else if (zone) {
+      state.cameraX += (zone.lockX - state.cameraX) * Math.min(1, dt * 6);
+    }
+
+    updateHud(dt);
+  }
+
+  // =========================================================================
+  // 主帧循环（60FPS 温控节流 + visibilitychange 保护）
+  // =========================================================================
+  function loop(nowMs) {
+    rafId = global.requestAnimationFrame(loop);
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (lastRenderMs && (nowMs - lastRenderMs) < MIN_FRAME_MS) return;
+
+    var dt = lastFrameMs ? clamp((nowMs - lastFrameMs) / 1000, 0.001, 0.05) : 0.016;
+    lastFrameMs = nowMs;
+    lastRenderMs = nowMs;
+
+    if (mode === 'demo') {
+      updateDemoAI(dt);
+    } else if (mode === 'playing') {
+      updatePlaying(dt);
+    } else if (mode === 'victory') {
+      updateVictorySequence(dt);
+    }
+
+    if (ctx && state && global.QuestRenderer) {
+      global.QuestRenderer.render(ctx, state, { width: LOGICAL_W, height: LOGICAL_H });
+    }
+  }
+
+  // =========================================================================
+  // PC 键盘、鼠标与移动端 360° 虚拟摇杆 + 四键触控绑定
+  // =========================================================================
+  function clearKeys() {
+    keys = {};
+    joy.active = false;
+    joy.pointerId = null;
+    joy.axisX = 0;
+    joy.axisY = 0;
+    if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+  }
+
+  function enableTouchMode() {
+    if (isTouchMode) return;
+    isTouchMode = true;
+    resizeCanvas();
+    if (mode === 'playing') showHudForPlay();
+  }
+
+  function bindInputs() {
+    global.addEventListener('keydown', function (ev) {
+      var code = ev.code;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(code) !== -1) {
+        ev.preventDefault();
+      }
+      var wasDown = !!keys[code];
+      keys[code] = true;
+
+      if (code === 'KeyP' || code === 'Escape') {
+        if (mode === 'playing' || mode === 'paused') togglePause();
+        return;
+      }
+      if (code === 'KeyM') {
+        toggleMuteUI();
+        return;
+      }
+      if (mode !== 'playing' || wasDown) return;
+
+      callAudio('unlock');
+      if (code === 'KeyJ') doDance();
+      else if (code === 'KeyK') doSing();
+      else if (code === 'KeyL' || code === 'KeyU' || code === 'KeyR') doRap();
+      else if (code === 'Space') doJump(false);
+      else if (code === 'KeyE') tryPickupOrSwap();
+    });
+
+    global.addEventListener('keyup', function (ev) {
+      keys[ev.code] = false;
+    });
+
+    global.addEventListener('blur', clearKeys);
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          clearKeys();
+          if (mode === 'playing') togglePause(true);
+          callAudio('suspend');
+        } else {
+          lastFrameMs = 0;
+          if (mode !== 'paused') callAudio('resume');
+        }
+      });
+    }
+
+    // 鼠标左右键：左键「跳」连招，右键「唱」甜品技
+    if (canvas) {
+      canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+      canvas.addEventListener('mousedown', function (ev) {
+        if (mode !== 'playing') return;
+        callAudio('unlock');
+        if (ev.button === 0) doDance();
+        else if (ev.button === 2) doSing();
+      });
+    }
+
+    // 自动探测触屏
+    if (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) {
+      isTouchMode = true;
+    }
+    global.addEventListener('touchstart', function () {
+      enableTouchMode();
+    }, { passive: true, once: true });
+
+    // 左下动态 360° 虚拟摇杆
+    if (dom.joystickZone) {
+      var MAX_R = 46;
+      dom.joystickZone.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault();
+        enableTouchMode();
+        callAudio('unlock');
+        if (joy.active) return;
+        joy.active = true;
+        joy.pointerId = ev.pointerId;
+        joy.originX = ev.clientX;
+        joy.originY = ev.clientY;
+        joy.axisX = 0;
+        joy.axisY = 0;
+        try { dom.joystickZone.setPointerCapture(ev.pointerId); } catch (e) {}
+        if (dom.touchJoystick) {
+          var rect = dom.stageFrame ? dom.stageFrame.getBoundingClientRect() : { left: 0, top: 0 };
+          dom.touchJoystick.style.left = (ev.clientX - rect.left) + 'px';
+          dom.touchJoystick.style.top = (ev.clientY - rect.top) + 'px';
+          dom.touchJoystick.classList.remove('hidden');
+        }
+        if (dom.joystickKnob) dom.joystickKnob.style.transform = 'translate(-50%, -50%)';
+      });
+
+      dom.joystickZone.addEventListener('pointermove', function (ev) {
+        if (!joy.active || ev.pointerId !== joy.pointerId) return;
+        ev.preventDefault();
+        var dx = ev.clientX - joy.originX;
+        var dy = ev.clientY - joy.originY;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        var clamped = Math.min(dist, MAX_R);
+        var ang = dist > 0.001 ? Math.atan2(dy, dx) : 0;
+        var kx = Math.cos(ang) * clamped;
+        var ky = Math.sin(ang) * clamped;
+        joy.axisX = dist > 7 ? (kx / MAX_R) : 0;
+        joy.axisY = dist > 7 ? (ky / MAX_R) : 0;
+        if (dom.joystickKnob) {
+          dom.joystickKnob.style.transform = 'translate(calc(-50% + ' + kx.toFixed(1) + 'px), calc(-50% + ' + ky.toFixed(1) + 'px))';
+        }
+      });
+
+      var endJoy = function (ev) {
+        if (!joy.active || ev.pointerId !== joy.pointerId) return;
+        joy.active = false;
+        joy.pointerId = null;
+        joy.axisX = 0;
+        joy.axisY = 0;
+        if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+      };
+      dom.joystickZone.addEventListener('pointerup', endJoy);
+      dom.joystickZone.addEventListener('pointercancel', endJoy);
+    }
+
+    // 右下 4 枚触控技能键（多点触控独立响应）
+    var bindTouchBtn = function (el, handler) {
+      if (!el) return;
+      el.addEventListener('pointerdown', function (ev) {
+        ev.preventDefault();
+        enableTouchMode();
+        callAudio('unlock');
+        el.classList.add('pressed');
+        handler();
+      });
+      var rel = function () { el.classList.remove('pressed'); };
+      el.addEventListener('pointerup', rel);
+      el.addEventListener('pointercancel', rel);
+      el.addEventListener('pointerleave', rel);
+    };
+
+    bindTouchBtn(dom.btnTouchDance, doDance);
+    bindTouchBtn(dom.btnTouchSing, doSing);
+    bindTouchBtn(dom.btnTouchRap, doRap);
+    bindTouchBtn(dom.btnTouchJump, function () { doJump(true); });
+  }
+
+  function toggleMuteUI() {
+    var muted = false;
+    if (global.QuestAudio && typeof global.QuestAudio.toggleMute === 'function') {
+      muted = global.QuestAudio.toggleMute();
+    }
+    if (dom.btnMute) dom.btnMute.textContent = muted ? '🔇' : '🔊';
+  }
+
+  function openLeaderboard() {
+    callAudio('playUiClick');
+    if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+      global.PlayroomStore.openModal('naiwa-quest');
+    }
+  }
+
+  function bindUIButtons() {
+    // 选关卡片切换：立刻切换背后实时街景演示！
+    if (dom.stageList) {
+      dom.stageList.addEventListener('click', function (ev) {
+        var card = ev.target && ev.target.closest ? ev.target.closest('.stage-card') : null;
+        if (!card) return;
+        var idx = Number(card.getAttribute('data-stage')) || 0;
+        callAudio('playUiClick');
+        initDemoScene(idx);
+      });
+    }
+
+    if (dom.btnStartGame) dom.btnStartGame.addEventListener('click', function () { startStage(selectedStageIdx); });
+    if (dom.btnStartBoard) dom.btnStartBoard.addEventListener('click', openLeaderboard);
+    if (dom.btnMute) dom.btnMute.addEventListener('click', toggleMuteUI);
+    if (dom.btnPause) dom.btnPause.addEventListener('click', function () { togglePause(); });
+    if (dom.btnResume) dom.btnResume.addEventListener('click', function () { togglePause(false); });
+    if (dom.btnRestartStage) dom.btnRestartStage.addEventListener('click', function () { startStage(selectedStageIdx); });
+    if (dom.btnPauseStart) dom.btnPauseStart.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
+
+    if (dom.btnNextStage) {
+      dom.btnNextStage.addEventListener('click', function () {
+        startStage(Math.min(BUILTIN_STAGES.length - 1, selectedStageIdx + 1));
+      });
+    }
+    if (dom.btnRetryStage) dom.btnRetryStage.addEventListener('click', function () { startStage(selectedStageIdx); });
+    if (dom.btnEndBoard) dom.btnEndBoard.addEventListener('click', openLeaderboard);
+    if (dom.btnEndStart) dom.btnEndStart.addEventListener('click', function () { callAudio('stopLaugh'); initDemoScene(selectedStageIdx); });
+  }
+
+  // =========================================================================
+  // 初始化入口
+  // =========================================================================
+  function init() {
+    if (typeof document === 'undefined') return;
+    canvas = $('gameCanvas');
+    if (!canvas) return;
+    ctx = canvas.getContext('2d');
+
+    dom = {
+      stageFrame: $('stageFrame'),
+      damageVignette: $('damageVignette'),
+      rapVignette: $('rapVignette'),
+      topHud: $('topHud'),
+      hudPortraitCanvas: $('hudPortraitCanvas'),
+      hudPortraitFallback: $('hudPortraitFallback'),
+      hudRapActiveTag: $('hudRapActiveTag'),
+      hudHpDelayed: $('hudHpDelayed'),
       hudHpBar: $('hudHpBar'),
       hudHpText: $('hudHpText'),
-      hudMpBar: $('hudMpBar'),
-      hudMpText: $('hudMpText'),
-      hudMusouBar: $('hudMusouBar'),
-      hudMusouText: $('hudMusouText'),
-      hudSouls: $('hudSouls'),
+      hudRapBar: $('hudRapBar'),
+      hudRapText: $('hudRapText'),
+      hudRapCd: $('hudRapCd'),
+      hudDessertSlot: $('hudDessertSlot'),
+      hudDessertCanvas: $('hudDessertCanvas'),
+      hudDessertIcon: $('hudDessertIcon'),
+      hudDessertName: $('hudDessertName'),
+      hudDessertTier: $('hudDessertTier'),
+      hudDessertDurBar: $('hudDessertDurBar'),
+      hudDessertDurText: $('hudDessertDurText'),
+      hudStageName: $('hudStageName'),
+      hudZoneText: $('hudZoneText'),
+      hudZonePips: $('hudZonePips'),
       bossHud: $('bossHud'),
+      bossPhaseBadge: $('bossPhaseBadge'),
       bossName: $('bossName'),
       bossBarsLeft: $('bossBarsLeft'),
       bossUnderFill: $('bossUnderFill'),
+      bossDelayedFill: $('bossDelayedFill'),
       bossCurFill: $('bossCurFill'),
+      bossPhaseDivider: $('bossPhaseDivider'),
+      hudScore: $('hudScore'),
+      hudComboPill: $('hudComboPill'),
+      hudCombo: $('hudCombo'),
+      btnMute: $('btnMute'),
+      btnPause: $('btnPause'),
       goBanner: $('goBanner'),
       comboBadge: $('comboBadge'),
       comboNum: $('comboNum'),
-      musouBanner: $('musouBanner'),
-      desktopSkillBar: $('desktopSkillBar'),
+      rapBanner: $('rapBanner'),
+      alertBanner: $('alertBanner'),
+      alertBadge: $('alertBadge'),
+      alertTitle: $('alertTitle'),
+      alertSub: $('alertSub'),
+      desktopKeyBar: $('desktopKeyBar'),
       touchControls: $('touchControls'),
-      btnMute: $('btnMute'),
-      btnPause: $('btnPause'),
-      mapModal: $('mapModal'),
-      mapPower: $('mapPower'),
-      mapSouls: $('mapSouls'),
-      mapCleared: $('mapCleared'),
+      joystickZone: $('joystickZone'),
+      touchJoystick: $('touchJoystick'),
+      joystickBase: $('joystickBase'),
+      joystickKnob: $('joystickKnob'),
+      btnTouchRap: $('btnTouchRap'),
+      touchRapFill: $('touchRapFill'),
+      touchRapSub: $('touchRapSub'),
+      btnTouchSing: $('btnTouchSing'),
+      touchSingDur: $('touchSingDur'),
+      touchSingSub: $('touchSingSub'),
+      btnTouchJump: $('btnTouchJump'),
+      btnTouchDance: $('btnTouchDance'),
+      startModal: $('startModal'),
+      startBestScore: $('startBestScore'),
+      startBestCombo: $('startBestCombo'),
+      startClearedCount: $('startClearedCount'),
       stageList: $('stageList'),
-      btnStartStage: $('btnStartStage'),
-      btnOpenBag: $('btnOpenBag'),
-      btnBoardMap: $('btnBoardMap'),
-      bagModal: $('bagModal'),
-      bagSouls: $('bagSouls'),
-      equippedSlots: $('equippedSlots'),
-      bagGrid: $('bagGrid'),
-      skillUpgradeGrid: $('skillUpgradeGrid'),
-      btnEquipBest: $('btnEquipBest'),
-      btnSalvageAll: $('btnSalvageAll'),
-      btnCloseBag: $('btnCloseBag'),
+      btnStartGame: $('btnStartGame'),
+      btnStartBoard: $('btnStartBoard'),
       pauseModal: $('pauseModal'),
+      pauseStageInfo: $('pauseStageInfo'),
       btnResume: $('btnResume'),
       btnRestartStage: $('btnRestartStage'),
-      btnPauseMap: $('btnPauseMap'),
+      btnPauseStart: $('btnPauseStart'),
       endModal: $('endModal'),
       endBadge: $('endBadge'),
       endTitle: $('endTitle'),
       endSub: $('endSub'),
-      endLootBox: $('endLootBox'),
       endScore: $('endScore'),
       endCombo: $('endCombo'),
-      endSouls: $('endSouls'),
+      endTime: $('endTime'),
       endGrade: $('endGrade'),
-      btnEndPrimary: $('btnEndPrimary'),
-      btnBoardEnd: $('btnBoardEnd')
+      btnNextStage: $('btnNextStage'),
+      btnRetryStage: $('btnRetryStage'),
+      btnEndBoard: $('btnEndBoard'),
+      btnEndStart: $('btnEndStart')
     };
-  };
 
-  NaiwaQuestGame.prototype.resize = function () {
-    if (!this.canvas || !this.ctx) return;
-    var w = global.innerWidth || 960;
-    var h = global.innerHeight || 540;
-    var ua = (global.navigator && global.navigator.userAgent) || '';
-    var isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua) || ((global.navigator && global.navigator.maxTouchPoints > 0) && Math.min(w, h) <= 900);
-    this.dpr = Math.min(global.devicePixelRatio || 1, isMobile ? 1.5 : 2);
-    this.canvas.width = Math.round(Cfg.LOGICAL_W * this.dpr);
-    this.canvas.height = Math.round(Cfg.LOGICAL_H * this.dpr);
-  };
+    resizeCanvas();
+    global.addEventListener('resize', resizeCanvas);
+    bindInputs();
+    bindUIButtons();
+    initDemoScene(0);
 
-  NaiwaQuestGame.prototype.refreshMapUi = function () {
-    var stats = Items.computePlayerStats(this.save);
-    if (this.dom.mapPower) this.dom.mapPower.textContent = String(stats.power);
-    if (this.dom.mapSouls) this.dom.mapSouls.textContent = String(this.save.souls);
-    if (this.dom.mapCleared) this.dom.mapCleared.textContent = this.save.maxStageCleared + '/' + Cfg.STAGES.length;
-    if (this.dom.hudSouls) this.dom.hudSouls.textContent = String(this.save.souls);
-
-    if (!this.dom.stageList) return;
-    var self = this;
-    var html = '';
-    for (var i = 0; i < Cfg.STAGES.length; i++) {
-      var st = Cfg.STAGES[i];
-      var unlocked = i <= this.save.maxStageCleared;
-      html += '<button type="button" class="stage-btn' + (i === this.selectedStageIdx ? ' active' : '') + (unlocked ? '' : ' locked') + '" data-stage="' + i + '"' + (unlocked ? '' : ' disabled') + '>' +
-        '<strong>' + st.name + (unlocked ? '' : ' 🔒') + '</strong>' +
-        '<span>' + st.desc + '</span></button>';
+    if (!rafId && typeof global.requestAnimationFrame === 'function') {
+      rafId = global.requestAnimationFrame(loop);
     }
-    this.dom.stageList.innerHTML = html;
-    var btns = this.dom.stageList.querySelectorAll('.stage-btn:not(.locked)');
-    for (var j = 0; j < btns.length; j++) {
-      btns[j].addEventListener('click', function () {
-        for (var k = 0; k < btns.length; k++) btns[k].classList.remove('active');
-        this.classList.add('active');
-        self.selectedStageIdx = parseInt(this.getAttribute('data-stage'), 10) || 0;
-      });
-    }
-  };
-
-  NaiwaQuestGame.prototype.refreshBagUi = function () {
-    var self = this;
-    if (this.dom.bagSouls) this.dom.bagSouls.textContent = String(this.save.souls);
-
-    if (this.dom.equippedSlots) {
-      var slotNames = { weapon: '武器', armor: '防具', treasure: '法宝 (F键)' };
-      var sHtml = '';
-      ['weapon', 'armor', 'treasure'].forEach(function (sl) {
-        var g = self.save.equipped[sl];
-        var cost = g ? (20 + (g.level || 1) * 18) : 0;
-        sHtml += '<div class="slot-card rarity-' + (g ? g.rarity : 'white') + '">' +
-          '<b>[' + slotNames[sl] + '] ' + (g ? g.name + ' +' + ((g.level || 1) - 1) : '空') + '</b><br/>' +
-          '<span>' + (g ? g.desc : '') + '</span><br/>' +
-          (g ? '<button type="button" class="btn-primary btn-sm" style="margin-top:4px;" data-enh="' + sl + '">强化 (' + cost + '🔥)</button>' : '') +
-          '</div>';
-      });
-      this.dom.equippedSlots.innerHTML = sHtml;
-      var eBtns = this.dom.equippedSlots.querySelectorAll('button[data-enh]');
-      for (var e = 0; e < eBtns.length; e++) {
-        eBtns[e].addEventListener('click', function () {
-          if (Items.enhanceGear(self.save, this.getAttribute('data-enh'))) {
-            if (Audio) Audio.playLoot();
-            self.refreshBagUi();
-            self.refreshMapUi();
-          }
-        });
-      }
-    }
-
-    if (this.dom.bagGrid) {
-      var bHtml = '';
-      if (!this.save.bag.length) {
-        bHtml = '<div class="gear-item" style="grid-column:1/-1;text-align:center;">行囊空空，去击败 Boss 开宝箱吧！</div>';
-      } else {
-        for (var i = 0; i < this.save.bag.length; i++) {
-          var item = this.save.bag[i];
-          bHtml += '<button type="button" class="gear-item rarity-' + item.rarity + '" data-bidx="' + i + '">' +
-            '<b>' + item.name + '</b><br/><span>' + item.desc + ' (战力' + item.power + ')</span></button>';
-        }
-      }
-      this.dom.bagGrid.innerHTML = bHtml;
-      var gBtns = this.dom.bagGrid.querySelectorAll('button[data-bidx]');
-      for (var j = 0; j < gBtns.length; j++) {
-        gBtns[j].addEventListener('click', function () {
-          var idx = parseInt(this.getAttribute('data-bidx'), 10);
-          var picked = self.save.bag[idx];
-          if (!picked) return;
-          var prev = self.save.equipped[picked.slot];
-          self.save.bag.splice(idx, 1);
-          if (prev) self.save.bag.push(prev);
-          self.save.equipped[picked.slot] = picked;
-          Items.persistSave(self.save);
-          self.refreshBagUi();
-          self.refreshMapUi();
-        });
-      }
-    }
-
-    if (this.dom.skillUpgradeGrid) {
-      var skHtml = '';
-      for (var s = 0; s < Cfg.SKILLS.length; s++) {
-        var sk = Cfg.SKILLS[s];
-        var lv = this.save.skillLevels[sk.id] || 1;
-        var sCost = 25 + lv * 22;
-        skHtml += '<div class="skill-up-card"><b>[' + sk.key + '] ' + sk.name + ' Lv.' + lv + '</b><br/>' +
-          '<span>' + sk.desc + '</span><br/>' +
-          '<button type="button" class="btn-secondary btn-sm" style="margin-top:4px;" data-sk="' + sk.id + '"' + (lv >= 6 ? ' disabled' : '') + '>' +
-          (lv >= 6 ? '已满级' : '升级 (' + sCost + '🔥)') + '</button></div>';
-      }
-      this.dom.skillUpgradeGrid.innerHTML = skHtml;
-      var sBtns = this.dom.skillUpgradeGrid.querySelectorAll('button[data-sk]');
-      for (var u = 0; u < sBtns.length; u++) {
-        sBtns[u].addEventListener('click', function () {
-          if (Items.upgradeSkill(self.save, this.getAttribute('data-sk'))) {
-            if (Audio) Audio.playLoot();
-            self.refreshBagUi();
-            self.refreshMapUi();
-          }
-        });
-      }
-    }
-  };
-
-  NaiwaQuestGame.prototype.startStage = function (idx) {
-    this.selectedStageIdx = typeof idx === 'number' ? idx : this.selectedStageIdx;
-    var stats = Items.computePlayerStats(this.save);
-    this.player = new Player(stats, this.save.skillLevels);
-    this.level = new LevelRun(this.selectedStageIdx);
-    this.state = 'playing';
-    this.syncModals();
-    this.updateHud();
-    if (Audio) Audio.ensure();
-  };
-
-  NaiwaQuestGame.prototype.bindEvents = function () {
-    var self = this;
-    if (this.dom.btnStartStage) this.dom.btnStartStage.addEventListener('click', function () { self.startStage(self.selectedStageIdx); });
-    if (this.dom.btnRestartStage) this.dom.btnRestartStage.addEventListener('click', function () { self.startStage(self.selectedStageIdx); });
-    if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', function () { self.togglePause(false); });
-    if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', function () { self.togglePause(); });
-
-    var goMap = function () {
-      self.state = 'map';
-      self.refreshMapUi();
-      self.syncModals();
-    };
-    if (this.dom.btnPauseMap) this.dom.btnPauseMap.addEventListener('click', goMap);
-    if (this.dom.btnEndPrimary) this.dom.btnEndPrimary.addEventListener('click', goMap);
-
-    if (this.dom.btnOpenBag) {
-      this.dom.btnOpenBag.addEventListener('click', function () {
-        self.refreshBagUi();
-        if (self.dom.bagModal) self.dom.bagModal.classList.remove('hidden');
-      });
-    }
-    if (this.dom.btnCloseBag) {
-      this.dom.btnCloseBag.addEventListener('click', function () {
-        if (self.dom.bagModal) self.dom.bagModal.classList.add('hidden');
-      });
-    }
-    if (this.dom.btnEquipBest) {
-      this.dom.btnEquipBest.addEventListener('click', function () {
-        Items.equipBest(self.save);
-        self.refreshBagUi();
-        self.refreshMapUi();
-      });
-    }
-    if (this.dom.btnSalvageAll) {
-      this.dom.btnSalvageAll.addEventListener('click', function () {
-        Items.salvageExtra(self.save);
-        self.refreshBagUi();
-        self.refreshMapUi();
-      });
-    }
-
-    if (this.dom.btnMute) {
-      this.dom.btnMute.addEventListener('click', function () {
-        if (!Audio) return;
-        var m = Audio.setMuted(!Audio.getMuted());
-        this.textContent = m ? '🔇' : '🔊';
-      });
-    }
-
-    var openBoard = function () {
-      if (global.PlayroomStore && global.PlayroomStore.openModal) global.PlayroomStore.openModal('naiwa-quest');
-    };
-    if (this.dom.btnBoardMap) this.dom.btnBoardMap.addEventListener('click', openBoard);
-    if (this.dom.btnBoardEnd) this.dom.btnBoardEnd.addEventListener('click', openBoard);
-
-    global.addEventListener('keydown', function (e) {
-      self.keys[e.code] = true;
-      if (e.code === 'Escape' && (self.state === 'playing' || self.state === 'paused')) self.togglePause();
-    });
-    global.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
-
-    // 移动端触控按键绑定
-    if (this.dom.touchControls) {
-      var btns = this.dom.touchControls.querySelectorAll('button[data-key]');
-      for (var i = 0; i < btns.length; i++) {
-        (function (btn) {
-          var key = btn.getAttribute('data-key');
-          btn.addEventListener('touchstart', function (e) { e.preventDefault(); self.touchKeys[key] = true; }, { passive: false });
-          btn.addEventListener('touchend', function () { self.touchKeys[key] = false; });
-          btn.addEventListener('touchcancel', function () { self.touchKeys[key] = false; });
-          btn.addEventListener('mousedown', function () { self.touchKeys[key] = true; });
-          global.addEventListener('mouseup', function () { self.touchKeys[key] = false; });
-        })(btns[i]);
-      }
-    }
-
-    global.addEventListener('resize', function () { self.resize(); });
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', function () {
-        if (document.hidden) {
-          self.pagePaused = true;
-          if (self.rafId) { cancelAnimationFrame(self.rafId); self.rafId = 0; }
-          self.accumulator = 0;
-          self.lastRenderMs = 0;
-          self.keys = Object.create(null);
-          self.touchKeys = Object.create(null);
-          if (Audio && Audio.suspend) Audio.suspend();
-        } else {
-          self.pagePaused = false;
-          self.lastFrameMs = performance.now();
-          self.lastRenderMs = 0;
-          if (Audio && Audio.resume) Audio.resume();
-          if (!self.rafId) self.rafId = requestAnimationFrame(self._boundLoop);
-        }
-      });
-    }
-  };
-
-  NaiwaQuestGame.prototype.togglePause = function (force) {
-    if (this.state !== 'playing' && this.state !== 'paused') return;
-    var next = typeof force === 'boolean' ? force : this.state === 'playing';
-    this.state = next ? 'paused' : 'playing';
-    this.syncModals();
-  };
-
-  NaiwaQuestGame.prototype.syncModals = function () {
-    if (this.dom.mapModal) this.dom.mapModal.classList.toggle('hidden', this.state !== 'map');
-    if (this.dom.pauseModal) this.dom.pauseModal.classList.toggle('hidden', this.state !== 'paused');
-    if (this.dom.endModal) this.dom.endModal.classList.toggle('hidden', this.state !== 'ended');
-
-    var isTouch = ('ontouchstart' in global) || (global.navigator && global.navigator.maxTouchPoints > 0);
-    if (this.dom.touchControls) this.dom.touchControls.classList.toggle('hidden', !isTouch || this.state !== 'playing');
-    if (this.dom.desktopSkillBar) this.dom.desktopSkillBar.classList.toggle('hidden', isTouch || this.state !== 'playing');
-  };
-
-  NaiwaQuestGame.prototype.sampleInput = function () {
-    var k = this.keys;
-    var t = this.touchKeys;
-    var cur = {
-      left: !!(k.KeyA || k.ArrowLeft || t.left),
-      right: !!(k.KeyD || k.ArrowRight || t.right),
-      jump: !!(k.KeyK || k.Space || t.jump),
-      atk: !!(k.KeyJ || t.atk),
-      u: !!(k.KeyU || t.skillU),
-      i: !!(k.KeyI || t.skillI),
-      o: !!(k.KeyO || t.skillO),
-      h: !!(k.KeyH || t.musou),
-      f: !!(k.KeyF || t.treasure)
-    };
-    var frame = {
-      left: cur.left,
-      right: cur.right,
-      jumpPressed: cur.jump && !this.prevKeys.jump,
-      atkPressed: cur.atk && !this.prevKeys.atk,
-      skillU: cur.u && !this.prevKeys.u,
-      skillI: cur.i && !this.prevKeys.i,
-      skillO: cur.o && !this.prevKeys.o,
-      musou: cur.h && !this.prevKeys.h,
-      treasure: cur.f && !this.prevKeys.f
-    };
-    this.prevKeys = cur;
-    return frame;
-  };
-
-  NaiwaQuestGame.prototype.step = function (dt) {
-    this.timeSec += dt;
-    if (this.state === 'map') {
-      // 大地图海报背景实时演示：主角高台跃击、捧腹高歌与关卡互动景物
-      if (this.player) {
-        this.player.x = 560 + Math.sin(this.timeSec * 0.85) * 140;
-        this.player.facing = Math.cos(this.timeSec * 0.85) >= 0 ? 1 : -1;
-        this.player.vx = this.player.facing * 58;
-        this.player.y = 445 - Math.abs(Math.sin(this.timeSec * 2.1)) * 78;
-        this.player.laughTimer = (Math.floor(this.timeSec * 0.6) % 2 === 0) ? 0.5 : 0;
-        this.player.singPoseTimer = (Math.floor(this.timeSec * 0.6) % 2 === 0) ? 0.5 : 0;
-      }
-      if (this.level) {
-        this.level.timeSec = this.timeSec;
-        this.level.cameraX = 240;
-      }
-      return;
-    }
-    if (this.state !== 'playing') return;
-
-    var self = this;
-    var input = this.sampleInput();
-    this.level.step(dt, this.player, input, Audio, {
-      onEnd: function (res) { self.finishStage(res); }
-    });
-
-    this.hudTimer += dt;
-    if (this.hudTimer >= 0.1) {
-      this.hudTimer = 0;
-      this.updateHud();
-    }
-  };
-
-  NaiwaQuestGame.prototype.updateHud = function () {
-    var p = this.player;
-    var st = this.level.stage;
-    if (this.dom.hudStage) this.dom.hudStage.textContent = st.name;
-    if (this.dom.hudHpBar) this.dom.hudHpBar.style.width = Math.max(0, (p.hp / p.stats.maxHp) * 100) + '%';
-    if (this.dom.hudHpText) this.dom.hudHpText.textContent = Math.ceil(p.hp) + '/' + p.stats.maxHp;
-    if (this.dom.hudMpBar) this.dom.hudMpBar.style.width = Math.max(0, (p.mp / p.stats.maxMp) * 100) + '%';
-    if (this.dom.hudMpText) this.dom.hudMpText.textContent = Math.floor(p.mp) + '/' + p.stats.maxMp;
-    if (this.dom.hudMusouBar) this.dom.hudMusouBar.style.width = Math.min(100, Math.floor(p.musou)) + '%';
-    if (this.dom.hudMusouText) this.dom.hudMusouText.textContent = p.musouTimer > 0 ? ('无双 ' + p.musouTimer.toFixed(1) + 's') : (Math.floor(p.musou) + '%');
-    if (this.dom.hudSouls) this.dom.hudSouls.textContent = String(this.save.souls);
-
-    // 多管彩色 Boss 血条
-    var boss = this.level.getBoss();
-    if (this.dom.bossHud) {
-      this.dom.bossHud.classList.toggle('hidden', !boss);
-      if (boss) {
-        var totalBars = boss.bars || 3;
-        var barSize = boss.maxHp / totalBars;
-        var curBarIdx = Math.min(totalBars - 1, Math.floor(Math.max(0, boss.hp - 0.01) / barSize));
-        var curFillPct = ((boss.hp - curBarIdx * barSize) / barSize) * 100;
-        if (this.dom.bossName) this.dom.bossName.textContent = 'BOSS · ' + boss.name;
-        if (this.dom.bossBarsLeft) this.dom.bossBarsLeft.textContent = '×' + (curBarIdx + 1);
-        if (this.dom.bossCurFill) {
-          this.dom.bossCurFill.style.width = Math.max(0, Math.min(100, curFillPct)) + '%';
-          this.dom.bossCurFill.style.background = BOSS_COLORS[curBarIdx % BOSS_COLORS.length];
-        }
-        if (this.dom.bossUnderFill) {
-          this.dom.bossUnderFill.style.width = curBarIdx > 0 ? '100%' : '0%';
-          this.dom.bossUnderFill.style.background = curBarIdx > 0 ? BOSS_COLORS[(curBarIdx - 1) % BOSS_COLORS.length] : 'transparent';
-        }
-      }
-    }
-
-    var zone = this.level.zones[this.level.zoneIdx];
-    if (this.dom.goBanner) this.dom.goBanner.classList.toggle('hidden', !(zone && zone.cleared && this.level.zoneIdx < this.level.zones.length - 1));
-    if (this.dom.comboBadge) this.dom.comboBadge.classList.toggle('hidden', this.level.comboCount < 2);
-    if (this.dom.comboNum) this.dom.comboNum.textContent = String(this.level.comboCount);
-    if (this.dom.musouBanner) this.dom.musouBanner.classList.toggle('hidden', p.musouTimer <= 0);
-  };
-
-  NaiwaQuestGame.prototype.finishStage = function (res) {
-    if (this.state === 'ended') return;
-    this.state = 'ended';
-    var win = res === 'victory';
-    var st = this.level.stage;
-    var soulsGain = win ? st.soulsReward : Math.round(st.soulsReward * 0.25);
-    this.save.souls += soulsGain;
-
-    var loot = null;
-    if (win) {
-      if (this.selectedStageIdx + 1 > this.save.maxStageCleared) {
-        this.save.maxStageCleared = Math.min(Cfg.STAGES.length, this.selectedStageIdx + 1);
-      }
-      loot = Items.rollBossChest(this.selectedStageIdx);
-      if (this.save.bag.length < 32) this.save.bag.push(loot);
-      if (Audio) Audio.playLoot();
-    }
-    Items.persistSave(this.save);
-
-    var stats = Items.computePlayerStats(this.save);
-    var hpRatio = this.player.hp / this.player.stats.maxHp;
-    var grade = !win ? 'C' : (hpRatio >= 0.7 ? 'S' : (hpRatio >= 0.35 ? 'A' : 'B'));
-    var score = Math.round((win ? 1500 : 300) + (this.selectedStageIdx + 1) * 500 + this.level.maxCombo * 25 + stats.power * 0.5);
-
-    if (this.dom.endBadge) this.dom.endBadge.textContent = win ? '★ STAGE CLEAR ★' : 'DEFEAT';
-    if (this.dom.endTitle) this.dom.endTitle.textContent = win ? (st.name + ' 通关！') : '惜败重来…';
-    if (this.dom.endSub) this.dom.endSub.textContent = win ? '开启 Boss 宝箱收获极品装备与灵魂！' : '去行囊强化装备技能后再挑战！';
-    if (this.dom.endScore) this.dom.endScore.textContent = String(score);
-    if (this.dom.endCombo) this.dom.endCombo.textContent = String(this.level.maxCombo);
-    if (this.dom.endSouls) this.dom.endSouls.textContent = '+' + soulsGain;
-    if (this.dom.endGrade) this.dom.endGrade.textContent = grade;
-
-    if (this.dom.endLootBox) {
-      this.dom.endLootBox.classList.toggle('hidden', !loot);
-      if (loot) {
-        this.dom.endLootBox.textContent = '🎁 Boss 宝箱掉落：[' + loot.rarityName + '] ' + loot.name + ' (' + loot.desc + ')';
-      }
-    }
-
-    if (global.PlayroomStore && global.PlayroomStore.submitScore) {
-      global.PlayroomStore.submitScore('naiwa-quest', score, {
-        stage: st.name,
-        grade: grade,
-        maxCombo: this.level.maxCombo,
-        power: stats.power
-      });
-    }
-    this.syncModals();
-  };
-
-  NaiwaQuestGame.prototype.render = function () {
-    if (!this.ctx) return;
-    var ctx = this.ctx;
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    this.level.draw(ctx, this.player, this.timeSec);
-  };
-
-  NaiwaQuestGame.prototype.loop = function (now) {
-    if (this.pagePaused || (typeof document !== 'undefined' && document.hidden)) {
-      this.rafId = 0;
-      return;
-    }
-    this.rafId = requestAnimationFrame(this._boundLoop);
-    if (this.lastRenderMs && (now - this.lastRenderMs) < MIN_RENDER_INTERVAL_MS) return;
-    this.lastRenderMs = now;
-
-    if (!this.lastFrameMs) this.lastFrameMs = now;
-    var frameDt = Math.min(0.08, Math.max(0, (now - this.lastFrameMs) / 1000));
-    this.lastFrameMs = now;
-
-    this.accumulator += frameDt;
-    var steps = 0;
-    while (this.accumulator >= FIXED_DT && steps < 4) {
-      this.step(FIXED_DT);
-      this.accumulator -= FIXED_DT;
-      steps++;
-      if (this.state === 'ended') { this.accumulator = 0; break; }
-    }
-    this.render();
-  };
-
-  function boot() {
-    global.NaiwaQuestGameInstance = new NaiwaQuestGame();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  }
+
+  global.QuestGame = {
+    RECORDS_KEY: RECORDS_KEY,
+    BUILTIN_STAGES: BUILTIN_STAGES,
+    init: init,
+    initDemoScene: initDemoScene,
+    startStage: startStage,
+    togglePause: togglePause,
+    startVictorySequence: startVictorySequence,
+    getState: function () { return state; },
+    getMode: function () { return mode; }
+  };
 })(window);
