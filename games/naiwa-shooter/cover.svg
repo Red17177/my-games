@@ -1,44 +1,248 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0d1b3e"/>
-      <stop offset="55%" stop-color="#1e3c72"/>
-      <stop offset="100%" stop-color="#2a5298"/>
+    <!-- 深蓝星际晴空垂直渐变 -->
+    <linearGradient id="bgSky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A8A" />
+      <stop offset="55%" stop-color="#172554" />
+      <stop offset="100%" stop-color="#0A1024" />
     </linearGradient>
-    <radialGradient id="clay" cx="35%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#FFF59E"/>
-      <stop offset="45%" stop-color="#FFE045"/>
-      <stop offset="100%" stop-color="#D98515"/>
+    <!-- 奶黄粘土主体渐变 -->
+    <radialGradient id="clayBody" cx="38%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFF29C" />
+      <stop offset="46%" stop-color="#FFD447" />
+      <stop offset="84%" stop-color="#F2A41A" />
+      <stop offset="100%" stop-color="#CC750E" />
     </radialGradient>
+    <radialGradient id="clayBelly" cx="46%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="65%" stop-color="#FFF0C4" />
+      <stop offset="100%" stop-color="#EED08B" />
+    </radialGradient>
+    <radialGradient id="mouthGrad" cx="50%" cy="60%" r="58%">
+      <stop offset="0%" stop-color="#A62B2B" />
+      <stop offset="60%" stop-color="#4A1115" />
+      <stop offset="100%" stop-color="#200507" />
+    </radialGradient>
+    <!-- 巨型奶龙 Boss 暖金赤红粘土渐变 -->
+    <radialGradient id="dragonClay" cx="38%" cy="26%" r="70%">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="42%" stop-color="#F59E0B" />
+      <stop offset="80%" stop-color="#DC2626" />
+      <stop offset="100%" stop-color="#7F1D1D" />
+    </radialGradient>
+    <!-- 贯穿金色激光束 -->
+    <linearGradient id="goldLaser" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#FACC15" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95" />
+    </linearGradient>
+    <!-- 蓝色奶泡渐变 -->
+    <radialGradient id="milkBubble" cx="34%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="45%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </radialGradient>
+    <!-- 粉色追踪奶蛋渐变 -->
+    <radialGradient id="pinkEgg" cx="36%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFF1F2" />
+      <stop offset="52%" stop-color="#F9A8D4" />
+      <stop offset="100%" stop-color="#DB2777" />
+    </radialGradient>
+    <!-- P 核金球渐变 -->
+    <radialGradient id="pCoreGrad" cx="36%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFFBEB" />
+      <stop offset="45%" stop-color="#FDE047" />
+      <stop offset="85%" stop-color="#EA580C" />
+      <stop offset="100%" stop-color="#9A3412" />
+    </radialGradient>
+    <filter id="softShadow" x="-20%" y="-20%" width="145%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#040814" flood-opacity="0.52" />
+    </filter>
   </defs>
-  <rect width="480" height="270" fill="url(#sky)"/>
-  <!-- Stars & bullet streaks -->
-  <g fill="#7dd3fc" opacity="0.65">
-    <circle cx="52" cy="40" r="2"/><circle cx="140" cy="80" r="1.5"/><circle cx="390" cy="48" r="2.5"/><circle cx="430" cy="145" r="2"/>
+
+  <!-- 深蓝星际晴空背景 -->
+  <rect width="640" height="360" fill="url(#bgSky)" />
+
+  <!-- 竖向流动云层剪影 -->
+  <g fill="#3B82F6" opacity="0.14">
+    <ellipse cx="92" cy="148" rx="34" ry="88" />
+    <ellipse cx="122" cy="186" rx="26" ry="64" />
+    <ellipse cx="568" cy="240" rx="40" ry="96" />
+    <ellipse cx="328" cy="68" rx="28" ry="68" />
   </g>
-  <!-- Player Laser / Bubble Barrage -->
-  <g opacity="0.85">
-    <rect x="292" y="18" width="8" height="105" rx="4" fill="#FFE045"/>
-    <rect x="318" y="8" width="10" height="118" rx="5" fill="#7dd3fc"/>
-    <rect x="346" y="18" width="8" height="105" rx="4" fill="#FFE045"/>
+
+  <!-- 高速星轨线与星点 -->
+  <g stroke="#93C5FD" stroke-linecap="round" opacity="0.38">
+    <line x1="68" y1="96" x2="68" y2="152" stroke-width="2" />
+    <line x1="154" y1="30" x2="154" y2="86" stroke-width="1.6" />
+    <line x1="342" y1="24" x2="342" y2="74" stroke-width="1.8" />
+    <line x1="398" y1="210" x2="398" y2="274" stroke-width="2" />
+    <line x1="590" y1="158" x2="590" y2="232" stroke-width="2.2" />
+    <line x1="56" y1="256" x2="56" y2="318" stroke-width="1.6" />
   </g>
-  <!-- Jet Flames & Hero -->
-  <g transform="translate(323, 178)">
-    <polygon points="-24,26 -14,56 -4,26" fill="#ff7b29"/>
-    <polygon points="4,26 14,56 24,26" fill="#ff7b29"/>
-    <ellipse cx="0" cy="0" rx="34" ry="42" fill="url(#clay)"/>
-    <ellipse cx="0" cy="10" rx="22" ry="22" fill="#FFF7DF"/>
-    <circle cx="0" cy="10" r="6" fill="#ff4d6d"/>
-    <!-- Aviator Goggles -->
-    <rect x="-26" y="-28" width="22" height="14" rx="6" fill="#38bdf8" stroke="#222" stroke-width="2.5"/>
-    <rect x="4" y="-28" width="22" height="14" rx="6" fill="#38bdf8" stroke="#222" stroke-width="2.5"/>
-    <path d="M-12,-6 Q0,-12 12,-6 Q10,10 0,10 Q-10,10 -12,-6 Z" fill="#3b0b13"/>
-    <path d="M-9,-5 Q0,-8 9,-5 L7,0 Q0,-2 -7,0 Z" fill="#FAF9F4"/>
+  <g fill="#E0F2FE" opacity="0.72">
+    <circle cx="116" cy="112" r="2" />
+    <circle cx="312" cy="48" r="2.2" />
+    <circle cx="378" cy="134" r="1.8" />
+    <circle cx="584" cy="96" r="2.4" />
+    <circle cx="436" cy="316" r="2" />
+    <circle cx="96" cy="298" r="1.8" />
   </g>
-  <!-- Wingmen -->
-  <circle cx="248" cy="192" r="16" fill="url(#clay)"/>
-  <circle cx="398" cy="192" r="16" fill="url(#clay)"/>
-  <!-- Title -->
-  <text x="26" y="102" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="30" font-weight="900" fill="#FFE045">战斗的奶蛙</text>
-  <text x="28" y="132" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="700" fill="#bae6fd">3大主炮 · 狂笑暴走 · 迎战生肖巨型Boss</text>
+
+  <!-- 三大招牌火力：贯穿金色激光束 + 蓝色奶泡散射 + 粉色追踪奶蛋 -->
+  <!-- 1) 贯穿金色激光束（从主角向上穿透至 Boss 方向） -->
+  <g>
+    <rect x="234" y="24" width="24" height="200" rx="12" fill="#FACC15" opacity="0.22" />
+    <rect x="240" y="24" width="12" height="200" rx="6" fill="url(#goldLaser)" />
+    <rect x="244" y="24" width="4" height="200" rx="2" fill="#FFFFFF" opacity="0.94" />
+  </g>
+
+  <!-- 2) 蓝色奶泡散射 -->
+  <g>
+    <circle cx="206" cy="186" r="8.5" fill="url(#milkBubble)" />
+    <circle cx="176" cy="132" r="9.5" fill="url(#milkBubble)" />
+    <circle cx="148" cy="84" r="8" fill="url(#milkBubble)" />
+    <circle cx="286" cy="184" r="8.5" fill="url(#milkBubble)" />
+    <circle cx="318" cy="136" r="9.5" fill="url(#milkBubble)" />
+    <circle cx="352" cy="94" r="8" fill="url(#milkBubble)" />
+    <!-- 僚机向上蓝色小连射 -->
+    <circle cx="168" cy="222" r="5.5" fill="url(#milkBubble)" />
+    <circle cx="168" cy="176" r="5.5" fill="url(#milkBubble)" />
+    <circle cx="324" cy="222" r="5.5" fill="url(#milkBubble)" />
+    <circle cx="324" cy="176" r="5.5" fill="url(#milkBubble)" />
+  </g>
+
+  <!-- 3) 粉色追踪奶蛋（优雅弧线轨迹追踪向右上 Boss） -->
+  <g>
+    <path d="M214,228 C196,170 264,126 392,118" fill="none" stroke="#F472B6" stroke-width="3.5" stroke-dasharray="9 8" stroke-linecap="round" opacity="0.62" />
+    <path d="M286,232 C348,202 384,168 424,142" fill="none" stroke="#F472B6" stroke-width="3.5" stroke-dasharray="9 8" stroke-linecap="round" opacity="0.62" />
+    <g transform="translate(334, 126) rotate(48)">
+      <ellipse cx="0" cy="0" rx="8.5" ry="11.5" fill="url(#pinkEgg)" />
+      <ellipse cx="-2.5" cy="-4" rx="2.4" ry="3.5" fill="#FFFFFF" opacity="0.72" />
+    </g>
+    <g transform="translate(376, 174) rotate(36)">
+      <ellipse cx="0" cy="0" rx="8.5" ry="11.5" fill="url(#pinkEgg)" />
+      <ellipse cx="-2.5" cy="-4" rx="2.4" ry="3.5" fill="#FFFFFF" opacity="0.72" />
+    </g>
+  </g>
+
+  <!-- 右上方压阵：粘土风巨型生肖空战 Boss（巨型奶龙）+ 扇形红紫弹幕阵 -->
+  <g filter="url(#softShadow)">
+    <!-- Boss 展开的粘土双翼 -->
+    <path d="M462,102 C416,58 378,70 390,114 C400,136 428,136 456,126 Z" fill="#B91C1C" />
+    <path d="M454,104 C422,74 398,82 404,112 C414,124 434,124 452,118 Z" fill="#F59E0B" opacity="0.78" />
+    <path d="M518,100 C566,54 606,68 594,116 C584,138 552,138 524,126 Z" fill="#B91C1C" />
+    <path d="M524,102 C558,72 584,82 578,112 C568,124 546,124 528,118 Z" fill="#F59E0B" opacity="0.78" />
+    <!-- 奶龙双角 -->
+    <path d="M466,64 C454,34 472,26 482,56 Z" fill="#FEF08A" />
+    <path d="M518,64 C530,34 512,26 502,56 Z" fill="#FEF08A" />
+    <!-- 巨型奶龙粘土身躯 -->
+    <path d="M492,52 C522,52 544,78 544,114 C544,150 522,168 492,168 C462,168 440,150 440,114 C440,78 462,52 492,52 Z"
+          fill="url(#dragonClay)" />
+    <!-- 奶油龙腹 -->
+    <ellipse cx="492" cy="134" rx="30" ry="24" fill="url(#clayBelly)" />
+    <!-- 威武龙眼与狂笑大嘴 -->
+    <ellipse cx="474" cy="92" rx="8.5" ry="6.5" transform="rotate(14 474 92)" fill="#FEF08A" />
+    <circle cx="472" cy="92" r="3.6" fill="#450A0A" />
+    <ellipse cx="510" cy="92" rx="8.5" ry="6.5" transform="rotate(-14 510 92)" fill="#FEF08A" />
+    <circle cx="512" cy="92" r="3.6" fill="#450A0A" />
+    <path d="M468,108 Q492,124 516,108 C514,128 504,134 492,134 C480,134 470,128 468,108 Z" fill="url(#mouthGrad)" />
+    <polygon points="475,111 480,119 485,112" fill="#FFFDF5" />
+    <polygon points="499,112 504,119 509,111" fill="#FFFDF5" />
+    <!-- Boss 血条 -->
+    <rect x="444" y="34" width="96" height="7" rx="3.5" fill="#0F172A" opacity="0.86" />
+    <rect x="446" y="36" width="70" height="3.2" rx="1.6" fill="#FB7185" />
+  </g>
+
+  <!-- 整齐扇形红紫弹幕阵（由奶龙 Boss 向左下绽放） -->
+  <g>
+    <!-- 内层红弹弧 -->
+    <g>
+      <circle cx="440" cy="166" r="7" fill="#FB7185" /><circle cx="440" cy="166" r="3" fill="#FFF1F2" />
+      <circle cx="458" cy="186" r="7" fill="#FB7185" /><circle cx="458" cy="186" r="3" fill="#FFF1F2" />
+      <circle cx="484" cy="196" r="7" fill="#FB7185" /><circle cx="484" cy="196" r="3" fill="#FFF1F2" />
+      <circle cx="512" cy="194" r="7" fill="#FB7185" /><circle cx="512" cy="194" r="3" fill="#FFF1F2" />
+      <circle cx="536" cy="182" r="7" fill="#FB7185" /><circle cx="536" cy="182" r="3" fill="#FFF1F2" />
+    </g>
+    <!-- 外层紫弹弧 -->
+    <g>
+      <circle cx="394" cy="194" r="8" fill="#C084FC" /><circle cx="394" cy="194" r="3.4" fill="#FAF5FF" />
+      <circle cx="422" cy="222" r="8" fill="#C084FC" /><circle cx="422" cy="222" r="3.4" fill="#FAF5FF" />
+      <circle cx="458" cy="240" r="8" fill="#C084FC" /><circle cx="458" cy="240" r="3.4" fill="#FAF5FF" />
+      <circle cx="498" cy="246" r="8" fill="#C084FC" /><circle cx="498" cy="246" r="3.4" fill="#FAF5FF" />
+      <circle cx="538" cy="238" r="8" fill="#C084FC" /><circle cx="538" cy="238" r="3.4" fill="#FAF5FF" />
+      <circle cx="572" cy="218" r="8" fill="#C084FC" /><circle cx="572" cy="218" r="3.4" fill="#FAF5FF" />
+    </g>
+    <!-- 远端红弹补阵 -->
+    <g>
+      <circle cx="412" cy="274" r="6.5" fill="#F43F5E" /><circle cx="412" cy="274" r="2.6" fill="#FFFFFF" />
+      <circle cx="460" cy="292" r="6.5" fill="#F43F5E" /><circle cx="460" cy="292" r="2.6" fill="#FFFFFF" />
+      <circle cx="510" cy="294" r="6.5" fill="#F43F5E" /><circle cx="510" cy="294" r="2.6" fill="#FFFFFF" />
+      <circle cx="556" cy="280" r="6.5" fill="#F43F5E" /><circle cx="556" cy="280" r="2.6" fill="#FFFFFF" />
+    </g>
+  </g>
+
+  <!-- 发光金色 P 核（左侧空域） -->
+  <g transform="translate(100, 198)" filter="url(#softShadow)">
+    <circle r="28" fill="#FACC15" opacity="0.22" />
+    <circle r="19" fill="url(#pCoreGrad)" stroke="#FEF08A" stroke-width="2" />
+    <text x="0" y="7" text-anchor="middle" font-family="Arial Black, PingFang SC, sans-serif" font-size="21" font-weight="900" fill="#451A03">P</text>
+  </g>
+
+  <!-- 左右 2 只精致小奶蛙僚机（无假护目镜/无假喷气背包） -->
+  <g filter="url(#softShadow)">
+    <!-- 左僚机 -->
+    <g transform="translate(168, 282)">
+      <ellipse cx="-8" cy="17" rx="6" ry="3" fill="#5A503E" />
+      <ellipse cx="8" cy="17" rx="6" ry="3" fill="#5A503E" />
+      <circle cx="0" cy="0" r="20" fill="url(#clayBody)" />
+      <ellipse cx="0" cy="6" rx="12" ry="10" fill="url(#clayBelly)" />
+      <path d="M-8,-7 Q-5,-11 -2,-7 M2,-7 Q5,-11 8,-7" fill="none" stroke="#4D2C08" stroke-width="2.2" stroke-linecap="round" />
+      <ellipse cx="0" cy="0" rx="5.5" ry="3.8" fill="url(#mouthGrad)" />
+    </g>
+    <!-- 右僚机 -->
+    <g transform="translate(324, 282)">
+      <ellipse cx="-8" cy="17" rx="6" ry="3" fill="#5A503E" />
+      <ellipse cx="8" cy="17" rx="6" ry="3" fill="#5A503E" />
+      <circle cx="0" cy="0" r="20" fill="url(#clayBody)" />
+      <ellipse cx="0" cy="6" rx="12" ry="10" fill="url(#clayBelly)" />
+      <path d="M-8,-7 Q-5,-11 -2,-7 M2,-7 Q5,-11 8,-7" fill="none" stroke="#4D2C08" stroke-width="2.2" stroke-linecap="round" />
+      <ellipse cx="0" cy="0" rx="5.5" ry="3.8" fill="url(#mouthGrad)" />
+    </g>
+
+    <!-- 中下方：实战同款软粘土大笑奶蛙（胸口点亮粉白擦弹核心点） -->
+    <g transform="translate(246, 266)">
+      <!-- 鸭蹼双脚 -->
+      <ellipse cx="-20" cy="52" rx="13" ry="5.5" fill="#5A503E" />
+      <ellipse cx="20" cy="52" rx="13" ry="5.5" fill="#5A503E" />
+      <!-- 软粘土身躯 -->
+      <path d="M0,-50 C22,-50 29,-29 35,-15 C56,-1 58,34 39,47 C20,57 -20,57 -39,47 C-58,34 -56,-1 -35,-15 C-29,-29 -22,-50 0,-50 Z"
+            fill="url(#clayBody)" />
+      <!-- 奶油大肚皮 -->
+      <ellipse cx="0" cy="12" rx="31" ry="26" fill="url(#clayBelly)" />
+      <!-- 双臂与深灰手掌 -->
+      <path d="M-38,-7 C-51,6 -46,24 -21,24 C-14,24 -12,16 -18,11 C-26,9 -31,3 -31,-5 Z" fill="url(#clayBody)" />
+      <path d="M38,-7 C51,6 46,24 21,24 C14,24 12,16 18,11 C26,9 31,3 31,-5 Z" fill="url(#clayBody)" />
+      <ellipse cx="-17" cy="17" rx="8.5" ry="5.5" transform="rotate(10 -17 17)" fill="#5F5542" />
+      <ellipse cx="17" cy="17" rx="8.5" ry="5.5" transform="rotate(-10 17 17)" fill="#5F5542" />
+      <!-- 仰天弯弯笑眼 -->
+      <path d="M-20,-36 Q-12,-44 -5,-37" fill="none" stroke="#4D2C08" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M5,-37 Q12,-44 20,-36" fill="none" stroke="#4D2C08" stroke-width="3.6" stroke-linecap="round" />
+      <!-- 魔性大嘴 -->
+      <path d="M-18,-29 Q0,-39 18,-29 C19,-13 11,-7 0,-7 C-11,-7 -19,-13 -18,-29 Z" fill="url(#mouthGrad)" />
+      <path d="M-14,-28 Q0,-35 14,-28 L12,-22 Q0,-26 -12,-22 Z" fill="#FFFDF5" />
+      <ellipse cx="0" cy="-12" rx="9" ry="4.2" fill="#DE5454" />
+      <!-- 胸口清晰粉白擦弹核心点 -->
+      <circle cx="0" cy="8" r="11" fill="#F472B6" opacity="0.34" />
+      <circle cx="0" cy="8" r="6.5" fill="#F472B6" stroke="#FFFFFF" stroke-width="2" />
+      <circle cx="0" cy="8" r="2.8" fill="#FFFFFF" />
+    </g>
+  </g>
+
+  <!-- 左上统一圆角半透明标题牌 -->
+  <g transform="translate(28, 22)">
+    <rect width="238" height="58" rx="16" fill="#0B1430" fill-opacity="0.84" stroke="#38BDF8" stroke-opacity="0.68" stroke-width="2" />
+    <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">战斗的奶蛙</text>
+    <text x="18" y="50" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#BAE6FD">竖屏雷霆空战 · 狂笑暴走清屏</text>
+  </g>
 </svg>

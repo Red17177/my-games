@@ -1867,49 +1867,153 @@
       ctx.restore();
     }
 
-    // 12) 右上角实时小地图（菜单模式下绘制动态火柴人 + 生肖/奶黄军团追逐实景演出）
+    // 12) 右上角实时小地图（菜单模式下绘制噩梦专属暗紫雷暴动态场景：火柴人挥刃 + 环绕小怪 + 淡紫闪电与远景暗紫雾）
     if (state !== 'menu') {
       renderMinimap();
     } else if (R && R.drawPlayer && R.drawMinion) {
       var mcx = viewW * 0.5;
       var mcy = viewH * 0.49;
-      var heroAng = visualTime * 1.4;
-      var hx = mcx + Math.cos(heroAng) * 52;
-      var hy = mcy + Math.sin(heroAng * 2) * 16;
-      // 环绕护体小汤圆展示
-      for (var oi = 0; oi < 4; oi++) {
-        var oa = visualTime * 3.6 + oi * (Math.PI * 0.5);
-        var ox = hx + Math.cos(oa) * 62;
-        var oy = hy + Math.sin(oa) * 62;
-        ctx.fillStyle = '#fef08a';
+      var stageScale = Math.max(0.68, Math.min(1.18, Math.min(viewW, viewH) / 560));
+
+      // (a) 暗紫雷暴草场氛围罩层 + 远景流动暗紫雾气（零 shadowBlur）
+      ctx.save();
+      var stormBg = ctx.createRadialGradient(mcx, mcy, 36 * stageScale, mcx, mcy, Math.max(viewW, viewH) * 0.72);
+      stormBg.addColorStop(0, 'rgba(59, 28, 90, 0.56)');
+      stormBg.addColorStop(0.55, 'rgba(31, 12, 54, 0.72)');
+      stormBg.addColorStop(1, 'rgba(13, 5, 26, 0.88)');
+      ctx.fillStyle = stormBg;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // 远景缓缓飘动的暗紫雾带
+      for (var fi = 0; fi < 4; fi++) {
+        var fogPhase = visualTime * (0.18 + fi * 0.05) + fi * 1.65;
+        var fx = mcx + Math.sin(fogPhase) * viewW * 0.34;
+        var fy = mcy + ((fi % 2 === 0 ? -1 : 1) * viewH * (0.14 + (fi % 3) * 0.05));
+        var frx = (150 + fi * 38) * stageScale;
+        var fry = (48 + fi * 12) * stageScale;
+        ctx.fillStyle = fi % 2 === 0 ? 'rgba(126, 34, 206, 0.14)' : 'rgba(190, 24, 93, 0.10)';
         ctx.beginPath();
-        ctx.arc(ox, oy, 11, 0, Math.PI * 2);
+        ctx.ellipse(fx, fy, frx, fry, Math.sin(fogPhase * 0.5) * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // (b) 偶尔划过的淡紫闪电脉动（确定性周期，轻量高对比）
+      var boltCycle = visualTime % 3.4;
+      if (boltCycle < 0.24) {
+        var boltAlpha = Math.sin((boltCycle / 0.24) * Math.PI);
+        var boltSeed = Math.floor(visualTime / 3.4);
+        var bx0 = mcx + (boltSeed % 2 === 0 ? -1 : 1) * viewW * (0.20 + (boltSeed % 3) * 0.06);
+        var by0 = mcy - viewH * 0.34;
+        ctx.fillStyle = 'rgba(216, 180, 254, ' + (boltAlpha * 0.07).toFixed(3) + ')';
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bx0, by0);
+        ctx.lineTo(bx0 - 18 * stageScale, by0 + 52 * stageScale);
+        ctx.lineTo(bx0 + 14 * stageScale, by0 + 92 * stageScale);
+        ctx.lineTo(bx0 - 22 * stageScale, by0 + 154 * stageScale);
+        ctx.lineTo(bx0 + 6 * stageScale, by0 + 196 * stageScale);
+        ctx.strokeStyle = 'rgba(192, 132, 252, ' + (boltAlpha * 0.42).toFixed(3) + ')';
+        ctx.lineWidth = 7 * stageScale;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(250, 232, 255, ' + (boltAlpha * 0.90).toFixed(3) + ')';
+        ctx.lineWidth = 2.2 * stageScale;
+        ctx.stroke();
+      }
+
+      // 地面雷暴法阵微弱脉动环
+      var pulseR = (108 + Math.sin(visualTime * 2.4) * 8) * stageScale;
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.24)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(mcx, mcy + 8 * stageScale, pulseR * 1.42, pulseR * 0.84, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // (c) 主角走位与自动挥舞武器（旋转光刃 + 红粉月牙斩击）
+      var heroAng = visualTime * 1.35;
+      var hx = mcx + Math.cos(heroAng) * 50 * stageScale;
+      var hy = mcy + Math.sin(heroAng * 2) * 16 * stageScale;
+      var heroFacing = -Math.sin(heroAng) >= 0 ? 1 : -1;
+
+      // 柔和紫光脚底光环，确保极简黑火柴人在深紫场景中清晰锐利
+      ctx.save();
+      ctx.fillStyle = 'rgba(216, 180, 254, 0.22)';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 32 * stageScale, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 周期性红粉月牙斩击弧光
+      var slashT = (visualTime * 1.5) % 1;
+      if (slashT < 0.55) {
+        var sFade = 1 - slashT / 0.55;
+        var sBaseAng = heroFacing >= 0 ? 0 : Math.PI;
+        var sRadius = 56 * stageScale;
+        ctx.strokeStyle = 'rgba(244, 63, 94, ' + (sFade * 0.62).toFixed(3) + ')';
+        ctx.lineWidth = 11 * stageScale;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(hx, hy, sRadius, sBaseAng - 1.05, sBaseAng + 1.05);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 228, 230, ' + (sFade * 0.90).toFixed(3) + ')';
+        ctx.lineWidth = 3.2 * stageScale;
+        ctx.beginPath();
+        ctx.arc(hx, hy, sRadius + 2 * stageScale, sBaseAng - 0.88, sBaseAng + 0.88);
+        ctx.stroke();
+      }
+
+      // 环绕旋转飞剑/护体光球（紫金配色呼应噩梦主题）
+      var orbitR = 62 * stageScale;
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.30)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hx, hy, orbitR, 0, Math.PI * 2);
+      ctx.stroke();
+      for (var oi = 0; oi < 4; oi++) {
+        var oa = visualTime * 3.8 + oi * (Math.PI * 0.5);
+        var ox = hx + Math.cos(oa) * orbitR;
+        var oy = hy + Math.sin(oa) * orbitR;
+        ctx.fillStyle = oi % 2 === 0 ? '#e879f9' : '#fef08a';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 9.5 * stageScale, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(ox - 3, oy - 3, 3.5, 0, Math.PI * 2);
+        ctx.arc(ox - 2.5 * stageScale, oy - 2.5 * stageScale, 3.2 * stageScale, 0, Math.PI * 2);
         ctx.fill();
       }
-      // 周围奔跑奶黄小怪环
-      var demoMobIds = ['slime', 'milk_bean', 'biscuit_guard', 'milk_rat', 'horned_clay', 'cape_general'];
+      ctx.restore();
+
+      // (d) 周围环绕奔跑的暗紫/奶黄小怪军团（偶带深渊紫气环）
+      var demoMobIds = ['slime', 'milk_bean', 'biscuit_guard', 'milk_rat', 'horned_clay', 'cape_general', 'slime', 'horned_clay'];
       for (var dmi = 0; dmi < demoMobIds.length; dmi++) {
-        var ma = visualTime * 0.65 + (Math.PI * 2 / demoMobIds.length) * dmi;
-        var mr = 148 + Math.sin(visualTime * 2 + dmi) * 14;
+        var ma = visualTime * 0.72 + (Math.PI * 2 / demoMobIds.length) * dmi;
+        var mr = (146 + Math.sin(visualTime * 2.2 + dmi) * 16) * stageScale;
+        var mx = mcx + Math.cos(ma) * mr;
+        var my = mcy + Math.sin(ma) * (mr * 0.58);
+        if (dmi % 2 === 0) {
+          ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+          ctx.beginPath();
+          ctx.arc(mx, my + 4 * stageScale, 23 * stageScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
         R.drawMinion(ctx, {
           typeId: demoMobIds[dmi],
           kind: demoMobIds[dmi],
-          x: mcx + Math.cos(ma) * mr,
-          y: mcy + Math.sin(ma) * (mr * 0.60),
-          radius: 17,
+          x: mx,
+          y: my,
+          radius: 17 * stageScale,
           hp: 10, maxHp: 10,
-          animPhase: visualTime * 8 + dmi,
+          animPhase: visualTime * 8.5 + dmi,
           facing: Math.cos(ma) > 0 ? -1 : 1,
           slowTimer: 0
         }, visualTime);
       }
+
       R.drawPlayer(ctx, {
-        x: hx, y: hy, radius: 18,
-        facing: -Math.sin(heroAng) >= 0 ? 1 : -1,
+        x: hx, y: hy, radius: 18 * stageScale,
+        facing: heroFacing,
         animPhase: visualTime * 10, walkPhase: visualTime * 10,
         hp: 100, maxHp: 100, invulnTimer: 0, laughTimer: 0
       }, visualTime);

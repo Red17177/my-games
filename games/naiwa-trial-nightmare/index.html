@@ -189,16 +189,22 @@
 
     <div id="nightmareCornerTag">💀 噩梦</div>
 
-    <!-- 开始界面弹窗 -->
+    <!-- 开始界面弹窗（全屏实时 Canvas 演示 + 上下通透布局，对齐普通版结构） -->
     <div id="startModal" class="modal-backdrop poster-modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
-      <div class="nightmare-poster-panel">
-        <h1 id="startTitle" class="visually-hidden">奶蛙的试炼：噩梦难度</h1>
-        <p class="nightmare-poster-intro">选择初始武器，迎战深渊奶虫。</p>
+      <div class="poster-top-bar">
+        <div class="brand-badge nightmare-brand-badge">💀 深渊高难割草 · 噩梦试炼</div>
+        <h1 id="startTitle" class="game-title">奶蛙的试炼：噩梦难度</h1>
+        <p class="game-subtitle">直面暗紫雷暴强化的十二生肖与四蛋终极融合，挺过深渊奶虫二阶段蜕变！</p>
         <div class="best-record-bar">
-          <span>最佳生存 <strong id="startBestTime">00:00</strong></span>
-          <span>通关 <strong id="startClears">0 次</strong></span>
-          <span>最高击杀 <strong id="startBestKills">0</strong></span>
+          <span>🏆 最佳生存：<strong id="startBestTime">00:00</strong></span>
+          <span>🔥 通关：<strong id="startClears">0 次</strong></span>
+          <span>💀 最高击杀：<strong id="startBestKills">0</strong></span>
         </div>
+      </div>
+
+      <div class="poster-stage-window" aria-hidden="true"></div>
+
+      <div class="poster-bottom-dock">
         <div class="weapon-picker-section" id="startWeaponPicker" role="group" aria-label="选择初始武器">
           <div class="weapon-picker-grid" id="weaponPickerGrid">
             <button type="button" class="weapon-pick-btn active" data-weapon="random">
@@ -208,8 +214,9 @@
             </button>
           </div>
         </div>
+        <div class="poster-tip-row">💻 WASD/方向键 · 📱 左手任意拖拽摇杆 · ⚡ 全技能自动瞄准</div>
         <div class="modal-actions">
-          <button type="button" id="btnStartGame" class="btn-primary">开始噩梦试炼</button>
+          <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始噩梦试炼</button>
           <button type="button" id="btnStartBoard" class="btn-secondary">🏆 噩梦排行榜</button>
           <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
         </div>
