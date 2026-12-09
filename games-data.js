@@ -182,6 +182,14 @@
       path: './games/naiwa-puzzle/index.html',
       coverImage: './games/naiwa-puzzle/cover.svg',
       coverEmoji: '🧩'
+    },
+    {
+      id: 'naiwa-slope',
+      title: '滑坡大冒险（Naiwa Slope Adventure）',
+      description: '森林斜坡上的疯狂越野大逃亡！单键跳跃后空翻叠加火焰狂飙，骑上奶鱼、长条奶蛙、始祖鸟与奶黄越野车冲破黄色木屋，甩开身后翻滚的泥石流！',
+      tags: ['斜坡越野', '坐骑叠乘', '触屏适配'],
+      path: './games/naiwa-slope/index.html',
+      coverImage: './games/naiwa-slope/cover.svg'
     }
   ];
 })();

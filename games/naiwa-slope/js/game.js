@@ -1083,12 +1083,13 @@
         if (this.entities && this.entities.particles) {
           this.entities.particles.emitGrassSpray(ev.x, ev.y, 7, 0);
         }
-      } else if (ev.type === 'backflip_complete') {
+      } else if (ev.type === 'backflip_complete' || ev.type === 'flip_midair') {
+        var midFlips = ev.flips || ev.airFlips || 1;
         if (this.entities) {
-          this.entities.addFloatingText(ev.flips + ' 圈后空翻!', ev.x, ev.y - 52, {
+          this.entities.addFloatingText(midFlips + ' 圈后空翻!', ev.x, ev.y - 52, {
             color: '#fff3bf',
             strokeColor: '#7a3e00',
-            scale: 1.08 + Math.min(0.3, ev.flips * 0.08),
+            scale: 1.08 + Math.min(0.3, midFlips * 0.08),
             isTrick: true
           });
         }

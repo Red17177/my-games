@@ -351,6 +351,33 @@
           return c > 0 ? (tStr + ' · ×' + c) : tStr;
         } }
       ]
+    },
+    {
+      id: 'naiwa-slope',
+      title: '滑坡大冒险（Naiwa Slope Adventure）',
+      boardTitle: '森林泥石流大逃亡榜 · TOP 10',
+      metricLabel: '综合总分',
+      unit: '分',
+      coverImage: './games/naiwa-slope/cover.svg',
+      playPath: './games/naiwa-slope/index.html',
+      enabled: true,
+      description: '统计森林斜坡逃亡最高总分、最远距离、最高连击倍率与生态进度。',
+      columns: [
+        { label: '最远距离', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          var meta = e.meta || {};
+          var d = Math.max(0, Math.floor(safeNum(meta.distanceM || meta.distance || e.distanceM, 0)));
+          var mult = Math.max(1, Math.floor(safeNum(meta.maxMultiplier || e.maxMultiplier, 1)));
+          return d > 0 ? (d + 'm · x' + mult) : '--';
+        } },
+        { label: '生态 / 空翻', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          var meta = e.meta || {};
+          var bio = safeStr(meta.biome, '晨光松林');
+          var fl = Math.max(0, Math.floor(safeNum(meta.flips || e.flips, 0)));
+          return bio + (fl > 0 ? (' · ' + fl + '翻') : '');
+        } }
+      ]
     }
   ];
 
@@ -556,6 +583,11 @@
       var qst = safeStr(m.stage, '');
       var qgr = safeStr(m.grade, '');
       if (qst && qst !== '--') text = qgr && qgr !== '--' ? (qst + '(' + qgr + '级)') : qst;
+    } else if (gameId === 'naiwa-slope') {
+      var sDist = Math.max(0, Math.floor(safeNum(m.distanceM || m.distance, 0)));
+      var sMult = Math.max(1, Math.floor(safeNum(m.maxMultiplier, 1)));
+      var sBio = safeStr(m.biome, '');
+      if (sDist > 0) text = sDist + 'm · x' + sMult + (sBio && sBio !== '--' ? (' · ' + sBio) : '');
     } else if (gameId === 'naiwa-mario' || gameId === 'naiwa-shooter' || gameId === 'naiwa-war') {
       var st = safeStr(m.stage, '');
       if (st && st !== '--') text = st;
