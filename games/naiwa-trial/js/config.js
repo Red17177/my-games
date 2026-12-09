@@ -763,11 +763,14 @@
       attackType: 'summon_dash',
       attackCooldown: 3.1,
       summonCount: 4,
-      panicWindow: 1.5,
-      panicThreshold: 0.09,
-      panicDuration: 2.75,
-      panicSpeedBonus: 1.6845, // 峰值移速从 2.275 倍提高 18%，仍随狂暴计时平滑衰减
-      panicCooldown: 4.5,
+      engageRange: 650,
+      rageMinDist: 340,
+      rageMaxDist: 760,
+      rageDashMaxDuration: 2.4,
+      rageStrikeRange: 135,
+      rageCooldown: 2.0,
+      lethalRageThreshold: 0.92,
+      lethalMaxHpRatio: 1.05,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 9,
       alertSub: '大耳统领「奶鼠」极速突袭并召唤鼠群，顺手清场收割经验！'
@@ -834,7 +837,7 @@
       breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
       breath: {
-        length: 759,
+        length: 1012,
         moveSpeedMult: 0.45,
         width: 42,
         arc: 1.85,
@@ -1371,7 +1374,7 @@
         laughSpeedBonusPerStack: 0.04,
         laughDurationBonusPerStack: 0.6
       },
-      dragonBreath: { length: 520, width: 32, damage: 52, slowDuration: 1.6 },
+      dragonBreath: { length: 693, width: 32, damage: 52, slowDuration: 1.6 },
       cudgelSpeed: 580,
       cudgelDamage: 42,
       cudgelRadius: 18,

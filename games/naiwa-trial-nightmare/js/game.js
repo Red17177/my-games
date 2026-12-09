@@ -717,6 +717,15 @@
     }
 
     if (global.NaiwaEnemies) {
+      var prevEnemies = global.NaiwaEnemies.getAllEnemies ? global.NaiwaEnemies.getAllEnemies() : [];
+      for (var pei = 0; pei < prevEnemies.length; pei++) {
+        if (!prevEnemies[pei]) continue;
+        prevEnemies[pei]._engaged = false;
+        prevEnemies[pei]._naishuRageTimer = 0;
+        prevEnemies[pei]._naishuRageCooldown = 0;
+        prevEnemies[pei]._naishuRage = { active: false, level: 0, dr: 0, speedMult: 1, cdMult: 1 };
+        prevEnemies[pei]._nailongBeamLength = 0;
+      }
       global.NaiwaEnemies.reset({
         runStats: runStats,
         onAlert: showAlert,

@@ -412,7 +412,7 @@
   <!-- 9. 左上统一圆角深底金边标题牌（对齐 naiwa-trial 规范，安全边距 translate(28, 22)） -->
   <g transform="translate(28, 22)">
     <rect width="236" height="60" rx="16" fill="#122114" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.62" stroke-width="2" />
-    <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">滑坡大冒险</text>
+    <text x="18" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">奶蛙大滑坡</text>
     <text x="18" y="51" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" fill="#D9F99D">森林越野速降 · 坐骑叠乘狂飙</text>
   </g>
 </svg>

@@ -1,10 +1,10 @@
 /* ==========================================================================
-   《滑坡大冒险 / Naiwa Slope》黄色森林建筑、道具、泥石流与林木建模库
+   《奶蛙大滑坡 / Naiwa Big Slope》黄色森林建筑、悬崖峭壁、道具、泥石流与林木建模库
    文件：games/naiwa-slope/js/sprites-world.js
    规范：
    - 纯原生 Canvas 2D，挂载 window.SlopeWorldSprites，严禁 ES Module
    - 全程零阴影模糊滤镜，以多层渐变、柔光高光与局部 AO 营造卡通软粘土立体感
-   - 配色准则：除绿色森林环境（松/枫/古树、青石苔藓、棕泥石流）外，
+   - 配色准则：除绿色森林环境（松/枫/古树、悬崖岩层、青石苔藓、棕泥石流）外，
      木屋、跳台、路标、木箱与金币全部采用温暖的奶黄/暖金色系
    ========================================================================== */
 
@@ -503,278 +503,689 @@
   }
 
   /* ========================================================================
-     三、2. drawProp(ctx, type, x, y, angle, opts)
-     支持 'rock' | 'stump' | 'yellow_ramp' | 'yellow_sign' | 'yellow_crate' | 'coin'
+     二-B、drawCliffEdge(ctx, x, y, depth, opts)
+     带分层岩石剖面、悬垂草皮苔藓、垂挂藤蔓与碎石掉落的悬崖峭壁断崖
+     锚点：(x, y) 为断崖顶部边缘唇口（默认左侧为崖体、右侧为万丈深渊；opts.side === 'right' 时水平镜像）
      ======================================================================== */
 
-  // 2A. 森林青灰圆石 + 苔藓 ('rock')
+  function drawCliffEdge(ctx, x, y, depth, opts) {
+    if (!ctx) return;
+    var o = opts || {};
+    var d = Math.max(48, typeof depth === 'number' && isFinite(depth) ? depth : 220);
+    var w = Math.max(64, typeof o.width === 'number' && isFinite(o.width) ? o.width : clamp(d * 0.52, 86, 138));
+    var t = typeof o.time === 'number' ? o.time : 0;
+    var sideSign = o.side === 'right' ? -1 : 1;
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (sideSign < 0) ctx.scale(-1, 1);
+
+    // 悬崖峭壁轮廓采样点（从顶部 y=0 向下至 y=d，呈阶梯状岩石断崖外凸造型）
+    var y1 = d * 0.17;
+    var y2 = d * 0.36;
+    var y3 = d * 0.56;
+    var y4 = d * 0.78;
+
+    // 1) 主体岩石剖面底色（多层地质垂直渐变）
+    var cliffGrad = ctx.createLinearGradient(-w * 0.35, 0, w * 0.25, d);
+    cliffGrad.addColorStop(0, '#6F7B80');
+    cliffGrad.addColorStop(0.24, '#5E6E76');
+    cliffGrad.addColorStop(0.55, '#47555D');
+    cliffGrad.addColorStop(0.84, '#323D44');
+    cliffGrad.addColorStop(1, '#1E262B');
+
+    ctx.fillStyle = cliffGrad;
+    ctx.beginPath();
+    ctx.moveTo(-w, 0);
+    ctx.lineTo(6, 0);
+    // 顶部风化岩肩
+    ctx.lineTo(10, y1 * 0.65);
+    ctx.lineTo(3, y1);
+    // 第二阶中层花岗岩岩台
+    ctx.lineTo(14, y1 + (y2 - y1) * 0.38);
+    ctx.lineTo(11, y2);
+    ctx.lineTo(0, y2 + (y3 - y2) * 0.22);
+    // 第三阶突出岩脊
+    ctx.lineTo(16, y3 * 0.92);
+    ctx.lineTo(12, y3 + (y4 - y3) * 0.35);
+    ctx.lineTo(2, y4);
+    // 底部深渊基岩
+    ctx.lineTo(8, d * 0.92);
+    ctx.lineTo(2, d);
+    ctx.lineTo(-w, d);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2) 分层地质岩层带（4 层斜向沉积岩纹理 + 亮面削切高光 + 暗部岩缝）
+    var strata = [
+      {
+        yTop: 4, yBot: y1 + 4, xRightTop: 7, xRightBot: 4,
+        c0: '#84745C', c1: '#5E513F', rim: 'rgba(244, 224, 186, 0.22)'
+      },
+      {
+        yTop: y1 + 2, yBot: y2 + 3, xRightTop: 12, xRightBot: 10,
+        c0: '#8697A0', c1: '#55656E', rim: 'rgba(222, 240, 248, 0.26)'
+      },
+      {
+        yTop: y2 + 1, yBot: y3 + 6, xRightTop: 11, xRightBot: 13,
+        c0: '#687983', c1: '#414F57', rim: 'rgba(205, 228, 240, 0.22)'
+      },
+      {
+        yTop: y3 + 4, yBot: y4 + 4, xRightTop: 12, xRightBot: 3,
+        c0: '#4F5E66', c1: '#2D373E', rim: 'rgba(182, 208, 222, 0.16)'
+      }
+    ];
+
+    for (var si = 0; si < strata.length; si++) {
+      var st = strata[si];
+      var sg = ctx.createLinearGradient(-w * 0.6, st.yTop, st.xRightTop, st.yBot);
+      sg.addColorStop(0, st.c0);
+      sg.addColorStop(1, st.c1);
+      ctx.fillStyle = sg;
+
+      ctx.beginPath();
+      ctx.moveTo(-w + 2, st.yTop + 8);
+      ctx.quadraticCurveTo(-w * 0.45, st.yTop - 3, st.xRightTop, st.yTop);
+      ctx.lineTo(st.xRightBot, st.yBot);
+      ctx.quadraticCurveTo(-w * 0.42, st.yBot - 5, -w + 2, st.yBot + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 岩层顶棱受光高光线
+      ctx.strokeStyle = st.rim;
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.82, st.yTop + 3);
+      ctx.quadraticCurveTo(-w * 0.36, st.yTop - 2, st.xRightTop - 2, st.yTop + 1);
+      ctx.stroke();
+
+      // 岩层底部深色地质接缝
+      ctx.strokeStyle = 'rgba(20, 28, 32, 0.48)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.88, st.yBot + 4);
+      ctx.quadraticCurveTo(-w * 0.38, st.yBot - 4, st.xRightBot - 1, st.yBot);
+      ctx.stroke();
+    }
+
+    // 3) 峭壁表面立体岩块切面与纵向节理裂隙
+    var facets = [
+      { x: -w * 0.24, y: y1 * 0.85, rx: 16, ry: 11, rot: -0.18, hi: '#94A4AD', lo: '#4B5A62' },
+      { x: -w * 0.56, y: y2 * 0.82, rx: 20, ry: 13, rot: 0.14,  hi: '#7E8F98', lo: '#3F4D54' },
+      { x: -w * 0.18, y: y3 * 0.88, rx: 15, ry: 12, rot: -0.22, hi: '#748690', lo: '#36434A' },
+      { x: -w * 0.48, y: y4 * 0.90, rx: 18, ry: 12, rot: 0.10,  hi: '#5B6B73', lo: '#273137' }
+    ];
+    for (var fi = 0; fi < facets.length; fi++) {
+      var fc = facets[fi];
+      if (fc.y + fc.ry > d - 6) continue;
+      ctx.save();
+      ctx.translate(fc.x, fc.y);
+      ctx.rotate(fc.rot);
+      var fg = ctx.createLinearGradient(-fc.rx, -fc.ry, fc.rx, fc.ry);
+      fg.addColorStop(0, fc.hi);
+      fg.addColorStop(1, fc.lo);
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(-fc.rx, -fc.ry * 0.25);
+      ctx.lineTo(-fc.rx * 0.35, -fc.ry);
+      ctx.lineTo(fc.rx * 0.75, -fc.ry * 0.72);
+      ctx.lineTo(fc.rx, fc.ry * 0.45);
+      ctx.lineTo(fc.rx * 0.15, fc.ry);
+      ctx.lineTo(-fc.rx * 0.82, fc.ry * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22, 30, 35, 0.38)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 纵向岩壁裂纹
+    ctx.strokeStyle = 'rgba(18, 25, 30, 0.52)';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-12, y1 * 0.4);
+    ctx.lineTo(-18, y1 * 1.15);
+    ctx.lineTo(-11, y2 * 0.95);
+    ctx.moveTo(-w * 0.38, y2 * 0.45);
+    ctx.lineTo(-w * 0.44, y3 * 0.85);
+    ctx.lineTo(-w * 0.36, y4 * 0.75);
+    ctx.stroke();
+
+    // 悬崖外缘硬朗暗青轮廓线（一眼可辨的断崖边界）
+    ctx.strokeStyle = '#1E282D';
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(10, y1 * 0.65);
+    ctx.lineTo(3, y1);
+    ctx.lineTo(14, y1 + (y2 - y1) * 0.38);
+    ctx.lineTo(11, y2);
+    ctx.lineTo(0, y2 + (y3 - y2) * 0.22);
+    ctx.lineTo(16, y3 * 0.92);
+    ctx.lineTo(12, y3 + (y4 - y3) * 0.35);
+    ctx.lineTo(2, y4);
+    ctx.lineTo(8, d * 0.92);
+    ctx.lineTo(2, d);
+    ctx.stroke();
+
+    // 4) 垂挂藤蔓（从崖顶草檐与中层岩台垂落，带嫩绿心形叶片与微风摆动）
+    var vines = [
+      { vx: 11,  vy: 8,         len: Math.min(d * 0.62, 118), amp: 4.2, ph: 0.3, leaves: 6 },
+      { vx: 4,   vy: 10,        len: Math.min(d * 0.46, 86),  amp: 3.4, ph: 1.7, leaves: 5 },
+      { vx: -10, vy: 11,        len: Math.min(d * 0.36, 68),  amp: 2.6, ph: 2.9, leaves: 4 },
+      { vx: 12,  vy: y2 - 2,    len: Math.min(d * 0.38, 74),  amp: 3.8, ph: 4.1, leaves: 4 },
+      { vx: -26, vy: 12,        len: Math.min(d * 0.28, 52),  amp: 2.0, ph: 5.0, leaves: 3 }
+    ];
+    for (var vi = 0; vi < vines.length; vi++) {
+      var vn = vines[vi];
+      if (vn.vy + 18 > d) continue;
+      var vLen = Math.min(vn.len, d - vn.vy - 6);
+      var sway1 = Math.sin(t * 2.4 + vn.ph) * vn.amp;
+      var sway2 = Math.cos(t * 2.0 + vn.ph * 1.3) * (vn.amp * 1.25);
+
+      ctx.strokeStyle = '#3B7D25';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(vn.vx, vn.vy);
+      ctx.bezierCurveTo(
+        vn.vx + sway1, vn.vy + vLen * 0.36,
+        vn.vx - sway1 * 0.7 + sway2 * 0.4, vn.vy + vLen * 0.72,
+        vn.vx + sway2, vn.vy + vLen
+      );
+      ctx.stroke();
+
+      // 藤蔓两侧成对嫩绿叶片
+      for (var li = 1; li <= vn.leaves; li++) {
+        var lf = li / (vn.leaves + 0.5);
+        var lx = vn.vx + lerp(sway1 * 0.5, sway2, lf);
+        var ly = vn.vy + vLen * lf;
+        var lDir = (li % 2 === 0) ? 1 : -1;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(lDir * 0.58 + sway2 * 0.03);
+        ctx.fillStyle = li % 2 === 0 ? '#78D246' : '#58B434';
+        ctx.beginPath();
+        ctx.ellipse(lDir * 4.2, 0, 4.8, 2.5, 0, 0, TWO_PI);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 5) 顶部外挑草皮与厚苔藓唇边（悬垂在断崖最上方，形成强烈明暗对比）
+    // 草檐下方投影 AO
+    ctx.fillStyle = 'rgba(16, 32, 16, 0.44)';
+    ctx.beginPath();
+    ctx.moveTo(-w, 12);
+    ctx.lineTo(13, 12);
+    ctx.quadraticCurveTo(9, 20, 2, 18);
+    ctx.quadraticCurveTo(-8, 24, -18, 17);
+    ctx.quadraticCurveTo(-30, 23, -42, 16);
+    ctx.lineTo(-w, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // 丰厚翠绿悬垂草皮垫
+    var turfG = ctx.createLinearGradient(0, -6, 0, 16);
+    turfG.addColorStop(0, '#A6E864');
+    turfG.addColorStop(0.55, '#62BC3C');
+    turfG.addColorStop(1, '#367C24');
+    ctx.fillStyle = turfG;
+    ctx.beginPath();
+    ctx.moveTo(-w, -4);
+    ctx.lineTo(12, -4);
+    ctx.quadraticCurveTo(18, 2, 14, 10);
+    ctx.quadraticCurveTo(8, 15, 2, 11);
+    ctx.quadraticCurveTo(-5, 17, -14, 11);
+    ctx.quadraticCurveTo(-22, 16, -32, 10);
+    ctx.quadraticCurveTo(-44, 15, -56, 10);
+    ctx.lineTo(-w, 12);
+    ctx.closePath();
+    ctx.fill();
+
+    // 悬垂草皮高光边与崖边小蕨草簇
+    ctx.strokeStyle = 'rgba(232, 255, 186, 0.65)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-w + 4, -2);
+    ctx.lineTo(11, -2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#4A9C2E';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(4, -3); ctx.quadraticCurveTo(8, -11, 13, -12);
+    ctx.moveTo(1, -3); ctx.quadraticCurveTo(2, -13, 5, -15);
+    ctx.moveTo(-16, -3); ctx.quadraticCurveTo(-19, -11, -23, -12);
+    ctx.stroke();
+
+    // 6) 断崖外侧碎石掉落与细尘（增强悬崖险峻动感）
+    var fallingRocks = [
+      { ox: 18, yFrac: 0.14, r: 4.6, spd: 0.42, ph: 0.12, rotSpd: 3.4 },
+      { ox: 25, yFrac: 0.32, r: 3.4, spd: 0.50, ph: 0.48, rotSpd: -4.2 },
+      { ox: 15, yFrac: 0.50, r: 5.4, spd: 0.38, ph: 0.76, rotSpd: 2.8 },
+      { ox: 29, yFrac: 0.66, r: 3.0, spd: 0.56, ph: 0.25, rotSpd: 5.0 },
+      { ox: 20, yFrac: 0.80, r: 4.2, spd: 0.46, ph: 0.61, rotSpd: -3.5 },
+      { ox: 12, yFrac: 0.24, r: 2.4, spd: 0.62, ph: 0.88, rotSpd: 4.5 }
+    ];
+    for (var ri = 0; ri < fallingRocks.length; ri++) {
+      var fr = fallingRocks[ri];
+      var cycle = (t * fr.spd + fr.ph) % 1;
+      var ry = 14 + cycle * Math.max(36, d - 22);
+      var rx = fr.ox + cycle * 9 + Math.sin(cycle * 6.28 + ri) * 2.5;
+      var alpha = Math.sin(cycle * Math.PI);
+      if (alpha <= 0.04) continue;
+
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha * 1.15, 0, 0.95);
+      // 碎石坠落速度尾迹线
+      ctx.strokeStyle = 'rgba(216, 228, 232, 0.42)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(rx - 1, ry - 4);
+      ctx.lineTo(rx - 3, ry - 14 - fr.r * 1.5);
+      ctx.stroke();
+
+      // 棱角小碎石块
+      ctx.translate(rx, ry);
+      ctx.rotate(t * fr.rotSpd + ri * 1.1);
+      ctx.fillStyle = ri % 2 === 0 ? '#7D8E96' : '#5B6B73';
+      ctx.beginPath();
+      ctx.moveTo(-fr.r, -fr.r * 0.3);
+      ctx.lineTo(-fr.r * 0.2, -fr.r);
+      ctx.lineTo(fr.r * 0.9, -fr.r * 0.4);
+      ctx.lineTo(fr.r * 0.6, fr.r * 0.85);
+      ctx.lineTo(-fr.r * 0.7, fr.r * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#263238';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* ========================================================================
+     三、2. drawProp(ctx, type, x, y, angle, opts)
+     支持 'rock' | 'stump' | 'yellow_ramp' | 'yellow_sign' | 'yellow_crate' | 'coin'
+     轮廓更大更清晰，一眼可辨
+     ======================================================================== */
+
+  // 2A. 森林青灰苔藓巨石 ('rock') — 放大加厚、多棱岩面 + 浓密苔藓冠 + 清晰暗青轮廓
   function drawPropRock(ctx, opts) {
     var variant = (opts && opts.variant) || 0;
     ctx.save();
-    drawSoftShadow(ctx, 1, 2, 30, 7.5, 0, 0.30, '24, 42, 22');
+    drawSoftShadow(ctx, 2, 3, 44, 10.5, 0, 0.34, '20, 38, 18');
 
-    // 主圆石躯体（青灰软粘土多面体积感）
-    ctx.fillStyle = makeRadial(ctx, -4, -14, 32, PAL.stone, -10, -12);
+    // 主巨石躯体（宽 76px × 高 44px，棱角分明的软粘土岩石轮廓）
+    ctx.fillStyle = makeRadial(ctx, -6, -22, 46, PAL.stone, -14, -16);
     ctx.beginPath();
-    ctx.moveTo(-26, 0);
-    ctx.bezierCurveTo(-29, -12, -21, -26, -7, -28);
-    ctx.bezierCurveTo(6, -30, 19, -24, 25, -13);
-    ctx.bezierCurveTo(29, -5, 26, 1, 18, 1.5);
-    ctx.lineTo(-18, 1.5);
-    ctx.quadraticCurveTo(-25, 1.5, -26, 0);
+    ctx.moveTo(-36, 1);
+    ctx.lineTo(-38, -14);
+    ctx.quadraticCurveTo(-34, -32, -14, -41);
+    ctx.quadraticCurveTo(4, -46, 22, -36);
+    ctx.quadraticCurveTo(37, -25, 38, -9);
+    ctx.lineTo(34, 2);
+    ctx.lineTo(-30, 2);
+    ctx.quadraticCurveTo(-35, 2, -36, 1);
     ctx.closePath();
     ctx.fill();
 
-    // 侧方附属小青石
-    ctx.fillStyle = makeRadial(ctx, 18, -6, 14, PAL.stone, -3, -4);
+    // 岩体右下背光斜面与左侧受光切面（增强立体体块感）
+    ctx.fillStyle = 'rgba(34, 46, 52, 0.34)';
     ctx.beginPath();
-    ctx.ellipse(19, -5, 10.5, 7.2, 0.14, 0, TWO_PI);
+    ctx.moveTo(8, -32);
+    ctx.quadraticCurveTo(28, -26, 36, -9);
+    ctx.lineTo(33, 2);
+    ctx.lineTo(4, 2);
+    ctx.quadraticCurveTo(10, -16, 8, -32);
+    ctx.closePath();
     ctx.fill();
 
-    // 石面温润凹纹裂隙
-    ctx.strokeStyle = 'rgba(42, 54, 60, 0.42)';
+    ctx.fillStyle = 'rgba(218, 232, 238, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(-32, -12);
+    ctx.quadraticCurveTo(-28, -28, -12, -36);
+    ctx.lineTo(-4, -22);
+    ctx.lineTo(-22, -8);
+    ctx.closePath();
+    ctx.fill();
+
+    // 巨石清晰外轮廓线
+    ctx.strokeStyle = '#2B373D';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-36, 1);
+    ctx.lineTo(-38, -14);
+    ctx.quadraticCurveTo(-34, -32, -14, -41);
+    ctx.quadraticCurveTo(4, -46, 22, -36);
+    ctx.quadraticCurveTo(37, -25, 38, -9);
+    ctx.lineTo(34, 2);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 右侧附属青灰岩块
+    ctx.fillStyle = makeRadial(ctx, 28, -9, 19, PAL.stone, -4, -6);
+    ctx.beginPath();
+    ctx.ellipse(29, -8, 14.5, 10.2, 0.16, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = '#2B373D';
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+
+    // 左侧小碎石点缀
+    ctx.fillStyle = '#6D7E85';
+    ctx.beginPath();
+    ctx.ellipse(-34, -3, 7.5, 5.2, -0.2, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = '#2B373D';
     ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // 石面深邃裂隙纹路
+    ctx.strokeStyle = 'rgba(32, 44, 50, 0.52)';
+    ctx.lineWidth = 2.0;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-10, -14);
-    ctx.quadraticCurveTo(-2, -10, 4, -13);
-    ctx.moveTo(4, -13);
-    ctx.lineTo(9, -6);
+    ctx.moveTo(-16, -20);
+    ctx.lineTo(-4, -15);
+    ctx.lineTo(6, -19);
+    ctx.moveTo(-4, -15);
+    ctx.lineTo(2, -5);
     ctx.stroke();
 
     // 顶部与肩部丰厚翠绿丝绒苔藓层
-    ctx.fillStyle = makeRadial(ctx, -4, -24, 22, PAL.moss, -6, -6);
+    ctx.fillStyle = makeRadial(ctx, -4, -36, 30, PAL.moss, -8, -8);
     ctx.beginPath();
-    ctx.moveTo(-21, -14);
-    ctx.bezierCurveTo(-19, -26, -7, -30, 6, -28.5);
-    ctx.bezierCurveTo(15, -27, 20, -20, 16, -15.5);
-    ctx.bezierCurveTo(11, -13, 8, -18, 3, -15.5);
-    ctx.bezierCurveTo(-2, -13, -6, -18.5, -11, -15);
-    ctx.bezierCurveTo(-15, -12.5, -19, -12, -21, -14);
+    ctx.moveTo(-30, -21);
+    ctx.bezierCurveTo(-27, -38, -10, -45, 8, -42);
+    ctx.bezierCurveTo(21, -39, 28, -29, 23, -22);
+    ctx.bezierCurveTo(16, -18, 11, -26, 4, -22);
+    ctx.bezierCurveTo(-3, -18, -9, -26, -16, -21);
+    ctx.bezierCurveTo(-22, -17, -27, -17, -30, -21);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#235418';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
 
     // 苔藓表面嫩绿高光与小草芽
-    drawGloss(ctx, -5, -23.5, 8.5, 3.2, -0.15, 0.36);
+    drawGloss(ctx, -6, -35, 12, 4.4, -0.15, 0.42);
     if (variant % 2 === 0) {
-      ctx.strokeStyle = '#65B83B';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#5CB436';
+      ctx.lineWidth = 2.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-6, -27); ctx.quadraticCurveTo(-9, -33, -12, -32);
-      ctx.moveTo(-5, -27); ctx.quadraticCurveTo(-2, -34, 1, -33);
+      ctx.moveTo(-8, -40); ctx.quadraticCurveTo(-12, -49, -16, -47);
+      ctx.moveTo(-6, -40); ctx.quadraticCurveTo(-2, -50, 2, -48);
       ctx.stroke();
     }
 
     ctx.restore();
   }
 
-  // 2B. 树桩 / 倒木 ('stump')
+  // 2B. 树桩 / 横向倒木 ('stump') — 更大更粗壮，树皮纹与亮金年轮切面一眼可辨
   function drawPropStump(ctx, opts) {
-    var isLog = opts && opts.variant === 'log';
+    var isLog = opts && (opts.variant === 'log' || opts.variant === 'fallen');
     ctx.save();
 
     if (isLog) {
-      // 森林横卧倒木
-      drawSoftShadow(ctx, 0, 2, 36, 7, 0, 0.30, '24, 42, 18');
+      // 森林粗壮横向倒木（宽 88px × 高 28px）
+      drawSoftShadow(ctx, 0, 3, 48, 9, 0, 0.34, '22, 40, 16');
 
-      var logG = ctx.createLinearGradient(0, -20, 0, 2);
-      logG.addColorStop(0, '#B07D4F');
-      logG.addColorStop(0.45, '#7E5330');
+      var logG = ctx.createLinearGradient(0, -27, 0, 2);
+      logG.addColorStop(0, '#B88454');
+      logG.addColorStop(0.45, '#825632');
       logG.addColorStop(1, '#442814');
       ctx.fillStyle = logG;
       ctx.beginPath();
-      ctx.moveTo(-30, -17);
-      ctx.lineTo(24, -18);
-      ctx.quadraticCurveTo(32, -9, 24, 0);
-      ctx.lineTo(-30, 0);
-      ctx.quadraticCurveTo(-36, -8.5, -30, -17);
+      ctx.moveTo(-40, -25);
+      ctx.lineTo(32, -26);
+      ctx.quadraticCurveTo(44, -13, 32, 0);
+      ctx.lineTo(-40, 0);
+      ctx.quadraticCurveTo(-48, -12.5, -40, -25);
       ctx.closePath();
       ctx.fill();
 
-      // 树皮横条纹
-      ctx.strokeStyle = 'rgba(48, 26, 12, 0.42)';
-      ctx.lineWidth = 1.4;
-      ctx.lineCap = 'round';
+      // 截断小侧枝桩（增强倒木辨识度）
+      ctx.fillStyle = '#754B2A';
       ctx.beginPath();
-      ctx.moveTo(-20, -12); ctx.lineTo(8, -12.5);
-      ctx.moveTo(-12, -6); ctx.lineTo(14, -6.5);
-      ctx.stroke();
-
-      // 右侧年轮截面
+      ctx.moveTo(-14, -24);
+      ctx.lineTo(-20, -34);
+      ctx.lineTo(-11, -35);
+      ctx.lineTo(-5, -24);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#F7E0B0';
       ctx.beginPath();
-      ctx.ellipse(24, -9, 5.8, 9.2, 0, 0, TWO_PI);
+      ctx.ellipse(-15.5, -34.5, 4.5, 1.8, -0.1, 0, TWO_PI);
       ctx.fill();
-      ctx.strokeStyle = '#B87C3C';
-      ctx.lineWidth = 1.2;
+
+      // 清晰暗褐外轮廓
+      ctx.strokeStyle = '#331C0D';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(24, -9, 3.6, 5.8, 0, 0, TWO_PI);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(24, -9, 1.4, 2.4, 0, 0, TWO_PI);
+      ctx.moveTo(-40, -25);
+      ctx.lineTo(32, -26);
+      ctx.quadraticCurveTo(44, -13, 32, 0);
+      ctx.lineTo(-40, 0);
+      ctx.quadraticCurveTo(-48, -12.5, -40, -25);
+      ctx.closePath();
       ctx.stroke();
 
-      // 倒木上方嫩绿苔藓斑块
-      ctx.fillStyle = makeRadial(ctx, -6, -16, 12, PAL.moss);
+      // 树皮横条纹
+      ctx.strokeStyle = 'rgba(44, 24, 10, 0.48)';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.ellipse(-6, -16.5, 11, 3.8, -0.05, 0, TWO_PI);
+      ctx.moveTo(-28, -18); ctx.lineTo(12, -18.5);
+      ctx.moveTo(-18, -10); ctx.lineTo(18, -10.5);
+      ctx.moveTo(-32, -5);  ctx.lineTo(-4, -5.5);
+      ctx.stroke();
+
+      // 右侧大尺寸奶油金年轮截面
+      ctx.fillStyle = '#FCE6B4';
+      ctx.beginPath();
+      ctx.ellipse(32, -13, 8.2, 12.8, 0, 0, TWO_PI);
       ctx.fill();
+      ctx.strokeStyle = '#5B3719';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+      ctx.strokeStyle = '#BA7D3A';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(32, -13, 5.2, 8.2, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(32, -13, 2.2, 3.6, 0, 0, TWO_PI);
+      ctx.stroke();
+
+      // 倒木上方嫩绿苔藓垫
+      ctx.fillStyle = makeRadial(ctx, -4, -24, 16, PAL.moss);
+      ctx.beginPath();
+      ctx.ellipse(-4, -24.5, 15, 5.0, -0.04, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = '#275A1B';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
     } else {
-      // 粗壮盘根老树桩
-      drawSoftShadow(ctx, 0, 2, 26, 6.8, 0, 0.30, '24, 42, 18');
+      // 粗壮盘根老树桩（宽 68px × 高 38px）
+      drawSoftShadow(ctx, 0, 3, 36, 9, 0, 0.34, '22, 40, 16');
 
-      var barkG = ctx.createLinearGradient(-20, -14, 20, -10);
-      barkG.addColorStop(0, '#AE7C4E');
-      barkG.addColorStop(0.45, '#7C512E');
-      barkG.addColorStop(0.85, '#54331A');
+      var barkG = ctx.createLinearGradient(-28, -22, 28, -14);
+      barkG.addColorStop(0, '#B58252');
+      barkG.addColorStop(0.45, '#825530');
+      barkG.addColorStop(0.85, '#56341A');
       barkG.addColorStop(1, '#3A210F');
       ctx.fillStyle = barkG;
       ctx.beginPath();
-      ctx.moveTo(-24, 1);
-      ctx.bezierCurveTo(-18, -4, -16, -15, -15, -24);
-      ctx.lineTo(15, -24);
-      ctx.bezierCurveTo(16, -15, 18, -4, 24, 1);
-      ctx.quadraticCurveTo(10, 3.5, 0, 1.5);
-      ctx.quadraticCurveTo(-10, 3.5, -24, 1);
+      ctx.moveTo(-34, 2);
+      ctx.bezierCurveTo(-25, -6, -22, -22, -21, -35);
+      ctx.lineTo(21, -35);
+      ctx.bezierCurveTo(22, -22, 25, -6, 34, 2);
+      ctx.quadraticCurveTo(14, 5, 0, 2);
+      ctx.quadraticCurveTo(-14, 5, -34, 2);
       ctx.closePath();
       ctx.fill();
 
+      // 树桩清晰暗褐外轮廓
+      ctx.strokeStyle = '#331C0D';
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
       // 树皮竖向裂纹
-      ctx.strokeStyle = 'rgba(42, 22, 10, 0.45)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(38, 19, 8, 0.50)';
+      ctx.lineWidth = 1.9;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(-9, -18); ctx.quadraticCurveTo(-10, -9, -13, -1);
-      ctx.moveTo(0, -19); ctx.lineTo(1, -2);
-      ctx.moveTo(9, -18); ctx.quadraticCurveTo(10, -9, 13, -1);
+      ctx.moveTo(-13, -27); ctx.quadraticCurveTo(-14, -14, -19, -1);
+      ctx.moveTo(0, -28);   ctx.lineTo(1, -2);
+      ctx.moveTo(13, -27);  ctx.quadraticCurveTo(14, -14, 19, -1);
       ctx.stroke();
 
-      // 顶面年轮切面
-      ctx.fillStyle = '#FBE6B8';
+      // 顶面宽大奶油金年轮切面
+      ctx.fillStyle = '#FCE8BA';
       ctx.beginPath();
-      ctx.ellipse(0, -24, 15.2, 5.4, 0, 0, TWO_PI);
+      ctx.ellipse(0, -35, 21.2, 7.6, 0, 0, TWO_PI);
       ctx.fill();
-      ctx.strokeStyle = '#6E4524';
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#5E381A';
+      ctx.lineWidth = 2.2;
       ctx.stroke();
       ctx.strokeStyle = '#C48A45';
-      ctx.lineWidth = 1.1;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(0, -24, 10.5, 3.6, 0, 0, TWO_PI);
+      ctx.ellipse(0, -35, 14.5, 5.1, 0, 0, TWO_PI);
       ctx.stroke();
       ctx.beginPath();
-      ctx.ellipse(0, -24, 5.4, 1.9, 0, 0, TWO_PI);
+      ctx.ellipse(0, -35, 7.6, 2.7, 0, 0, TWO_PI);
       ctx.stroke();
 
-      // 侧边嫩绿小芽 + 奶黄小蘑菇
-      ctx.strokeStyle = '#5BB636';
-      ctx.lineWidth = 2.0;
+      // 侧边嫩绿小枝芽 + 奶黄小蘑菇
+      ctx.strokeStyle = '#55B032';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(14, -12);
-      ctx.quadraticCurveTo(20, -18, 22, -23);
+      ctx.moveTo(20, -18);
+      ctx.quadraticCurveTo(28, -26, 31, -33);
       ctx.stroke();
       ctx.fillStyle = '#8BE055';
       ctx.beginPath();
-      ctx.ellipse(23.5, -24, 4.8, 2.6, -0.5, 0, TWO_PI);
+      ctx.ellipse(33, -34, 6.4, 3.4, -0.5, 0, TWO_PI);
       ctx.fill();
 
       ctx.fillStyle = '#FFF3CC';
-      ctx.fillRect(-19, -7, 3.4, 6.5);
-      ctx.fillStyle = makeRadial(ctx, -17.3, -8.5, 6.2, PAL.cabinWall);
+      ctx.fillRect(-26, -10, 4.4, 9);
+      ctx.fillStyle = makeRadial(ctx, -23.8, -12, 8, PAL.cabinWall);
       ctx.beginPath();
-      ctx.arc(-17.3, -7, 5.5, Math.PI, 0);
+      ctx.arc(-23.8, -10, 7.4, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = '#8C520C';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
     }
 
     ctx.restore();
   }
 
-  // 2C. 奶黄木质越野跳台 + 箭头标志 ('yellow_ramp')
+  // 2C. 偏黄木质越野跳台 + 箭头标志 ('yellow_ramp') — 加宽加高，轮廓醒目
   function drawPropYellowRamp(ctx) {
     ctx.save();
-    drawSoftShadow(ctx, 2, 2, 54, 8.5, 0, 0.28, '28, 48, 20');
+    drawSoftShadow(ctx, 2, 3, 68, 11, 0, 0.32, '24, 44, 18');
 
-    // 后方暖黄木支撑三角架（底横梁 + 竖支柱 + 斜撑）
+    // 后方暖黄木支撑三角架（宽 120px × 高 52px）
     ctx.fillStyle = '#B56B0E';
     ctx.beginPath();
-    ctx.moveTo(-46, 0);
-    ctx.lineTo(44, -36);
-    ctx.lineTo(44, 0);
+    ctx.moveTo(-58, 0);
+    ctx.lineTo(56, -48);
+    ctx.lineTo(56, 0);
     ctx.closePath();
     ctx.fill();
 
-    // 桁架中空透风窗口（增加木质结构精致感）
-    ctx.fillStyle = 'rgba(72, 42, 10, 0.42)';
+    // 桁架中空透风窗口（增强木质结构精致感）
+    ctx.fillStyle = 'rgba(64, 36, 8, 0.46)';
     ctx.beginPath();
-    ctx.moveTo(-18, -3);
-    ctx.lineTo(14, -16);
-    ctx.lineTo(14, -3);
+    ctx.moveTo(-24, -4);
+    ctx.lineTo(18, -22);
+    ctx.lineTo(18, -4);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(20, -3);
-    ctx.lineTo(38, -26);
-    ctx.lineTo(38, -3);
+    ctx.moveTo(26, -4);
+    ctx.lineTo(48, -35);
+    ctx.lineTo(48, -4);
     ctx.closePath();
     ctx.fill();
 
-    // 奶黄粗木立柱与斜撑
+    // 奶黄粗木立柱与底梁
     ctx.fillStyle = '#E8A222';
-    drawRoundRectPath(ctx, 37, -36, 8, 36, 2.5);
+    drawRoundRectPath(ctx, 47, -48, 10, 48, 3);
     ctx.fill();
-    drawRoundRectPath(ctx, 12, -23, 7, 23, 2);
+    drawRoundRectPath(ctx, 16, -31, 9, 31, 2.5);
     ctx.fill();
-    drawRoundRectPath(ctx, -48, -4.5, 94, 5.5, 2.5);
+    drawRoundRectPath(ctx, -60, -6, 118, 7, 3);
     ctx.fill();
 
     // 宽厚斜坡起跳面板（明亮奶黄渐变）
-    var deckG = ctx.createLinearGradient(-50, -4, 48, -42);
+    var deckG = ctx.createLinearGradient(-62, -5, 60, -54);
     deckG.addColorStop(0, '#F5B828');
     deckG.addColorStop(0.45, '#FFE46E');
     deckG.addColorStop(1, '#FFF8BE');
     ctx.fillStyle = deckG;
     ctx.beginPath();
-    ctx.moveTo(-50, -2);
-    ctx.lineTo(44, -42);
-    ctx.quadraticCurveTo(49, -43, 49, -37);
-    ctx.lineTo(46, -32);
-    ctx.lineTo(-44, 1);
-    ctx.quadraticCurveTo(-51, 2, -50, -2);
+    ctx.moveTo(-63, -2);
+    ctx.lineTo(56, -54);
+    ctx.quadraticCurveTo(62, -55, 62, -48);
+    ctx.lineTo(58, -41);
+    ctx.lineTo(-56, 1.5);
+    ctx.quadraticCurveTo(-64, 3, -63, -2);
     ctx.closePath();
     ctx.fill();
 
-    // 面板亮边缘高光与钉帽
-    ctx.strokeStyle = 'rgba(255, 255, 240, 0.72)';
-    ctx.lineWidth = 1.8;
+    // 跳台整体深焦糖轮廓描边（远距离一眼看清起跳坡）
+    ctx.strokeStyle = '#7A4208';
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // 面板亮边缘高光
+    ctx.strokeStyle = 'rgba(255, 255, 244, 0.82)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(-46, -3);
-    ctx.lineTo(44, -40);
+    ctx.moveTo(-58, -4);
+    ctx.lineTo(56, -52);
     ctx.stroke();
 
-    // 醒目冲坡双箭头涂装（位于跳台侧面暖黄看板）
+    // 醒目冲坡三箭头涂装看板（位于跳台侧面）
     ctx.save();
-    ctx.translate(4, -16);
+    ctx.translate(6, -21);
     ctx.rotate(-0.40);
-    ctx.fillStyle = '#FFF5BA';
-    drawRoundRectPath(ctx, -20, -6.5, 42, 13, 5);
+    ctx.fillStyle = '#FFF6BE';
+    drawRoundRectPath(ctx, -26, -8.5, 54, 17, 6);
     ctx.fill();
-    ctx.strokeStyle = '#C97B10';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#A85E0B';
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
-    // 3 枚醒目橙金加速箭头 >>>
+    // 3 枚醒目橙红加速箭头 >>>
     ctx.strokeStyle = '#EA580C';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (var ai = -1; ai <= 1; ai++) {
-      var ax = ai * 10;
+      var ax = ai * 13;
       ctx.beginPath();
-      ctx.moveTo(ax - 3.5, -3.5);
-      ctx.lineTo(ax + 2.5, 0);
-      ctx.lineTo(ax - 3.5, 3.5);
+      ctx.moveTo(ax - 4.5, -4.5);
+      ctx.lineTo(ax + 3.5, 0);
+      ctx.lineTo(ax - 4.5, 4.5);
       ctx.stroke();
     }
     ctx.restore();
@@ -782,82 +1193,99 @@
     ctx.restore();
   }
 
-  // 2D. 奶黄木质滑坡警示牌 ('yellow_sign')
+  // 2D. 悬崖 / 落石偏黄木质警示牌 ('yellow_sign') — 加大菱形牌面 + 清晰断崖落石与感叹号
   function drawPropYellowSign(ctx, opts) {
-    var tilt = opts && opts.tilt ? opts.tilt : 0.05;
+    var tilt = opts && opts.tilt ? opts.tilt : 0.04;
     ctx.save();
-    drawSoftShadow(ctx, 0, 2, 16, 4.5, 0, 0.28, '24, 44, 18');
+    drawSoftShadow(ctx, 0, 3, 22, 6, 0, 0.32, '22, 42, 16');
 
     ctx.rotate(tilt);
 
-    // 暖黄木立柱 + 底部固定木楔
-    var postG = ctx.createLinearGradient(-4, -48, 5, 0);
+    // 暖黄木立柱 + 底部稳固基石
+    var postG = ctx.createLinearGradient(-5, -64, 6, 0);
     postG.addColorStop(0, '#FFE47A');
     postG.addColorStop(0.55, '#DF981E');
-    postG.addColorStop(1, '#A35E0B');
+    postG.addColorStop(1, '#9E580A');
     ctx.fillStyle = postG;
-    drawRoundRectPath(ctx, -4, -48, 8, 49, 3);
+    drawRoundRectPath(ctx, -5.5, -64, 11, 65, 3.5);
     ctx.fill();
+    ctx.strokeStyle = '#6E3C08';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
 
-    // 底部小土墩稳定底座
-    ctx.fillStyle = '#6C4A2B';
+    // 底部小土墩与护柱青石
+    ctx.fillStyle = '#687880';
     ctx.beginPath();
-    ctx.ellipse(0, 0, 9.5, 3.4, 0, Math.PI, 0);
+    ctx.ellipse(-7, -1, 6.5, 4.2, -0.15, 0, TWO_PI);
+    ctx.ellipse(7, -1, 6.0, 3.8, 0.15, 0, TWO_PI);
     ctx.fill();
+    ctx.strokeStyle = '#2B373D';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-    // 菱形圆角奶黄木质警示牌板
+    // 加大菱形圆角偏黄木质警示牌板（44×44，对角跨度 ~62px）
     ctx.save();
-    ctx.translate(0, -44);
+    ctx.translate(0, -56);
     ctx.rotate(Math.PI * 0.25);
 
     // 牌板外厚边
     ctx.fillStyle = '#B86E0E';
-    drawRoundRectPath(ctx, -18, -18, 37, 37, 6);
+    drawRoundRectPath(ctx, -23, -23, 47, 47, 7);
     ctx.fill();
 
-    // 奶黄亮面木板
-    ctx.fillStyle = makeRadial(ctx, -2, -2, 28, PAL.signWood, -6, -6);
-    drawRoundRectPath(ctx, -17, -17, 34, 34, 5.5);
+    // 偏黄亮面木板
+    ctx.fillStyle = makeRadial(ctx, -3, -3, 36, PAL.signWood, -8, -8);
+    drawRoundRectPath(ctx, -22, -22, 44, 44, 6.5);
     ctx.fill();
+
+    // 外轮廓深焦糖描边
+    ctx.strokeStyle = '#6E3C08';
+    ctx.lineWidth = 2.4;
+    drawRoundRectPath(ctx, -22.5, -22.5, 45, 45, 7);
+    ctx.stroke();
 
     // 内框焦糖警示边线
     ctx.strokeStyle = '#C2670A';
-    ctx.lineWidth = 2.4;
-    drawRoundRectPath(ctx, -13.2, -13.2, 26.4, 26.4, 3.5);
+    ctx.lineWidth = 2.8;
+    drawRoundRectPath(ctx, -17.2, -17.2, 34.4, 34.4, 4.2);
     ctx.stroke();
     ctx.restore();
 
-    // 牌面图标：斜坡落石警示符号（斜坡 + 滚石 + 感叹号）
+    // 牌面图标：悬崖断崖 + 坠落碎石 + 醒目红色感叹号（一眼看懂前方有悬崖/落石）
     ctx.save();
-    ctx.translate(0, -44);
-    ctx.fillStyle = '#5C3008';
-    // 斜坡三角
+    ctx.translate(0, -56);
+    ctx.fillStyle = '#4A2506';
+    // 左侧陡峭悬崖断崖剪影
     ctx.beginPath();
-    ctx.moveTo(-11, 8);
-    ctx.lineTo(-11, -3);
-    ctx.lineTo(10, 8);
+    ctx.moveTo(-14, 11);
+    ctx.lineTo(-14, -5);
+    ctx.lineTo(-3, -5);
+    ctx.lineTo(-1, 2);
+    ctx.lineTo(-4, 11);
     ctx.closePath();
     ctx.fill();
-    // 滚落小泥石圆点
+
+    // 断崖边缘掉落的两颗落石
     ctx.beginPath();
-    ctx.arc(0, -3.5, 2.8, 0, TWO_PI);
-    ctx.arc(6.5, 0.5, 2.2, 0, TWO_PI);
+    ctx.arc(3.5, -1.5, 3.3, 0, TWO_PI);
+    ctx.arc(8.5, 5.5, 2.7, 0, TWO_PI);
     ctx.fill();
-    // 右上醒目感叹号
-    ctx.strokeStyle = '#B91C1C';
-    ctx.lineWidth = 2.6;
+
+    // 右上方醒目红色感叹号 !
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = 3.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(6.5, -12.5);
-    ctx.lineTo(6.5, -6.5);
+    ctx.moveTo(8.5, -16);
+    ctx.lineTo(8.5, -8.5);
     ctx.stroke();
-    ctx.fillStyle = '#B91C1C';
+    ctx.fillStyle = '#DC2626';
     ctx.beginPath();
-    ctx.arc(6.5, -3.2, 1.45, 0, TWO_PI);
+    ctx.arc(8.5, -4.2, 1.9, 0, TWO_PI);
     ctx.fill();
 
     // 牌板顶部柔光
-    drawGloss(ctx, -4, -12, 7.5, 2.8, -0.6, 0.44);
+    drawGloss(ctx, -5, -15, 10, 3.6, -0.6, 0.46);
     ctx.restore();
 
     ctx.restore();
@@ -1084,7 +1512,7 @@
   }
 
   function drawProp(ctx, type, x, y, angle, opts) {
-    if (!ctx) return;
+    if (!ctx || typeof type !== 'string') return false;
     var o = opts || {};
     var scale = o.scale == null ? 1 : o.scale;
     var facing = o.facing == null ? 1 : (o.facing < 0 ? -1 : 1);
@@ -1101,13 +1529,19 @@
       case 'stump':
         drawPropStump(ctx, o);
         break;
+      case 'log':
+        drawPropStump(ctx, { variant: 'log' });
+        break;
       case 'yellow_ramp':
+      case 'ramp':
         drawPropYellowRamp(ctx, o);
         break;
       case 'yellow_sign':
+      case 'sign':
         drawPropYellowSign(ctx, o);
         break;
       case 'yellow_crate':
+      case 'crate':
         drawPropYellowCrate(ctx, o);
         break;
       case 'coin':
@@ -1297,44 +1731,71 @@
 
   /* ========================================================================
      五、4. drawForestTree(ctx, style, x, y, scale)
-     3 种卡通层次林木：'pine'（松树）、'maple'（红枫树）、'ancient'（古巨树）
+     3 种精细森林林木：'pine'（松树）、'maple'（红枫树）、'ancient'（粗壮古树）
+     带多层立体树冠、树皮纵向纹理、根基与光影层次，用于铺满背景与近景森林
      锚点：(x, y) 为树干底部触地中心，零阴影模糊滤镜
      ======================================================================== */
 
-  // 4A. 多层森林松树 ('pine')
+  // 4A. 精细多层松树 ('pine')
   function drawTreePine(ctx) {
-    drawSoftShadow(ctx, 2, 2, 34, 7.5, 0, 0.26, '18, 42, 18');
+    drawSoftShadow(ctx, 2, 2, 42, 9, 0, 0.28, '16, 40, 16');
 
-    // 粗壮微锥树干
-    var trG = ctx.createLinearGradient(-8, -32, 9, 0);
-    trG.addColorStop(0, '#9E6E44');
-    trG.addColorStop(0.55, '#6C4526');
-    trG.addColorStop(1, '#3E2411');
+    // 抓地根基 + 粗壮微锥树干
+    var trG = ctx.createLinearGradient(-11, -44, 12, 0);
+    trG.addColorStop(0, '#A8764A');
+    trG.addColorStop(0.50, '#724928');
+    trG.addColorStop(1, '#3D2210');
     ctx.fillStyle = trG;
     ctx.beginPath();
-    ctx.moveTo(-10, 1);
-    ctx.quadraticCurveTo(-7, -14, -6, -34);
-    ctx.lineTo(6, -34);
-    ctx.quadraticCurveTo(7, -14, 10, 1);
+    ctx.moveTo(-16, 2);
+    ctx.quadraticCurveTo(-10, -8, -8, -46);
+    ctx.lineTo(8, -46);
+    ctx.quadraticCurveTo(10, -8, 16, 2);
+    ctx.quadraticCurveTo(6, 3.5, 0, 1.5);
+    ctx.quadraticCurveTo(-6, 3.5, -16, 2);
     ctx.closePath();
     ctx.fill();
 
-    // 4 层叠加松针伞盖（自下而上由深翠到 sunlit 嫩绿）
+    // 树皮竖向裂纹、树节与受光亮边
+    ctx.strokeStyle = 'rgba(38, 20, 9, 0.48)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -36); ctx.quadraticCurveTo(-5, -18, -8, -1);
+    ctx.moveTo(2, -38);  ctx.lineTo(3, -2);
+    ctx.moveTo(6, -24);  ctx.quadraticCurveTo(7, -12, 10, -1);
+    ctx.stroke();
+
+    // 树皮小木节
+    ctx.strokeStyle = 'rgba(42, 22, 10, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(-2, -17, 1.8, 3.2, 0.1, 0, TWO_PI);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(222, 178, 128, 0.36)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-7, -38);
+    ctx.quadraticCurveTo(-8, -18, -11, -2);
+    ctx.stroke();
+
+    // 5 层叠加松针伞盖（自下而上由深翠到 sunlit 嫩绿，带侧枝锯齿羽簇）
     var tiers = [
-      { y: -26, w: 42, h: 36, c0: '#49983B', c1: '#2A6A28', c2: '#1A451C' },
-      { y: -48, w: 35, h: 34, c0: '#5BB043', c1: '#357D30', c2: '#1F5222' },
-      { y: -68, w: 27, h: 30, c0: '#72C64C', c1: '#429137', c2: '#276328' },
-      { y: -86, w: 18, h: 25, c0: '#93DC5C', c1: '#55A83F', c2: '#32752E' }
+      { y: -30,  w: 50, h: 40, c0: '#49983B', c1: '#286626', c2: '#163D18' },
+      { y: -54,  w: 43, h: 38, c0: '#59AE42', c1: '#32782E', c2: '#1C4B1F' },
+      { y: -76,  w: 35, h: 35, c0: '#6EC24A', c1: '#3E8C35', c2: '#235B24' },
+      { y: -96,  w: 26, h: 31, c0: '#88D656', c1: '#4FA03C', c2: '#2B6C29' },
+      { y: -114, w: 17, h: 25, c0: '#A5E668', c1: '#62B445', c2: '#357D30' }
     ];
 
     for (var i = 0; i < tiers.length; i++) {
       var tr = tiers[i];
-      // 层下柔和暗影
       if (i > 0) {
-        drawSoftShadow(ctx, 0, tr.y + 4, tr.w * 0.72, 6, 0, 0.24, '16, 44, 18');
+        drawSoftShadow(ctx, 0, tr.y + 5, tr.w * 0.76, 6.8, 0, 0.28, '14, 38, 16');
       }
 
-      var tg = ctx.createRadialGradient(-tr.w * 0.28, tr.y - tr.h * 0.55, 3, 0, tr.y - tr.h * 0.2, tr.w * 1.15);
+      var tg = ctx.createRadialGradient(-tr.w * 0.30, tr.y - tr.h * 0.56, 3, 0, tr.y - tr.h * 0.18, tr.w * 1.18);
       tg.addColorStop(0, tr.c0);
       tg.addColorStop(0.55, tr.c1);
       tg.addColorStop(1, tr.c2);
@@ -1342,65 +1803,102 @@
 
       ctx.beginPath();
       ctx.moveTo(0, tr.y - tr.h);
-      ctx.bezierCurveTo(tr.w * 0.45, tr.y - tr.h * 0.52, tr.w * 0.92, tr.y - tr.h * 0.16, tr.w, tr.y);
-      // 柔和扇贝底边
-      ctx.quadraticCurveTo(tr.w * 0.52, tr.y + 6.5, tr.w * 0.28, tr.y + 1.5);
-      ctx.quadraticCurveTo(0, tr.y + 7.5, -tr.w * 0.28, tr.y + 1.5);
-      ctx.quadraticCurveTo(-tr.w * 0.52, tr.y + 6.5, -tr.w, tr.y);
-      ctx.bezierCurveTo(-tr.w * 0.92, tr.y - tr.h * 0.16, -tr.w * 0.45, tr.y - tr.h * 0.52, 0, tr.y - tr.h);
+      // 右侧带分叉松枝锯齿轮廓
+      ctx.lineTo(tr.w * 0.44, tr.y - tr.h * 0.52);
+      ctx.lineTo(tr.w * 0.32, tr.y - tr.h * 0.48);
+      ctx.lineTo(tr.w * 0.82, tr.y - tr.h * 0.16);
+      ctx.lineTo(tr.w * 0.68, tr.y - tr.h * 0.12);
+      ctx.lineTo(tr.w, tr.y);
+      // 柔和扇贝下缘
+      ctx.quadraticCurveTo(tr.w * 0.55, tr.y + 7.5, tr.w * 0.28, tr.y + 2.0);
+      ctx.quadraticCurveTo(0, tr.y + 8.5, -tr.w * 0.28, tr.y + 2.0);
+      ctx.quadraticCurveTo(-tr.w * 0.55, tr.y + 7.5, -tr.w, tr.y);
+      // 左侧带分叉松枝锯齿轮廓
+      ctx.lineTo(-tr.w * 0.68, tr.y - tr.h * 0.12);
+      ctx.lineTo(-tr.w * 0.82, tr.y - tr.h * 0.16);
+      ctx.lineTo(-tr.w * 0.32, tr.y - tr.h * 0.48);
+      ctx.lineTo(-tr.w * 0.44, tr.y - tr.h * 0.52);
       ctx.closePath();
       ctx.fill();
 
-      // 左上受光松针簇高光
-      drawGloss(ctx, -tr.w * 0.26, tr.y - tr.h * 0.46, tr.w * 0.26, tr.h * 0.14, -0.45, 0.26);
+      // 针叶层暗翠底边线与受光面高光
+      ctx.strokeStyle = 'rgba(18, 46, 20, 0.36)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      drawGloss(ctx, -tr.w * 0.24, tr.y - tr.h * 0.46, tr.w * 0.26, tr.h * 0.15, -0.45, 0.30);
     }
 
-    // 点缀两颗可爱小棕松果
+    // 点缀三颗小棕松果
     ctx.fillStyle = '#7C4A22';
     ctx.beginPath();
-    ctx.ellipse(-14, -30, 2.8, 4.2, 0.2, 0, TWO_PI);
-    ctx.ellipse(12, -52, 2.5, 3.8, -0.2, 0, TWO_PI);
+    ctx.ellipse(-18, -33, 3.0, 4.5, 0.22, 0, TWO_PI);
+    ctx.ellipse(16, -57, 2.8, 4.2, -0.22, 0, TWO_PI);
+    ctx.ellipse(-11, -78, 2.4, 3.6, 0.18, 0, TWO_PI);
     ctx.fill();
   }
 
-  // 4B. 层次红枫树 ('maple')
+  // 4B. 精细红枫树 ('maple')
   function drawTreeMaple(ctx) {
-    drawSoftShadow(ctx, 2, 2, 36, 7.5, 0, 0.26, '44, 24, 16');
+    drawSoftShadow(ctx, 2, 2, 44, 9, 0, 0.28, '44, 22, 14');
 
-    // 优雅微弯分叉树干
-    var trG = ctx.createLinearGradient(-10, -48, 10, 0);
-    trG.addColorStop(0, '#A56D46');
-    trG.addColorStop(0.55, '#724628');
-    trG.addColorStop(1, '#442614');
+    // 优雅盘根与分叉树干
+    var trG = ctx.createLinearGradient(-13, -58, 13, 0);
+    trG.addColorStop(0, '#AE744B');
+    trG.addColorStop(0.52, '#754829');
+    trG.addColorStop(1, '#422413');
     ctx.fillStyle = trG;
     ctx.beginPath();
-    ctx.moveTo(-11, 1);
-    ctx.bezierCurveTo(-8, -16, -5, -30, -7, -48);
-    ctx.lineTo(-22, -62);
-    ctx.lineTo(-16, -66);
-    ctx.lineTo(-3, -54);
-    ctx.lineTo(14, -66);
-    ctx.lineTo(19, -61);
-    ctx.lineTo(6, -47);
-    ctx.bezierCurveTo(6, -30, 8, -16, 11, 1);
+    ctx.moveTo(-17, 2);
+    ctx.bezierCurveTo(-10, -14, -7, -34, -9, -56);
+    ctx.lineTo(-27, -72);
+    ctx.lineTo(-20, -77);
+    ctx.lineTo(-4, -62);
+    ctx.lineTo(0, -76);
+    ctx.lineTo(5, -62);
+    ctx.lineTo(22, -76);
+    ctx.lineTo(28, -70);
+    ctx.lineTo(8, -55);
+    ctx.bezierCurveTo(8, -34, 11, -14, 17, 2);
+    ctx.quadraticCurveTo(6, 4, 0, 1.5);
+    ctx.quadraticCurveTo(-6, 4, -17, 2);
     ctx.closePath();
     ctx.fill();
 
-    // 蓬松多层红枫树冠（背层暗绛红 -> 中层绯红 -> 顶层金橙高光）
+    // 枫树皮细腻纵向纹理与分叉木纹
+    ctx.strokeStyle = 'rgba(40, 20, 10, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -48); ctx.quadraticCurveTo(-5, -24, -9, -1);
+    ctx.moveTo(3, -46);  ctx.quadraticCurveTo(4, -22, 8, -1);
+    ctx.moveTo(-6, -54); ctx.lineTo(-18, -68);
+    ctx.moveTo(5, -53);  ctx.lineTo(18, -67);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(232, 184, 142, 0.34)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-7, -48);
+    ctx.quadraticCurveTo(-8, -22, -12, -2);
+    ctx.stroke();
+
+    // 7 团蓬松多层红枫树冠（背层暗绛红 -> 中层绯红 -> 顶层金橙阳光高光）
     var clusters = [
-      { x: -24, y: -64, rx: 24, ry: 20, hi: '#EE5D34', mid: '#C82B24', deep: '#7F151A' },
-      { x: 24,  y: -62, rx: 24, ry: 19, hi: '#F26B36', mid: '#CC2F26', deep: '#82171B' },
-      { x: 0,   y: -58, rx: 28, ry: 21, hi: '#F46A32', mid: '#D63224', deep: '#8B191B' },
-      { x: -14, y: -82, rx: 23, ry: 20, hi: '#FF983F', mid: '#EA4926', deep: '#A1221B' },
-      { x: 16,  y: -80, rx: 22, ry: 19, hi: '#FFA646', mid: '#EE5228', deep: '#A6251C' },
-      { x: 0,   y: -92, rx: 22, ry: 18, hi: '#FFCA52', mid: '#F96B28', deep: '#BC321E' }
+      { x: -30, y: -70,  rx: 26, ry: 21, hi: '#E64B2C', mid: '#BD2420', deep: '#741216' },
+      { x: 30,  y: -68,  rx: 26, ry: 20, hi: '#EB582E', mid: '#C22822', deep: '#781418' },
+      { x: 0,   y: -64,  rx: 32, ry: 23, hi: '#F2622E', mid: '#CE2B22', deep: '#821619' },
+      { x: -20, y: -88,  rx: 26, ry: 21, hi: '#FF8C38', mid: '#E54224', deep: '#981E1A' },
+      { x: 21,  y: -86,  rx: 25, ry: 20, hi: '#FF9A3E', mid: '#EA4A26', deep: '#9E211B' },
+      { x: -4,  y: -100, rx: 26, ry: 20, hi: '#FFBE4A', mid: '#F45E26', deep: '#B02A1C' },
+      { x: 6,   y: -110, rx: 19, ry: 15, hi: '#FFD662', mid: '#FA782B', deep: '#BF351E' }
     ];
 
     for (var ci = 0; ci < clusters.length; ci++) {
       var cl = clusters[ci];
       var cg = ctx.createRadialGradient(
-        cl.x - cl.rx * 0.28, cl.y - cl.ry * 0.34, cl.rx * 0.08,
-        cl.x, cl.y, Math.max(cl.rx, cl.ry) * 1.05
+        cl.x - cl.rx * 0.30, cl.y - cl.ry * 0.35, cl.rx * 0.08,
+        cl.x, cl.y, Math.max(cl.rx, cl.ry) * 1.06
       );
       cg.addColorStop(0, cl.hi);
       cg.addColorStop(0.55, cl.mid);
@@ -1409,16 +1907,23 @@
       ctx.beginPath();
       ctx.ellipse(cl.x, cl.y, cl.rx, cl.ry, 0, 0, TWO_PI);
       ctx.fill();
+
+      // 树冠层缘微暗描边增强层次感
+      ctx.strokeStyle = 'rgba(104, 18, 18, 0.28)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
     }
 
-    // 顶层暖金阳光斑点与 3 片飘落小红枫叶
-    drawGloss(ctx, -6, -96, 12, 5.5, -0.22, 0.36);
-    drawGloss(ctx, -20, -82, 8.5, 4.2, -0.35, 0.26);
+    // 顶层暖金阳光斑点与 4 片飘落小红枫叶
+    drawGloss(ctx, -6, -108, 14, 6.0, -0.22, 0.40);
+    drawGloss(ctx, -24, -88, 10, 4.8, -0.35, 0.28);
+    drawGloss(ctx, 18, -86, 9, 4.2, 0.25, 0.24);
 
     var leaves = [
-      { x: -34, y: -38, rot: -0.4, c: '#F97316' },
-      { x: 32,  y: -34, rot: 0.5,  c: '#EF4444' },
-      { x: 20,  y: -18, rot: -0.2, c: '#FBBF24' }
+      { x: -40, y: -42, rot: -0.4, c: '#F97316' },
+      { x: 38,  y: -38, rot: 0.5,  c: '#EF4444' },
+      { x: 24,  y: -20, rot: -0.2, c: '#FBBF24' },
+      { x: -24, y: -24, rot: 0.35, c: '#FB923C' }
     ];
     for (var li = 0; li < leaves.length; li++) {
       var lv = leaves[li];
@@ -1427,91 +1932,117 @@
       ctx.rotate(lv.rot);
       ctx.fillStyle = lv.c;
       ctx.beginPath();
-      ctx.moveTo(0, -4.5);
-      ctx.lineTo(3.5, 0);
-      ctx.lineTo(0, 3.5);
-      ctx.lineTo(-3.5, 0);
+      ctx.moveTo(0, -5.0);
+      ctx.lineTo(4.0, 0);
+      ctx.lineTo(0, 4.0);
+      ctx.lineTo(-4.0, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
   }
 
-  // 4C. 苍劲古巨树 ('ancient')
+  // 4C. 苍劲粗壮古树 ('ancient')
   function drawTreeAncient(ctx) {
-    drawSoftShadow(ctx, 2, 3, 56, 11, 0, 0.30, '16, 38, 16');
+    drawSoftShadow(ctx, 2, 3, 66, 13, 0, 0.32, '14, 34, 14');
 
-    // 巨型盘根错节树干（宽大板根 + 树洞）
-    var trG = ctx.createLinearGradient(-28, -55, 28, 0);
-    trG.addColorStop(0, '#9E744C');
-    trG.addColorStop(0.42, '#6E4A2C');
-    trG.addColorStop(0.82, '#4A2F1B');
-    trG.addColorStop(1, '#2D1B0E');
+    // 巨型盘根错节树干（宽大板根 + 粗壮分叉主干）
+    var trG = ctx.createLinearGradient(-34, -68, 34, 0);
+    trG.addColorStop(0, '#A67A50');
+    trG.addColorStop(0.42, '#724C2D');
+    trG.addColorStop(0.82, '#4B301B');
+    trG.addColorStop(1, '#2C1A0D');
     ctx.fillStyle = trG;
     ctx.beginPath();
-    ctx.moveTo(-36, 2);
-    ctx.bezierCurveTo(-24, -8, -21, -28, -20, -64);
-    ctx.lineTo(-36, -80);
-    ctx.lineTo(-26, -86);
-    ctx.lineTo(-10, -72);
-    ctx.lineTo(0, -86);
-    ctx.lineTo(12, -72);
-    ctx.lineTo(30, -86);
-    ctx.lineTo(38, -78);
-    ctx.lineTo(20, -62);
-    ctx.bezierCurveTo(21, -28, 25, -8, 36, 2);
-    ctx.quadraticCurveTo(16, 5, 0, 1.5);
-    ctx.quadraticCurveTo(-16, 5, -36, 2);
+    ctx.moveTo(-44, 3);
+    ctx.bezierCurveTo(-29, -9, -25, -34, -24, -74);
+    ctx.lineTo(-44, -92);
+    ctx.lineTo(-33, -99);
+    ctx.lineTo(-13, -82);
+    ctx.lineTo(0, -98);
+    ctx.lineTo(14, -82);
+    ctx.lineTo(35, -99);
+    ctx.lineTo(45, -90);
+    ctx.lineTo(24, -72);
+    ctx.bezierCurveTo(25, -34, 30, -9, 44, 3);
+    ctx.quadraticCurveTo(20, 6, 0, 2);
+    ctx.quadraticCurveTo(-20, 6, -44, 3);
     ctx.closePath();
     ctx.fill();
 
-    // 粗犷古树皮沟壑
-    ctx.strokeStyle = 'rgba(34, 18, 8, 0.45)';
+    ctx.strokeStyle = '#2B190C';
     ctx.lineWidth = 2.0;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-14, -56); ctx.quadraticCurveTo(-12, -28, -22, -2);
-    ctx.moveTo(12, -54); ctx.quadraticCurveTo(10, -26, 20, -2);
     ctx.stroke();
 
-    // 温馨暗褐小树洞
-    ctx.fillStyle = '#24140A';
+    // 粗犷古树皮沟壑、板根肌理与受光棱线
+    ctx.strokeStyle = 'rgba(32, 16, 7, 0.52)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.ellipse(-2, -32, 6.2, 8.8, 0.06, 0, TWO_PI);
-    ctx.fill();
-    ctx.strokeStyle = '#996D44';
+    ctx.moveTo(-17, -66); ctx.quadraticCurveTo(-15, -34, -27, -2);
+    ctx.moveTo(-7, -62);  ctx.quadraticCurveTo(-8, -28, -11, 0);
+    ctx.moveTo(11, -60);  ctx.quadraticCurveTo(10, -28, 14, 0);
+    ctx.moveTo(17, -64);  ctx.quadraticCurveTo(16, -32, 26, -2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(224, 180, 132, 0.34)';
     ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-20, -68); ctx.quadraticCurveTo(-20, -34, -33, -2);
+    ctx.moveTo(-10, -64); ctx.quadraticCurveTo(-11, -30, -14, -1);
+    ctx.stroke();
+
+    // 树干板根与树皮上的鲜绿苔藓斑块
+    ctx.fillStyle = makeRadial(ctx, -18, -14, 12, PAL.moss);
+    ctx.beginPath();
+    ctx.ellipse(-18, -14, 7.5, 11, -0.18, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = makeRadial(ctx, 18, -48, 10, PAL.moss);
+    ctx.beginPath();
+    ctx.ellipse(18, -48, 6.2, 8.5, 0.2, 0, TWO_PI);
+    ctx.fill();
+
+    // 温馨暗褐小树洞（带厚木缘亮边）
+    ctx.fillStyle = '#201108';
+    ctx.beginPath();
+    ctx.ellipse(-1, -36, 7.4, 10.5, 0.05, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = '#9E7147';
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
     // 垂落柔绿森林藤蔓（挂在巨冠下方）
-    ctx.strokeStyle = '#53A639';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = '#4FA336';
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     var vines = [
-      { x: -38, y0: -78, len: 26 },
-      { x: -28, y0: -74, len: 18 },
-      { x: 34,  y0: -76, len: 24 }
+      { x: -46, y0: -90, len: 32 },
+      { x: -34, y0: -86, len: 22 },
+      { x: 32,  y0: -86, len: 24 },
+      { x: 43,  y0: -88, len: 30 }
     ];
     for (var vi = 0; vi < vines.length; vi++) {
       var vn = vines[vi];
       ctx.beginPath();
       ctx.moveTo(vn.x, vn.y0);
-      ctx.quadraticCurveTo(vn.x + 3, vn.y0 + vn.len * 0.5, vn.x - 1, vn.y0 + vn.len);
+      ctx.quadraticCurveTo(vn.x + 3.5, vn.y0 + vn.len * 0.5, vn.x - 1.5, vn.y0 + vn.len);
       ctx.stroke();
       ctx.fillStyle = '#7ED34C';
       ctx.beginPath();
-      ctx.ellipse(vn.x - 1, vn.y0 + vn.len, 3.2, 4.6, 0.2, 0, TWO_PI);
+      ctx.ellipse(vn.x - 1.5, vn.y0 + vn.len, 3.6, 5.2, 0.2, 0, TWO_PI);
       ctx.fill();
     }
 
-    // 宏伟层叠穹顶巨冠（翡翠深绿到阳光黄绿的丰盈体积云团）
+    // 8 团宏伟层叠穹顶巨冠（翡翠深绿底座 -> 苍翠中层 -> 阳光黄绿顶冠）
     var domes = [
-      { x: -38, y: -86, rx: 30, ry: 24, hi: '#64B844', mid: '#347A31', deep: '#1B4920' },
-      { x: 38,  y: -84, rx: 30, ry: 23, hi: '#69BD46', mid: '#378033', deep: '#1D4D22' },
-      { x: 0,   y: -82, rx: 38, ry: 26, hi: '#6EC248', mid: '#3A8535', deep: '#1F5224' },
-      { x: -22, y: -106, rx: 30, ry: 24, hi: '#8FD655', mid: '#4CA03B', deep: '#27652A' },
-      { x: 22,  y: -104, rx: 29, ry: 23, hi: '#94DB58', mid: '#50A63D', deep: '#296A2B' },
-      { x: 0,   y: -116, rx: 30, ry: 22, hi: '#B7EA6B', mid: '#64B944', deep: '#327B30' }
+      { x: -46, y: -96,  rx: 33, ry: 26, hi: '#5CB040', mid: '#30732D', deep: '#18421D' },
+      { x: 46,  y: -94,  rx: 33, ry: 25, hi: '#61B542', mid: '#33782F', deep: '#1A461F' },
+      { x: 0,   y: -92,  rx: 42, ry: 28, hi: '#68BC45', mid: '#367D32', deep: '#1C4B21' },
+      { x: -28, y: -116, rx: 33, ry: 26, hi: '#85CE50', mid: '#479838', deep: '#245E27' },
+      { x: 28,  y: -114, rx: 32, ry: 25, hi: '#8AD353', mid: '#4A9E3A', deep: '#266228' },
+      { x: 0,   y: -124, rx: 36, ry: 25, hi: '#A6E262', mid: '#58AE3F', deep: '#2D722D' },
+      { x: -14, y: -136, rx: 24, ry: 18, hi: '#C2F074', mid: '#6CC048', deep: '#357F32' },
+      { x: 16,  y: -134, rx: 22, ry: 17, hi: '#BCEB70', mid: '#66BA46', deep: '#327A30' }
     ];
 
     for (var di = 0; di < domes.length; di++) {
@@ -1527,12 +2058,17 @@
       ctx.beginPath();
       ctx.ellipse(dm.x, dm.y, dm.rx, dm.ry, 0, 0, TWO_PI);
       ctx.fill();
+
+      // 穹顶叶簇暗翠边线增强层叠立体感
+      ctx.strokeStyle = 'rgba(20, 54, 24, 0.28)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
     }
 
     // 树冠阳光斑驳高光
-    drawGloss(ctx, -8, -122, 16, 6.5, -0.18, 0.34);
-    drawGloss(ctx, -28, -104, 11, 5.0, -0.32, 0.26);
-    drawGloss(ctx, 20, -108, 10, 4.5, 0.22, 0.22);
+    drawGloss(ctx, -10, -138, 18, 7.2, -0.18, 0.38);
+    drawGloss(ctx, -32, -114, 13, 5.6, -0.32, 0.28);
+    drawGloss(ctx, 24, -116, 12, 5.2, 0.22, 0.24);
   }
 
   function drawForestTree(ctx, style, x, y, scale) {
@@ -1564,6 +2100,7 @@
 
   var SlopeWorldSprites = {
     drawYellowCabin: drawYellowCabin,
+    drawCliffEdge: drawCliffEdge,
     drawProp: drawProp,
     drawLandslide: drawLandslide,
     drawForestTree: drawForestTree,

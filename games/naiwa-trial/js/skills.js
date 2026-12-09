@@ -1588,6 +1588,14 @@
       var dashRed = typeof target.dashDamageReduce === 'number' ? target.dashDamageReduce : 0.60;
       est = Math.max(1, Math.round(est * (1 - dashRed)));
     }
+    if (target.typeId === 'rat' && target._naishuRage && target._naishuRage.active) {
+      var preRatDr = (typeof global.NaiwaEnemies === "object" && global.NaiwaEnemies && typeof global.NaiwaEnemies.getNaishuRageDr === "function")
+        ? global.NaiwaEnemies.getNaishuRageDr(target)
+        : (target._naishuRage.dr || 0);
+      if (preRatDr > 0) {
+      est = Math.max(1, Math.round(est * (1 - preRatDr)));
+      }
+    }
     return est;
   }
 
@@ -1648,7 +1656,11 @@
         opts && opts.slow ? opts.slow : 0,
         srcX,
         srcY,
-        { skillId: segSkillId, segChecked: segChecked }
+        {
+          skillId: segSkillId,
+          baseSkillId: (opts && opts.baseSkillId) ? String(opts.baseSkillId) : segSkillId,
+          segChecked: segChecked
+        }
       );
       if (typeof cbRet === 'number' && isFinite(cbRet)) {
         actualDmg = Math.max(0, Math.round(cbRet));
@@ -2597,6 +2609,7 @@
             if (W && !boomAbsorbedBySheep) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
             dealDamage(ben2, pr.damage, {
               skillId: 'boomerang_' + (pr.id != null ? pr.id : pi) + (pr.returning ? '_r' : '_o'),
+              baseSkillId: 'boomerang',
               color: '#FEF9C3',
               knockback: ben2.isBoss ? 6 : 26,
               originX: boomIsSheep ? boomSrcX : player.x,
@@ -2743,6 +2756,16 @@
     }
   }
 
+  function getOrbitBladeRadius() {
+    if (skillState && skillState.orbitBlades && skillState.orbitBlades.length > 0) {
+      var r0 = skillState.orbitBlades[0].orbitRadius;
+      if (typeof r0 === "number" && isFinite(r0) && r0 > 0) return r0;
+    }
+    var bCfg = getActiveLvCfg("orbit_blade");
+    var areaM = (player && typeof player.areaMult === "number" && isFinite(player.areaMult) && player.areaMult > 0) ? player.areaMult : 1;
+    var baseR = (bCfg && typeof bCfg.radius === "number" && isFinite(bCfg.radius) && bCfg.radius > 0) ? bCfg.radius : 84;
+    return baseR * areaM;
+  }
   function getPlayer() {
     return player;
   }
@@ -2774,6 +2797,7 @@
   global.NaiwaSkills = {
     reset: reset,
     getPlayer: getPlayer,
+    getOrbitBladeRadius: getOrbitBladeRadius,
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
     getAverageWeaponHitDamage: getAverageWeaponHitDamage,

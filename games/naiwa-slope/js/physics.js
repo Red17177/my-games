@@ -5,12 +5,18 @@
   var DEG_TO_RAD = Math.PI / 180;
   var RAD_TO_DEG = 180 / Math.PI;
 
-  // 火焰等级定义：1=蓝焰, 2=金焰, 3=红焰（火焰狂飙，无敌撞石）
+  // 相机旋转防眩晕限幅：[-8°, +10°]
+  var CAM_MIN_ANGLE_DEG = -8;
+  var CAM_MAX_ANGLE_DEG = 10;
+  var CAM_MIN_ANGLE_RAD = CAM_MIN_ANGLE_DEG * DEG_TO_RAD;
+  var CAM_MAX_ANGLE_RAD = CAM_MAX_ANGLE_DEG * DEG_TO_RAD;
+
+  // 火焰等级定义：1=蓝焰, 2=金焰, 3=红焰（火焰狂飙，短暂无敌撞石，受 650 px/s 硬上限约束）
   var FLAME_TIERS = {
     0: { tier: 0, type: 'none', name: '', speedBonus: 0, speedMult: 1.0, duration: 0, invincibleRocks: false, smashCabins: false },
-    1: { tier: 1, type: 'blue', name: '蓝焰加速!', speedBonus: 145, speedMult: 1.12, duration: 2.6, invincibleRocks: false, smashCabins: false },
-    2: { tier: 2, type: 'gold', name: '金焰疾驰!', speedBonus: 225, speedMult: 1.20, duration: 3.8, invincibleRocks: false, smashCabins: true },
-    3: { tier: 3, type: 'red',  name: '火焰狂飙!', speedBonus: 310, speedMult: 1.28, duration: 5.2, invincibleRocks: true,  smashCabins: true }
+    1: { tier: 1, type: 'blue', name: '蓝焰加速!', speedBonus: 72, speedMult: 1.12, duration: 2.4, invincibleRocks: false, smashCabins: false },
+    2: { tier: 2, type: 'gold', name: '金焰疾驰!', speedBonus: 112, speedMult: 1.20, duration: 3.4, invincibleRocks: false, smashCabins: true },
+    3: { tier: 3, type: 'red',  name: '火焰狂飙!', speedBonus: 150, speedMult: 1.26, duration: 4.6, invincibleRocks: true,  smashCabins: true }
   };
 
   function getConfig() {
@@ -50,27 +56,31 @@
     var cfg = getConfig();
     var p = (cfg && cfg.PHYSICS) || {};
     return {
-      gravity: p.gravity || 1180,
-      baseSpeed: p.baseSpeed || 320,
-      minSpeed: p.minSpeed || 185,
-      maxSpeed: p.maxSpeed || 840,
-      maxBoostSpeed: p.maxBoostSpeed || 1080,
-      slopeGravityAccel: p.slopeGravityAccel || 460,
-      uphillDrag: p.uphillDrag || 260,
-      groundDrag: p.groundDrag || 26,
-      airDrag: p.airDrag || 10,
-      jumpVelocity: p.jumpVelocity || 515,
-      jumpHoldGravityScale: p.jumpHoldGravityScale || 0.78,
+      gravity: p.gravity || 1320,
+      baseSpeed: p.baseSpeed || 330,
+      minSpeed: p.minSpeed || 195,
+      maxBaseSpeed: p.maxBaseSpeed || 440,
+      maxSpeed: p.maxSpeed || 440,
+      maxBoostSpeed: p.maxBoostSpeed || 650,
+      baseSpeedRampPer1000m: typeof p.baseSpeedRampPer1000m === 'number' ? p.baseSpeedRampPer1000m : 36,
+      slopeGravityAccel: p.slopeGravityAccel || 340,
+      uphillDrag: p.uphillDrag || 240,
+      groundDrag: p.groundDrag || 42,
+      airDrag: p.airDrag || 12,
+      jumpVelocity: p.jumpVelocity || 560,
+      jumpHoldGravityScale: p.jumpHoldGravityScale || 0.86,
       coyoteTime: p.coyoteTime || 0.11,
       jumpBufferTime: p.jumpBufferTime || 0.12,
-      backflipAngularSpeed: p.backflipAngularSpeed || 6.8,
-      backflipCompleteDeg: p.backflipCompleteDeg || 315,
-      safeLandingAngleDeg: p.safeLandingAngleDeg || 48,
-      landingBoostSpeed: p.landingBoostSpeed || 150,
-      tumbleFriction: p.tumbleFriction || 270,
-      tumbleTapProgress: p.tumbleTapProgress || 0.24,
-      tumbleAutoRecoverSec: p.tumbleAutoRecoverSec || 2.6,
-      recoverInvulnSec: p.recoverInvulnSec || 1.15
+      backflipAngularSpeed: p.backflipAngularSpeed || (275 * DEG_TO_RAD),
+      backflipCompleteDeg: p.backflipCompleteDeg || 330,
+      safeLandingAngleDeg: p.safeLandingAngleDeg || 46,
+      cameraMinAngleDeg: typeof p.cameraMinAngleDeg === 'number' ? p.cameraMinAngleDeg : CAM_MIN_ANGLE_DEG,
+      cameraMaxAngleDeg: typeof p.cameraMaxAngleDeg === 'number' ? p.cameraMaxAngleDeg : CAM_MAX_ANGLE_DEG,
+      landingBoostSpeed: p.landingBoostSpeed || 115,
+      tumbleFriction: p.tumbleFriction || 290,
+      tumbleTapProgress: p.tumbleTapProgress || 0.22,
+      tumbleAutoRecoverSec: p.tumbleAutoRecoverSec || 2.5,
+      recoverInvulnSec: p.recoverInvulnSec || 1.1
     };
   }
 
@@ -80,9 +90,9 @@
     return {
       minMultiplier: c.minMultiplier || 1,
       maxMultiplier: c.maxMultiplier || 8,
-      speedBonusPerTier: c.speedBonusPerTier || 0.045,
+      speedBonusPerTier: c.speedBonusPerTier || 0.032,
       flameTriggerMultiplier: c.flameTriggerMultiplier || 6,
-      comboDecaySec: c.comboDecaySec || 8.0
+      comboDecaySec: c.comboDecaySec || 7.5
     };
   }
 
@@ -90,25 +100,40 @@
     var cfg = getConfig();
     var m = (cfg && cfg.MUDSLIDE) || {};
     return {
-      startOffsetPx: typeof m.startOffsetPx === 'number' ? m.startOffsetPx : -460,
-      baseSpeed: m.baseSpeed || 292,
-      speedRampPer1000m: m.speedRampPer1000m || 28,
-      maxSpeed: m.maxSpeed || 545,
-      maxLagDistPx: m.maxLagDistPx || 1380,
-      warningDistPx: m.warningDistPx || 740,
-      dangerDistPx: m.dangerDistPx || 290,
+      startOffsetPx: typeof m.startOffsetPx === 'number' ? m.startOffsetPx : -440,
+      speedRatio: m.speedRatio || 1.04,
+      baseSpeed: m.baseSpeed || 343.2,
+      speedRampPer1000m: m.speedRampPer1000m || 37.44,
+      maxSpeed: m.maxSpeed || 457.6,
+      maxLagDistPx: m.maxLagDistPx || 520,
+      warningDistPx: m.warningDistPx || 480,
+      dangerDistPx: m.dangerDistPx || 235,
       catchMarginPx: m.catchMarginPx || 22
     };
   }
 
   /**
-   * 汇总当前坐骑与载客的物理操控参数（同时兼容 SlopeConfig 与 SlopeEntities 命名）
+   * 计算当前距离对应的基础滑行速度（330 px/s 起步，随距离缓慢递增至最高 440 px/s）
+   */
+  function getCurrentBaseSpeed(distM) {
+    var pCfg = getPhysicsCfg();
+    var d = Math.max(0, Number(distM) || 0);
+    return Math.min(
+      pCfg.maxBaseSpeed,
+      pCfg.baseSpeed + (d / 1000) * pCfg.baseSpeedRampPer1000m
+    );
+  }
+
+  /**
+   * 汇总当前坐骑与载客的物理操控参数（克制化倍率 + 有限受击体力，不再永久无敌）
    */
   function resolveMountPhysics(player) {
     var cfg = getConfig();
     var canonical = normalizeMountKey(player && player.mount);
     var base = (cfg && cfg.BASE_RIDER) || {
       speedMult: 1.0,
+      shields: 0,
+      maxHits: 0,
       gravityScale: 1.0,
       glideFactor: 0.0,
       jumpMult: 1.0,
@@ -133,27 +158,97 @@
     var isArchaeopteryx = canonical === 'archaeopteryx';
     var isAtv = canonical === 'yellow_atv';
     var canGlide = isArchaeopteryx || hasArchPassenger;
+    var maxHits = canonical ? (spec.maxHits || spec.shields || 1) : 0;
 
     return {
       mountKey: canonical,
       isArchaeopteryx: isArchaeopteryx,
       isAtv: isAtv,
       canGlide: canGlide,
-      speedMult: (spec.speedMult || 1.0) * (1 + Math.min(3, passengerCount) * 0.045),
+      maxHits: maxHits,
+      speedMult: (spec.speedMult || 1.0) * (1 + Math.min(2, passengerCount) * 0.03),
       jumpMult: spec.jumpMult || 1.0,
       gravityScale: isArchaeopteryx
-        ? (spec.gravityScale || 0.48)
-        : (hasArchPassenger ? (spec.gravityScale || 1.0) * 0.84 : (spec.gravityScale || 1.0)),
+        ? (spec.gravityScale || 0.50)
+        : (hasArchPassenger ? (spec.gravityScale || 1.0) * 0.86 : (spec.gravityScale || 1.0)),
       glideFactor: isArchaeopteryx
-        ? (spec.glideFactor || 0.78)
-        : (hasArchPassenger ? 0.32 : (spec.glideFactor || 0)),
-      flapLift: spec.flapLift || 340,
+        ? (spec.glideFactor || 0.76)
+        : (hasArchPassenger ? 0.30 : (spec.glideFactor || 0)),
+      flapLift: spec.flapLift || 360,
       flipSpeedMult: spec.flipSpeedMult || 1.0
     };
   }
 
   /**
-   * 同步玩家火焰相关兼容字段（兼容 renderer.js 与 entities.js）
+   * 同步坐骑有限体力/受击次数（切坐骑时自动初始化，不赋永久无敌）
+   */
+  function syncMountStamina(player, mountPhys) {
+    if (!player) return;
+    var key = mountPhys.mountKey;
+    if (!key) {
+      player.mount = null;
+      player._trackedMount = null;
+      player.mountHits = 0;
+      player.maxMountHits = 0;
+      return;
+    }
+    if (player._trackedMount !== key) {
+      player._trackedMount = key;
+      player.maxMountHits = mountPhys.maxHits;
+      player.mountHits = mountPhys.maxHits;
+    } else if (typeof player.mountHits !== 'number' || player.mountHits <= 0) {
+      player.mount = null;
+      player._trackedMount = null;
+      player.mountHits = 0;
+      player.maxMountHits = 0;
+    }
+  }
+
+  /**
+   * 扣减一次坐骑/乘客耐久（用于断崖坠落或受击消耗）
+   */
+  function damageMount(player, events) {
+    if (!player) return { lost: false, lostType: null };
+    var lostType = null;
+    var wasPassenger = false;
+
+    if (Array.isArray(player.passengers) && player.passengers.length > 0) {
+      lostType = player.passengers.pop();
+      wasPassenger = true;
+    } else if (player.mount) {
+      lostType = player.mount;
+      var hits = typeof player.mountHits === 'number' ? player.mountHits : 1;
+      hits -= 1;
+      if (hits <= 0) {
+        player.mount = null;
+        player._trackedMount = null;
+        player.mountHits = 0;
+        player.maxMountHits = 0;
+      } else {
+        player.mountHits = hits;
+      }
+    }
+
+    if (lostType && Array.isArray(events)) {
+      events.push({
+        type: 'mount_damaged',
+        lostType: lostType,
+        wasPassenger: wasPassenger,
+        remainingHits: player.mountHits || 0,
+        x: player.x,
+        y: player.y
+      });
+    }
+
+    return {
+      lost: Boolean(lostType),
+      lostType: lostType,
+      wasPassenger: wasPassenger
+    };
+  }
+
+  /**
+   * 同步玩家火焰相关兼容字段（仅限有限时长火焰冲刺，绝不永久无敌）
    */
   function syncFlameFlags(player) {
     var tier = player.flameTier || 0;
@@ -181,6 +276,51 @@
     player.invincibleRocks = Boolean(def.invincibleRocks);
   }
 
+  // ==================== 相机防眩晕旋转角（[-8°, +10°]） ====================
+
+  /**
+   * 计算平滑相机旋转角（弧度），严格钳制在 [-8°, +10°] 之间，防止陡坡斜屏眩晕。
+   */
+  function getCameraAngle(player, terrainArg, currentAngleRad, dt) {
+    var terrain = getTerrain(terrainArg);
+    var pCfg = getPhysicsCfg();
+    var minRad = pCfg.cameraMinAngleDeg * DEG_TO_RAD;
+    var maxRad = pCfg.cameraMaxAngleDeg * DEG_TO_RAD;
+
+    var slopeRad = 0;
+    if (player && terrain && typeof terrain.getSlopeAngle === 'function') {
+      slopeRad = terrain.getSlopeAngle(player.x);
+    } else if (player && typeof player.angle === 'number' && player.grounded) {
+      slopeRad = player.angle;
+    }
+
+    // 仅取坡面倾角的 42% 作为相机微倾参考，空中叠加上下速度微仰俯（±2.5°）
+    var targetRad = slopeRad * 0.42;
+    if (player && !player.grounded) {
+      var airPitch = clamp((player.vy || 0) / 900, -1, 1) * (2.5 * DEG_TO_RAD);
+      targetRad += airPitch;
+    }
+
+    targetRad = clamp(targetRad, minRad, maxRad);
+
+    if (typeof currentAngleRad !== 'number' || !isFinite(currentAngleRad) || typeof dt !== 'number' || dt <= 0) {
+      return targetRad;
+    }
+
+    var alpha = 1 - Math.exp(-4.8 * dt);
+    return clamp(lerp(currentAngleRad, targetRad, alpha), minRad, maxRad);
+  }
+
+  /**
+   * 计算平滑相机旋转角（角度制），严格钳制在 [-8°, +10°]。
+   */
+  function getCameraAngleDeg(player, terrainArg, currentAngleDeg, dt) {
+    var curRad = (typeof currentAngleDeg === 'number' && isFinite(currentAngleDeg))
+      ? currentAngleDeg * DEG_TO_RAD
+      : undefined;
+    return getCameraAngle(player, terrainArg, curRad, dt) * RAD_TO_DEG;
+  }
+
   // ==================== 状态工厂 ====================
 
   function createPlayerState(terrainArg) {
@@ -198,6 +338,10 @@
       speed: pCfg.baseSpeed,
       angle: startAngle,
       angularVel: 0,
+
+      // 防眩晕相机旋转角（[-8°, +10°]）
+      cameraAngle: 0,
+      cameraAngleDeg: 0,
 
       grounded: true,
       altitude: 0,
@@ -240,8 +384,11 @@
       tumbleBounce: 0,
       invulnTimer: 0,
 
-      // 坐骑状态（由外部或 entities.js 协作维护）
+      // 坐骑状态（含有限受击体力计数）
       mount: null,
+      _trackedMount: null,
+      mountHits: 0,
+      maxMountHits: 0,
       passengers: [],
 
       // 生存状态
@@ -253,17 +400,19 @@
   function createMudslideState(player, terrainArg) {
     var terrain = getTerrain(terrainArg);
     var mCfg = getMudslideCfg();
+    var pCfg = getPhysicsCfg();
     var px = player ? player.x : ((terrain && terrain.CABIN_START_X) || 280);
     var mx = px + mCfg.startOffsetPx;
     var my = terrain && typeof terrain.getGroundY === 'function' ? terrain.getGroundY(mx) : 340;
     var gapPx = Math.max(0, px - mx);
     var ppm = (getConfig() && getConfig().CANVAS && getConfig().CANVAS.pixelsPerMeter) || 18;
+    var initTarget = pCfg.baseSpeed * (mCfg.speedRatio || 1.04);
 
     return {
       x: mx,
       y: my,
-      speed: mCfg.baseSpeed * 0.72,
-      targetSpeed: mCfg.baseSpeed,
+      speed: initTarget * 0.85,
+      targetSpeed: initTarget,
       gapPx: gapPx,
       gapMeters: gapPx / ppm,
       dangerRatio: 0.25,
@@ -277,7 +426,7 @@
   // ==================== 外部触发辅助 API ====================
 
   /**
-   * 施加火焰加速（蓝焰1 / 金焰2 / 红焰3），不会将高等级火焰降级
+   * 施加火焰加速（蓝焰1 / 金焰2 / 红焰3），严格受 maxBoostSpeed (650 px/s) 约束
    */
   function applyFlameBoost(player, tier, customDuration) {
     if (!player) return null;
@@ -302,7 +451,7 @@
   }
 
   /**
-   * 施加瞬时速度冲量（供跳台、吃满奶豆、上坐骑等外部事件调用）
+   * 施加瞬时速度冲量（受 650 px/s 硬上限约束）
    */
   function applyImpulse(player, dvx, dvy) {
     if (!player || player.dead) return;
@@ -320,11 +469,13 @@
   }
 
   /**
-   * 进入摔倒翻滚状态（着陆过歪或无盾撞石均可调用）
+   * 进入摔倒翻滚状态（着陆过歪、撞石或坠入断崖均可调用）
    */
-  function triggerTumble(player, reason, events) {
-    if (!player || player.dead || player.tumbled) return false;
-    if (player.invulnTimer > 0 || player.invincibleRocks) return false;
+  function triggerTumble(player, reason, events, force) {
+    if (!player || player.dead) return false;
+    if (!force) {
+      if (player.tumbled || player.invulnTimer > 0 || player.invincibleRocks) return false;
+    }
 
     player.tumbled = true;
     player.tumbleProgress = 0;
@@ -344,9 +495,9 @@
     syncFlameFlags(player);
 
     // 保留一部分滑滚初速随后迅速衰减
-    player.vx = Math.max(120, player.vx * 0.52);
-    player.vy = -120;
-    player.angularVel = 9.5;
+    player.vx = Math.max(115, player.vx * 0.48);
+    player.vy = -110;
+    player.angularVel = 9.0;
 
     if (Array.isArray(events)) {
       events.push({
@@ -368,7 +519,6 @@
     player.tumbleTapCount += 1;
     player.tumbleProgress = clamp(player.tumbleProgress + pCfg.tumbleTapProgress, 0, 1);
     player.tumbleBounce = 1.0;
-    // 连点时给轻微前滑缓冲，避免瞬间死停
     player.vx = Math.max(player.vx, 145);
 
     if (Array.isArray(events)) {
@@ -412,11 +562,10 @@
     var pCfg = getPhysicsCfg();
     var jumpPower = pCfg.jumpVelocity * mountPhys.jumpMult;
 
-    // 沿斜坡法向偏前起跳，兼具腾空高度与向前延续感
     var nx = Math.sin(slopeAngle);
     var ny = -Math.cos(slopeAngle);
     player.vy = ny * jumpPower;
-    player.vx = Math.min(pCfg.maxBoostSpeed, player.vx + Math.max(22, nx * jumpPower * 0.28));
+    player.vx = Math.min(pCfg.maxBoostSpeed, player.vx + Math.max(18, nx * jumpPower * 0.22));
 
     player.grounded = false;
     player.coyoteTimer = 0;
@@ -433,6 +582,7 @@
       events.push({
         type: 'jump',
         mount: mountPhys.mountKey,
+        mountKey: mountPhys.mountKey,
         x: player.x,
         y: player.y
       });
@@ -443,15 +593,12 @@
     var pCfg = getPhysicsCfg();
     var cCfg = getComboCfg();
 
-    // 计算角色当前朝向与坡面的最小夹角差（°）
     var angleDiffRad = Math.abs(normalizeAngleRad(player.angle - slopeAngle));
     var angleDiffDeg = angleDiffRad * RAD_TO_DEG;
 
-    // 是否俯冲着陆（始祖鸟松手俯冲高速切地额外顺滑提速）
     var wasDiving = player.isDiving && mountPhys.isArchaeopteryx;
     var prevAirTime = player.airTime;
 
-    // 贴合地面
     player.grounded = true;
     player.coyoteTimer = pCfg.coyoteTime;
     player.angularVel = 0;
@@ -459,21 +606,19 @@
     player.isGliding = false;
     player.isDiving = false;
 
-    // 若已摔倒，落地继续翻滚减速即可
     if (player.tumbled) {
       player.vy = 0;
       return;
     }
 
-    // 判定：夹角 <= 48° 算丝滑完美着陆；更陡则摔倒（红焰无敌或无敌帧免摔）
     var safeLanding = angleDiffDeg <= pCfg.safeLandingAngleDeg || player.invulnTimer > 0 || player.invincibleRocks;
 
     if (!safeLanding) {
-      triggerTumble(player, 'bad_landing', events);
+      triggerTumble(player, 'bad_landing', events, false);
       return;
     }
 
-    // 宽容补齐最后一圈（例：逆时针转了 >= 315° 且完美落地，算满这 1 圈）
+    // 宽容补齐最后一圈（330° 以上算完成一圈）
     var totalFlips = player.airFlips;
     var remDeg = (player.flipAccumRad * RAD_TO_DEG) - (totalFlips * 360);
     if (remDeg >= pCfg.backflipCompleteDeg) {
@@ -481,11 +626,11 @@
       player.totalFlips += 1;
     }
 
-    // 顺坡保留动量（把垂直下落速度部分转化为沿坡前冲速度）
+    // 顺坡保留适度动量（受 maxBoostSpeed 650 px/s 限制）
     var downImpact = Math.max(0, player.vy);
-    var slopeTransfer = downImpact * Math.max(0.08, Math.sin(Math.max(0, slopeAngle)) * 0.52);
+    var slopeTransfer = downImpact * Math.max(0.06, Math.sin(Math.max(0, slopeAngle)) * 0.36);
     if (wasDiving) {
-      slopeTransfer += downImpact * 0.34;
+      slopeTransfer += downImpact * 0.22;
     }
     player.vx = clamp(player.vx + slopeTransfer, pCfg.minSpeed, pCfg.maxBoostSpeed);
     player.vy = Math.tan(slopeAngle) * player.vx;
@@ -499,10 +644,6 @@
       }
       player.comboIdleTimer = 0;
 
-      // 判定火焰等级：
-      // 3连空翻 或 倍率>=6 -> 红焰(3, 火焰狂飙+无敌撞石)
-      // 2连空翻 或 倍率>=4 -> 金焰(2)
-      // 1次空翻 -> 蓝焰(1)
       var targetTier = 1;
       if (totalFlips >= 3 || player.multiplier >= cCfg.flameTriggerMultiplier) {
         targetTier = 3;
@@ -539,8 +680,7 @@
         }
       }
     } else if (wasDiving && prevAirTime > 0.35) {
-      // 始祖鸟俯冲丝滑落地，附带小段蓝焰冲刺感
-      player.vx = Math.min(pCfg.maxBoostSpeed, player.vx + 85);
+      player.vx = Math.min(pCfg.maxBoostSpeed, player.vx + 65);
       if (Array.isArray(events)) {
         events.push({
           type: 'dive_landing',
@@ -562,6 +702,39 @@
     player.maxAltitudeInAir = 0;
   }
 
+  // ==================== 悬崖断崖坠落处理 ====================
+
+  function handleCliffGapFall(player, cliffInfo, terrain, mountPhys, events) {
+    var pCfg = getPhysicsCfg();
+    var landX = cliffInfo.endX + 18;
+    var landSample = terrain && typeof terrain.sample === 'function'
+      ? terrain.sample(landX)
+      : { y: cliffInfo.landingY, angle: 0.28 };
+
+    // 1. 扣减坐骑/乘客耐久与速度
+    var dmg = damageMount(player, events);
+    player.vx = Math.max(pCfg.minSpeed, player.vx * 0.62);
+
+    // 2. 将玩家拉回右侧着陆坡面并强制进入摔倒翻滚状态
+    player.x = landX;
+    player.y = landSample.y - 4;
+    player.vy = -120;
+    player.grounded = false;
+    player.altitude = 4;
+
+    triggerTumble(player, 'cliff_fall', events, true);
+
+    if (Array.isArray(events)) {
+      events.push({
+        type: 'cliff_fall',
+        cliffIndex: cliffInfo.index,
+        lostMount: dmg.lostType,
+        x: player.x,
+        y: player.y
+      });
+    }
+  }
+
   // ==================== 玩家单步物理推进 ====================
 
   function stepPlayer(player, input, dt, terrainArg, events) {
@@ -570,6 +743,7 @@
     var pCfg = getPhysicsCfg();
     var cCfg = getComboCfg();
     var mountPhys = resolveMountPhysics(player);
+    syncMountStamina(player, mountPhys);
 
     var held = Boolean(input && input.held);
     var justPressed = Boolean(input && input.justPressed);
@@ -584,14 +758,10 @@
 
     if (player.flameTimer > 0) {
       player.flameTimer = Math.max(0, player.flameTimer - dt);
-      if (player.flameTimer <= 0) {
-        syncFlameFlags(player);
-      } else {
-        syncFlameFlags(player);
-      }
+      syncFlameFlags(player);
     }
 
-    // 倍率闲置回落（仅非火焰状态、贴地且无新动作超 comboDecaySec 后逐级温和回落）
+    // 倍率闲置回落
     if (player.multiplier > cCfg.minMultiplier && player.flameTimer <= 0 && !player.tumbled) {
       player.comboIdleTimer += dt;
       if (player.comboIdleTimer >= cCfg.comboDecaySec) {
@@ -612,7 +782,6 @@
       }
 
       if (player.tumbled) {
-        // 未点击时极慢自动爬起（增加被泥石流追上的紧迫感）
         player.tumbleProgress = clamp(player.tumbleProgress + dt / pCfg.tumbleAutoRecoverSec, 0, 1);
         if (player.tumbleProgress >= 1) {
           finishRecover(player, events);
@@ -631,7 +800,7 @@
 
     var sampleNow = terrain && typeof terrain.sample === 'function'
       ? terrain.sample(player.x)
-      : { y: 340, slope: 0.22, angle: Math.atan(0.22) };
+      : { y: 340, slope: 0.28, angle: Math.atan(0.28), overCliff: false };
     var slopeAngle = sampleNow.angle;
 
     // 4. 起跳判定（贴地或土狼时间内触发）
@@ -639,73 +808,92 @@
       executeJump(player, slopeAngle, mountPhys, events);
     }
 
-    // 5. 计算目标巡航/加速速度范围
+    // 5. 计算当前基础滑速（330 -> 440 px/s）与上限（火焰上限 650 px/s）
     var distM = terrain && typeof terrain.getDistanceMeters === 'function'
       ? terrain.getDistanceMeters(player.x)
       : Math.max(0, (player.x - 280) / 18);
-    var biomeInfo = terrain && typeof terrain.getBiome === 'function' ? terrain.getBiome(distM) : null;
-    var biomeSpeedScale = (biomeInfo && biomeInfo.slope && biomeInfo.slope.speedScale) || 1.0;
+    var currentBaseSpeed = getCurrentBaseSpeed(distM);
 
     var multBonus = 1 + (player.multiplier - 1) * cCfg.speedBonusPerTier;
     var flameDef = FLAME_TIERS[player.flameTier || 0] || FLAME_TIERS[0];
     var flameMult = player.flameTimer > 0 ? flameDef.speedMult : 1.0;
 
-    var cruiseSpeed = pCfg.baseSpeed * biomeSpeedScale * mountPhys.speedMult * multBonus * flameMult;
+    var cruiseSpeed = Math.min(
+      pCfg.maxBoostSpeed,
+      currentBaseSpeed * mountPhys.speedMult * multBonus * flameMult
+    );
     var effectiveMaxSpeed = player.flameTimer > 0
       ? pCfg.maxBoostSpeed
-      : Math.min(pCfg.maxBoostSpeed, pCfg.maxSpeed * mountPhys.speedMult * multBonus);
+      : Math.min(pCfg.maxBoostSpeed, currentBaseSpeed * mountPhys.speedMult * multBonus);
 
     // 6. 地面滑行 vs 空中运动
     if (player.grounded) {
-      player.coyoteTimer = pCfg.coyoteTime;
+      var overCliffNow = terrain && typeof terrain.isOverCliff === 'function'
+        ? terrain.isOverCliff(player.x)
+        : Boolean(sampleNow.overCliff);
 
-      if (player.tumbled) {
-        // 摔倒翻滚迅速减速
-        player.vx = Math.max(55, player.vx - pCfg.tumbleFriction * dt);
-        player.angle += (player.vx * 0.022 + 5.5) * dt;
-      } else {
-        // 沿坡重力加速 + 向目标巡航速度柔和收束
-        var slopeAccel = Math.sin(slopeAngle) * pCfg.slopeGravityAccel;
-        if (slopeAngle < 0) {
-          slopeAccel -= Math.abs(Math.sin(slopeAngle)) * pCfg.uphillDrag;
-        }
-        player.vx += slopeAccel * dt;
-
-        // 低于巡航速度时自动补足滑行动力，高于时缓慢受风阻回落
-        if (player.vx < cruiseSpeed) {
-          player.vx += (cruiseSpeed - player.vx) * Math.min(1, dt * 2.6);
-        } else {
-          player.vx -= pCfg.groundDrag * dt;
-        }
-
-        player.vx = clamp(player.vx, pCfg.minSpeed, effectiveMaxSpeed);
-        // 角度顺滑贴合坡面
-        var angDiff = normalizeAngleRad(slopeAngle - player.angle);
-        player.angle += angDiff * Math.min(1, dt * 18);
-      }
-
-      // 沿坡前移
-      player.x += player.vx * dt;
-      var nextSample = terrain && typeof terrain.sample === 'function'
-        ? terrain.sample(player.x)
-        : { y: sampleNow.y + Math.tan(slopeAngle) * player.vx * dt, angle: slopeAngle };
-
-      // 越过陡凸起跳唇时自然腾空
-      var expectedY = sampleNow.y + Math.tan(slopeAngle) * (player.vx * dt);
-      var dropGap = nextSample.y - expectedY;
-      if (!player.tumbled && dropGap > 11 && player.vx > pCfg.baseSpeed * 0.9) {
+      if (overCliffNow) {
+        // 冲出悬崖峭壁边缘，自然转为腾空飞行（保留短暂土狼时间）
         player.grounded = false;
-        player.y = expectedY;
+        player.coyoteTimer = pCfg.coyoteTime;
         player.vy = Math.tan(slopeAngle) * player.vx;
         player.airTime = 0;
         player.flipAccumRad = 0;
         player.airFlips = 0;
       } else {
-        player.y = nextSample.y;
-        player.vy = Math.tan(nextSample.angle) * player.vx;
+        player.coyoteTimer = pCfg.coyoteTime;
+
+        if (player.tumbled) {
+          player.vx = Math.max(55, player.vx - pCfg.tumbleFriction * dt);
+          player.angle += (player.vx * 0.022 + 5.5) * dt;
+        } else {
+          // 沿 14°~22° 坡面重力加速 + 向当前巡航速度柔和收束
+          var slopeAccel = Math.sin(slopeAngle) * pCfg.slopeGravityAccel;
+          if (slopeAngle < 0) {
+            slopeAccel -= Math.abs(Math.sin(slopeAngle)) * pCfg.uphillDrag;
+          }
+          player.vx += slopeAccel * dt;
+
+          if (player.vx < cruiseSpeed) {
+            player.vx += (cruiseSpeed - player.vx) * Math.min(1, dt * 3.0);
+          } else {
+            player.vx -= pCfg.groundDrag * dt;
+          }
+
+          player.vx = clamp(player.vx, pCfg.minSpeed, effectiveMaxSpeed);
+          var angDiff = normalizeAngleRad(slopeAngle - player.angle);
+          player.angle += angDiff * Math.min(1, dt * 18);
+        }
+
+        // 沿坡前移
+        player.x += player.vx * dt;
+        var nextOverCliff = terrain && typeof terrain.isOverCliff === 'function'
+          ? terrain.isOverCliff(player.x)
+          : false;
+        var nextSample = terrain && typeof terrain.sample === 'function'
+          ? terrain.sample(player.x)
+          : { y: sampleNow.y + Math.tan(slopeAngle) * player.vx * dt, angle: slopeAngle };
+
+        var expectedY = sampleNow.y + Math.tan(slopeAngle) * (player.vx * dt);
+        var dropGap = nextSample.y - expectedY;
+
+        if (nextOverCliff || (!player.tumbled && dropGap > 14 && player.vx > pCfg.baseSpeed * 0.88)) {
+          player.grounded = false;
+          player.coyoteTimer = pCfg.coyoteTime;
+          player.y = expectedY;
+          player.vy = Math.tan(slopeAngle) * player.vx;
+          player.airTime = 0;
+          player.flipAccumRad = 0;
+          player.airFlips = 0;
+        } else {
+          player.y = nextSample.y;
+          player.vy = Math.tan(nextSample.angle) * player.vx;
+        }
+        player.altitude = 0;
       }
-      player.altitude = 0;
-    } else {
+    }
+
+    if (!player.grounded) {
       // 空中运动
       if (player.coyoteTimer > 0) {
         player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
@@ -719,76 +907,64 @@
       }
 
       if (player.tumbled) {
-        // 摔倒弹跳在空中
         player.vy += pCfg.gravity * dt;
         player.vx = Math.max(60, player.vx - pCfg.airDrag * 2 * dt);
         player.angle += 9.0 * dt;
       } else if (mountPhys.isArchaeopteryx) {
-        // ===== 始祖鸟专属空气动力学：按住扑翼拉升，松开俯冲加速 =====
+        // ===== 始祖鸟空气动力学：按住扑翼滑翔，松开俯冲加速（受 650 px/s 约束） =====
         if (held) {
           player.isGliding = true;
           player.isDiving = false;
           player.isFlipping = false;
-          player.flapPhase += dt * 15.5;
+          player.flapPhase += dt * 15.0;
 
-          // 低重力滑翔 + 扑翼升力（距地面过高时平滑衰减升力，防飞出屏幕顶）
-          var altCeilingFactor = clamp(1 - (curAlt - 230) / 200, 0.12, 1);
-          var wingPulse = 0.84 + 0.16 * Math.sin(player.flapPhase);
-          var liftAccel = mountPhys.flapLift * 3.1 * altCeilingFactor * wingPulse;
+          var altCeilingFactor = clamp(1 - (curAlt - 220) / 190, 0.12, 1);
+          var wingPulse = 0.85 + 0.15 * Math.sin(player.flapPhase);
+          var liftAccel = mountPhys.flapLift * 3.2 * altCeilingFactor * wingPulse;
           var glideGrav = pCfg.gravity * mountPhys.gravityScale;
 
           player.vy += (glideGrav - liftAccel) * dt;
-          player.vy = clamp(player.vy, -320, 180);
+          player.vy = clamp(player.vy, -300, 170);
+          player.vx = clamp(player.vx + 35 * dt, pCfg.minSpeed, effectiveMaxSpeed);
 
-          // 滑翔时水平保持稳健巡航
-          player.vx = clamp(player.vx + 45 * dt, pCfg.minSpeed, effectiveMaxSpeed);
-
-          // 机头柔和上仰
-          var climbAngle = clamp(Math.atan2(player.vy, Math.max(180, player.vx)), -0.42, 0.28);
+          var climbAngle = clamp(Math.atan2(player.vy, Math.max(180, player.vx)), -0.38, 0.26);
           player.angle += normalizeAngleRad(climbAngle - player.angle) * Math.min(1, dt * 10);
         } else {
-          // 松开按键：收翅俯冲加速！
           player.isGliding = false;
           player.isDiving = true;
           player.isFlipping = false;
 
-          var diveGrav = pCfg.gravity * 1.18;
+          var diveGrav = pCfg.gravity * 1.15;
           player.vy += diveGrav * dt;
-          player.vy = Math.min(player.vy, 760);
+          player.vy = Math.min(player.vy, 720);
 
-          // 俯冲势能转化为强劲向前加速
-          var diveBoost = (player.vy > 0 ? 290 : 120) * dt;
-          player.vx = clamp(player.vx + diveBoost, pCfg.minSpeed, pCfg.maxBoostSpeed);
+          var diveBoost = (player.vy > 0 ? 180 : 80) * dt;
+          player.vx = clamp(player.vx + diveBoost, pCfg.minSpeed, effectiveMaxSpeed);
 
-          // 机头顺着俯冲轨迹自然压低（贴合下坡角，落地超丝滑）
-          var diveAngle = clamp(Math.atan2(player.vy, Math.max(180, player.vx)), -0.35, 0.62);
+          var diveAngle = clamp(Math.atan2(player.vy, Math.max(180, player.vx)), -0.32, 0.52);
           player.angle += normalizeAngleRad(diveAngle - player.angle) * Math.min(1, dt * 9);
         }
       } else {
-        // ===== 标准单键空中后空翻逻辑 =====
+        // ===== 标准单键空中后空翻逻辑（短跳不够翻一圈，大坡/断崖/跳台可翻 1~2 圈） =====
         var gravScale = mountPhys.gravityScale;
         if (held && player.vy < 0) {
-          // 上升期按住轻微延长滞空
           gravScale *= pCfg.jumpHoldGravityScale;
         } else if (held && mountPhys.canGlide && player.vy > 0) {
-          // 搭载始祖鸟乘客时，下落略带滑翔缓冲
-          gravScale *= (1 - mountPhys.glideFactor * 0.6);
+          gravScale *= (1 - mountPhys.glideFactor * 0.55);
         }
 
         player.vy += pCfg.gravity * gravScale * dt;
-        player.vy = Math.min(player.vy, 920);
-        player.vx = Math.max(pCfg.minSpeed * 0.85, player.vx - pCfg.airDrag * dt);
+        player.vy = Math.min(player.vy, 900);
+        player.vx = Math.max(pCfg.minSpeed * 0.88, player.vx - pCfg.airDrag * dt);
 
-        if (held && player.airTime > 0.04) {
-          // 空中按住：逆时针高速后空翻
+        if (held && player.airTime > 0.05) {
           player.isFlipping = true;
           var targetAngVel = -pCfg.backflipAngularSpeed * mountPhys.flipSpeedMult;
-          player.angularVel = lerp(player.angularVel, targetAngVel, Math.min(1, dt * 22));
+          player.angularVel = lerp(player.angularVel, targetAngVel, Math.min(1, dt * 20));
           var deltaRot = Math.abs(player.angularVel * dt);
           player.angle += player.angularVel * dt;
           player.flipAccumRad += deltaRot;
 
-          // 每累计满 360° 实时记录一次空翻（支持 2 连 / 3 连后空翻！）
           var reachedFlips = Math.floor(player.flipAccumRad / TWO_PI);
           if (reachedFlips > player.airFlips) {
             var gained = reachedFlips - player.airFlips;
@@ -805,7 +981,6 @@
             }
           }
         } else {
-          // 松开按键：干脆刹停翻转，非倒立姿态时平滑贴合坡面角度以便丝滑落地
           player.isFlipping = false;
           player.angularVel *= Math.exp(-18 * dt);
           player.angle += player.angularVel * dt;
@@ -822,30 +997,47 @@
       player.x += player.vx * dt;
       player.y += player.vy * dt;
 
-      // 落地检测
-      var landSample = terrain && typeof terrain.sample === 'function'
-        ? terrain.sample(player.x)
-        : { y: sampleNow.y, angle: slopeAngle };
+      // 悬崖断崖坠落检测
+      var cliffInfo = terrain && typeof terrain.getCliffGapInfo === 'function'
+        ? terrain.getCliffGapInfo(player.x)
+        : null;
 
-      if (player.y >= landSample.y && player.vy >= -20) {
-        player.y = landSample.y;
-        player.altitude = 0;
-        resolveLanding(player, landSample.angle, mountPhys, events);
+      if (cliffInfo && cliffInfo.inGap) {
+        var rimY = lerp(cliffInfo.takeoffY, cliffInfo.landingY, cliffInfo.progress);
+        if (player.y > rimY + 26) {
+          handleCliffGapFall(player, cliffInfo, terrain, mountPhys, events);
+        } else {
+          player.altitude = Math.max(0, rimY - player.y);
+        }
       } else {
-        player.altitude = Math.max(0, landSample.y - player.y);
+        // 正常坡面落地检测
+        var landSample = terrain && typeof terrain.sample === 'function'
+          ? terrain.sample(player.x)
+          : { y: sampleNow.y, angle: slopeAngle };
+
+        if (player.y >= landSample.y && player.vy >= -20) {
+          player.y = landSample.y;
+          player.altitude = 0;
+          resolveLanding(player, landSample.angle, mountPhys, events);
+        } else {
+          player.altitude = Math.max(0, landSample.y - player.y);
+        }
       }
     }
 
-    // 7. 汇总距离与速度标量
+    // 7. 汇总距离、速度标量及防眩晕平滑相机旋转角（[-8°, +10°]）
     player.speed = Math.hypot(player.vx, player.vy);
     player.distanceM = terrain && typeof terrain.getDistanceMeters === 'function'
       ? terrain.getDistanceMeters(player.x)
       : Math.max(0, (player.x - 280) / 18);
 
+    player.cameraAngle = getCameraAngle(player, terrain, player.cameraAngle, dt);
+    player.cameraAngleDeg = player.cameraAngle * RAD_TO_DEG;
+
     return events;
   }
 
-  // ==================== 泥石流追击动力学 ====================
+  // ==================== 泥石流追击动力学（1.04x 紧逼 + 520px 橡胶筋） ====================
 
   function stepMudslide(mudslide, player, dt, terrainArg, events) {
     if (!mudslide || !player || player.dead) return events;
@@ -855,45 +1047,42 @@
 
     mudslide.wavePhase += dt * 7.5;
 
-    // 1. 随距离缓慢提速（始终维持递增压迫感）
+    // 1. 泥石流基础移速 = 当前基础滑速 * 1.04
     var distM = player.distanceM || 0;
-    var baseTarget = Math.min(
-      mCfg.maxSpeed,
-      mCfg.baseSpeed + (distM / 1000) * mCfg.speedRampPer1000m
-    );
-
-    var gapPx = player.x - mudslide.x;
+    var currentBaseSpeed = getCurrentBaseSpeed(distM);
+    var baseTarget = currentBaseSpeed * (mCfg.speedRatio || 1.04);
     var desiredSpeed = baseTarget;
 
-    // 2. 远距离温和橡胶筋：玩家飙车/火焰甩出屏幕外时，允许彻底甩出视野，
-    //    但超出 maxLagDistPx 后缓慢跟上以保持长局追逐悬念（绝不瞬移）
-    if (gapPx > mCfg.maxLagDistPx) {
-      var excess = gapPx - mCfg.maxLagDistPx;
-      desiredSpeed = Math.min(mCfg.maxSpeed * 1.18, baseTarget + excess * 0.28);
-    } else if (player.tumbled) {
-      // 玩家摔倒时泥石流气势逼人，略微提速加速逼近
-      desiredSpeed = Math.min(mCfg.maxSpeed * 1.06, baseTarget + 26);
+    if (player.tumbled) {
+      // 玩家摔倒时泥石流加速逼近
+      desiredSpeed = baseTarget + 22;
     }
 
     mudslide.targetSpeed = desiredSpeed;
-    mudslide.speed += (desiredSpeed - mudslide.speed) * Math.min(1, dt * 3.2);
+    mudslide.speed += (desiredSpeed - mudslide.speed) * Math.min(1, dt * 6.0);
     mudslide.x += mudslide.speed * dt;
+
+    // 2. 520px 橡胶筋牵引：距离玩家超过 520px 时自动贴近到 520px 处，保证浪头永远贴在屏幕左边缘施压
+    var maxLag = mCfg.maxLagDistPx || 520;
+    if (player.x - mudslide.x > maxLag) {
+      mudslide.x = player.x - maxLag;
+    }
 
     if (terrain && typeof terrain.getGroundY === 'function') {
       mudslide.y = terrain.getGroundY(mudslide.x);
     }
 
     // 3. 更新差距、屏幕外标记与警示等级
-    gapPx = player.x - mudslide.x;
+    var gapPx = player.x - mudslide.x;
     mudslide.gapPx = gapPx;
     mudslide.gapMeters = Math.max(0, gapPx / ppm);
-    mudslide.offscreen = gapPx > mCfg.warningDistPx * 1.12;
+    mudslide.offscreen = gapPx > maxLag + 20;
 
     if (gapPx >= mCfg.warningDistPx) {
       mudslide.dangerRatio = 0;
       mudslide.warningLevel = 'safe';
     } else {
-      mudslide.dangerRatio = clamp(1 - (gapPx - mCfg.catchMarginPx) / (mCfg.warningDistPx - mCfg.catchMarginPx), 0, 1);
+      mudslide.dangerRatio = clamp(1 - (gapPx - mCfg.catchMarginPx) / Math.max(1, mCfg.warningDistPx - mCfg.catchMarginPx), 0, 1);
       mudslide.warningLevel = gapPx <= mCfg.dangerDistPx ? 'danger' : 'warn';
     }
 
@@ -935,10 +1124,15 @@
 
   var SlopePhysics = {
     FLAME_TIERS: FLAME_TIERS,
+    CAM_MIN_ANGLE_DEG: CAM_MIN_ANGLE_DEG,
+    CAM_MAX_ANGLE_DEG: CAM_MAX_ANGLE_DEG,
 
     createPlayerState: createPlayerState,
     createMudslideState: createMudslideState,
     resolveMountPhysics: resolveMountPhysics,
+    getCurrentBaseSpeed: getCurrentBaseSpeed,
+    getCameraAngle: getCameraAngle,
+    getCameraAngleDeg: getCameraAngleDeg,
 
     step: step,
     stepPlayer: stepPlayer,
@@ -948,8 +1142,9 @@
     applyImpulse: applyImpulse,
     triggerTumble: triggerTumble,
     tapRecover: tapRecover,
+    damageMount: damageMount,
     syncFlameFlags: syncFlameFlags
   };
 
   global.SlopePhysics = SlopePhysics;
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

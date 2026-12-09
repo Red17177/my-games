@@ -1,23 +1,20 @@
 /* ============================================================================
- * 《奶蛙大滑坡》(Naiwa Slope) — 坐骑叠乘实体系统与粒子池 (js/entities.js)
+ * 《奶蛙大滑坡》(Naiwa Slope) — 坐骑限流、高密森林障碍流与碰撞惩罚系统 (js/entities.js)
  * ----------------------------------------------------------------------------
  * - 纯原生 Canvas 2D / ES5+ 兼容 IIFE，严禁 ES Module，严禁使用画布阴影模糊
  * - 全局挂载: window.SlopeEntities
  * - 对接 window.SlopeConfig（做安全判空兜底）
- * - 职责：
- *   1. 程序化森林道具流生成与后方回收：
- *      石头(rock)、倒木(log)、奶蜗牛(snail)、黄色跳台(ramp)、黄色木箱(crate)、
- *      黄色森林木屋(cabin，内/旁偶有彩蛋奶蛙)、沿抛物线排布的金色奶豆串(beans，
- *      吃满整串给一次额外小加速！)
- *   2. 坐骑刷出与叠乘规则：
- *      - 地面刷出奔跑的奶鱼(milk_fish)、长条奶蛙(long_naiwa)、停放/飞驰的奶黄越野车(yellow_atv)
- *      - 高空刷出盘旋的奶蛙始祖鸟(archaeopteryx)
- *      - 碰撞交互：
- *        · 空身撞动物直接骑上
- *        · 骑长条奶蛙时可再驮 1 只奶鱼或始祖鸟
- *        · 骑奶黄越野车时最多再搭 2 只乘客
- *        · 撞石头：火焰加速态直接撞碎加分，否则优先扣除乘客/坐骑保命并弹开碎石
- *   3. 固定对象池粒子（草屑、泥点、木屋/木箱黄木片、金币闪星、加速火焰尾焰、碎石）
+ * - 核心规则：
+ *   1. 严格限制坐骑刷新：
+ *      - 动物/越野车生成间距拉长至 1600 ~ 2500px
+ *      - 场上同时存活的可骑乘生物/越野车上限严格为 1 只
+ *      - 已有坐骑在场或玩家正骑乘/刚骑上时暂停刷新坐骑，彻底消灭无限叠坐骑
+ *   2. 高密度森林障碍流：
+ *      - 每隔 260 ~ 440px 必刷障碍：青灰巨石(rock)、倒木树桩(stump)、慢爬奶蜗牛(milk_snail)
+ *      - 每次断崖峭壁前 180px 自动放置偏黄警示牌(yellow_sign)
+ *   3. 强化碰撞惩罚：
+ *      - 空身或普通坐骑撞上巨石/树桩时立刻绊倒减速（除非处于后空翻落地火焰加速期或骑越野车撞碎）
+ *      - 摔倒后泥石流瞬间扑近画面左侧，拉满紧张感
  * ============================================================================ */
 (function (global) {
   'use strict';
@@ -26,15 +23,25 @@
   // 1. 常量与数值配置（安全兼容 window.SlopeConfig）
   // --------------------------------------------------------------------------
   var CONST = {
-    SPAWN_AHEAD: 1280,
-    RECYCLE_BEHIND: 480,
+    SPAWN_AHEAD: 1360,
+    RECYCLE_BEHIND: 520,
     MAX_PARTICLES: 420,
     MAX_FLOATING_TEXTS: 48,
     MAX_EJECTED_MOUNTS: 16,
-    INVULN_DURATION: 1.15,
+    INVULN_DURATION: 1.05,
     PIXELS_PER_METER: 18,
     DEFAULT_BASE_Y: 280,
-    DEFAULT_SLOPE: 0.24
+    DEFAULT_SLOPE: 0.24,
+
+    // 坐骑严格限流参数
+    MOUNT_GAP_MIN: 1600,
+    MOUNT_GAP_MAX: 2500,
+    MAX_ACTIVE_WILD_MOUNTS: 1,
+
+    // 障碍物高密度参数
+    OBSTACLE_GAP_MIN: 260,
+    OBSTACLE_GAP_MAX: 440,
+    CLIFF_SIGN_LEAD_PX: 180
   };
 
   function getPixelsPerMeter() {
@@ -75,7 +82,7 @@
       jumpMul: 1.06,
       gravityMul: 0.98,
       canGlide: false,
-      canSmashLog: true,
+      canSmashLog: false,
       isAir: false,
       width: 84,
       height: 42,
@@ -149,29 +156,55 @@
   var PROP_DEFS = {
     rock: {
       id: 'rock',
-      name: '石头',
-      width: 54,
-      height: 44,
-      radius: 24,
-      smashScore: 90
+      name: '青灰巨石',
+      width: 58,
+      height: 46,
+      radius: 26,
+      smashScore: 95
+    },
+    stump: {
+      id: 'stump',
+      name: '倒木树桩',
+      width: 64,
+      height: 36,
+      radius: 25,
+      smashScore: 80
     },
     log: {
       id: 'log',
       name: '倒木',
-      width: 80,
+      width: 78,
       height: 30,
       radius: 24,
-      smashScore: 75
+      smashScore: 80
     },
-    snail: {
-      id: 'snail',
-      name: '奶蜗牛',
+    milk_snail: {
+      id: 'milk_snail',
+      name: '慢爬奶蜗牛',
       width: 48,
       height: 36,
       radius: 22,
-      moveSpeed: 34,
-      bounceVy: -420,
-      score: 60
+      moveSpeed: 24,
+      bounceVy: -430,
+      score: 65
+    },
+    snail: {
+      id: 'snail',
+      name: '慢爬奶蜗牛',
+      width: 48,
+      height: 36,
+      radius: 22,
+      moveSpeed: 24,
+      bounceVy: -430,
+      score: 65
+    },
+    yellow_sign: {
+      id: 'yellow_sign',
+      name: '偏黄警示牌',
+      width: 38,
+      height: 54,
+      radius: 18,
+      score: 0
     },
     ramp: {
       id: 'ramp',
@@ -291,15 +324,19 @@
     return { y: y, slope: slope, angle: Math.atan(slope) };
   }
 
+  /**
+   * 判定玩家是否处于后空翻落地火焰加速期（蓝焰1 / 金焰2 / 红焰3 任意激活期）
+   */
   function isFlameActive(player) {
     if (!player) return false;
     return !!(
       player.flameActive ||
       player.isFlame ||
       player.onFire ||
+      player.invincibleRocks ||
       (typeof player.flameTimer === 'number' && player.flameTimer > 0) ||
-      (typeof player.boostTier === 'number' && player.boostTier >= 2) ||
-      (typeof player.boostLevel === 'number' && player.boostLevel >= 2) ||
+      (typeof player.boostTier === 'number' && player.boostTier >= 1) ||
+      (typeof player.boostLevel === 'number' && player.boostLevel >= 1) ||
       (typeof player.multiplier === 'number' && player.multiplier >= 6 && player.flameRush)
     );
   }
@@ -393,14 +430,6 @@
     return stats;
   }
 
-  /**
-   * 尝试骑乘或叠乘野生坐骑：
-   * - 空身撞动物/越野车 -> 直接骑上
-   * - 骑长条奶蛙时 -> 可再驮 1 只奶鱼或始祖鸟
-   * - 骑奶黄越野车时 -> 最多再搭 2 只乘客（奶鱼/长条奶蛙/始祖鸟）
-   * - 低阶坐骑撞高阶坐骑（如骑奶鱼撞长条奶蛙或越野车）-> 高阶升为主坐骑，原坐骑自动转为乘客位
-   * - 已满员再撞 -> 触发顺风助推加速加分
-   */
   function tryMountOrStack(player, wildMountType) {
     ensurePlayerMountState(player);
     var incoming = normalizeMountType(wildMountType);
@@ -426,7 +455,7 @@
       };
     }
 
-    // 2) 当前主坐骑可收纳为乘客（长条奶蛙 1 只奶鱼/始祖鸟；奶黄越野车最多 2 只乘客）
+    // 2) 当前主坐骑可收纳为乘客
     if (canAcceptPassenger(curMount, incoming, player.passengers)) {
       player.passengers.push(incoming);
       var fullNow = player.passengers.length >= MOUNT_DEFS[curMount].maxPassengers;
@@ -444,7 +473,7 @@
       };
     }
 
-    // 3) 骑奶鱼/始祖鸟撞长条奶蛙 -> 升级主坐骑为长条奶蛙，原坐骑变为 1 号乘客
+    // 3) 骑奶鱼/始祖鸟撞长条奶蛙 -> 升级主坐骑为长条奶蛙
     if (incoming === 'long_naiwa' && (curMount === 'milk_fish' || curMount === 'archaeopteryx')) {
       player.mount = 'long_naiwa';
       player.passengers = [curMount];
@@ -459,7 +488,7 @@
       };
     }
 
-    // 4) 骑任何非越野车坐骑撞奶黄越野车 -> 越野车做主坐骑，原坐骑和乘客顺位登车（最多 2 客）
+    // 4) 骑任何非越野车坐骑撞奶黄越野车 -> 越野车做主坐骑
     if (incoming === 'yellow_atv' && curMount !== 'yellow_atv') {
       var nextPassengers = [];
       if (MOUNT_DEFS.yellow_atv.allowedPassengers.indexOf(curMount) !== -1) {
@@ -497,7 +526,7 @@
   }
 
   /**
-   * 撞障碍物时优先扣除乘客，其次扣除主坐骑保命
+   * 撞障碍物时剥离坐骑与乘客（普通坐骑撞巨石/树桩不免摔，直接失坐骑并绊倒）
    */
   function absorbObstacleHit(player, manager, worldX, worldY) {
     ensurePlayerMountState(player);
@@ -516,8 +545,6 @@
       return { absorbed: false, lostType: null, wasPassenger: false, remainingStack: 0 };
     }
 
-    player.invulnTimer = Math.max(player.invulnTimer || 0, CONST.INVULN_DURATION);
-
     if (manager && typeof manager.spawnEjectedMount === 'function') {
       manager.spawnEjectedMount(lostType, worldX, worldY);
     }
@@ -529,9 +556,7 @@
       lostType: lostType,
       wasPassenger: wasPassenger,
       remainingStack: remaining,
-      text: wasPassenger
-        ? ((lostDef ? lostDef.name : '伙伴') + '护驾!')
-        : ((lostDef ? lostDef.name : '坐骑') + '挡灾保命!')
+      text: (lostDef ? lostDef.name : '坐骑') + '被撞飞!'
     };
   }
 
@@ -546,7 +571,7 @@
     for (var i = 0; i < this.maxCount; i++) {
       this.items[i] = {
         active: false,
-        kind: 'grass', // 'grass' | 'mud' | 'wood' | 'sparkle' | 'flame' | 'rock'
+        kind: 'grass',
         x: 0,
         y: 0,
         vx: 0,
@@ -790,6 +815,7 @@
 
     this.props = [];
     this.mounts = [];
+    this.cliffs = [];
     this.beans = [];
     this.ejectedMounts = [];
     this.easterFrogs = [];
@@ -799,11 +825,14 @@
     this._arcTracker = {};
     this._nextId = 1;
     this._nextArcId = 1;
-    this._propCursorX = 520;
-    this._mountCursorX = 620;
-    this._airMountCursorX = 980;
-    this._cabinCursorX = 960;
-    this._beanCursorX = 480;
+    this._propCursorX = 560;
+    this._mountCursorX = 1680;
+    this._airMountCursorX = 2150;
+    this._nextAllowedMountX = 1600;
+    this._mountCooldownTimer = 0;
+    this._cabinCursorX = 1120;
+    this._beanCursorX = 520;
+    this._cliffScanX = 640;
     this._particleAccum = 0;
     this._mudParticleAccum = 0;
   }
@@ -812,6 +841,7 @@
     var sx = typeof startX === 'number' ? startX : 0;
     this.props.length = 0;
     this.mounts.length = 0;
+    this.cliffs.length = 0;
     this.beans.length = 0;
     this.ejectedMounts.length = 0;
     this.easterFrogs.length = 0;
@@ -821,11 +851,14 @@
     this._nextId = 1;
     this._nextArcId = 1;
 
-    this._propCursorX = sx + 540;
-    this._mountCursorX = sx + 640;
-    this._airMountCursorX = sx + 1020;
-    this._cabinCursorX = sx + 960;
-    this._beanCursorX = sx + 460;
+    this._propCursorX = sx + 260;
+    this._mountCursorX = sx + randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+    this._airMountCursorX = sx + randRange(CONST.MOUNT_GAP_MIN + 260, CONST.MOUNT_GAP_MAX);
+    this._nextAllowedMountX = sx + CONST.MOUNT_GAP_MIN;
+    this._mountCooldownTimer = 0;
+    this._cabinCursorX = sx + 1050;
+    this._beanCursorX = sx + 360;
+    this._cliffScanX = sx + 320;
     this._particleAccum = 0;
     this._mudParticleAccum = 0;
   };
@@ -880,7 +913,7 @@
       baseY: y,
       vx: fromCabin ? randRange(50, 120) : 0,
       vy: fromCabin ? -260 : 0,
-      hatStyle: randInt(0, 2), // 0: 荷叶帽 1: 墨镜 2: 小皇冠
+      hatStyle: randInt(0, 2),
       cheering: !!fromCabin,
       collected: !!fromCabin,
       phase: randRange(0, Math.PI * 2),
@@ -925,10 +958,124 @@
     return arcId;
   };
 
-  // --- 内部流式生成器 ---
+  // --- 坐骑严格限流判定：场上最多 1 只 + 骑乘/刚上坐骑期间暂停刷新 ---
+  EntityManager.prototype._countActiveWildMounts = function (recycleLeftX) {
+    var count = 0;
+    for (var i = 0; i < this.mounts.length; i++) {
+      var mt = this.mounts[i];
+      if (!mt.collected && (typeof recycleLeftX !== 'number' || mt.x >= recycleLeftX)) {
+        count++;
+      }
+    }
+    return count;
+  };
+
+  EntityManager.prototype._canSpawnWildMount = function (player, recycleLeftX) {
+    // 1. 场上同时存活的可骑乘生物/越野车上限严格为 1 只
+    if (this._countActiveWildMounts(recycleLeftX) >= CONST.MAX_ACTIVE_WILD_MOUNTS) {
+      return false;
+    }
+    // 2. 玩家当前已骑乘坐骑或刚骑上坐骑冷却期内，暂停刷新坐骑，彻底消灭无限叠坐骑
+    if (player && player.mount) {
+      return false;
+    }
+    if (this._mountCooldownTimer > 0) {
+      return false;
+    }
+    if (player && typeof player.x === 'number' && player.x < this._nextAllowedMountX - this.spawnAhead) {
+      return false;
+    }
+    return true;
+  };
+
+  // --- 断崖峭壁扫描 + 前方 180px 自动放置偏黄警示牌 (yellow_sign) ---
+  EntityManager.prototype._scanCliffsAndSigns = function (terrain, scanLimitX) {
+    var step = 40;
+    while (this._cliffScanX <= scanLimitX) {
+      var x = this._cliffScanX;
+      this._cliffScanX += step;
+
+      // 避免在开局木屋起跑平地放断崖
+      if (x < 880) continue;
+
+      // 确保与上一个断崖保持至少 760px 间距
+      var tooClose = false;
+      for (var c = this.cliffs.length - 1; c >= 0; c--) {
+        if (Math.abs(this.cliffs[c].x - x) < 760) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+
+      var sBefore = sampleTerrain(terrain, x - 36);
+      var sCrest = sampleTerrain(terrain, x);
+      var sDrop = sampleTerrain(terrain, x + 96);
+      var dropH = sDrop.y - sCrest.y;
+
+      // 检测陡落断崖峭壁唇缘（坡度由缓骤陡且落差显著）
+      if (sBefore.slope <= 0.30 && sDrop.slope >= 0.38 && dropH >= 46) {
+        var cliffObj = {
+          id: this._nextId++,
+          x: x,
+          y: sCrest.y,
+          dropH: dropH,
+          angle: sCrest.angle
+        };
+        this.cliffs.push(cliffObj);
+
+        // 每次断崖峭壁前 180px 自动放置偏黄警示牌 (yellow_sign)
+        var signX = x - CONST.CLIFF_SIGN_LEAD_PX;
+        if (signX > 520 && !this._hasNearbySign(signX, 90)) {
+          var sg = sampleTerrain(terrain, signX);
+          this.props.push({
+            id: this._nextId++,
+            type: 'yellow_sign',
+            x: signX,
+            y: sg.y,
+            angle: sg.angle,
+            width: PROP_DEFS.yellow_sign.width,
+            height: PROP_DEFS.yellow_sign.height,
+            radius: PROP_DEFS.yellow_sign.radius,
+            scale: 1.0,
+            smashed: false,
+            triggered: false,
+            smashTime: 0,
+            vx: 0,
+            vy: 0,
+            rot: 0,
+            vrot: 0,
+            phase: 0,
+            variant: 0,
+            cliffId: cliffObj.id
+          });
+        }
+      }
+    }
+  };
+
+  EntityManager.prototype._hasNearbySign = function (x, minDist) {
+    for (var i = this.props.length - 1; i >= 0; i--) {
+      if (this.props[i].type === 'yellow_sign' && Math.abs(this.props[i].x - x) < minDist) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   EntityManager.prototype._hasNearbyProp = function (x, minDist) {
     for (var i = this.props.length - 1; i >= 0; i--) {
-      if (Math.abs(this.props[i].x - x) < minDist) return true;
+      var p = this.props[i];
+      if (p.type === 'yellow_sign') continue;
+      if (Math.abs(p.x - x) < minDist) return true;
+    }
+    return false;
+  };
+
+  EntityManager.prototype._isNearCliffLip = function (x, margin) {
+    var m = margin || 85;
+    for (var i = this.cliffs.length - 1; i >= 0; i--) {
+      if (Math.abs(this.cliffs[i].x - x) < m) return true;
     }
     return false;
   };
@@ -956,51 +1103,40 @@
     };
     this.props.push(cabin);
 
-    // 木屋旁偶尔停放一辆奶黄越野车或挂一串奶豆
-    if (Math.random() < 0.34) {
-      var jx = x + 155;
-      var jg = sampleTerrain(terrain, jx);
-      this.mounts.push({
-        id: this._nextId++,
-        type: 'yellow_atv',
-        mode: 'parked',
-        x: jx,
-        y: jg.y,
-        angle: jg.angle,
-        vx: 0,
-        vy: 0,
-        radius: MOUNT_DEFS.yellow_atv.radius,
-        width: MOUNT_DEFS.yellow_atv.width,
-        height: MOUNT_DEFS.yellow_atv.height,
-        collected: false,
-        phase: randRange(0, Math.PI * 2)
-      });
-    } else if (Math.random() < 0.48) {
-      this.spawnBeanArc(terrain, x + 115, 6, 240, 90, 34);
+    // 木屋旁挂一串金色奶豆（不再额外刷坐骑，严格遵守坐骑限流）
+    if (Math.random() < 0.55) {
+      this.spawnBeanArc(terrain, x + 120, 6, 240, 90, 34);
     }
 
-    var gap = randRange(960, 1520) - difficulty * 110;
-    this._cabinCursorX = x + Math.max(780, gap);
+    var gap = randRange(1120, 1680) - difficulty * 120;
+    this._cabinCursorX = x + Math.max(920, gap);
   };
 
+  /**
+   * 每隔 260 ~ 440px 必刷障碍：青灰巨石(rock)、倒木树桩(stump)、慢爬奶蜗牛(milk_snail)
+   */
   EntityManager.prototype._spawnNextProp = function (terrain, difficulty) {
     var x = this._propCursorX;
-    if (this._hasNearbyProp(x, 155)) {
-      this._propCursorX += 175;
+
+    // 避开木屋或断崖正唇缘，但推进步长保持紧凑
+    if (this._hasNearbyProp(x, 120) || this._isNearCliffLip(x, 80)) {
+      this._propCursorX += 110;
       return;
     }
 
     var g = sampleTerrain(terrain, x);
     var r = Math.random();
     var propType = 'rock';
-    if (r < 0.27 + difficulty * 0.08) propType = 'rock';
-    else if (r < 0.44 + difficulty * 0.04) propType = 'log';
-    else if (r < 0.58) propType = 'snail';
-    else if (r < 0.77) propType = 'ramp';
-    else propType = 'crate';
+    if (r < 0.42 + difficulty * 0.06) {
+      propType = 'rock';
+    } else if (r < 0.76) {
+      propType = 'stump';
+    } else {
+      propType = 'milk_snail';
+    }
 
     var def = PROP_DEFS[propType];
-    var scale = propType === 'rock' ? randRange(0.84, 1.24) : 1.0;
+    var scale = propType === 'rock' ? randRange(0.90, 1.28) : (propType === 'stump' ? randRange(0.94, 1.16) : 1.04);
 
     var prop = {
       id: this._nextId++,
@@ -1015,75 +1151,69 @@
       smashed: false,
       triggered: false,
       smashTime: 0,
-      vx: propType === 'snail' ? def.moveSpeed : 0,
+      vx: propType === 'milk_snail' ? def.moveSpeed : 0,
       vy: 0,
       rot: 0,
       vrot: 0,
       phase: randRange(0, Math.PI * 2),
-      variant: randInt(0, 2)
+      variant: propType === 'stump' ? (Math.random() < 0.42 ? 'log' : 'stump') : randInt(0, 2)
     };
     this.props.push(prop);
 
-    // 黄色木箱有概率连放 2 个
-    if (propType === 'crate' && Math.random() < 0.42) {
-      var cx2 = x + 48;
-      var cg2 = sampleTerrain(terrain, cx2);
-      this.props.push({
-        id: this._nextId++,
-        type: 'crate',
-        x: cx2,
-        y: cg2.y,
-        angle: cg2.angle,
-        width: def.width,
-        height: def.height,
-        radius: def.radius,
-        scale: 1,
-        smashed: false,
-        triggered: false,
-        smashTime: 0,
-        vx: 0,
-        vy: 0,
-        rot: 0,
-        vrot: 0,
-        phase: randRange(0, Math.PI * 2),
-        variant: randInt(0, 2)
-      });
-    }
-
-    // 黄色跳台前方自动挂一串高抛物线金色奶豆串，并有机会刷新高空始祖鸟
-    if (propType === 'ramp') {
-      this.spawnBeanArc(terrain, x + 78, randInt(6, 9), randRange(290, 390), randRange(135, 195), 52);
-      if (Math.random() < 0.42) {
-        var ax = x + randRange(250, 420);
-        var ag = sampleTerrain(terrain, ax);
-        var alt = randRange(185, 265);
-        this.mounts.push({
+    // 障碍物上方有概率挂一串引导跳跃的金色奶豆，或偶发辅助跳台/木箱
+    var gap = randRange(CONST.OBSTACLE_GAP_MIN, CONST.OBSTACLE_GAP_MAX);
+    if ((propType === 'rock' || propType === 'stump') && Math.random() < 0.36) {
+      this.spawnBeanArc(terrain, x - 92, 5, 184, 96, 44);
+    } else if (gap >= 390 && Math.random() < 0.24) {
+      var bonusX = x + gap * 0.5;
+      if (!this._isNearCliffLip(bonusX, 95)) {
+        var bonusType = Math.random() < 0.55 ? 'ramp' : 'crate';
+        var bDef = PROP_DEFS[bonusType];
+        var bg = sampleTerrain(terrain, bonusX);
+        this.props.push({
           id: this._nextId++,
-          type: 'archaeopteryx',
-          mode: 'soaring',
-          x: ax,
-          y: ag.y - alt,
-          baseAltitude: alt,
-          angle: 0,
-          vx: MOUNT_DEFS.archaeopteryx.moveSpeed,
+          type: bonusType,
+          x: bonusX,
+          y: bg.y,
+          angle: bg.angle,
+          width: bDef.width,
+          height: bDef.height,
+          radius: bDef.radius,
+          scale: 1.0,
+          smashed: false,
+          triggered: false,
+          smashTime: 0,
+          vx: 0,
           vy: 0,
-          radius: MOUNT_DEFS.archaeopteryx.radius,
-          width: MOUNT_DEFS.archaeopteryx.width,
-          height: MOUNT_DEFS.archaeopteryx.height,
-          collected: false,
-          phase: randRange(0, Math.PI * 2)
+          rot: 0,
+          vrot: 0,
+          phase: randRange(0, Math.PI * 2),
+          variant: randInt(0, 2)
         });
+        if (bonusType === 'ramp') {
+          this.spawnBeanArc(terrain, bonusX + 76, randInt(5, 7), 260, 130, 50);
+        }
       }
-    } else if ((propType === 'rock' || propType === 'log') && Math.random() < 0.35) {
-      this.spawnBeanArc(terrain, x - 95, 5, 190, 95, 42);
     }
 
-    var spacing = randRange(240, 410) - difficulty * 45;
-    this._propCursorX = x + Math.max(190, spacing);
+    // 严格保证每隔 260 ~ 440px 必刷下一组障碍
+    this._propCursorX = x + gap;
   };
 
-  EntityManager.prototype._spawnNextGroundMount = function (terrain, difficulty) {
-    var x = this._mountCursorX;
+  EntityManager.prototype._spawnNextGroundMount = function (terrain, player, recycleLeftX, spawnLimitX) {
+    var x = Math.max(this._mountCursorX, this._nextAllowedMountX);
+
+    // 场上已有坐骑或玩家正在骑乘/刚骑上坐骑时，暂停刷新并顺延游标
+    if (!this._canSpawnWildMount(player, recycleLeftX)) {
+      this._mountCursorX = Math.max(this._mountCursorX, spawnLimitX + randRange(420, 760));
+      return;
+    }
+
+    if (x > spawnLimitX) {
+      this._mountCursorX = x;
+      return;
+    }
+
     var g = sampleTerrain(terrain, x);
     var r = Math.random();
     var mType = 'milk_fish';
@@ -1117,14 +1247,28 @@
       phase: randRange(0, Math.PI * 2)
     });
 
-    var gap = randRange(520, 860) + difficulty * 60;
-    this._mountCursorX = x + gap;
+    // 坐骑刷新间距拉长至 1600 ~ 2500px
+    var nextGap = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+    this._mountCursorX = x + nextGap;
+    this._airMountCursorX = Math.max(this._airMountCursorX, x + randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX));
+    this._nextAllowedMountX = x + nextGap;
   };
 
-  EntityManager.prototype._spawnNextAirMount = function (terrain) {
-    var x = this._airMountCursorX;
+  EntityManager.prototype._spawnNextAirMount = function (terrain, player, recycleLeftX, spawnLimitX) {
+    var x = Math.max(this._airMountCursorX, this._nextAllowedMountX);
+
+    if (!this._canSpawnWildMount(player, recycleLeftX)) {
+      this._airMountCursorX = Math.max(this._airMountCursorX, spawnLimitX + randRange(520, 880));
+      return;
+    }
+
+    if (x > spawnLimitX) {
+      this._airMountCursorX = x;
+      return;
+    }
+
     var g = sampleTerrain(terrain, x);
-    var alt = randRange(180, 300);
+    var alt = randRange(180, 285);
     var def = MOUNT_DEFS.archaeopteryx;
     this.mounts.push({
       id: this._nextId++,
@@ -1134,7 +1278,7 @@
       y: g.y - alt,
       baseAltitude: alt,
       angle: 0,
-      vx: def.moveSpeed * randRange(0.85, 1.15),
+      vx: def.moveSpeed * randRange(0.88, 1.12),
       vy: 0,
       radius: def.radius,
       width: def.width,
@@ -1142,7 +1286,11 @@
       collected: false,
       phase: randRange(0, Math.PI * 2)
     });
-    this._airMountCursorX = x + randRange(920, 1480);
+
+    var nextGap = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+    this._airMountCursorX = x + nextGap;
+    this._mountCursorX = Math.max(this._mountCursorX, x + randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX));
+    this._nextAllowedMountX = x + nextGap;
   };
 
   EntityManager.prototype._spawnNextBeanArc = function (terrain) {
@@ -1152,7 +1300,7 @@
     var height = randRange(72, 130);
     var lift = randRange(30, 52);
     this.spawnBeanArc(terrain, x, count, span, height, lift);
-    this._beanCursorX = x + span + randRange(420, 740);
+    this._beanCursorX = x + span + randRange(460, 780);
   };
 
   EntityManager.prototype._emitEvent = function (events, onEvent, ev) {
@@ -1175,7 +1323,10 @@
     var cameraX = typeof context.cameraX === 'number'
       ? context.cameraX
       : (player ? player.x - viewW * 0.28 : 0);
-    var mudslideX = typeof context.mudslideX === 'number' ? context.mudslideX : null;
+    var mudslide = context.mudslide || null;
+    var mudslideX = typeof context.mudslideX === 'number'
+      ? context.mudslideX
+      : (mudslide && typeof mudslide.x === 'number' ? mudslide.x : null);
     var onEvent = context.onEvent || null;
     var ppm = getPixelsPerMeter();
     var distanceM = typeof context.distanceM === 'number'
@@ -1195,37 +1346,64 @@
     var recycleLeftX = cameraX - this.recycleBehind;
     var events = [];
 
+    if (this._mountCooldownTimer > 0) {
+      this._mountCooldownTimer = Math.max(0, this._mountCooldownTimer - dt);
+    }
+
     if (player) {
       ensurePlayerMountState(player);
       if (player.invulnTimer > 0) {
         player.invulnTimer = Math.max(0, player.invulnTimer - dt);
       }
+      // 玩家正骑乘坐骑时持续后推坐骑刷出游标，确保不叠刷
+      if (player.mount) {
+        var minNext = player.x + randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+        if (this._nextAllowedMountX < player.x + CONST.MOUNT_GAP_MIN) {
+          this._nextAllowedMountX = minNext;
+        }
+        if (this._mountCursorX < this._nextAllowedMountX) {
+          this._mountCursorX = this._nextAllowedMountX;
+        }
+        if (this._airMountCursorX < this._nextAllowedMountX) {
+          this._airMountCursorX = this._nextAllowedMountX + 240;
+        }
+      }
     }
 
-    // 1) 流式生成前方实体
+    // 1) 扫描前方断崖峭壁并在其前 180px 自动布置偏黄警示牌
+    this._scanCliffsAndSigns(terrain, spawnLimitX + 260);
+
+    // 2) 流式生成前方实体
     while (this._cabinCursorX < spawnLimitX) {
       this._spawnNextCabin(terrain, difficulty);
     }
     while (this._propCursorX < spawnLimitX) {
       this._spawnNextProp(terrain, difficulty);
     }
-    while (this._mountCursorX < spawnLimitX) {
-      this._spawnNextGroundMount(terrain, difficulty);
+    if (this._mountCursorX < spawnLimitX) {
+      this._spawnNextGroundMount(terrain, player, recycleLeftX, spawnLimitX);
     }
-    while (this._airMountCursorX < spawnLimitX) {
-      this._spawnNextAirMount(terrain);
+    if (this._airMountCursorX < spawnLimitX) {
+      this._spawnNextAirMount(terrain, player, recycleLeftX, spawnLimitX);
     }
     while (this._beanCursorX < spawnLimitX) {
       this._spawnNextBeanArc(terrain);
     }
 
-    // 2) 更新道具状态与回收
+    // 3) 清理已离开视野后方的断崖记录
+    for (var c = this.cliffs.length - 1; c >= 0; c--) {
+      if (this.cliffs[c].x < recycleLeftX - 240) {
+        this.cliffs.splice(c, 1);
+      }
+    }
+
+    // 4) 更新道具状态与回收
     for (var i = this.props.length - 1; i >= 0; i--) {
       var prop = this.props[i];
       prop.phase += dt * 4.5;
       if (prop.smashed) {
         prop.smashTime += dt;
-        if (prop.type === 'rock' || prop.type === 'log' || prop.type === 'snail') {
+        if (prop.type === 'rock' || prop.type === 'stump' || prop.type === 'log' || prop.type === 'milk_snail' || prop.type === 'snail') {
           prop.x += prop.vx * dt;
           prop.y += prop.vy * dt;
           prop.vy += 880 * dt;
@@ -1235,7 +1413,7 @@
           this.props.splice(i, 1);
           continue;
         }
-      } else if (prop.type === 'snail') {
+      } else if (prop.type === 'milk_snail' || prop.type === 'snail') {
         prop.x += prop.vx * dt;
         var sg = sampleTerrain(terrain, prop.x);
         prop.y = sg.y;
@@ -1247,7 +1425,7 @@
       }
     }
 
-    // 3) 更新野生坐骑运动与回收
+    // 5) 更新野生坐骑运动与回收
     for (var m = this.mounts.length - 1; m >= 0; m--) {
       var mt = this.mounts[m];
       if (mt.collected || mt.x < recycleLeftX) {
@@ -1270,7 +1448,7 @@
       }
     }
 
-    // 4) 更新金色奶豆动画与回收
+    // 6) 更新金色奶豆动画与回收
     for (var b = this.beans.length - 1; b >= 0; b--) {
       var bean = this.beans[b];
       if (bean.collected || bean.x < recycleLeftX) {
@@ -1285,7 +1463,7 @@
       bean.y = bean.baseY + Math.sin(bean.phase) * 5.5;
     }
 
-    // 5) 更新被弹出的护驾坐骑
+    // 7) 更新被弹出的护驾坐骑
     for (var e = this.ejectedMounts.length - 1; e >= 0; e--) {
       var ej = this.ejectedMounts[e];
       ej.life += dt;
@@ -1299,7 +1477,7 @@
       }
     }
 
-    // 6) 更新彩蛋奶蛙
+    // 8) 更新彩蛋奶蛙
     for (var f = this.easterFrogs.length - 1; f >= 0; f--) {
       var ef = this.easterFrogs[f];
       ef.life += dt;
@@ -1319,13 +1497,13 @@
       }
     }
 
-    // 7) 玩家碰撞检测与交互
+    // 9) 玩家碰撞检测与交互
     if (player && !player.dead && !player.sleeping) {
-      this._resolvePlayerCollisions(player, terrain, biomeIndex, events, onEvent);
+      this._resolvePlayerCollisions(player, terrain, biomeIndex, events, onEvent, mudslide, cameraX);
       this._emitPlayerAmbientParticles(dt, player, terrain, biomeIndex);
     }
 
-    // 8) 泥石流持续飞溅泥点
+    // 10) 泥石流持续飞溅泥点
     if (mudslideX !== null) {
       this._mudParticleAccum += dt * 28;
       while (this._mudParticleAccum >= 1) {
@@ -1336,7 +1514,7 @@
       }
     }
 
-    // 9) 更新浮字与粒子池
+    // 11) 更新浮字与粒子池
     for (var t = this.floatingTexts.length - 1; t >= 0; t--) {
       var ft = this.floatingTexts[t];
       ft.life += dt;
@@ -1390,15 +1568,16 @@
     }
   };
 
-  EntityManager.prototype._resolvePlayerCollisions = function (player, terrain, biomeIndex, events, onEvent) {
+  EntityManager.prototype._resolvePlayerCollisions = function (player, terrain, biomeIndex, events, onEvent, mudslide, cameraX) {
     var px = player.x;
     var py = player.y;
     var pRadius = player.radius || (player.mount === 'yellow_atv' ? 36 : 26);
     var pCenterY = py - pRadius * 0.72;
     var flame = isFlameActive(player);
+    var isAtv = normalizeMountType(player.mount) === 'yellow_atv';
     var stats = getMountStats(player);
 
-    // --- A. 金色奶豆串拾取（吃满整串给一次额外小加速！） ---
+    // --- A. 金色奶豆串拾取 ---
     var magnetRadius = flame ? pRadius + 40 : pRadius + 22;
     for (var b = 0; b < this.beans.length; b++) {
       var bean = this.beans[b];
@@ -1449,7 +1628,7 @@
       }
     }
 
-    // --- B. 野生坐骑碰撞与叠乘 ---
+    // --- B. 野生坐骑碰撞与骑乘（骑上后立即进入长冷却，暂停刷新新坐骑） ---
     for (var m = 0; m < this.mounts.length; m++) {
       var mt = this.mounts[m];
       if (mt.collected) continue;
@@ -1460,12 +1639,20 @@
       if (dmx * dmx + dmy * dmy <= mHitR * mHitR) {
         mt.collected = true;
         var res = tryMountOrStack(player, mt.type);
+
+        // 玩家刚骑上坐骑时，暂停刷新坐骑至少 1600 ~ 2500px
+        var pauseSpan = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+        this._mountCooldownTimer = 4.5;
+        this._nextAllowedMountX = Math.max(this._nextAllowedMountX, px + pauseSpan);
+        this._mountCursorX = Math.max(this._mountCursorX, px + pauseSpan);
+        this._airMountCursorX = Math.max(this._airMountCursorX, px + pauseSpan + 300);
+
         this.particles.emitCoinSparkle(mt.x, mCenterY, 12, false);
         if (mt.type !== 'archaeopteryx') {
           this.particles.emitGrassSpray(mt.x, mt.y, 8, biomeIndex);
         }
         this._applySafeVelocityBoost(player, res.boostVx || 85, mt.type === 'archaeopteryx' ? -180 : null);
-        this.addFloatingText(res.text || '叠乘成功!', mt.x, mCenterY - 38, {
+        this.addFloatingText(res.text || '骑乘成功!', mt.x, mCenterY - 38, {
           color: res.action === 'stack' || res.action === 'upgrade_stack' ? '#74f2ce' : '#ffe066',
           strokeColor: '#1f3a2e',
           scale: 1.18,
@@ -1490,6 +1677,9 @@
     for (var i = 0; i < this.props.length; i++) {
       var prop = this.props[i];
       if (prop.smashed) continue;
+
+      // 偏黄断崖警示牌纯视觉提示，不阻挡滑行
+      if (prop.type === 'yellow_sign') continue;
 
       var propCenterY = prop.y - prop.height * 0.45;
       var dx = px - prop.x;
@@ -1596,8 +1786,8 @@
         continue;
       }
 
-      // 4) 奶蜗牛
-      if (prop.type === 'snail') {
+      // 4) 慢爬奶蜗牛 (milk_snail / snail)
+      if (prop.type === 'milk_snail' || prop.type === 'snail') {
         var sHitR = pRadius + prop.radius;
         if (dx * dx + dy * dy <= sHitR * sHitR) {
           prop.smashed = true;
@@ -1605,29 +1795,52 @@
           prop.vy = -300;
           prop.vrot = 11;
           this.particles.emitCoinSparkle(prop.x, propCenterY, 9, false);
-          this._applySafeVelocityBoost(player, 75, PROP_DEFS.snail.bounceVy);
-          this.addFloatingText('奶蜗牛弹跳! +' + PROP_DEFS.snail.score, prop.x, propCenterY - 34, {
-            color: '#b2f2bb',
-            strokeColor: '#1b4332',
-            scale: 1.08,
-            isTrick: true
-          });
-          this._emitEvent(events, onEvent, {
-            type: 'snailBounce',
-            x: prop.x,
-            y: propCenterY,
-            bounceVy: PROP_DEFS.snail.bounceVy,
-            score: PROP_DEFS.snail.score
-          });
+
+          // 火焰态/越野车或从上方踩踏壳顶弹跳；正面低空平撞则轻微粘滞减速
+          var stompedFromAbove = (py < prop.y - 10) || ((player.vy || 0) > 35) || flame || isAtv;
+          if (stompedFromAbove) {
+            this._applySafeVelocityBoost(player, 75, PROP_DEFS.milk_snail.bounceVy);
+            this.addFloatingText('踩壳弹跳! +' + PROP_DEFS.milk_snail.score, prop.x, propCenterY - 34, {
+              color: '#b2f2bb',
+              strokeColor: '#1b4332',
+              scale: 1.08,
+              isTrick: true
+            });
+            this._emitEvent(events, onEvent, {
+              type: 'snailBounce',
+              x: prop.x,
+              y: propCenterY,
+              bounceVy: PROP_DEFS.milk_snail.bounceVy,
+              score: PROP_DEFS.milk_snail.score
+            });
+          } else {
+            if (typeof player.vx === 'number') {
+              player.vx = Math.max(150, player.vx * 0.64);
+            }
+            this.particles.emitMudSplash(prop.x, prop.y, 7, -30);
+            this.addFloatingText('粘到奶蜗牛! 减速!', prop.x, propCenterY - 34, {
+              color: '#ffe066',
+              strokeColor: '#5c3400',
+              scale: 1.04
+            });
+            this._emitEvent(events, onEvent, {
+              type: 'snailSlow',
+              x: prop.x,
+              y: propCenterY,
+              shake: 5
+            });
+          }
         }
         continue;
       }
 
-      // 5) 石头 & 倒木（撞石头：火焰态直接撞碎加分，否则优先扣除乘客/坐骑保命并弹开碎石）
-      if (prop.type === 'rock' || prop.type === 'log') {
-        var oHitR = pRadius * 0.85 + prop.radius * 0.85;
+      // 5) 青灰巨石 (rock) & 倒木树桩 (stump / log)
+      // 强化碰撞惩罚：空身或普通坐骑撞上巨石/树桩时立刻绊倒减速
+      // （除非处于后空翻落地火焰加速期或骑越野车撞碎），摔倒后泥石流瞬间扑近画面左侧！
+      if (prop.type === 'rock' || prop.type === 'stump' || prop.type === 'log') {
+        var oHitR = pRadius * 0.84 + prop.radius * 0.84;
         if (dx * dx + dy * dy <= oHitR * oHitR) {
-          var canSmashDirectly = flame || (prop.type === 'log' && stats.canSmashLog);
+          var canSmashDirectly = flame || isAtv;
 
           if (canSmashDirectly) {
             prop.smashed = true;
@@ -1640,8 +1853,11 @@
               this.particles.emitWoodShatter(prop.x, propCenterY, 14, false);
             }
             var smashScore = PROP_DEFS[prop.type].smashScore;
-            this.addFloatingText(flame ? ('火焰碎石! +' + smashScore) : ('碾碎倒木! +' + smashScore), prop.x, propCenterY - 36, {
-              color: flame ? '#ff922b' : '#ffe066',
+            var smashLabel = isAtv
+              ? ('越野车碾碎! +' + smashScore)
+              : (prop.type === 'rock' ? ('火焰碎石! +' + smashScore) : ('火焰劈木! +' + smashScore));
+            this.addFloatingText(smashLabel, prop.x, propCenterY - 36, {
+              color: isAtv ? '#ffe066' : '#ff922b',
               strokeColor: '#4a1800',
               scale: 1.15,
               isTrick: true
@@ -1665,61 +1881,93 @@
             continue;
           }
 
-          // 优先扣除乘客/坐骑保命并弹开碎石
-          var absorb = absorbObstacleHit(player, this, px, py);
-          if (absorb.absorbed) {
-            prop.smashed = true;
-            prop.vx = (player.vx || 340) * 0.75 + 210;
-            prop.vy = -330;
-            prop.vrot = 13;
-            if (prop.type === 'rock') {
-              this.particles.emitRockShatter(prop.x, propCenterY, 16);
-            } else {
-              this.particles.emitWoodShatter(prop.x, propCenterY, 12, false);
+          // 撞碎障碍物并剥离普通坐骑（若有），同时立刻绊倒减速！
+          prop.smashed = true;
+          prop.vx = 140;
+          prop.vy = -210;
+          prop.vrot = 8;
+
+          var lostMountText = '';
+          if (player.mount || (player.passengers && player.passengers.length > 0)) {
+            var lostInfo = absorbObstacleHit(player, this, px, py);
+            // 清空剩余普通坐骑与乘客，强制摔落徒步
+            while (player.passengers && player.passengers.length > 0) {
+              var extraP = player.passengers.pop();
+              this.spawnEjectedMount(extraP, px - 12, py);
             }
-            this._applySafeVelocityBoost(player, 25, -240);
-            this.addFloatingText(absorb.text, px, py - 58, {
-              color: '#ffec99',
-              strokeColor: '#7a2000',
-              scale: 1.18,
-              isTrick: true
-            });
-            this._emitEvent(events, onEvent, {
-              type: 'mountAbsorb',
-              obstacleType: prop.type,
-              lostType: absorb.lostType,
-              wasPassenger: absorb.wasPassenger,
-              remainingStack: absorb.remainingStack,
-              x: prop.x,
-              y: propCenterY,
-              bounceVy: -240,
-              shake: 9
-            });
-          } else {
-            // 徒步撞石：摔倒减速并弹开碎石
-            prop.smashed = true;
-            prop.vx = 140;
-            prop.vy = -210;
-            prop.vrot = 8;
-            player.invulnTimer = 0.85;
-            this.particles.emitMudSplash(px, py, 12, -40);
-            this.particles.emitRockShatter(prop.x, propCenterY, 10);
-            if (this.autoApplyPhysics && typeof player.vx === 'number') {
-              player.vx *= 0.42;
+            if (player.mount) {
+              this.spawnEjectedMount(player.mount, px, py);
+              player.mount = null;
             }
-            this.addFloatingText('哎呀! 绊倒了!', px, py - 48, {
-              color: '#ffa8a8',
-              strokeColor: '#5c0000',
-              scale: 1.1
-            });
-            this._emitEvent(events, onEvent, {
-              type: 'obstacleTumble',
-              obstacleType: prop.type,
-              x: prop.x,
-              y: propCenterY,
-              shake: 10
-            });
+            if (lostInfo && lostInfo.text) {
+              lostMountText = lostInfo.text + ' ';
+            }
           }
+
+          // 立刻进入绊倒减速状态
+          player.tumbled = true;
+          player.tumbleProgress = 0;
+          player.tumbleTapCount = 0;
+          player.tumbleBounce = 1.0;
+          player.isFlipping = false;
+          player.isGliding = false;
+          player.isDiving = false;
+          player.multiplier = 1;
+          player.comboIdleTimer = 0;
+          player.flameTier = 0;
+          player.flameTimer = 0;
+          player.flameActive = false;
+          player.isFlame = false;
+          player.onFire = false;
+          player.invincibleRocks = false;
+          player.invulnTimer = 0.75;
+
+          if (typeof player.vx === 'number') {
+            player.vx = Math.max(95, player.vx * 0.36);
+          }
+          if (typeof player.vy === 'number') {
+            player.vy = -135;
+          }
+          player.grounded = false;
+
+          // 摔倒后泥石流瞬间扑近画面左侧，拉满紧张感！
+          var surgeTargetGap = 195;
+          if (mudslide && typeof mudslide.x === 'number') {
+            var curGap = px - mudslide.x;
+            if (curGap > surgeTargetGap) {
+              mudslide.x = px - surgeTargetGap;
+              if (terrain) {
+                mudslide.y = sampleTerrain(terrain, mudslide.x).y;
+              }
+            }
+            if (typeof mudslide.speed === 'number') {
+              mudslide.speed = Math.max(mudslide.speed, 335);
+            }
+          }
+
+          this.particles.emitMudSplash(px, py, 14, -40);
+          if (prop.type === 'rock') {
+            this.particles.emitRockShatter(prop.x, propCenterY, 12);
+          } else {
+            this.particles.emitWoodShatter(prop.x, propCenterY, 12, false);
+          }
+
+          this.addFloatingText(lostMountText + '绊倒减速! 泥石流扑近!', px, py - 52, {
+            color: '#ff8787',
+            strokeColor: '#5c0000',
+            scale: 1.15,
+            isTrick: true
+          });
+
+          this._emitEvent(events, onEvent, {
+            type: 'obstacleTumble',
+            obstacleType: prop.type,
+            x: prop.x,
+            y: propCenterY,
+            shake: 12,
+            mudslideSurge: true,
+            targetGapPx: surgeTargetGap
+          });
         }
       }
     }

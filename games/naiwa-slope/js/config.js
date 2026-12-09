@@ -2,11 +2,12 @@
   'use strict';
 
   var DEG_TO_RAD = Math.PI / 180;
-  var SAFE_LANDING_ANGLE_DEG = 48;
+  var SAFE_LANDING_ANGLE_DEG = 46;
+  var BACKFLIP_DEG_PER_SEC = 275;
 
   /**
    * 奶蛙大滑坡全局数值配置（挂载 window.SlopeConfig）
-   * 涵盖画布参数、物理常量、4 种坐骑属性、3 大森林生态区间与连击/泥石流数值。
+   * 涵盖画布参数、克制化物理常量、有限耐久坐骑属性、3 大森林生态区间与泥石流追击数值。
    */
   var SlopeConfig = {
     GAME_ID: 'naiwa-slope',
@@ -29,50 +30,56 @@
       muteKey: 'naiwa_slope_muted_v1'
     },
 
-    // 核心物理常量
+    // 核心物理常量（对标经典《滑雪大冒险》节奏，杜绝数值膨胀）
     PHYSICS: {
-      gravity: 1180,                         // 基础重力 (px/s^2)
-      baseSpeed: 320,                        // 起步/基础下滑速度 (px/s)
-      minSpeed: 185,                         // 最低滑行速度 (px/s)
-      maxSpeed: 840,                         // 常规加速上限 (px/s)
-      maxBoostSpeed: 1080,                   // 最高加速（火焰狂飙/连翻叠速上限, px/s）
-      slopeGravityAccel: 460,                // 沿下坡切线的重力加速度系数
-      uphillDrag: 260,                       // 上坡阻力
-      groundDrag: 26,                        // 地面常规阻尼 (px/s^2)
-      airDrag: 10,                           // 空中微弱阻力 (px/s^2)
+      gravity: 1320,                         // 基础重力 (px/s^2)
+      baseSpeed: 330,                        // 起步基础滑行速度 (px/s)
+      minSpeed: 195,                         // 最低滑行速度 (px/s)
+      maxBaseSpeed: 440,                     // 随距离递增的基础速度上限 (px/s)
+      maxSpeed: 440,                         // 常规无火焰滑行速度上限 (px/s)
+      maxBoostSpeed: 650,                    // 最高火焰加速上限 (px/s)
+      baseSpeedRampPer1000m: 36,             // 每前进 1000m 基础滑速增量 (px/s，上限 440)
+      slopeGravityAccel: 340,                // 沿下坡切线的重力加速度系数
+      uphillDrag: 240,                       // 上坡阻力
+      groundDrag: 42,                        // 地面常规阻尼 (px/s^2)
+      airDrag: 12,                           // 空中微弱阻力 (px/s^2)
 
       // 跳跃与手感缓冲
-      jumpVelocity: 515,                     // 起跳初速度 (px/s)
-      jumpHoldGravityScale: 0.78,            // 长按时轻度浮空重力系数
+      jumpVelocity: 560,                     // 起跳初速度 (px/s)
+      jumpHoldGravityScale: 0.86,            // 长按时轻度浮空重力系数
       coyoteTime: 0.11,                      // 土狼时间 (s)
       jumpBufferTime: 0.12,                  // 跳跃预输入缓冲 (s)
 
-      // 后空翻与着陆判定
-      backflipAngularSpeed: 6.8,             // 后空翻角速度 (rad/s, 约 390°/s)
-      backflipDegPerSec: 390,                // 后空翻角速度 (°/s)
-      backflipCompleteDeg: 315,              // 视为完成一圈后空翻的角度阈值 (°)
-      safeLandingAngleDeg: SAFE_LANDING_ANGLE_DEG,               // 着陆宽容角度 ±48°
-      safeLandingAngleRad: SAFE_LANDING_ANGLE_DEG * DEG_TO_RAD,  // 着陆宽容弧度
+      // 后空翻与着陆判定（短跳不够翻一圈，大坡/断崖/跳台才可翻 1~2 圈）
+      backflipDegPerSec: BACKFLIP_DEG_PER_SEC,                      // 后空翻角速度 (°/s)
+      backflipAngularSpeed: BACKFLIP_DEG_PER_SEC * DEG_TO_RAD,      // 后空翻角速度 (rad/s, ~4.80)
+      backflipCompleteDeg: 330,                                     // 视为完成一圈后空翻的角度阈值 (°)
+      safeLandingAngleDeg: SAFE_LANDING_ANGLE_DEG,                  // 着陆宽容角度 ±46°
+      safeLandingAngleRad: SAFE_LANDING_ANGLE_DEG * DEG_TO_RAD,     // 着陆宽容弧度
+
+      // 相机防眩晕旋转角限制
+      cameraMinAngleDeg: -8,                 // 相机最小仰角 (°)
+      cameraMaxAngleDeg: 10,                 // 相机最大俯角 (°)
 
       // 落地加速与摔倒爬起机制
-      landingBoostSpeed: 150,                // 稳落后空翻瞬时加速增量 (px/s)
-      landingBoostDuration: 1.65,            // 落地加速维持时长 (s)
-      tumbleFriction: 270,                   // 摔倒滑滚减速 (px/s^2)
+      landingBoostSpeed: 115,                // 稳落后空翻瞬时加速增量 (px/s)
+      landingBoostDuration: 1.5,             // 落地加速维持时长 (s)
+      tumbleFriction: 290,                   // 摔倒滑滚减速 (px/s^2)
       tumbleRecoverTaps: 5,                  // 摔倒后狂点爬起所需次数
       tumbleTapProgress: 0.22,               // 每次狂点增加的起身进度 (0~1)
-      tumbleAutoRecoverSec: 2.6,             // 不点击时的自动起身兜底时长 (s)
-      recoverInvulnSec: 1.15                 // 起身后短暂无敌保护时长 (s)
+      tumbleAutoRecoverSec: 2.5,             // 不点击时的自动起身兜底时长 (s)
+      recoverInvulnSec: 1.1                  // 起身后短暂无敌保护时长 (s)
     },
 
     // 连击倍率（x1~x8）、得分与火焰狂飙
     COMBO: {
       minMultiplier: 1,
       maxMultiplier: 8,
-      speedBonusPerTier: 0.045,              // 每提升 1x 倍率增加 4.5% 基础滑速
+      speedBonusPerTier: 0.032,              // 每提升 1x 倍率增加 3.2% 基础滑速
       flameTriggerMultiplier: 6,             // 达到 x6 或单次多圈后空翻触发「火焰狂飙!」
-      flameDuration: 5.2,                    // 火焰狂飙持续时长 (s)
-      flameSpeedMult: 1.26,                  // 火焰狂飙速度倍率
-      comboDecaySec: 8.0,                    // 无得分动作后倍率回落间隔 (s)
+      flameDuration: 4.6,                    // 火焰狂飙持续时长 (s)
+      flameSpeedMult: 1.26,                  // 火焰狂飙速度倍率（受 650 px/s 硬上限约束）
+      comboDecaySec: 7.5,                    // 无得分动作后倍率回落间隔 (s)
       scorePerMeter: 2,
       scoreBeanBase: 25,
       scoreBackflipBase: 200,
@@ -80,15 +87,16 @@
       scoreMountPickup: 150
     },
 
-    // 泥石流追击系统
+    // 泥石流追击系统（紧贴屏幕左边缘施压，挂机 6~9 秒必被吞没）
     MUDSLIDE: {
-      startOffsetPx: -460,                   // 开局在黄色木屋后方的初始距离
-      baseSpeed: 292,                        // 初始泥石流推进速度 (px/s)
-      speedRampPer1000m: 28,                 // 每前进 1000m 泥石流提速量 (px/s)
-      maxSpeed: 545,                         // 泥石流速度上限 (px/s)
-      maxLagDistPx: 1380,                    // 橡胶筋最大落后距离，保持压迫感
-      warningDistPx: 740,                    // 警示条开始明显升高的距离阈值 (px)
-      dangerDistPx: 290,                     // 进入红色危急警示的距离阈值 (px)
+      startOffsetPx: -440,                   // 开局在黄色木屋后方的初始距离
+      speedRatio: 1.04,                      // 泥石流基础移速 = 当前基础滑速 * 1.04
+      baseSpeed: 343.2,                      // 初始泥石流推进速度 (330 * 1.04 px/s)
+      speedRampPer1000m: 37.44,              // 随距离同步递增 (36 * 1.04 px/s)
+      maxSpeed: 457.6,                       // 泥石流基础速度上限 (440 * 1.04 px/s)
+      maxLagDistPx: 520,                     // 橡胶筋最大落后距离，始终贴近屏幕左侧边缘施压
+      warningDistPx: 480,                    // 警示条开始升高的距离阈值 (px)
+      dangerDistPx: 235,                     // 进入红色危急警示的距离阈值 (px)
       catchMarginPx: 22                      // 吞噬判定距离 (px)
     },
 
@@ -99,6 +107,8 @@
       icon: '🏂',
       speedMult: 1.0,
       shields: 0,
+      maxHits: 0,
+      stamina: 0,
       maxPassengers: 0,
       gravityScale: 1.0,
       glideFactor: 0.0,
@@ -108,7 +118,7 @@
       canSmashCabins: false
     },
 
-    // 4 种坐骑属性表
+    // 4 种坐骑属性表（克制化速度倍率 + 有限体力/受击次数，不再永久无敌）
     MOUNT_ORDER: ['milk_fish', 'long_naiwa', 'archaeopteryx', 'yellow_atv'],
     MOUNTS: {
       milk_fish: {
@@ -117,19 +127,21 @@
         icon: '🐟',
         color: '#6ec8ff',
         accent: '#fff6d6',
-        speedMult: 1.22,                     // 速度倍率
-        shields: 1,                          // 护盾层数
+        speedMult: 1.18,                     // 克制速度倍率 1.18x
+        shields: 1,                          // 有限耐久：1 次受击
+        maxHits: 1,
+        stamina: 1,
         maxPassengers: 0,                    // 最大载客数
         gravityScale: 0.94,                  // 重力系数
-        glideFactor: 0.18,                   // 轻度空中滑翔系数
-        jumpMult: 1.08,
-        flipSpeedMult: 1.18,
+        glideFactor: 0.16,                   // 轻度空中滑翔系数
+        jumpMult: 1.06,
+        flipSpeedMult: 1.10,
         canSmashRocks: false,
         canSmashCabins: false,
         hasEngineAudio: false,
         minDistanceM: 70,
         spawnWeight: 36,
-        desc: '贴地极速滑行、翻转敏捷，可挡一次撞石'
+        desc: '贴地灵巧滑行（1.18×），拥有 1 次受击护盾'
       },
       long_naiwa: {
         id: 'long_naiwa',
@@ -137,19 +149,21 @@
         icon: '🦒',
         color: '#ffd94a',
         accent: '#e89a1c',
-        speedMult: 1.18,
-        shields: 2,
-        maxPassengers: 2,
-        gravityScale: 1.06,
+        speedMult: 1.25,                     // 克制速度倍率 1.25x
+        shields: 2,                          // 有限耐久：2 次受击
+        maxHits: 2,
+        stamina: 2,
+        maxPassengers: 1,
+        gravityScale: 1.04,
         glideFactor: 0.06,
         jumpMult: 1.02,
-        flipSpeedMult: 0.86,
-        canSmashRocks: true,
+        flipSpeedMult: 0.92,
+        canSmashRocks: false,                // 不再永久无敌，撞石/落崖消耗受击次数
         canSmashCabins: true,
         hasEngineAudio: false,
         minDistanceM: 220,
         spawnWeight: 28,
-        desc: '双层护盾可载 2 位伙伴，高速直撞木屋与碎石'
+        desc: '双层体力（2 次受击），可载 1 位伙伴并冲破木屋'
       },
       archaeopteryx: {
         id: 'archaeopteryx',
@@ -157,44 +171,48 @@
         icon: '🦅',
         color: '#f49836',
         accent: '#5ec9a3',
-        speedMult: 1.28,
-        shields: 1,
-        maxPassengers: 1,
-        gravityScale: 0.48,
-        glideFactor: 0.78,
-        flapLift: 340,                       // 空中振翅升力 (px/s)
-        jumpMult: 1.22,
-        flipSpeedMult: 1.05,
+        speedMult: 1.22,                     // 克制速度倍率 1.22x
+        shields: 1,                          // 有限耐久：1 次受击
+        maxHits: 1,
+        stamina: 1,
+        maxPassengers: 0,
+        gravityScale: 0.50,
+        glideFactor: 0.76,
+        flapLift: 360,                       // 空中振翅升力 (px/s)
+        jumpMult: 1.18,
+        flipSpeedMult: 1.02,
         canSmashRocks: false,
         canSmashCabins: false,
         hasEngineAudio: false,
         minDistanceM: 420,
         spawnWeight: 22,
-        desc: '超低重力展翅滑翔，长按空中借风高飞'
+        desc: '低重力展翅飞越断崖（1.22×），拥有 1 次受击护盾'
       },
       yellow_atv: {
         id: 'yellow_atv',
-        name: '黄色越野车',
+        name: '奶黄越野车',
         icon: '🚜',
         color: '#ffc82c',
         accent: '#3e352b',
-        speedMult: 1.44,
-        shields: 3,
-        maxPassengers: 3,
-        gravityScale: 1.14,
+        speedMult: 1.38,                     // 克制速度倍率 1.38x
+        shields: 3,                          // 有限耐久：3 次受击
+        maxHits: 3,
+        stamina: 3,
+        maxPassengers: 2,
+        gravityScale: 1.12,
         glideFactor: 0.04,
-        jumpMult: 1.12,
-        flipSpeedMult: 0.78,
-        canSmashRocks: true,
+        jumpMult: 1.08,
+        flipSpeedMult: 0.85,
+        canSmashRocks: false,                // 有限 3 次防滚护盾，不再永久无敌
         canSmashCabins: true,
         hasEngineAudio: true,
         minDistanceM: 680,
         spawnWeight: 14,
-        desc: '3 层防滚护盾满载 3 客，引擎轰鸣碾压沿途障碍'
+        desc: '3 次防滚耐久满载 2 客（1.38×），强力冲刺但仍需避开深渊'
       }
     },
 
-    // 3 大森林生态区间（0~1500m、1500~3500m、3500m+）
+    // 3 大森林生态区间（0~1500m、1500~3500m、3500m+），主坡度控制在 14°~22°
     BIOMES: [
       {
         id: 'morning_pine',
@@ -224,16 +242,16 @@
           particleColor: '#d9f7b5'
         },
         slope: {
-          baseAngleDeg: 13.0,
-          minAngleDeg: 5.0,
-          maxAngleDeg: 24.0,
-          waveAmplitude: 58,
-          waveLength: 520,
-          secondaryAmp: 20,
-          secondaryLen: 210,
-          roughness: 0.24,
-          rampChance: 0.28,
-          rockDensity: 0.34,
+          baseAngleDeg: 15.5,
+          minAngleDeg: 14.0,
+          maxAngleDeg: 19.5,
+          waveAmplitude: 24,
+          waveLength: 680,
+          secondaryAmp: 10,
+          secondaryLen: 310,
+          roughness: 0.20,
+          rampChance: 0.30,
+          rockDensity: 0.32,
           cabinIntervalM: 320,
           speedScale: 1.0
         }
@@ -266,18 +284,18 @@
           particleColor: '#ff7b3b'
         },
         slope: {
-          baseAngleDeg: 16.5,
-          minAngleDeg: 6.0,
-          maxAngleDeg: 31.0,
-          waveAmplitude: 86,
-          waveLength: 440,
-          secondaryAmp: 30,
-          secondaryLen: 185,
-          roughness: 0.48,
+          baseAngleDeg: 17.5,
+          minAngleDeg: 14.5,
+          maxAngleDeg: 21.0,
+          waveAmplitude: 30,
+          waveLength: 620,
+          secondaryAmp: 12,
+          secondaryLen: 280,
+          roughness: 0.34,
           rampChance: 0.38,
-          rockDensity: 0.56,
+          rockDensity: 0.50,
           cabinIntervalM: 380,
-          speedScale: 1.12
+          speedScale: 1.08
         }
       },
       {
@@ -308,18 +326,18 @@
           particleColor: '#ffd975'
         },
         slope: {
-          baseAngleDeg: 20.0,
-          minAngleDeg: 8.0,
-          maxAngleDeg: 38.0,
-          waveAmplitude: 112,
-          waveLength: 380,
-          secondaryAmp: 40,
-          secondaryLen: 165,
-          roughness: 0.72,
-          rampChance: 0.46,
-          rockDensity: 0.78,
+          baseAngleDeg: 19.0,
+          minAngleDeg: 15.0,
+          maxAngleDeg: 22.0,
+          waveAmplitude: 34,
+          waveLength: 560,
+          secondaryAmp: 14,
+          secondaryLen: 250,
+          roughness: 0.46,
+          rampChance: 0.44,
+          rockDensity: 0.66,
           cabinIntervalM: 440,
-          speedScale: 1.25
+          speedScale: 1.15
         }
       }
     ],
@@ -329,7 +347,7 @@
       beanArcMinCount: 4,
       beanArcMaxCount: 9,
       beanSpacingPx: 46,
-      rockMinGapPx: 290,
+      rockMinGapPx: 300,
       mountSpawnIntervalM: 210,
       cabinWidthPx: 148,
       cabinHeightPx: 108,
@@ -338,7 +356,7 @@
   };
 
   /**
-   * 按 ID 获取坐骑配置；若为 'none' 或无效则返回 BASE_RIDER / null。
+   * 按 ID 获取坐骑配置；若为 'none' 或无效则返回 null。
    */
   SlopeConfig.getMount = function (mountId) {
     if (!mountId || mountId === 'none') return null;
@@ -398,4 +416,4 @@
   };
 
   global.SlopeConfig = SlopeConfig;
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

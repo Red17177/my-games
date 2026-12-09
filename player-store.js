@@ -354,7 +354,7 @@
     },
     {
       id: 'naiwa-slope',
-      title: '滑坡大冒险（Naiwa Slope Adventure）',
+      title: '奶蛙大滑坡',
       boardTitle: '森林泥石流大逃亡榜 · TOP 10',
       metricLabel: '综合总分',
       unit: '分',

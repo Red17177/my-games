@@ -1597,6 +1597,10 @@
           : ((target.cfg && typeof target.cfg.sprintDamageReduction === 'number') ? target.cfg.sprintDamageReduction : 0.90));
       est = Math.max(1, Math.round(est * (1 - dashRed)));
     }
+    if (target.typeId === 'rat' && target._naishuRage && target._naishuRage.active && target._naishuRage.dr > 0) {
+      var ratDr = Math.min(0.99, target._naishuRage.dr);
+      est = Math.max(1, Math.round(est * (1 - ratDr)));
+    }
     return est;
   }
 
@@ -2783,9 +2787,22 @@
     return Math.max(30, Math.round(total / count));
   }
 
+  function getOrbitBladeRadius() {
+    var bladeCfg = getActiveLvCfg('orbit_blade');
+    var baseR = (bladeCfg && typeof bladeCfg.radius === 'number' && bladeCfg.radius > 0) ? bladeCfg.radius : 84;
+    if (!player) return baseR;
+    var stats = getActiveSkillStats('orbit_blade');
+    if (stats && typeof stats.radius === 'number' && stats.radius > 0) {
+      return stats.radius;
+    }
+    var area = (player && typeof player.areaMult === 'number' && player.areaMult > 0) ? player.areaMult : 1;
+    return baseR * area;
+  }
+
   global.NaiwaSkills = {
     reset: reset,
     getPlayer: getPlayer,
+    getOrbitBladeRadius: getOrbitBladeRadius,
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
     getAverageWeaponHitDamage: getAverageWeaponHitDamage,

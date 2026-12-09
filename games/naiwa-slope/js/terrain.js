@@ -9,17 +9,31 @@
   var PLATFORM_Y = 340;             // 开局木屋平台基准 Y 高度
   var PLATFORM_LEFT_X = -80;        // 平台左边界（再往左缓慢抬升，供泥石流倾泻而下）
   var PLATFORM_END_X = 430;         // 平台右边界（之后平滑过渡进森林下坡）
-  var TRANSITION_SPAN = 420;        // 平台过渡到全下坡的距离（px）
+  var TRANSITION_SPAN = 380;        // 平台过渡到全下坡的距离（px）
+
+  // 压平后的主坡度区间：14° ~ 22°（告别 35°+ 眩晕陡坡）
+  var MIN_DOWNHILL_DEG = 14.0;
+  var MAX_DOWNHILL_DEG = 22.0;
+  var MIN_DOWNHILL_SLOPE = Math.tan(MIN_DOWNHILL_DEG * DEG_TO_RAD); // ~0.2493
+  var MAX_DOWNHILL_SLOPE = Math.tan(MAX_DOWNHILL_DEG * DEG_TO_RAD); // ~0.4040
+
+  // 周期性「悬崖峭壁断崖（cliff gap）」参数
+  var CLIFF_FIRST_X = 2280;         // 首座悬崖断崖起始基准 X（保证开局平稳滑行，挂机 6~9s 坠崖被追上）
+  var CLIFF_CELL_STRIDE = 1150;     // 断崖槽平均步距（配合 ±125px 扰动，相邻断崖严格落在 900~1400px）
+  var CLIFF_JITTER_X = 125;         // 槽位中心扰动幅度 -> 相邻断崖间隔严格 900 ~ 1400px
+  var CLIFF_MIN_WIDTH = 150;        // 断崖最小宽度 (px)
+  var CLIFF_MAX_WIDTH = 240;        // 断崖最大宽度 (px)
+  var CLIFF_LIP_LEN = 64;           // 左侧悬崖起跳唇口长度 (px)
+  var CLIFF_WALL_SPAN = 12;         // 悬崖峭壁陡降/陡升水平过渡宽 (px)
+  var CLIFF_ABYSS_DEPTH = 430;      // 深谷断崖下切深度 (px)
+  var CLIFF_RECOVER_SPAN = 360;     // 右侧着陆坡面平滑并入主坡的过渡长度 (px)
 
   // 相机动态缩放参数
   var CAM_BASE_ZOOM = 1.0;
-  var CAM_MIN_ZOOM = 0.62;
+  var CAM_MIN_ZOOM = 0.72;
   var CAM_MAX_ZOOM = 1.04;
-  var CAM_ZOOM_OUT_RATE = 3.8;      // 高速/腾空时视野拉远响应速率
-  var CAM_ZOOM_IN_RATE = 2.1;       // 落地/减速后平滑拉回速率
-
-  // 大跳坡特征分段参数（确定性周期分布，保证每个跳坡平滑且有落差）
-  var FEATURE_CELL_LEN = 1280;      // 每 ~71m 一个地形特征槽
+  var CAM_ZOOM_OUT_RATE = 3.6;      // 高速/腾空时视野拉远响应速率
+  var CAM_ZOOM_IN_RATE = 2.2;       // 落地/减速后平滑拉回速率
 
   // 种子相位（reset 时可切换，保持同一局内完全确定性 O(1) 查询）
   var state = {
@@ -142,7 +156,7 @@
     return out;
   }
 
-  // 默认内置生态回退（防止单独加载 terrain.js 时缺少 SlopeConfig）
+  // 默认内置生态回退（主坡度控制在 14°~22°）
   var FALLBACK_BIOMES = [
     {
       id: 'morning_pine',
@@ -160,9 +174,9 @@
         cabinWall: '#f4c542', cabinRoof: '#b85c28', particleColor: '#d9f7b5'
       },
       slope: {
-        baseAngleDeg: 13.0, minAngleDeg: 5.0, maxAngleDeg: 24.0,
-        waveAmplitude: 58, waveLength: 520, secondaryAmp: 20, secondaryLen: 210,
-        roughness: 0.24, rampChance: 0.28, rockDensity: 0.34, cabinIntervalM: 320, speedScale: 1.0
+        baseAngleDeg: 15.5, minAngleDeg: 14.0, maxAngleDeg: 19.5,
+        waveAmplitude: 24, waveLength: 680, secondaryAmp: 10, secondaryLen: 310,
+        roughness: 0.20, rampChance: 0.30, rockDensity: 0.32, cabinIntervalM: 320, speedScale: 1.0
       }
     },
     {
@@ -181,9 +195,9 @@
         cabinWall: '#f2ba3d', cabinRoof: '#8f321e', particleColor: '#ff7b3b'
       },
       slope: {
-        baseAngleDeg: 16.5, minAngleDeg: 6.0, maxAngleDeg: 31.0,
-        waveAmplitude: 86, waveLength: 440, secondaryAmp: 30, secondaryLen: 185,
-        roughness: 0.48, rampChance: 0.38, rockDensity: 0.56, cabinIntervalM: 380, speedScale: 1.12
+        baseAngleDeg: 17.5, minAngleDeg: 14.5, maxAngleDeg: 21.0,
+        waveAmplitude: 30, waveLength: 620, secondaryAmp: 12, secondaryLen: 280,
+        roughness: 0.34, rampChance: 0.38, rockDensity: 0.50, cabinIntervalM: 380, speedScale: 1.08
       }
     },
     {
@@ -202,9 +216,9 @@
         cabinWall: '#e6a832', cabinRoof: '#6e2a2a', particleColor: '#ffd975'
       },
       slope: {
-        baseAngleDeg: 20.0, minAngleDeg: 8.0, maxAngleDeg: 38.0,
-        waveAmplitude: 112, waveLength: 380, secondaryAmp: 40, secondaryLen: 165,
-        roughness: 0.72, rampChance: 0.46, rockDensity: 0.78, cabinIntervalM: 440, speedScale: 1.25
+        baseAngleDeg: 19.0, minAngleDeg: 15.0, maxAngleDeg: 22.0,
+        waveAmplitude: 34, waveLength: 560, secondaryAmp: 14, secondaryLen: 250,
+        roughness: 0.46, rampChance: 0.44, rockDensity: 0.66, cabinIntervalM: 440, speedScale: 1.15
       }
     }
   ];
@@ -271,63 +285,25 @@
     };
   }
 
-  // ==================== 连续无缝下坡山脉曲线 ====================
+  // ==================== 连续平缓主坡道（14° ~ 22°） ====================
 
   /**
-   * 解析积分得到平滑单调变陡的基础下坡高度增量（相对于 PLATFORM_Y）：
+   * 解析积分得到平滑单调递增的基础下坡高度增量（相对于 PLATFORM_Y）：
    * 基础斜率 m(s) = s0 + (sMax - s0) * (1 - exp(-s / L))
-   * 其闭式积分为：sMax * s - (sMax - s0) * L * (1 - exp(-s / L))
-   * 特点：从 ~13° 随距离平滑递增到 ~22.5°，C∞ 连续、无任何分段拐点。
+   * 从 ~15.8°（tan=0.283）随距离渐进至 ~19.5°（tan=0.354），叠加柔和波浪后稳定落在 14°~22°。
    */
   function baseDescentIntegral(s) {
     if (s <= 0) return 0;
-    var s0 = 0.225;       // 起步坡度 tan(~12.7°)
-    var sMax = 0.415;     // 远距离深林坡度 tan(~22.5°)
-    var scaleL = 42000;   // 约 2333m 特征渐进距离
+    var s0 = 0.283;       // 起步平均坡度 ~15.8°
+    var sMax = 0.354;     // 深林平均坡度 ~19.5°
+    var scaleL = 45000;   // 约 2500m 特征渐进距离
     return sMax * s - (sMax - s0) * scaleL * (1 - Math.exp(-s / scaleL));
   }
 
   /**
-   * 计算单个特征槽内的大落差跳坡 / 波浪谷局部形态偏移（保证在槽边界值与导数均为 0）
+   * 连续无断崖时的基准山坡高度（保证导数严格处于 14°~22° 柔和节奏区间）
    */
-  function evaluateFeatureOffset(s, difficulty) {
-    if (s < 320) return 0;
-
-    var cell = Math.floor(s / FEATURE_CELL_LEN);
-    var local = (s - cell * FEATURE_CELL_LEN) / FEATURE_CELL_LEN; // 0..1
-    var roll = hashCell(cell, 17);
-
-    // 边界 C2 包络：sin^2(pi * local)，在 local=0 和 local=1 处值与斜率皆为 0
-    var env = Math.sin(Math.PI * local);
-    env = env * env;
-
-    // 约 42% 槽位生成「大落差跳坡」：前段缓唇起跳（负偏移抬高）+ 后段深谷大落差（正偏移下沉）
-    if (roll < 0.42 + difficulty * 0.14) {
-      var dropAmp = lerp(64, 128, difficulty) * lerp(0.82, 1.18, hashCell(cell, 31));
-      // 非对称跳坡波形：local ~0.26 处形成平滑起跳唇，0.38~0.78 快速跌落
-      var kicker = -Math.exp(-Math.pow((local - 0.26) / 0.11, 2)) * (dropAmp * 0.34);
-      var dropValley = Math.exp(-Math.pow((local - 0.66) / 0.19, 2)) * (dropAmp * 0.92);
-      return env * (kicker + dropValley);
-    }
-
-    // 约 33% 槽位生成「连续波浪谷」：3 个丝滑节奏小起伏，适合连跳刷奶豆
-    if (roll < 0.78) {
-      var waveAmp = lerp(28, 52, difficulty) * lerp(0.85, 1.15, hashCell(cell, 53));
-      return env * Math.sin(local * Math.PI * 6) * waveAmp;
-    }
-
-    // 其余槽位为「长视野俯冲滑道」：轻微凹弧，便于高速攒势能
-    var bowlAmp = lerp(34, 62, difficulty);
-    return env * Math.sin(local * Math.PI) * bowlAmp * 0.55;
-  }
-
-  /**
-   * 连续无缝山脉地面 Y 坐标（Canvas 坐标系：Y 向下增大，因此下坡时 Y 单调增大为主）
-   * - worldX <= PLATFORM_LEFT_X：木屋后方上坡（供泥石流从高处涌下）
-   * - PLATFORM_LEFT_X < worldX <= PLATFORM_END_X：开局平坦木屋平台
-   * - worldX > PLATFORM_END_X：平滑衔接森林连绵下坡、波浪谷与大落差跳坡
-   */
-  function getGroundY(worldX) {
+  function getContinuousBaseY(worldX) {
     var x = Number(worldX);
     if (!isFinite(x)) return PLATFORM_Y;
 
@@ -335,7 +311,7 @@
     if (x < PLATFORM_LEFT_X) {
       var backDist = PLATFORM_LEFT_X - x;
       var backBlend = smootherstep(backDist / 260);
-      return PLATFORM_Y - backDist * 0.24 * backBlend;
+      return PLATFORM_Y - backDist * 0.22 * backBlend;
     }
 
     // 2. 开局平坦木屋平台
@@ -347,42 +323,205 @@
     var s = x - PLATFORM_END_X;
     var intro = smootherstep(s / TRANSITION_SPAN);
 
-    // 难度系数随距离（0 -> 4500m）平滑增长 0 -> 1
     var distM = getDistanceMeters(x);
     var difficulty = clamp(distM / 4500, 0, 1);
 
     // 基准下坡趋势
     var baseY = baseDescentIntegral(s);
 
-    // 森林主起伏长波（波长随生态区平滑收紧的等效多频叠加，保证全局导数有界且连续）
-    var ampPrimary = lerp(52, 92, difficulty);
-    var ampSecondary = lerp(18, 36, difficulty);
-    var ampRipple = lerp(7, 15, difficulty);
+    // 柔和长波起伏（严格控制导数幅度 <= ±0.032，使总斜率稳居 14°~22°）
+    var ampPrimary = lerp(8.5, 11.5, difficulty);
+    var ampSecondary = lerp(2.5, 4.0, difficulty);
+    var wave1 = Math.sin(s * 0.0026 + state.phaseA) * ampPrimary;
+    var wave2 = Math.sin(s * 0.0058 + state.phaseB) * ampSecondary;
 
-    var wave1 = Math.sin(s * 0.0044 + state.phaseA) * ampPrimary;
-    var wave2 = Math.sin(s * 0.0102 + state.phaseB) * ampSecondary;
-    var wave3 = Math.cos(s * 0.0178 + state.phaseC) * ampRipple;
+    return PLATFORM_Y + intro * (baseY + wave1 + wave2);
+  }
 
-    // 让起步处波浪也从 0 平滑起振（乘 intro）
-    var waves = (wave1 + wave2 + wave3);
+  // ==================== 周期性「悬崖峭壁断崖（Cliff Gap）」 ====================
 
-    // 周期性大落差跳坡 & 波浪谷
-    var featureY = evaluateFeatureOffset(s, difficulty);
+  /**
+   * 计算第 k 个断崖槽的确定性几何参数（k >= 0）
+   * - 相邻断崖间距严格落在 920 ~ 1380px（满足 900 ~ 1400px 要求）
+   * - 断崖宽度严格落在 150 ~ 240px
+   * - 左侧有陡峭悬崖起跳唇口（lipRise），右侧为略低着陆坡面（landingDrop）
+   */
+  function buildCliffSpec(k) {
+    var jitter = (hashCell(k, 101) - 0.5) * 2 * CLIFF_JITTER_X;
+    var startX = CLIFF_FIRST_X + k * CLIFF_CELL_STRIDE + jitter;
+    var width = CLIFF_MIN_WIDTH + hashCell(k, 202) * (CLIFF_MAX_WIDTH - CLIFF_MIN_WIDTH);
+    var endX = startX + width;
 
-    return PLATFORM_Y + intro * (baseY + waves + featureY);
+    // 左侧起跳唇口抬升量（12~20px）与右侧着陆落差（28~46px）
+    var lipRise = 12 + hashCell(k, 303) * 8;
+    var landingDrop = 28 + hashCell(k, 404) * 18;
+
+    var baseTakeoffY = getContinuousBaseY(startX);
+    var baseLandingY = getContinuousBaseY(endX);
+    var takeoffY = baseTakeoffY - lipRise;
+    var landingY = baseLandingY + landingDrop;
+
+    return {
+      index: k,
+      startX: startX,
+      endX: endX,
+      width: width,
+      lipStartX: startX - CLIFF_LIP_LEN,
+      recoverEndX: endX + CLIFF_RECOVER_SPAN,
+      lipRise: lipRise,
+      landingDrop: landingDrop,
+      takeoffY: takeoffY,
+      landingY: landingY,
+      abyssY: takeoffY + CLIFF_ABYSS_DEPTH,
+      dropHeight: landingY - takeoffY
+    };
   }
 
   /**
-   * 坡面斜率 dy/dx（通过高精度中心差分计算，并保证绝不出现垂直断崖或陡逆坡）
+   * O(1) 查找覆盖或邻近 worldX 的断崖规格（若不在影响区间则返回 null）
+   */
+  function findRelevantCliff(worldX) {
+    if (!isFinite(worldX) || worldX < CLIFF_FIRST_X - CLIFF_JITTER_X - CLIFF_LIP_LEN - 40) {
+      return null;
+    }
+    var approxK = Math.floor((worldX - CLIFF_FIRST_X) / CLIFF_CELL_STRIDE);
+    var minK = Math.max(0, approxK - 1);
+    var maxK = Math.max(0, approxK + 1);
+
+    for (var k = minK; k <= maxK; k++) {
+      var spec = buildCliffSpec(k);
+      if (worldX >= spec.lipStartX && worldX <= spec.recoverEndX) {
+        return spec;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 导出 API：判断 worldX 是否处于悬崖断崖上方（不含左右安全边缘）
+   */
+  function isOverCliff(worldX) {
+    var spec = findRelevantCliff(worldX);
+    if (!spec) return false;
+    return worldX > spec.startX + 6 && worldX < spec.endX - 6;
+  }
+
+  /**
+   * 导出 API：查询 worldX 处的断崖详情（供物理坠崖判定与渲染使用）
+   * 处于断崖及前后起跳/着陆影响区时返回详细信息对象，否则返回 null。
+   */
+  function getCliffGapInfo(worldX) {
+    var spec = findRelevantCliff(worldX);
+    if (!spec) return null;
+
+    var inGap = worldX > spec.startX + 6 && worldX < spec.endX - 6;
+    var onLip = worldX >= spec.lipStartX && worldX <= spec.startX + 6;
+    var onLanding = worldX >= spec.endX - 6 && worldX <= spec.recoverEndX;
+    var progress = clamp((worldX - spec.startX) / Math.max(1, spec.width), 0, 1);
+
+    return {
+      index: spec.index,
+      startX: spec.startX,
+      endX: spec.endX,
+      width: spec.width,
+      inGap: inGap,
+      isOverCliff: inGap,
+      onLip: onLip,
+      onLanding: onLanding,
+      takeoffY: spec.takeoffY,
+      landingY: spec.landingY,
+      abyssY: spec.abyssY,
+      dropHeight: spec.dropHeight,
+      progress: progress
+    };
+  }
+
+  /**
+   * 含周期性「悬崖峭壁断崖」的地形 Y 坐标查询
+   */
+  function getGroundY(worldX) {
+    var x = Number(worldX);
+    if (!isFinite(x)) return PLATFORM_Y;
+
+    var baseY = getContinuousBaseY(x);
+    var spec = findRelevantCliff(x);
+    if (!spec) {
+      return baseY;
+    }
+
+    // 1. 左侧起跳唇口（平缓上翘，助推飞跃断崖）
+    if (x < spec.startX) {
+      var tLip = clamp((x - spec.lipStartX) / CLIFF_LIP_LEN, 0, 1);
+      var rise = smootherstep(tLip) * spec.lipRise;
+      return baseY - rise;
+    }
+
+    // 2. 深谷断崖内部（左侧陡崖垂直下切 -> 深谷底 -> 右侧陡壁升至略低着陆面）
+    if (x <= spec.endX) {
+      var wallSpan = Math.min(CLIFF_WALL_SPAN, spec.width * 0.2);
+      var rimY = lerp(spec.takeoffY, spec.landingY, clamp((x - spec.startX) / spec.width, 0, 1));
+      var bottomY = rimY + CLIFF_ABYSS_DEPTH;
+
+      if (x < spec.startX + wallSpan) {
+        var tLeft = smootherstep((x - spec.startX) / wallSpan);
+        return lerp(spec.takeoffY, bottomY, tLeft);
+      }
+      if (x > spec.endX - wallSpan) {
+        var tRight = smootherstep((spec.endX - x) / wallSpan);
+        return lerp(spec.landingY, bottomY, tRight);
+      }
+      // 谷底轻微碎石起伏
+      var floorWave = Math.sin((x - spec.startX) * 0.14) * 6;
+      return bottomY + floorWave;
+    }
+
+    // 3. 右侧略低着陆坡面：从 landingY 平滑并回主山坡曲线
+    var tRec = clamp((x - spec.endX) / CLIFF_RECOVER_SPAN, 0, 1);
+    var dropOffset = spec.landingDrop * (1 - smootherstep(tRec));
+    return baseY + dropOffset;
+  }
+
+  /**
+   * 坡面斜率 dy/dx：
+   * - 常规下坡段严格控制在 14° ~ 22°（[MIN_DOWNHILL_SLOPE, MAX_DOWNHILL_SLOPE]）
+   * - 断崖起跳唇口允许轻微上翘至 ~9°（slope >= 0.15），断崖内部返回平滑跨谷弦斜率，避免垂直壁造成 90° 翻转异常
    */
   function getSlope(worldX) {
     var x = Number(worldX);
     if (!isFinite(x)) return 0;
-    var h = 4;
-    var dy = getGroundY(x + h) - getGroundY(x - h);
-    var slope = dy / (2 * h);
-    // 安全限幅：最陡下坡 <= ~42°，局部起跳唇上翘 <= ~14°
-    return clamp(slope, -0.25, 0.90);
+
+    // 木屋起点平台区
+    if (x <= PLATFORM_END_X) {
+      var h0 = 4;
+      return (getContinuousBaseY(x + h0) - getContinuousBaseY(x - h0)) / (2 * h0);
+    }
+
+    var spec = findRelevantCliff(x);
+    if (spec) {
+      // 断崖内部或紧邻峭壁边缘：返回平滑起跳/跨谷坡度（14°~20°），绝不返回 90° 悬崖壁导数
+      if (x >= spec.startX - 8 && x <= spec.endX + 8) {
+        var chordSlope = (spec.landingY - spec.takeoffY) / Math.max(1, spec.width);
+        return clamp(chordSlope, MIN_DOWNHILL_SLOPE, MAX_DOWNHILL_SLOPE);
+      }
+      // 左侧起跳唇口：斜率略缓（最低约 8°~12°），提供自然抛射感
+      if (x >= spec.lipStartX && x < spec.startX - 8) {
+        var hLip = 4;
+        var sLip = (getGroundY(x + hLip) - getGroundY(x - hLip)) / (2 * hLip);
+        return clamp(sLip, 0.14, MAX_DOWNHILL_SLOPE);
+      }
+    }
+
+    var h = 6;
+    var sBase = (getContinuousBaseY(x + h) - getContinuousBaseY(x - h)) / (2 * h);
+
+    // 起步过渡区（430 ~ 810px）从 0° 平滑渐入 14°~22°
+    var introT = clamp((x - PLATFORM_END_X) / TRANSITION_SPAN, 0, 1);
+    if (introT < 1) {
+      var minS = MIN_DOWNHILL_SLOPE * smootherstep(introT);
+      return clamp(sBase, minS, MAX_DOWNHILL_SLOPE);
+    }
+
+    return clamp(sBase, MIN_DOWNHILL_SLOPE, MAX_DOWNHILL_SLOPE);
   }
 
   /**
@@ -417,6 +556,7 @@
     var y = getGroundY(worldX);
     var slope = getSlope(worldX);
     var angle = Math.atan(slope);
+    var cliffInfo = getCliffGapInfo(worldX);
     return {
       x: worldX,
       y: y,
@@ -424,48 +564,48 @@
       angle: angle,
       deg: angle * RAD_TO_DEG,
       nx: Math.sin(angle),
-      ny: -Math.cos(angle)
+      ny: -Math.cos(angle),
+      overCliff: Boolean(cliffInfo && cliffInfo.inGap),
+      cliff: cliffInfo
     };
   }
 
   /**
-   * 批量采样区间地形折线点（用于 Canvas 绘制连续山坡）
+   * 批量采样区间地形折线点（在断崖边缘加密采样，清晰勾勒悬崖峭壁轮廓）
    */
   function samplePolyline(startX, endX, stepPx) {
     var step = Math.max(4, Number(stepPx) || 16);
     var pts = [];
-    for (var x = startX; x <= endX; x += step) {
-      pts.push({ x: x, y: getGroundY(x) });
+    var x = startX;
+    while (x <= endX) {
+      pts.push({ x: x, y: getGroundY(x), overCliff: isOverCliff(x) });
+      var spec = findRelevantCliff(x + step);
+      var localStep = (spec && x >= spec.startX - step && x <= spec.endX + step) ? Math.min(step, 8) : step;
+      x += localStep;
     }
     if (pts.length === 0 || pts[pts.length - 1].x < endX) {
-      pts.push({ x: endX, y: getGroundY(endX) });
+      pts.push({ x: endX, y: getGroundY(endX), overCliff: isOverCliff(endX) });
     }
     return pts;
   }
 
   // ==================== 动态远景相机缩放 ====================
 
-  /**
-   * 计算动态远景缩放：
-   * - 飞得越高（altitude 越大）、滑得越快（speed 越大），视野自动拉远（zoom 减小）
-   * - 仅传 (speed, altitude) 返回目标 zoom；
-   * - 传入 (speed, altitude, currentZoom, dt) 返回经非对称平滑滤波后的本帧 zoom（拉远爽快、落地平滑拉回）。
-   */
   function getCameraZoom(speed, altitude, currentZoom, dt) {
     var spd = Math.max(0, Number(speed) || 0);
     var alt = Math.max(0, Number(altitude) || 0);
 
     var cfg = getConfig();
-    var baseSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.baseSpeed) || 320;
-    var maxBoostSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.maxBoostSpeed) || 1080;
+    var baseSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.baseSpeed) || 330;
+    var maxBoostSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.maxBoostSpeed) || 650;
 
-    // 速度拉远因子（超过 baseSpeed 后平滑展开，最高贡献 0.16 拉远）
-    var speedNorm = clamp((spd - baseSpeed * 0.92) / (maxBoostSpeed - baseSpeed * 0.92), 0, 1);
-    var speedZoomOut = Math.pow(speedNorm, 0.85) * 0.16;
+    // 速度拉远因子（适度拉远，保持视觉清晰）
+    var speedNorm = clamp((spd - baseSpeed * 0.95) / Math.max(1, maxBoostSpeed - baseSpeed * 0.95), 0, 1);
+    var speedZoomOut = Math.pow(speedNorm, 0.85) * 0.11;
 
-    // 离地高度拉远因子（高度超过 28px 后逐渐拉远，最高贡献 0.24 拉远）
-    var altNorm = clamp((alt - 28) / 360, 0, 1);
-    var altZoomOut = Math.pow(altNorm, 0.78) * 0.24;
+    // 离地高度拉远因子
+    var altNorm = clamp((alt - 28) / 340, 0, 1);
+    var altZoomOut = Math.pow(altNorm, 0.78) * 0.17;
 
     var targetZoom = clamp(CAM_BASE_ZOOM - speedZoomOut - altZoomOut, CAM_MIN_ZOOM, CAM_MAX_ZOOM);
 
@@ -504,6 +644,9 @@
     sample: sample,
     samplePolyline: samplePolyline,
 
+    isOverCliff: isOverCliff,
+    getCliffGapInfo: getCliffGapInfo,
+
     getDistanceMeters: getDistanceMeters,
     metersToWorldX: metersToWorldX,
     getBiome: getBiome,
@@ -513,4 +656,4 @@
   };
 
   global.SlopeTerrain = SlopeTerrain;
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);

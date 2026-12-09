@@ -854,7 +854,7 @@
       breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
       breath: {
-        length: 759,
+        length: 1012,
         moveSpeedMult: 0.45,
         width: 42,
         arc: 1.85,
@@ -1416,7 +1416,7 @@
         laughSpeedBonusPerStack: 0.04,
         laughDurationBonusPerStack: 0.6
       },
-      dragonBreath: { length: 520, width: 32, damage: 52, slowDuration: 1.6 },
+      dragonBreath: { length: 693, width: 32, damage: 52, slowDuration: 1.6 },
       cudgelSpeed: 580,
       cudgelDamage: 42,
       cudgelRadius: 18,

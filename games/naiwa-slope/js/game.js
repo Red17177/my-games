@@ -5,23 +5,22 @@
  * - 全局挂载: window.SlopeGame
  * - 核心职责：
  *   1. 经典木屋睡醒开局演出：
- *      - 待机态 (#startModal)：实时渲染黄色森林木屋、戴睡帽抱枕呼呼大睡的奶蛙与
- *        飘浮 Zzz，远处泥石流蠢蠢欲动预览
+ *      - 待机态 (#startModal)：实时渲染偏黄森林木屋、周边茂密松林/灌木、
+ *        岩石斜坡、戴睡帽抱枕呼呼大睡的奶蛙与飘浮 Zzz，远处泥石流预览
  *      - 开局演出 (intro)：泥石流轰然撞碎木屋后墙，大笑奶蛙连人带黄色床板冲出大门
  *        滑入森林斜坡，无缝切入操控
  *   2. 主循环与全端单键输入：
- *      - 鼠标左键 / 触屏单指 / Space / ↑ / W 统一单键操控（短按跳、长按后空翻/扑翼、
- *        摔倒狂点快爬），dt 严格钳制 <= 0.05s，切后台自动暂停循环与音轨
- *      - 精准驱动 SlopeAudio.playSpecialLaugh()（2连+后空翻着陆、冲破黄色木屋、
- *        险境换乘越野车/长条奶蛙触发，受 15s 冷却保护；泥石流吞没结算强制播一次）
- *   3. 3 条局内趣味目标永久 +1x 倍率加成 + 独立本地纪录 ('naiwa_slope_records_v1')
- *      + PlayroomStore.submitScore('naiwa-slope', ...) 排行榜接入
+ *      - 鼠标左键 / 触屏单指 / Space / ↑ / W 统一单键操控，dt 严格钳制 <= 0.05s
+ *      - 碰撞绊倒后同步泥石流扑近与剧烈震屏提示，保持紧张追逐感
+ *   3. 局内弹窗、结算战报、分享文案统一使用《奶蛙大滑坡》；
+ *      独立本地纪录 ('naiwa_slope_records_v1') + PlayroomStore.submitScore('naiwa-slope', ...)
  * ============================================================================ */
 (function (global) {
   'use strict';
 
   var STORAGE_KEY = 'naiwa_slope_records_v1';
   var GAME_ID = 'naiwa-slope';
+  var GAME_TITLE = '奶蛙大滑坡';
 
   // --------------------------------------------------------------------------
   // 1. 局内 3 条趣味目标定义（每完成 1 条，本局永久分数倍率 +1x）
@@ -167,6 +166,7 @@
     this.maxEffectiveMult = 1;
     this.runSubmitted = false;
     this.currentBiomeId = 'morning_pine';
+    this.lastShareText = '';
 
     // 开局木屋演出状态
     this.intro = {
@@ -204,7 +204,7 @@
   }
 
   // --------------------------------------------------------------------------
-  // 4. DOM 绑定与画布 DPR 自适应
+  // 4. DOM 绑定、游戏名同步与画布 DPR 自适应
   // --------------------------------------------------------------------------
   SlopeGameController.prototype.init = function () {
     if (typeof document === 'undefined') return this;
@@ -238,6 +238,7 @@
       recoverPrompt: document.getElementById('recoverPrompt'),
       recoverBarFill: document.getElementById('recoverBarFill'),
       startModal: document.getElementById('startModal'),
+      startGameTitle: document.getElementById('startGameTitle'),
       bestDistanceVal: document.getElementById('bestDistanceVal'),
       bestScoreVal: document.getElementById('bestScoreVal'),
       bestComboVal: document.getElementById('bestComboVal'),
@@ -247,9 +248,13 @@
       btnMute: document.getElementById('btnMute'),
       btnPause: document.getElementById('btnPause'),
       pauseModal: document.getElementById('pauseModal'),
+      pauseTitle: document.getElementById('pauseTitle'),
       btnResume: document.getElementById('btnResume'),
       btnPauseRestart: document.getElementById('btnPauseRestart'),
       gameOverModal: document.getElementById('gameOverModal'),
+      overBadge: document.getElementById('overBadge'),
+      overTitle: document.getElementById('overTitle'),
+      overSub: document.getElementById('overSub'),
       newRecordBadge: document.getElementById('newRecordBadge'),
       finalDistanceVal: document.getElementById('finalDistanceVal'),
       finalScoreVal: document.getElementById('finalScoreVal'),
@@ -257,9 +262,11 @@
       finalFlipsVal: document.getElementById('finalFlipsVal'),
       finalBiomeVal: document.getElementById('finalBiomeVal'),
       btnRestartGame: document.getElementById('btnRestartGame'),
-      btnOverLeaderboard: document.getElementById('btnOverLeaderboard')
+      btnOverLeaderboard: document.getElementById('btnOverLeaderboard'),
+      btnShareResult: document.getElementById('btnShareResult')
     };
 
+    this._syncBranding();
     this._resizeCanvas();
     this._bindEvents();
     this._refreshMuteButtons();
@@ -267,6 +274,21 @@
     this.prepareStartScene();
     this._startLoop();
     return this;
+  };
+
+  SlopeGameController.prototype._syncBranding = function () {
+    if (typeof document !== 'undefined') {
+      document.title = GAME_TITLE;
+    }
+    if (this.dom.startGameTitle) {
+      this.dom.startGameTitle.textContent = GAME_TITLE;
+    }
+    if (this.dom.pauseTitle) {
+      this.dom.pauseTitle.textContent = GAME_TITLE + ' · 林间歇口气';
+    }
+    if (this.dom.overBadge) {
+      this.dom.overBadge.textContent = GAME_TITLE + ' · 逃亡战报';
+    }
   };
 
   SlopeGameController.prototype._resizeCanvas = function () {
@@ -287,12 +309,10 @@
   SlopeGameController.prototype._bindEvents = function () {
     var self = this;
 
-    // 窗口缩放
     global.addEventListener('resize', function () {
       self._resizeCanvas();
     });
 
-    // 切后台自动暂停游戏与持续循环音，避免移动端发热
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         self._releaseAllInputs();
@@ -310,7 +330,6 @@
       }
     });
 
-    // 按钮事件
     if (this.dom.btnStartGame) {
       this.dom.btnStartGame.addEventListener('click', function () {
         self.startRun();
@@ -359,8 +378,12 @@
         self.openLeaderboard();
       });
     }
+    if (this.dom.btnShareResult) {
+      this.dom.btnShareResult.addEventListener('click', function () {
+        self.copyShareReport();
+      });
+    }
 
-    // 键盘全端单键输入：Space / ArrowUp / KeyW + P/Esc 暂停 + M 静音
     global.addEventListener('keydown', function (e) {
       var code = e.code || '';
       var key = e.key || '';
@@ -388,7 +411,6 @@
       );
       if (!isActionKey) return;
 
-      // 在开局弹窗时按空格直接开始逃亡（若未打开排行榜弹窗）
       if (self.phase === 'start' && !document.getElementById('playroomLbModalOverlay')) {
         e.preventDefault();
         if (!e.repeat) self.startRun();
@@ -428,7 +450,6 @@
       self._releaseAllInputs();
     });
 
-    // 画布鼠标左键 & 触屏单指操作（忽略点击 HUD 按钮）
     var target = this.canvas;
     var isUiTarget = function (el) {
       if (!el || typeof el.closest !== 'function') return false;
@@ -538,14 +559,13 @@
       ? this.physics.createMudslideState(this.player, this.terrain)
       : { x: cabinX - 380, y: cabinY, speed: 0, gapPx: 380, gapMeters: 21, warningLevel: 'safe', dangerRatio: 0 };
 
-    // 待机界面让远处泥石流在左侧山坡蠢蠢欲动，刚好露出一点翻涌浪头
     this.mudslide.x = cabinX - 320;
     this.mudslide.y = (this.terrain && typeof this.terrain.getGroundY === 'function')
       ? this.terrain.getGroundY(this.mudslide.x)
       : cabinY - 26;
 
     if (this.entities && typeof this.entities.reset === 'function') {
-      this.entities.reset(cabinX + 360);
+      this.entities.reset(cabinX + 260);
     }
 
     this.intro.timer = 0;
@@ -555,10 +575,10 @@
     this.intro.bedboardTimer = 0;
     this.intro.laughPoseTimer = 0;
 
-    // 镜头对准木屋中央，使其正好完整透出在 #startModal 的透明留白窗口内
+    // 镜头略向右偏移，让偏黄森林木屋、周边茂密树木与前方岩石斜坡同时收入开局画框
     this.camera.zoom = 1.0;
-    this.camera.x = cabinX - this.logicalW * 0.48;
-    this.camera.y = cabinY - this.logicalH * 0.62;
+    this.camera.x = cabinX - this.logicalW * 0.40;
+    this.camera.y = cabinY - this.logicalH * 0.60;
     this.camera.shakeAmp = 0;
     this.camera.shakeX = 0;
     this.camera.shakeY = 0;
@@ -619,8 +639,7 @@
       : cabinY;
 
     if (this.entities && typeof this.entities.reset === 'function') {
-      // 前方 340px 之外开始刷出森林道具，保证开局木屋冲出动线干脆爽快
-      this.entities.reset(cabinX + 340);
+      this.entities.reset(cabinX + 260);
     }
 
     this.missions = createMissions();
@@ -641,13 +660,13 @@
     this.intro.laughPoseTimer = 0;
 
     this.camera.zoom = 1.0;
-    this.camera.x = cabinX - this.logicalW * 0.44;
-    this.camera.y = cabinY - this.logicalH * 0.62;
+    this.camera.x = cabinX - this.logicalW * 0.42;
+    this.camera.y = cabinY - this.logicalH * 0.60;
     this.camera.shakeAmp = 3.5;
 
     this.phase = 'intro';
     this._setModalVisibility({ start: false, hud: true, pause: false, over: false, recover: false });
-    this._showToast('🌋 泥石流来啦！快逃！');
+    this._showToast('🌋 《' + GAME_TITLE + '》泥石流来啦！快逃！');
     this._syncHud(true);
 
     if (this.audio) {
@@ -692,6 +711,30 @@
     if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
       global.PlayroomStore.openModal(GAME_ID);
     }
+  };
+
+  SlopeGameController.prototype.buildShareText = function () {
+    var p = this.player || {};
+    var distM = Math.max(0, Math.floor(p.distanceM || 0));
+    var finalScore = Math.max(0, Math.floor(this.score || 0));
+    var mult = Math.max(1, this.maxEffectiveMult || p.maxMultiplier || 1);
+    var flips = Math.max(0, Math.floor(p.totalFlips || 0));
+    var biomeInfo = this.terrain && typeof this.terrain.getBiome === 'function'
+      ? this.terrain.getBiome(distM)
+      : null;
+    var biomeName = (biomeInfo && biomeInfo.biome && biomeInfo.biome.name) || '晨光松林';
+
+    return '🐸 我在《' + GAME_TITLE + '》一路狂飙逃出 ' + distM + 'm，斩获 ' + finalScore +
+      ' 分（最高倍率 x' + mult + ' · ' + flips + ' 次后空翻 · 抵达' + biomeName + '），你能逃得更远吗？';
+  };
+
+  SlopeGameController.prototype.copyShareReport = function () {
+    var text = this.lastShareText || this.buildShareText();
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).catch(function () {});
+    }
+    this._showToast('📋 已复制《' + GAME_TITLE + '》战报！');
+    return text;
   };
 
   SlopeGameController.prototype._refreshMuteButtons = function () {
@@ -800,7 +843,6 @@
 
     this.time += dt;
 
-    // HUD Toast 淡出
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0 && this.dom.hudToast) {
@@ -808,7 +850,6 @@
       }
     }
 
-    // 震屏衰减
     if (this.camera.shakeAmp > 0.05) {
       this.camera.shakeX = (Math.random() * 2 - 1) * this.camera.shakeAmp;
       this.camera.shakeY = (Math.random() * 2 - 1) * this.camera.shakeAmp;
@@ -839,13 +880,11 @@
       return;
     }
 
-    // --- 正式滑行主控更新 ('playing') ---
     this._updatePlaying(dt);
   };
 
   SlopeGameController.prototype._updateStartPreview = function (dt) {
     var cabinX = this.intro.cabinX;
-    // 远处泥石流在左方小幅前后翻涌预览，给玩家山雨欲来的幽默预兆
     this.mudslide.x = cabinX - 315 + Math.sin(this.time * 1.9) * 18;
     if (this.terrain && typeof this.terrain.getGroundY === 'function') {
       this.mudslide.y = this.terrain.getGroundY(this.mudslide.x);
@@ -864,7 +903,6 @@
     var cabinX = this.intro.cabinX;
     var cabinY = this.intro.cabinY;
 
-    // 阶段 1 (0 ~ 0.36s): 泥石流猛冲过来撞碎木屋后墙
     if (t < 0.36) {
       var p1 = t / 0.36;
       this.mudslide.x = lerp(cabinX - 300, cabinX - 72, p1 * p1);
@@ -876,7 +914,6 @@
         this.entities.particles.emitMudSplash(this.mudslide.x + 20, this.mudslide.y - 26, 2, 110);
       }
     } else {
-      // 0.36s 瞬间轰然撞碎黄色木屋后墙，大笑奶蛙连人带床板冲出大门！
       if (!this.intro.cabinSmashed) {
         this.intro.cabinSmashed = true;
         this.player.sleeping = false;
@@ -902,7 +939,6 @@
         }
       }
 
-      // 阶段 2 (0.36 ~ 1.05s): 奶蛙连人带黄色床板冲出大门落入斜坡
       this.mudslide.x += 175 * dt;
       if (this.terrain && typeof this.terrain.getGroundY === 'function') {
         this.mudslide.y = this.terrain.getGroundY(this.mudslide.x);
@@ -929,7 +965,6 @@
       }
     }
 
-    // 相机平滑过渡到标准滑行跟随视角
     var targetCamX = this.player.x - this.logicalW * 0.28;
     var targetCamY = this.player.y - this.logicalH * 0.60;
     this.camera.x = lerp(this.camera.x, targetCamX, Math.min(1, dt * 6.5));
@@ -945,10 +980,8 @@
       }
     }
 
-    // 演出结束，无缝切入正式滑行操控
     if (t >= this.intro.duration) {
       this.phase = 'playing';
-      // 适当拉回一点泥石流，给玩家公平且紧张的起跑空间
       this.mudslide.x = Math.min(this.mudslide.x, this.player.x - 420);
       this.mudslide.speed = (getConfig().MUDSLIDE && getConfig().MUDSLIDE.baseSpeed) || 292;
       this.input.justPressed = false;
@@ -960,7 +993,6 @@
     var p = this.player;
     var mud = this.mudslide;
 
-    // 1) 物理推进（跳跃、后空翻、始祖鸟扑翼、火焰加速、摔倒爬起、泥石流追击）
     var physEvents = [];
     if (this.physics && typeof this.physics.step === 'function') {
       physEvents = this.physics.step(p, mud, {
@@ -969,11 +1001,9 @@
         tapCount: this.input.tapCount
       }, dt, this.terrain) || [];
     }
-    // 消费本帧边沿输入
     this.input.justPressed = false;
     this.input.tapCount = 0;
 
-    // 处理物理事件
     this._handlePhysicsEvents(physEvents);
 
     if (p.dead) {
@@ -981,7 +1011,6 @@
       return;
     }
 
-    // 2) 动态远景相机缩放与跟随
     var viewZoom = this.camera.zoom;
     if (this.terrain && typeof this.terrain.getCameraZoom === 'function') {
       viewZoom = this.terrain.getCameraZoom(p.speed || Math.abs(p.vx || 0), p.altitude || 0, this.camera.zoom, dt);
@@ -996,7 +1025,6 @@
     this.camera.x = lerp(this.camera.x, targetCamX, Math.min(1, dt * 12));
     this.camera.y = lerp(this.camera.y, targetCamY, Math.min(1, dt * 8.5));
 
-    // 3) 森林道具流、坐骑叠乘与粒子池更新
     var distM = (this.terrain && typeof this.terrain.getDistanceMeters === 'function')
       ? this.terrain.getDistanceMeters(p.x)
       : Math.max(0, (p.x - this.intro.cabinX) / getPixelsPerMeter());
@@ -1008,17 +1036,16 @@
         terrain: this.terrain,
         cameraX: this.camera.x,
         viewW: visW,
-        mudslideX: mud.x,
+        mudslide: mud,
+        mudslideX: mud ? mud.x : null,
         distanceM: distM
       }) || [];
       this._handleEntityEvents(entEvents);
     }
 
-    // 4) 实时总分计算（距离分 + 动作/道具/特技分）
     var scorePerM = (getConfig().COMBO && getConfig().COMBO.scorePerMeter) || 2;
     this.score = Math.floor(distM * scorePerM + this.actionScore);
 
-    // 5) 持续循环音（越野车引擎 + 泥石流低频隆隆声）
     if (this.audio) {
       var isAtv = p.mount === 'yellow_atv';
       var spdRatio = clamp((p.vx - 220) / 760, 0, 1);
@@ -1031,7 +1058,6 @@
       }
     }
 
-    // 6) 生态切换提示
     var biomeInfo = this.terrain && typeof this.terrain.getBiome === 'function'
       ? this.terrain.getBiome(distM)
       : null;
@@ -1040,7 +1066,6 @@
       this._showToast((biomeInfo.biome.icon || '🌲') + ' 进入 ' + biomeInfo.biome.name + '！');
     }
 
-    // 7) 节流同步 DOM HUD
     this.hudSyncAccum += dt;
     if (this.hudSyncAccum >= 0.06) {
       this.hudSyncAccum = 0;
@@ -1064,11 +1089,10 @@
   };
 
   // --------------------------------------------------------------------------
-  // 8. 物理事件 & 实体事件处理（含精准笑声触发与 3 条趣味目标判定）
+  // 8. 物理事件 & 实体事件处理
   // --------------------------------------------------------------------------
   SlopeGameController.prototype._handlePhysicsEvents = function (events) {
     if (!Array.isArray(events) || events.length === 0) return;
-    var p = this.player;
     var cfgCombo = getConfig().COMBO || {};
     var flipBase = cfgCombo.scoreBackflipBase || 200;
 
@@ -1099,7 +1123,6 @@
         this.actionScore += gain;
         this._addShake(ev.flips >= 2 ? 7 : 4);
 
-        // 目标 1：完成 1 次后空翻
         this._completeMission('first_backflip');
 
         var label = (ev.flips >= 2 ? (ev.flips + '连后空翻! ') : '后空翻稳落! ') + (ev.flameName || ('+' + gain));
@@ -1117,7 +1140,6 @@
           this.audio.playBackflipBoost(ev.flips || 1);
         }
 
-        // 精准笑声触发点 1：2 连+后空翻完美着陆（受 15s 冷却保护）
         if (ev.flips >= 2) {
           this.intro.laughPoseTimer = 1.2;
           if (this.audio && typeof this.audio.playSpecialLaugh === 'function') {
@@ -1125,7 +1147,7 @@
           }
         }
       } else if (ev.type === 'flame_rush') {
-        this._showToast('🔥 火焰狂飙！无敌撞碎石头！');
+        this._showToast('🔥 火焰狂飙！无敌撞碎巨石！');
         this._addShake(8);
         if (this.audio && typeof this.audio.playFlameRush === 'function') {
           this.audio.playFlameRush();
@@ -1140,10 +1162,10 @@
         if (this.audio && typeof this.audio.playRecoverTap === 'function') {
           this.audio.playRecoverTap(ev.progress || 0);
         }
-      } else if (ev.type === 'recover_complete') {
+      } else if (ev.type === 'recover_complete' || ev.type === 'recovered') {
         this._showToast('⚡ 翻身爬起！继续狂奔！');
-        if (this.entities) {
-          this.entities.addFloatingText('起身冲刺!', ev.x, ev.y - 46, {
+        if (this.entities && this.player) {
+          this.entities.addFloatingText('起身冲刺!', this.player.x, this.player.y - 46, {
             color: '#74f2ce',
             strokeColor: '#1b4332',
             scale: 1.1
@@ -1190,12 +1212,18 @@
           this.audio.playJump(true);
         }
       } else if (ev.type === 'snailBounce') {
-        this.actionScore += Math.round((ev.score || 60) * mult);
+        this.actionScore += Math.round((ev.score || 65) * mult);
         if (this.physics && typeof this.physics.applyImpulse === 'function') {
-          this.physics.applyImpulse(p, 75, ev.bounceVy || -420);
+          this.physics.applyImpulse(p, 75, ev.bounceVy || -430);
         }
         if (this.audio && typeof this.audio.playJump === 'function') {
           this.audio.playJump(false);
+        }
+      } else if (ev.type === 'snailSlow') {
+        this._addShake(ev.shake || 5);
+        this._showToast('🐌 粘上慢爬奶蜗牛！注意减速！');
+        if (this.audio && typeof this.audio.playRockHit === 'function') {
+          this.audio.playRockHit(false);
         }
       } else if (ev.type === 'crateSmash') {
         this.actionScore += Math.round((ev.score || 60) * mult);
@@ -1215,13 +1243,11 @@
         this._addShake(ev.shake || 10);
         this.intro.laughPoseTimer = 1.1;
 
-        // 目标 2：撞碎 1 座黄色木屋
         this._completeMission('smash_cabin');
         this._showToast('🏠 冲破黄色木屋！');
 
         if (this.audio) {
           if (typeof this.audio.playCabinSmash === 'function') this.audio.playCabinSmash();
-          // 精准笑声触发点 2：冲破黄色木屋（受 15s 冷却保护）
           if (typeof this.audio.playSpecialLaugh === 'function') this.audio.playSpecialLaugh(false);
         }
       } else if (ev.type === 'easterFrog') {
@@ -1236,7 +1262,6 @@
           this.physics.applyImpulse(p, ev.boostVx || 90, ev.mountType === 'archaeopteryx' ? -180 : 0);
         }
 
-        // 目标 3：搭上奶黄越野车
         if (ev.currentMount === 'yellow_atv' || ev.mountType === 'yellow_atv') {
           this._completeMission('ride_atv');
         }
@@ -1245,7 +1270,6 @@
           this.audio.playMountPickup(ev.mountType);
         }
 
-        // 精准笑声触发点 3：险境换乘越野车 / 长条奶蛙（受 15s 冷却保护）
         var isHeavyMount = (ev.mountType === 'yellow_atv' || ev.mountType === 'long_naiwa' || ev.currentMount === 'yellow_atv');
         var inDanger = mud && (mud.warningLevel === 'danger' || mud.warningLevel === 'warn' || (mud.gapPx || 999) < 560);
         if (isHeavyMount && inDanger) {
@@ -1269,9 +1293,17 @@
           this.audio.playRockHit(false);
         }
       } else if (ev.type === 'obstacleTumble') {
-        this._addShake(ev.shake || 10);
-        if (this.physics && typeof this.physics.triggerTumble === 'function') {
-          this.physics.triggerTumble(p, 'obstacle');
+        this._addShake(ev.shake || 12);
+        this._showToast('💥 撞上障碍绊倒啦！泥石流扑近了，狂点爬起！');
+        if (mud && typeof mud.x === 'number' && p) {
+          var targetGap = ev.targetGapPx || 195;
+          if (p.x - mud.x > targetGap) {
+            mud.x = p.x - targetGap;
+          }
+          mud.gapPx = Math.max(0, p.x - mud.x);
+          mud.gapMeters = mud.gapPx / getPixelsPerMeter();
+          mud.warningLevel = 'danger';
+          mud.dangerRatio = clamp(1 - mud.gapPx / 290, 0.72, 0.96);
         }
         if (this.audio && typeof this.audio.playRockHit === 'function') {
           this.audio.playRockHit(false);
@@ -1281,7 +1313,7 @@
   };
 
   // --------------------------------------------------------------------------
-  // 9. 结算与排行榜提交（仅提交本局成绩，绝不回传历史旧榜）
+  // 9. 结算与排行榜提交（统一使用《奶蛙大滑坡》战报与独立榜）
   // --------------------------------------------------------------------------
   SlopeGameController.prototype._triggerGameOver = function () {
     if (this.phase === 'gameover') return;
@@ -1300,14 +1332,12 @@
       : null;
     var biomeName = (biomeInfo && biomeInfo.biome && biomeInfo.biome.name) || '晨光松林';
 
-    // 停止引擎与隆隆声，并强制播一次魔性自嘲大笑（force = true 豁免 15s 冷却）
     if (this.audio) {
       if (typeof this.audio.setAtvEngine === 'function') this.audio.setAtvEngine(false, 0);
       if (typeof this.audio.setMudslideRumble === 'function') this.audio.setMudslideRumble(0);
       if (typeof this.audio.playSpecialLaugh === 'function') this.audio.playSpecialLaugh(true);
     }
 
-    // 更新独立本地纪录 ('naiwa_slope_records_v1')
     var isNewRecord = (finalScore > this.records.bestScore) || (finalDist > this.records.bestDistance);
     if (finalDist > this.records.bestDistance) this.records.bestDistance = finalDist;
     if (finalScore > this.records.bestScore) this.records.bestScore = finalScore;
@@ -1315,7 +1345,8 @@
     saveRecords(this.records);
     this._refreshStartRecords();
 
-    // 提交本局成绩至 PlayroomStore（严禁回传旧纪录）
+    this.lastShareText = this.buildShareText();
+
     if (!this.runSubmitted && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       this.runSubmitted = true;
       var completedGoals = 0;
@@ -1324,6 +1355,7 @@
       }
       var badgeStr = finalDist + 'm · x' + finalMaxMult + ' · ' + biomeName;
       global.PlayroomStore.submitScore(GAME_ID, finalScore, {
+        gameTitle: GAME_TITLE,
         distance: finalDist,
         distanceM: finalDist,
         maxMultiplier: finalMaxMult,
@@ -1335,7 +1367,14 @@
       });
     }
 
-    // 渲染结算弹窗数据
+    if (this.dom.overTitle) {
+      this.dom.overTitle.textContent = isNewRecord
+        ? ('🎉 《' + GAME_TITLE + '》刷新逃亡新纪录！')
+        : ('《' + GAME_TITLE + '》被泥石流埋进土里啦！');
+    }
+    if (this.dom.overSub) {
+      this.dom.overSub.textContent = '《' + GAME_TITLE + '》本局逃出 ' + finalDist + 'm · 后空翻火焰加速度过林间巨石与断崖！';
+    }
     if (this.dom.finalDistanceVal) this.dom.finalDistanceVal.textContent = finalDist + 'm';
     if (this.dom.finalScoreVal) this.dom.finalScoreVal.textContent = String(finalScore);
     if (this.dom.finalMaxMultVal) this.dom.finalMaxMultVal.textContent = 'x' + finalMaxMult;
@@ -1369,11 +1408,10 @@
       this.dom.hudComboWrap.setAttribute('data-tier', String(clamp(mult, 1, 8)));
     }
     if (this.dom.hudFlameTag) {
-      if ((p.flameTier || 0) >= 2 || p.flameActive) this.dom.hudFlameTag.classList.remove('hidden');
+      if ((p.flameTier || 0) >= 1 || p.flameActive) this.dom.hudFlameTag.classList.remove('hidden');
       else this.dom.hudFlameTag.classList.add('hidden');
     }
 
-    // 生态胶囊
     var biomeInfo = this.terrain && typeof this.terrain.getBiome === 'function'
       ? this.terrain.getBiome(distM)
       : null;
@@ -1381,7 +1419,6 @@
       this.dom.hudBiomeName.textContent = (biomeInfo.biome.icon || '🌲') + ' ' + biomeInfo.biome.name;
     }
 
-    // 右上坐骑与叠乘槽
     var cfg = getConfig();
     var mountSpec = (p.mount && cfg.MOUNTS && cfg.MOUNTS[p.mount]) || (cfg.BASE_RIDER || { name: '徒步滑雪', icon: '🏂', maxPassengers: 0 });
     var passengers = Array.isArray(p.passengers) ? p.passengers : [];
@@ -1413,7 +1450,6 @@
       }
     }
 
-    // 左侧泥石流警示条
     if (mud && this.dom.mudslideWarning) {
       var level = mud.warningLevel || 'safe';
       this.dom.mudslideWarning.setAttribute('data-level', level);
@@ -1422,7 +1458,6 @@
       if (this.dom.mudslideDistText) this.dom.mudslideDistText.textContent = Math.max(0, Math.round(mud.gapMeters || 0)) + 'm';
     }
 
-    // 摔倒狂点爬起提示条
     if (this.dom.recoverPrompt) {
       if (this.phase === 'playing' && p.tumbled) {
         this.dom.recoverPrompt.classList.remove('hidden');
@@ -1436,7 +1471,7 @@
   };
 
   // --------------------------------------------------------------------------
-  // 11. 渲染管线（支持动态远景缩放、开局木屋睡醒演出、床板滑行与目标浮标）
+  // 11. 渲染管线（开局木屋/茂密森林/岩石斜坡演示 + 正式滑行渲染）
   // --------------------------------------------------------------------------
   SlopeGameController.prototype._render = function () {
     var ctx = this.ctx;
@@ -1459,7 +1494,6 @@
       return;
     }
 
-    // 正式滑行 / 暂停 / 结算：使用 SlopeRenderer + 动态缩放视角
     var visW = w / zoom;
     var visH = h / zoom;
 
@@ -1484,11 +1518,10 @@
         distanceM: distM,
         mudslideX: mud ? mud.x : null,
         speed: p ? (p.speed || Math.abs(p.vx || 0)) : 320,
-        flameActive: Boolean(p && ((p.flameTier || 0) >= 2 || p.flameActive))
+        flameActive: Boolean(p && ((p.flameTier || 0) >= 1 || p.flameActive))
       });
     }
 
-    // 刚冲出木屋前 2 秒保留起点破碎木屋与脚下黄色床板细节
     if (this.intro.cabinX > this.camera.x - 240) {
       ctx.save();
       ctx.translate(-(this.camera.x - this.camera.shakeX), -(this.camera.y - this.camera.shakeY));
@@ -1506,7 +1539,6 @@
 
     ctx.restore();
 
-    // 屏幕空间：左下紧凑 3 条局内趣味目标浮条（仅滑行中显示，不遮挡视野与 DOM HUD）
     if (this.phase === 'playing') {
       this._drawMissionStrip(ctx, w, h);
     }
@@ -1514,6 +1546,10 @@
     ctx.restore();
   };
 
+  /**
+   * 开局 #startModal 与冲出演出渲染：
+   * 完整展示偏黄森林木屋、周边茂密树木与岩石斜坡、木屋里睡觉的奶蛙以及左侧泥石流预览
+   */
   SlopeGameController.prototype._renderIntroAndStartScene = function (ctx, w, h) {
     var camX = this.camera.x - this.camera.shakeX;
     var camY = this.camera.y - this.camera.shakeY;
@@ -1527,23 +1563,30 @@
         sunColor: '#fff6b3', sunGlow: '#ffe999', mistColor: '#e8f8ec',
         farMountain: '#6fa09c', midHill: '#4c8866', treeFar: '#2e6a4a', treeNear: '#215338',
         groundTop: '#78c264', groundEdge: '#5ca34d', groundSoil: '#6e4c30', groundDeep: '#4a311e',
-        particleColor: '#d9f7b5'
+        rockLight: '#9ca8a4', rockDark: '#5b6764', particleColor: '#d9f7b5'
       };
 
-    // 1) 森林视差背景
+    // 1) 多层森林视差背景
     if (this.renderer && typeof this.renderer.drawBackground === 'function') {
-      this.renderer.drawBackground(ctx, w, h, camX, camY, this.time, tr, pal, this.phase === 'intro' ? 380 : 120);
+      this.renderer.drawBackground(ctx, w, h, camX, camY, this.time, tr, pal, this.phase === 'intro' ? 380 : 120, 0);
     }
 
-    // 2) 世界空间：地表 + 起点黄色木屋 + 睡觉/冲出奶蛙 + 粒子 + 左侧泥石流预览
+    // 2) 世界空间：茂密坡缘松林 -> 分层地表 -> 木屋周边岩石斜坡装饰 -> 偏黄森林木屋 -> 睡觉/冲出奶蛙 -> 泥石流预览
     ctx.save();
     ctx.translate(-camX, -camY);
+
+    if (this.renderer && typeof this.renderer.drawSlopeEdgeForest === 'function') {
+      this.renderer.drawSlopeEdgeForest(ctx, this.terrain, pal, tr, camX - 140, camX + w + 180);
+    }
 
     if (this.renderer && typeof this.renderer.drawTerrain === 'function') {
       this.renderer.drawTerrain(ctx, w, h, camX, camY, this.terrain, pal, tr, this.time);
     }
 
-    // 温暖黄色森林木屋
+    // 开局木屋周边茂密林木与前方岩石斜坡地标预览
+    this._drawStartSceneProps(ctx, pal);
+
+    // 偏黄森林木屋
     this._drawStartCabin(ctx, this.intro.cabinX, this.intro.cabinY, this.intro.cabinSmashed);
 
     // 屋里戴睡帽抱枕呼呼大睡的奶蛙 或 连人带黄色床板大笑冲出的奶蛙
@@ -1560,15 +1603,72 @@
       this.renderer.drawParticles(ctx, this.entities.particles, camX - 120, camX + w + 120);
     }
 
-    // 左侧蠢蠢欲动 / 猛冲撞墙的泥石流
     if (this.mudslide && this.renderer && typeof this.renderer.drawMudslideWave === 'function') {
       this.renderer.drawMudslideWave(ctx, this.mudslide.x, this.terrain, camX, camY, w, h, this.time);
     }
 
     ctx.restore();
 
+    // 3) 前景低矮灌木视差
+    if (this.renderer && typeof this.renderer.drawForegroundForest === 'function') {
+      this.renderer.drawForegroundForest(ctx, w, h, camX, pal, tr, 0);
+    }
+
     if (this.entities && this.entities.floatingTexts && this.renderer && typeof this.renderer.drawFloatingTexts === 'function') {
       this.renderer.drawFloatingTexts(ctx, this.entities.floatingTexts, camX, camY);
+    }
+  };
+
+  SlopeGameController.prototype._drawStartSceneProps = function (ctx, pal) {
+    var ws = global.SlopeWorldSprites;
+    var cabinX = this.intro.cabinX;
+
+    // 木屋左右两侧茂密松树环抱
+    var trees = [
+      { x: cabinX - 145, scale: 1.08, style: 'pine' },
+      { x: cabinX - 102, scale: 0.82, style: 'pine' },
+      { x: cabinX + 115, scale: 0.96, style: 'pine' },
+      { x: cabinX + 178, scale: 1.16, style: 'pine' },
+      { x: cabinX + 355, scale: 1.04, style: 'pine' },
+      { x: cabinX + 440, scale: 0.88, style: 'ancient' }
+    ];
+    for (var i = 0; i < trees.length; i++) {
+      var trItem = trees[i];
+      var ty = (this.terrain && typeof this.terrain.getGroundY === 'function')
+        ? this.terrain.getGroundY(trItem.x)
+        : this.intro.cabinY;
+      if (ws && typeof ws.drawForestTree === 'function') {
+        ws.drawForestTree(ctx, trItem.style, trItem.x, ty + 3, trItem.scale);
+      }
+    }
+
+    // 前方下坡起点处放置青灰苔藓巨石、树桩与偏黄木质警示牌，直观预览森林岩石斜坡氛围
+    var slopeFeatures = [
+      { type: 'yellow_sign', x: cabinX + 148, scale: 0.96 },
+      { type: 'rock',        x: cabinX + 236, scale: 1.08 },
+      { type: 'stump',       x: cabinX + 318, scale: 0.96 },
+      { type: 'rock',        x: cabinX + 412, scale: 1.18 }
+    ];
+    for (var j = 0; j < slopeFeatures.length; j++) {
+      var sf = slopeFeatures[j];
+      var sSample = (this.terrain && typeof this.terrain.sample === 'function')
+        ? this.terrain.sample(sf.x)
+        : { y: this.intro.cabinY + 24, angle: 0.16 };
+      if (ws && typeof ws.drawProp === 'function') {
+        ws.drawProp(ctx, sf.type, sf.x, sSample.y, sf.type === 'yellow_sign' ? sSample.angle * 0.45 : sSample.angle, {
+          scale: sf.scale,
+          variant: j % 2
+        });
+      } else {
+        ctx.save();
+        ctx.translate(sf.x, sSample.y);
+        ctx.rotate(sSample.angle || 0);
+        ctx.fillStyle = (pal && pal.rockLight) || '#8e9ba0';
+        ctx.beginPath();
+        ctx.arc(0, -14, 18 * sf.scale, Math.PI, 0);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   };
 
@@ -1579,7 +1679,6 @@
       return;
     }
 
-    // 安全回退绘制：温暖黄色森林木屋
     ctx.save();
     ctx.translate(x, y);
     if (broken) {
@@ -1604,7 +1703,6 @@
     drawRoundedRectPath(ctx, -82, -92, 164, 92, 12);
     ctx.fill();
 
-    // 屋顶
     ctx.fillStyle = '#b85c28';
     ctx.beginPath();
     ctx.moveTo(-98, -82);
@@ -1614,7 +1712,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // 敞开暖色观景窗（透出屋里呼呼大睡的奶蛙）
     ctx.fillStyle = '#fff3bf';
     drawRoundedRectPath(ctx, -46, -68, 96, 62, 12);
     ctx.fill();
@@ -1622,7 +1719,6 @@
   };
 
   SlopeGameController.prototype._drawSleepingNaiwaAtCabin = function (ctx, x, y) {
-    // 温暖黄色小床板 + 软枕头
     ctx.save();
     ctx.translate(x, y);
 
@@ -1633,7 +1729,6 @@
     drawRoundedRectPath(ctx, -38, -12, 76, 13, 5);
     ctx.fill();
 
-    // 奶油抱枕
     ctx.fillStyle = '#fff9e6';
     ctx.beginPath();
     ctx.ellipse(-20, -16, 15, 9, -0.15, 0, Math.PI * 2);
@@ -1641,7 +1736,6 @@
 
     ctx.restore();
 
-    // 优先调用 SlopeCharSprites.drawPlayer(pose: 'sleep')
     var cs = global.SlopeCharSprites;
     if (cs && typeof cs.drawPlayer === 'function') {
       cs.drawPlayer(ctx, x + 2, y - 10, 0, {
@@ -1650,7 +1744,6 @@
         scale: 1.08
       });
     } else {
-      // 安全占位：戴蓝白小睡帽呼呼大睡的奶蛙
       ctx.save();
       ctx.translate(x + 2, y - 16);
       var breathe = 1 + Math.sin(this.time * 2.6) * 0.04;
@@ -1664,7 +1757,6 @@
       ctx.ellipse(0, -6, 22, 15, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 睡帽
       ctx.fillStyle = '#5c9ce6';
       ctx.beginPath();
       ctx.moveTo(-14, -14);
@@ -1679,7 +1771,6 @@
       ctx.restore();
     }
 
-    // 飘浮 Zzz 睡眠气泡
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1709,7 +1800,6 @@
     ctx.fillStyle = g;
     drawRoundedRectPath(ctx, -34, -7, 68, 10, 4);
     ctx.fill();
-    // 翘起床板前端
     ctx.fillStyle = '#fff3bf';
     ctx.beginPath();
     ctx.moveTo(28, -7);
@@ -1772,6 +1862,7 @@
 
   global.SlopeGame = {
     GAME_ID: GAME_ID,
+    GAME_TITLE: GAME_TITLE,
     STORAGE_KEY: STORAGE_KEY,
     Controller: SlopeGameController,
     instance: instance,
@@ -1780,14 +1871,19 @@
     resumeGame: function () { return instance.resumeGame(); },
     toggleMute: function () { return instance.toggleMute(); },
     openLeaderboard: function () { return instance.openLeaderboard(); },
+    buildShareText: function () { return instance.buildShareText(); },
+    copyShareReport: function () { return instance.copyShareReport(); },
     getState: function () {
       return {
+        gameId: GAME_ID,
+        gameTitle: GAME_TITLE,
         phase: instance.phase,
         score: instance.score,
         distanceM: instance.player ? Math.floor(instance.player.distanceM || 0) : 0,
         multiplier: instance.getEffectiveMultiplier(),
         missions: instance.missions.slice(),
-        records: loadRecords()
+        records: loadRecords(),
+        shareText: instance.lastShareText || instance.buildShareText()
       };
     }
   };

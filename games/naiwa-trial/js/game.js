@@ -693,6 +693,9 @@
     }
 
     if (global.NaiwaEnemies) {
+      if (typeof global.NaiwaEnemies.resetAllNaishuRageStates === "function") {
+        global.NaiwaEnemies.resetAllNaishuRageStates();
+      }
       global.NaiwaEnemies.reset({
         onAlert: showAlert,
         onScreenShake: addScreenShake,
