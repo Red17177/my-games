@@ -289,6 +289,8 @@
       y: startY,
       vx: 0,
       vy: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
       radius: pCfg.radius || 15,
       facing: 1,
       aimAngle: 0,
@@ -1521,6 +1523,42 @@
     return best;
   }
 
+  function isSheepEnemy(enemy) {
+    if (!enemy) return false;
+    return enemy.id === 'sheep' ||
+      enemy.typeId === 'sheep' ||
+      enemy.kind === 'sheep' ||
+      (enemy.cfg && enemy.cfg.id === 'sheep');
+  }
+
+  function isSheepHornShieldFrontHit(enemy, srcX, srcY) {
+    if (!isSheepEnemy(enemy)) return false;
+    if (!((enemy.hornShieldTimer || 0) > 0)) return false;
+    var ax = srcX != null ? srcX : (player ? player.x : enemy.x);
+    var ay = srcY != null ? srcY : (player ? player.y : enemy.y);
+    var atkAngle = Math.atan2(ay - enemy.y, ax - enemy.x);
+    var diff = Math.abs(Math.atan2(
+      Math.sin(atkAngle - (enemy.shieldAngle || 0)),
+      Math.cos(atkAngle - (enemy.shieldAngle || 0))
+    ));
+    return diff <= 1.047;
+  }
+
+  function triggerSheepAbsorbFeedback(enemy, srcX, srcY, W) {
+    if (!enemy) return;
+    enemy.sheepAbsorbFlashTimer = 0.24;
+    if (!W) return;
+    var ax = srcX != null ? srcX : enemy.x;
+    var ay = srcY != null ? srcY : enemy.y;
+    var impAng = Math.atan2(ay - enemy.y, ax - enemy.x);
+    var rad = enemy.radius || 34;
+    var impX = enemy.x + Math.cos(impAng) * rad;
+    var impY = enemy.y + Math.sin(impAng) * rad;
+    if (W.spawnBurst) W.spawnBurst(impX, impY, 6, '#BAE6FD', 165, 'dot');
+    if (W.spawnRing) W.spawnRing(impX, impY, 26, '#E0F2FE', 2.5, 0.20);
+    if (W.spawnFloatingText) W.spawnFloatingText(impX, impY - 12, '🛡️吸收', '#E0F2FE', false);
+  }
+
   function estimateMitigatedDamage(target, baseDmg, srcX, srcY) {
     if (!target) return baseDmg;
     var est = baseDmg;
@@ -1543,7 +1581,11 @@
       (target.bossCategory === 'final' && (target.state === 'palm_dash' || target.state === 'belly_bounce' || target.trueHorseDash))
     );
     if (isDashMitigated) {
-      var dashRed = typeof target.dashDamageReduce === 'number' ? target.dashDamageReduce : 0.60;
+      var dashRed = typeof target.sprintDamageReduction === 'number'
+        ? target.sprintDamageReduction
+        : (typeof target.dashDamageReduce === 'number'
+          ? target.dashDamageReduce
+          : ((target.cfg && typeof target.cfg.sprintDamageReduction === 'number') ? target.cfg.sprintDamageReduction : 0.90));
       est = Math.max(1, Math.round(est * (1 - dashRed)));
     }
     return est;
@@ -2262,6 +2304,10 @@
         var sdx = sen.x - orb.x;
         var sdy = sen.y - orb.y;
         if (sdx * sdx + sdy * sdy <= srr * srr) {
+          var orbDistToEnemy = Math.hypot(orb.x - sen.x, orb.y - sen.y);
+          var orbSrcX = orbDistToEnemy > 4 ? orb.x : (orb.x - orb.vx * dt);
+          var orbSrcY = orbDistToEnemy > 4 ? orb.y : (orb.y - orb.vy * dt);
+          var orbAbsorbedBySheep = isSheepHornShieldFrontHit(sen, orbSrcX, orbSrcY);
           orb.hitCd[sen.uid] = 0.24;
           orb.squashTimer = 0.20;
           orb.squashAngle = Math.atan2(orb.vy, orb.vx);
@@ -2269,9 +2315,16 @@
             color: '#FDE68A',
             slow: orb.slow,
             knockback: sen.isBoss ? 4 : 22,
-            originX: orb.x,
-            originY: orb.y
+            originX: orbSrcX,
+            originY: orbSrcY
           }, callbacks);
+          if (orbAbsorbedBySheep) {
+            triggerSheepAbsorbFeedback(sen, orbSrcX, orbSrcY, W);
+            orb.dead = true;
+            orb.life = 0;
+            skillState.sonicOrbs.splice(si, 1);
+            break;
+          }
         }
       }
     }
@@ -2445,15 +2498,27 @@
           var bdx2 = ben2.x - pr.x;
           var bdy2 = ben2.y - pr.y;
           if (bdx2 * bdx2 + bdy2 * bdy2 <= brr2 * brr2) {
+            var boomDistToEnemy = Math.hypot(pr.x - ben2.x, pr.y - ben2.y);
+            var boomSrcX = boomDistToEnemy > 4 ? pr.x : (pr.x - pr.vx * dt);
+            var boomSrcY = boomDistToEnemy > 4 ? pr.y : (pr.y - pr.vy * dt);
+            var boomIsSheep = isSheepEnemy(ben2);
+            var boomAbsorbedBySheep = isSheepHornShieldFrontHit(ben2, boomSrcX, boomSrcY);
             pr.hitMap[ben2.uid] = true;
             pr.squashTimer = 0.22;
-            if (W) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
+            if (W && !boomAbsorbedBySheep) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
             dealDamage(ben2, pr.damage, {
               color: '#FEF9C3',
               knockback: ben2.isBoss ? 6 : 26,
-              originX: player.x,
-              originY: player.y
+              originX: boomIsSheep ? boomSrcX : player.x,
+              originY: boomIsSheep ? boomSrcY : player.y
             }, callbacks);
+            if (boomAbsorbedBySheep) {
+              triggerSheepAbsorbFeedback(ben2, boomSrcX, boomSrcY, W);
+              pr.dead = true;
+              pr.life = 0;
+              skillState.projectiles.splice(pi, 1);
+              break;
+            }
           }
         }
       }

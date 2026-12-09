@@ -949,12 +949,42 @@
     var cfg = getCfg();
     var E = global.NaiwaEnemies;
     var isNaichong = !!(E && typeof E.isNaichongActive === 'function' && E.isNaichongActive());
-    var ncCandy = cfg.NAICHONG && cfg.NAICHONG.candy;
-    var fbCandy = cfg.FINAL_BOSS && cfg.FINAL_BOSS.candy;
-    var src = (isNaichong && ncCandy) ? ncCandy : (fbCandy || {});
+    var ncObj = (isNaichong && E && typeof E.getNaichong === 'function') ? E.getNaichong() : null;
+    var isNaichongPhase2 = !!(isNaichong && ncObj && (ncObj.phase || 1) >= 2);
+    var isTrueBattle = !!(E && typeof E.isTrueBattleActive === 'function' && E.isTrueBattleActive());
+    var fb = (!isNaichong && E && typeof E.getFinalBoss === 'function') ? E.getFinalBoss() : null;
+    var isPhase3 = !isNaichong && (isTrueBattle || !!(fb && !fb.dead && ((fb.phase || 1) >= 3 || fb.trueForm)));
+
+    var ncCandy = (cfg.NAICHONG && cfg.NAICHONG.candy) || {};
+    var fbCandy = (cfg.FINAL_BOSS && cfg.FINAL_BOSS.candy) || {};
+    var src = isNaichong ? ncCandy : fbCandy;
+
+    var interval;
+    var maxActive;
+    var maxTotalActive;
+    if (isNaichong) {
+      if (isNaichongPhase2) {
+        interval = ncCandy.phase2Interval != null ? ncCandy.phase2Interval : 4.2;
+        maxActive = ncCandy.phase2MaxActive != null ? ncCandy.phase2MaxActive : 5;
+      } else {
+        interval = ncCandy.interval != null ? ncCandy.interval : 4.8;
+        maxActive = ncCandy.maxActive != null ? ncCandy.maxActive : 4;
+      }
+      maxTotalActive = ncCandy.maxTotalActive != null ? ncCandy.maxTotalActive : 7;
+    } else if (isPhase3) {
+      interval = fbCandy.trueBattleInterval != null ? fbCandy.trueBattleInterval : 5.2;
+      maxActive = fbCandy.trueBattleMaxActive != null ? fbCandy.trueBattleMaxActive : 4;
+      maxTotalActive = fbCandy.maxTotalActive != null ? fbCandy.maxTotalActive : 6;
+    } else {
+      interval = fbCandy.interval != null ? fbCandy.interval : 6.5;
+      maxActive = fbCandy.maxActive != null ? fbCandy.maxActive : 3;
+      maxTotalActive = fbCandy.maxTotalActive != null ? fbCandy.maxTotalActive : 6;
+    }
+
     return {
-      interval: src.interval != null ? src.interval : 7.5,
-      maxActive: src.maxActive != null ? src.maxActive : 2,
+      interval: interval,
+      maxActive: maxActive,
+      maxTotalActive: maxTotalActive,
       minDist: src.minDist != null ? src.minDist : 150,
       maxDist: src.maxDist != null ? src.maxDist : 370,
       instantHeal: src.instantHeal != null ? src.instantHeal : 0.30,
@@ -1036,12 +1066,14 @@
     var o = opts || {};
     var cCfg = getMilkCandyCfg();
     var isTimed = o.isTimed !== false;
-    var maxTimed = o.maxActive != null ? o.maxActive : (cCfg.maxActive || 2);
+    var maxTimed = o.maxActive != null ? o.maxActive : (cCfg.maxActive || 3);
+    var maxTotal = o.maxTotalActive != null ? o.maxTotalActive : (cCfg.maxTotalActive || 6);
 
     if (isTimed && countTimedMilkCandies() >= maxTimed) {
       evictFarthestOrOldestTimedCandy(player, true);
-    } else if (!isTimed && milkCandies.length >= 6) {
-      evictFarthestOrOldestTimedCandy(player, false);
+    }
+    if (milkCandies.length >= maxTotal) {
+      evictFarthestOrOldestTimedCandy(player, isTimed);
     }
 
     var minD = o.minDist != null ? o.minDist : (cCfg.minDist || 150);
@@ -1075,8 +1107,13 @@
     var x = clamp(Number(xOrPlayer) || worldWidth * 0.5, 48, worldWidth - 48);
     var y = clamp(Number(yOrOpts) || worldHeight * 0.5, 48, worldHeight - 48);
     var o = extraOpts || {};
-    if (milkCandies.length >= 6) {
-      milkCandies.shift();
+    var cCfg = getMilkCandyCfg();
+    var maxTotal = o.maxTotalActive != null ? o.maxTotalActive : (cCfg.maxTotalActive || 6);
+    if (milkCandies.length >= maxTotal) {
+      var curP = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
+      if (!evictFarthestOrOldestTimedCandy(curP, true)) {
+        milkCandies.shift();
+      }
     }
     var candy = {
       id: nextCandySeq++,
@@ -1150,13 +1187,18 @@
         wasLateCandyStage = true;
         lateMilkCandyTimer = Math.min(lateMilkCandyTimer, 1.5);
       }
+      var targetLateInterval = cCfg.interval || 6.5;
+      if (lateMilkCandyTimer > targetLateInterval) {
+        lateMilkCandyTimer = targetLateInterval;
+      }
       lateMilkCandyTimer -= dt;
       if (lateMilkCandyTimer <= 0) {
-        lateMilkCandyTimer = cCfg.interval || 7.5;
+        lateMilkCandyTimer = targetLateInterval;
         spawnMilkCandyNearPlayer(player, {
           isTimed: true,
           isEarly: false,
-          maxActive: cCfg.maxActive || 2,
+          maxActive: cCfg.maxActive || 3,
+          maxTotalActive: cCfg.maxTotalActive || 6,
           minDist: cCfg.minDist || 150,
           maxDist: cCfg.maxDist || 370
         });

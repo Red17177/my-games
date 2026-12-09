@@ -12,6 +12,25 @@
       coverEmoji: '🎯'
     },
     {
+      id: 'naiwa-trial',
+      title: '奶蛙的试炼',
+      description: '5 分钟高密度奶黄割草生存试炼！单挑接力登场的 12 生肖 Boss 与 5 大彩蛋圣物，决战半血解锁怒气条触发「疯狂大笑」连放全生肖绝技的终极大笑奶蛙！',
+      tags: ['5分钟割草', 'Roguelike', '触屏适配'],
+      path: './games/naiwa-trial/index.html',
+      coverImage: './games/naiwa-trial/cover.svg',
+      coverEmoji: '🐸'
+    },
+    {
+      id: 'naiwa-trial-nightmare',
+      title: '奶蛙的试炼：噩梦难度',
+      description: '选择初始武器，在暗紫雷暴中迎战奶黄军团，挺过奶虫的深渊蜕变。',
+      tags: ['割草生存', '噩梦难度', '触屏适配'],
+      path: './games/naiwa-trial-nightmare/index.html',
+      coverImage: './games/naiwa-trial-nightmare/assets/nightmare-poster.png',
+      coverFallback: './games/naiwa-trial-nightmare/cover.svg',
+      coverEmoji: '☠️'
+    },
+    {
       id: 'naiwa-mario',
       title: '超级奶蛙大冒险',
       description: '操控大笑奶蛙横版闯关！用斜上方冲撞、肚皮千斤坠（2.2秒冷却）、奶瓶护盾与气泡二段跳突破从阳光草地到终极城堡的 7 大主题关卡。',
@@ -28,15 +47,6 @@
       path: './games/naigua-run/index.html',
       coverImage: './games/naigua-run/cover.svg',
       coverEmoji: '🧋'
-    },
-    {
-      id: 'naiwa-trial',
-      title: '奶蛙的试炼',
-      description: '5 分钟高密度奶黄割草生存试炼！单挑接力登场的 12 生肖 Boss 与 5 大彩蛋圣物，决战半血解锁怒气条触发「疯狂大笑」连放全生肖绝技的终极大笑奶蛙！',
-      tags: ['5分钟割草', 'Roguelike', '触屏适配'],
-      path: './games/naiwa-trial/index.html',
-      coverImage: './games/naiwa-trial/cover.svg',
-      coverEmoji: '🐸'
     },
     {
       id: 'laughing-naiwa',
@@ -155,16 +165,6 @@
       path: './games/naiwa-quest/index.html',
       coverImage: './games/naiwa-quest/cover.svg',
       coverEmoji: '🔥'
-    },
-    {
-      id: 'naiwa-trial-nightmare',
-      title: '奶蛙的试炼：噩梦难度',
-      description: '选择初始武器，在暗紫雷暴中迎战奶黄军团，挺过奶虫的深渊蜕变。',
-      tags: ['割草生存', '噩梦难度', '触屏适配'],
-      path: './games/naiwa-trial-nightmare/index.html',
-      coverImage: './games/naiwa-trial-nightmare/assets/nightmare-poster.png',
-      coverFallback: './games/naiwa-trial-nightmare/cover.svg',
-      coverEmoji: '☠️'
     }
   ];
 })();

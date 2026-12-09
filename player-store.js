@@ -30,48 +30,23 @@
 
   var LEADERBOARD_GAMES = [
     {
-      id: 'laughing-naiwa',
-      title: '会大笑的奶蛙',
-      boardTitle: '魔性爆笑综合榜 · TOP 10',
-      metricLabel: '综合评分',
+      id: 'tank-trouble',
+      title: '坦克动荡（Tank Trouble）',
+      boardTitle: '迷宫战绩与 Boss 速通榜 · TOP 10',
+      metricLabel: '战绩评分',
       unit: '分',
-      coverImage: './games/laughing-naiwa/cover.svg',
-      playPath: './games/laughing-naiwa/index.html',
+      coverImage: './games/tank-trouble/cover.svg',
+      playPath: './games/tank-trouble/index.html',
       enabled: true,
-      description: '记录互动爆笑最高分贝、持续狂笑时长与综合爆笑评分。',
+      description: '统计经典模式胜场/连胜与合作打 Boss 通关用时、输出伤害。',
       columns: [
-        { label: '最高分贝', render: function (e) { var d = safeNum(e.meta && e.meta.maxDb, 0); return d > 0 ? (d + ' dB') : '--'; } },
-        { label: '狂笑时长', render: function (e) { var t = safeNum(e.meta && e.meta.laughSec, 0); return t > 0 ? (t.toFixed(1) + 's') : '--'; } }
-      ]
-    },
-    {
-      id: 'naigua-run',
-      title: '奶蛙快跑（Naigua Run!）',
-      boardTitle: '最远奔跑距离榜 · TOP 10',
-      metricLabel: '最远距离',
-      unit: 'm',
-      coverImage: './games/naigua-run/cover.svg',
-      playPath: './games/naigua-run/index.html',
-      enabled: true,
-      description: '统计前 10 次最远奔跑纪录，附最高奶蛙阵容数与珍珠收集数。',
-      columns: [
-        { label: '最高奶蛙数', render: function (e) { return Math.max(1, Math.floor(safeNum(e.maxSwarm || (e.meta && e.meta.maxSwarm), 1))) + ' 只'; } },
-        { label: '收集珍珠', render: function (e) { return Math.max(0, Math.floor(safeNum(e.pearls || (e.meta && e.meta.pearls), 0))) + ' 颗'; } }
-      ]
-    },
-    {
-      id: 'naiwa-mario',
-      title: '超级奶蛙大冒险',
-      boardTitle: '闯关综合得分榜 · TOP 10',
-      metricLabel: '总得分',
-      unit: '分',
-      coverImage: './games/naiwa-mario/cover.svg',
-      playPath: './games/naiwa-mario/index.html',
-      enabled: true,
-      description: '统计 7 大主题关卡最高闯关总分、到达进度与用时。',
-      columns: [
-        { label: '通关进度', render: function (e) { return safeStr(e.meta && e.meta.stage, '1-1 阳光草地'); } },
-        { label: '挑战用时', render: function (e) { return formatDuration(e.meta && e.meta.clearTime); } }
+        { label: '模式/连胜', render: function (e) { return safeStr(e.meta && e.meta.modeLabel, '经典竞技'); } },
+        { label: '输出/用时', render: function (e) {
+          var dmg = safeNum(e.meta && e.meta.damage, 0);
+          var t = safeNum(e.meta && e.meta.clearTime, 0);
+          if (dmg > 0) return dmg + ' DMG' + (t > 0 ? (' / ' + formatDuration(t)) : '');
+          return t > 0 ? formatDuration(t) : ((safeNum(e.meta && e.meta.wins, 0) || 1) + ' 胜');
+        } }
       ]
     },
     {
@@ -120,23 +95,48 @@
       ]
     },
     {
-      id: 'tank-trouble',
-      title: '坦克动荡（Tank Trouble）',
-      boardTitle: '迷宫战绩与 Boss 速通榜 · TOP 10',
-      metricLabel: '战绩评分',
+      id: 'naiwa-mario',
+      title: '超级奶蛙大冒险',
+      boardTitle: '闯关综合得分榜 · TOP 10',
+      metricLabel: '总得分',
       unit: '分',
-      coverImage: './games/tank-trouble/cover.svg',
-      playPath: './games/tank-trouble/index.html',
+      coverImage: './games/naiwa-mario/cover.svg',
+      playPath: './games/naiwa-mario/index.html',
       enabled: true,
-      description: '统计经典模式胜场/连胜与合作打 Boss 通关用时、输出伤害。',
+      description: '统计 7 大主题关卡最高闯关总分、到达进度与用时。',
       columns: [
-        { label: '模式/连胜', render: function (e) { return safeStr(e.meta && e.meta.modeLabel, '经典竞技'); } },
-        { label: '输出/用时', render: function (e) {
-          var dmg = safeNum(e.meta && e.meta.damage, 0);
-          var t = safeNum(e.meta && e.meta.clearTime, 0);
-          if (dmg > 0) return dmg + ' DMG' + (t > 0 ? (' / ' + formatDuration(t)) : '');
-          return t > 0 ? formatDuration(t) : ((safeNum(e.meta && e.meta.wins, 0) || 1) + ' 胜');
-        } }
+        { label: '通关进度', render: function (e) { return safeStr(e.meta && e.meta.stage, '1-1 阳光草地'); } },
+        { label: '挑战用时', render: function (e) { return formatDuration(e.meta && e.meta.clearTime); } }
+      ]
+    },
+    {
+      id: 'naigua-run',
+      title: '奶蛙快跑（Naigua Run!）',
+      boardTitle: '最远奔跑距离榜 · TOP 10',
+      metricLabel: '最远距离',
+      unit: 'm',
+      coverImage: './games/naigua-run/cover.svg',
+      playPath: './games/naigua-run/index.html',
+      enabled: true,
+      description: '统计前 10 次最远奔跑纪录，附最高奶蛙阵容数与珍珠收集数。',
+      columns: [
+        { label: '最高奶蛙数', render: function (e) { return Math.max(1, Math.floor(safeNum(e.maxSwarm || (e.meta && e.meta.maxSwarm), 1))) + ' 只'; } },
+        { label: '收集珍珠', render: function (e) { return Math.max(0, Math.floor(safeNum(e.pearls || (e.meta && e.meta.pearls), 0))) + ' 颗'; } }
+      ]
+    },
+    {
+      id: 'laughing-naiwa',
+      title: '会大笑的奶蛙',
+      boardTitle: '魔性爆笑综合榜 · TOP 10',
+      metricLabel: '综合评分',
+      unit: '分',
+      coverImage: './games/laughing-naiwa/cover.svg',
+      playPath: './games/laughing-naiwa/index.html',
+      enabled: true,
+      description: '记录互动爆笑最高分贝、持续狂笑时长与综合爆笑评分。',
+      columns: [
+        { label: '最高分贝', render: function (e) { var d = safeNum(e.meta && e.meta.maxDb, 0); return d > 0 ? (d + ' dB') : '--'; } },
+        { label: '狂笑时长', render: function (e) { var t = safeNum(e.meta && e.meta.laughSec, 0); return t > 0 ? (t.toFixed(1) + 's') : '--'; } }
       ]
     },
     {

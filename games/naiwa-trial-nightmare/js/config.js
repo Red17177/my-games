@@ -603,13 +603,13 @@
       speed: 116,
       damage: 16,
       attackType: 'charge',
-      attackCooldown: 3.9,
+      attackCooldown: 1.95, // 噩梦版 -50% 高频连撞压迫
       chargeSpeed: 375,
       chargeWindup: 0.85,
       chargeDuration: 0.72,
       rewardGoldOrbs: 2,
       rewardPurpleOrbs: 3,
-      alertSub: '首位生肖「奶牛」登场！血量厚实，蓄力直线冲锋横向闪避即可化解！'
+      alertSub: '首位生肖「奶牛」登场！血量厚实，高频蓄力直线冲锋横向闪避即可化解！'
     },
     {
       id: 'snake',
@@ -623,14 +623,14 @@
       speed: 130,
       damage: 18,
       attackType: 'venom_spray',
-      attackCooldown: 3.4,
+      attackCooldown: 2.38, // 噩梦版 -30%
       projectileCount: 3,
       projectileSpeed: 280,
       acidPoolDuration: 4.5,
       venomRange: 520,
       rewardGoldOrbs: 2,
       rewardPurpleOrbs: 4,
-      alertSub: '「奶蛇」出洞！喷吐 3 道腐蚀毒弹，注意拉开走位！'
+      alertSub: '「奶蛇」出洞！高频喷吐腐蚀毒弹，注意拉开走位！'
     },
     {
       id: 'tiger',
@@ -644,12 +644,14 @@
       speed: 144,
       damage: 25,
       attackType: 'leap_slam',
-      attackCooldown: 3.3,
+      attackCooldown: 2.31, // 噩梦版 -30%
       leapRadius: 104,
       leapWindup: 0.80,
+      leapChainCount: 1,    // 噩梦版连续二段跳扑杀
+      leapChainDelay: 0.22,
       rewardGoldOrbs: 2,
       rewardPurpleOrbs: 5,
-      alertSub: '额头带王字的「奶虎」扑猎而来，看准红圈躲开飞扑落地！'
+      alertSub: '额头带王字的「奶虎」连续二段飞扑来袭，看准红圈躲开双段落地与王字波！'
     },
     {
       id: 'rabbit',
@@ -663,14 +665,16 @@
       speed: 158,
       damage: 26,
       attackType: 'hop_volley',
-      attackCooldown: 2.8,
+      attackCooldown: 0.45, // 噩梦版极短 CD（0.35s ~ 0.55s 近乎不间断连跳）
+      attackCooldownMin: 0.35,
+      attackCooldownMax: 0.55,
       leapRadius: 76,
       leapWindup: 0.32,
       projectileCount: 4,
       projectileSpeed: 305,
       rewardGoldOrbs: 3,
       rewardPurpleOrbs: 5,
-      alertSub: '「奶兔」轻快弹跳并散射 4 向能量弹，轻松穿隙反打！'
+      alertSub: '「奶兔」高频连续弹跳并持续砸落减速波与能量弹，注意节奏反打！'
     },
     {
       id: 'rooster',
@@ -724,16 +728,19 @@
       neverDespawn: true,
       radius: 32,
       hp: 29000,
-      speed: 170,
+      speed: 82,            // 噩梦版降至原移速约 48%，躲在后排拉扯产屎
       damage: 36,
       attackType: 'charge',
       attackCooldown: 2.8,
       chargeSpeed: 445,
       chargeWindup: 0.70,
       chargeDuration: 0.68,
+      keepDistMin: 320,     // 距离主角 < 320px 时缓慢后撤保持距离
+      poopIntervalMin: 1.9, // 噩梦版产小奶屎间隔缩短 ~24%
+      poopIntervalMax: 2.6,
       rewardGoldOrbs: 5,
       rewardPurpleOrbs: 8,
-      alertSub: '狂猎「奶狗」加速追击，看清冲刺轨迹侧身闪避！'
+      alertSub: '狡猾「奶狗」游走后排持续产屎强化奶屎，看清冲刺轨迹伺机击破！'
     },
     {
       id: 'sheep',
@@ -748,13 +755,16 @@
       speed: 146,
       damage: 38,
       attackType: 'shock_ring',
-      attackCooldown: 3.1,
+      attackCooldown: 1.70,          // 噩梦版震波 CD -45%
+      hornShieldInitialCooldown: 2.2,// 噩梦版角盾初始冷却 -45% (原 4.0)
+      hornShieldCooldown: 3.3,       // 噩梦版角盾周期冷却 -45% (原 6.0)
+      hornShieldDuration: 2.5,
       shieldReduction: 0.92,
       shieldTurnRate: 0.21,
       ringRadius: 175,
       rewardGoldOrbs: 5,
       rewardPurpleOrbs: 8,
-      alertSub: '重装「奶羊」携厚重体魄压阵，释放轻伤震荡奶波！'
+      alertSub: '重装「奶羊」高频展开正面角盾壁垒并释放震荡奶波！'
     },
     {
       id: 'rat',
@@ -793,15 +803,15 @@
       speed: 142,
       damage: 44,
       attackType: 'roll_crush',
-      attackCooldown: 2.9,
-      fartRadius: 63,
+      attackCooldown: 1.88, // 噩梦版冲撞滚动 CD -35%
+      fartRadius: 140,      // 噩梦版猪屁云精准作用半径 140px（不再叠乘 skillRange）
       fartLife: 9.2,
       chargeSpeed: 425,
       chargeWindup: 0.72,
       chargeDuration: 0.88,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 10,
-      alertSub: '铁甲「奶猪」狂暴翻滚碾压，拉开身位持续输出！'
+      alertSub: '铁甲「奶猪」高频翻滚碾压并弥漫巨型毒屁云，拉开身位持续输出！'
     },
     {
       id: 'horse',
@@ -822,10 +832,12 @@
       sprintBoostDuration: 2.5,
       sprintBoostBonus: 2.05,       // 蓄力后加速冲刺移速再提升约 +20%
       sprintSpeedCap: 3.60,         // 加速冲刺综合移速上限（匹配提速）
-      sprintDamageReduction: 0.60,  // 加速冲刺期间减伤 60%（大笑奶蛙马技同步复用）
+      sprintDamageReduction: 0.90,  // 噩梦版加速冲刺期间减伤增强至 90%（大笑奶蛙马技同步复用）
+      sprintKnockbackSpeed: 680,    // 冲刺撞击主角击飞速度
+      sprintKnockbackCooldown: 0.6, // 击退内置冷却防连撞上天
       rewardGoldOrbs: 7,
       rewardPurpleOrbs: 11,
-      alertSub: '「奶马」顺势追击会持续加速，原地蓄力后将爆发极速冲刺追击并获得高额减伤！'
+      alertSub: '「奶马」原地蓄力后爆发极速冲刺，期间获得 90% 减伤且撞到主角会狠狠撞飞！'
     },
     {
       id: 'dragon',
@@ -1041,15 +1053,24 @@
         playerCurrentHpPct: 0.50       // 伤害等于主角当时血量的 50%
       },
       fusion: {
-        distanceTiles: 2,              // 双蛋距离 <= 2 个草方格融合
+        distanceTiles: 2,              // 融合触发距离 <= 2 个草方格
         distancePx: 240,               // 2 × WORLD.tileSize (120) = 240px
+        fusionCooldown: 0.7,           // 二蛋成型后 0.7s 冷却，再允许二蛋+二蛋合体成四蛋
         hpMult: 2.0,                   // 奶虫召唤的合体奶蛋额外血量倍率
-        scaleMult: 1.50,               // 融合一阶段体型为单蛋基准的 1.50 倍
-        phase2Scale: 1.72,             // 融合二阶段为单蛋基准的 1.72 倍
-        phase3Scale: 1.95,             // 融合三阶段为单蛋基准的 1.95 倍
+        scaleMult: 1.50,               // 二蛋融合一阶段体型为单蛋基准的 1.50 倍
+        phase2Scale: 1.72,             // 二蛋融合二阶段为单蛋基准的 1.72 倍
+        phase3Scale: 1.95,             // 二蛋融合三阶段为单蛋基准的 1.95 倍
+        tier4ScaleMult: 2.00,          // 四蛋融合一阶段基准半径精确为单蛋的 2.00 倍
+        tier4Phase2Scale: 2.18,        // 四蛋融合二阶段为单蛋基准的 2.18 倍
+        tier4Phase3Scale: 2.35,        // 四蛋融合三阶段为单蛋基准的 2.35 倍
+        tier4MaxHpMult: 7.0,           // 四蛋融合最大生命上限（3只2x遗蛋+1只1x常规蛋=7x，确保血量绝不缩水）
+        tier4BullRollCooldown: 0.28,   // 四蛋融合三阶段奶蛋冲击极短瞄准间隔（防死循环）
         inheritFastestAwakening: true, // 继承最快觉醒进度
-        deathBlastRadius: 520,         // 死亡瞬间爆炸半径翻倍至 520px
-        deathBlastPlayerCurrentHpPct: 0.80 // 伤害等于主角当时血量的 80%
+        deathBlastRadius: 520,         // 二蛋死亡瞬间爆炸半径翻倍至 520px (2.0× 单蛋)
+        deathBlastPlayerCurrentHpPct: 0.80, // 二蛋死亡爆炸伤害等于主角当时血量的 80%
+        tier4DeathBlastMult: 2.4,      // 四蛋死亡爆炸半径扩大至单蛋爆炸半径的 2.4 倍
+        tier4DeathBlastRadius: 624,    // 260 * 2.4 = 624px（随 NIGHTMARE.skillRange 缩放）
+        tier4DeathBlastPlayerCurrentHpPct: 0.85 // 四蛋死亡爆炸伤害等于主角当时血量的 85%
       }
     },
     {
@@ -1083,6 +1104,12 @@
       absorbMaxHpGain: 2350,   // 每吸收 1 坨小奶屎增加的最大生命（由 1705 上调至 2350）
       absorbHealAmount: 4650,  // 单次吸收回血同步小幅上调（原 3875 -> 4650）
       absorbDamageGrowthPct: 0.012,
+      purpleAwakenCount: 15,
+      purpleMaxHpMult: 1.5,
+      purpleDamageMult: 1.20,
+      purpleSpeedMult: 1.12,
+      purpleStinkGrowInterval: 30.0,
+      purpleStinkGrowStep: 32,
       acidPoolDuration: 5.5,
       medkitDrops: 3,
       freeUpgradeChoices: 1,
@@ -1130,6 +1157,16 @@
       reflectTelegraph: 0.6,
       reflectDuration: 3.0,
       reflect: { pctMaxHp: 0.14, minDmg: 30, maxDmg: 55, icd: 0.35, pierceDrRatio: 0.50 },
+      phase2: {
+        hpThreshold: 0.50,
+        aggroTimeThreshold: 30.0,
+        healMaxHpPct: 0.25,
+        reflectCooldown: 5.2,
+        reflectAuraRadius: 280,
+        selfSpeedBonus: 0.28,
+        auraSpeedBonus: 0.15,
+        auraBuffRefresh: 0.22
+      },
       medkitDrops: 3,
       bonusGoldChest: 1,
       freeUpgradeChoices: 1,
@@ -1276,7 +1313,7 @@
     rearZodiacInterval: 0.35,
     horseDashSpeed: 612,       // 一/二阶段复刻奶马加速冲刺移速（原 510 提升 +20%）
     trueHorseDashSpeed: 732,   // 三阶段复刻奶马加速冲刺移速（原 610 提升 +20%）
-    sprintDamageReduction: 0.60, // 大笑奶蛙释放马技能加速冲刺期间同步减伤 60%
+    sprintDamageReduction: 0.90, // 噩梦版大笑奶蛙释放马技能加速冲刺期间同步减伤 90%
     phase1: {
       badge: '一阶段 · 十二生肖合击',
       forcePhase2Time: 50.0,
@@ -1404,8 +1441,11 @@
       laughBarrageCooldown: 3.4
     },
     candy: {
-      interval: 7.5,
-      maxActive: 2,
+      interval: 6.5,
+      maxActive: 3,
+      trueBattleInterval: 5.2,
+      trueBattleMaxActive: 4,
+      maxTotalActive: 6,
       minDist: 150,
       maxDist: 370,
       instantHeal: 0.30,
@@ -1773,8 +1813,11 @@
 
     // 奶虫战持续补给配置（奶糖 + 急救血包）
     candy: {
-      interval: 7.0,
-      maxActive: 2,
+      interval: 4.8,
+      maxActive: 4,
+      phase2Interval: 4.2,
+      phase2MaxActive: 5,
+      maxTotalActive: 7,
       minDist: 160,
       maxDist: 380,
       instantHeal: 0.30,
@@ -2192,7 +2235,7 @@
     scaleBossFields(boss, NIGHTMARE.skillRange, ['stinkRadius']);
     if (boss.aromaAura) scaleBossFields(boss.aromaAura, NIGHTMARE.skillRange, ['radius']);
     if (boss.deathBlast) scaleBossFields(boss.deathBlast, NIGHTMARE.skillRange, ['radius']);
-    if (boss.fusion) scaleBossFields(boss.fusion, NIGHTMARE.skillRange, ['deathBlastRadius']);
+    if (boss.fusion) scaleBossFields(boss.fusion, NIGHTMARE.skillRange, ['deathBlastRadius', 'tier4DeathBlastRadius']);
   });
   [MID_BOSS_NAIGE.phase1, MID_BOSS_NAIGE.phase2, FINAL_BOSS.phase1, FINAL_BOSS.phase2,
     FINAL_BOSS.trueForm, BROTHER_BOSSES.niulai, BROTHER_BOSSES.daishu, NAICHONG

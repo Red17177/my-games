@@ -716,6 +716,9 @@
         freshPlayer.daishuSlowTimer = 0;
         freshPlayer.vortexPullX = 0;
         freshPlayer.vortexPullY = 0;
+        freshPlayer.knockbackVx = 0;
+        freshPlayer.knockbackVy = 0;
+        freshPlayer.applyPlayerKnockback = applyPlayerKnockback;
       }
     }
 
@@ -1040,6 +1043,8 @@
       p.daishuSlowTimer = 0;
       p.vortexPullX = 0;
       p.vortexPullY = 0;
+      p.knockbackVx = 0;
+      p.knockbackVy = 0;
     }
     if (global.NaiwaAudio && global.NaiwaAudio.stopNaigeJi) {
       global.NaiwaAudio.stopNaigeJi();
@@ -1201,6 +1206,40 @@
     return 'NM-' + day + '-' + now.getTime().toString(36).toUpperCase() + '-' + entropy;
   }
 
+  var MAX_PLAYER_KNOCKBACK_SPEED = 950;
+  var PLAYER_KNOCKBACK_DAMPING = 7.5;
+  var PLAYER_KNOCKBACK_STOP_EPS = 12;
+
+  function applyPlayerKnockback(vx, vy) {
+    var p = (this && typeof this.x === 'number' && typeof this.y === 'number' && this !== global && this !== global.NaiwaGame)
+      ? this
+      : (global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null);
+    if (!p) return;
+    var ivx = Number(vx);
+    var ivy = Number(vy);
+    if (!isFinite(ivx)) ivx = 0;
+    if (!isFinite(ivy)) ivy = 0;
+    var inMag = Math.hypot(ivx, ivy);
+    if (inMag <= 1e-6) return;
+    if (inMag > MAX_PLAYER_KNOCKBACK_SPEED) {
+      var inScale = MAX_PLAYER_KNOCKBACK_SPEED / inMag;
+      ivx *= inScale;
+      ivy *= inScale;
+    }
+    var curVx = (typeof p.knockbackVx === 'number' && isFinite(p.knockbackVx)) ? p.knockbackVx : 0;
+    var curVy = (typeof p.knockbackVy === 'number' && isFinite(p.knockbackVy)) ? p.knockbackVy : 0;
+    var nextVx = curVx + ivx;
+    var nextVy = curVy + ivy;
+    var nextMag = Math.hypot(nextVx, nextVy);
+    if (nextMag > MAX_PLAYER_KNOCKBACK_SPEED) {
+      var capScale = MAX_PLAYER_KNOCKBACK_SPEED / nextMag;
+      nextVx *= capScale;
+      nextVy *= capScale;
+    }
+    p.knockbackVx = nextVx;
+    p.knockbackVy = nextVy;
+  }
+
   /* ========================================================================
      4. 固定步长逻辑更新（60Hz）
      ======================================================================== */
@@ -1280,6 +1319,47 @@
     }
     player.vortexPullX = 0;
     player.vortexPullY = 0;
+
+    // 2.6) 玩家丝滑撞飞击退物理（指数阻尼衰减 + 分步防穿墙 + 严格地图边界钳制；禁锢期亦正常衰减防卡死）
+    var kbVx = (typeof player.knockbackVx === 'number' && isFinite(player.knockbackVx)) ? player.knockbackVx : 0;
+    var kbVy = (typeof player.knockbackVy === 'number' && isFinite(player.knockbackVy)) ? player.knockbackVy : 0;
+    if (kbVx !== 0 || kbVy !== 0) {
+      var kbMag = Math.hypot(kbVx, kbVy);
+      if (kbMag > MAX_PLAYER_KNOCKBACK_SPEED) {
+        var kbCap = MAX_PLAYER_KNOCKBACK_SPEED / kbMag;
+        kbVx *= kbCap;
+        kbVy *= kbCap;
+      }
+      var kbDx = kbVx * dt;
+      var kbDy = kbVy * dt;
+      var kbStepDist = Math.hypot(kbDx, kbDy);
+      var kbSubSteps = Math.max(1, Math.min(4, Math.ceil(kbStepDist / 10)));
+      var kbDims = W ? W.getDimensions() : { width: 6000, height: 6000 };
+      var kbPad = (player.radius || 16) + 12;
+      var kbMaxX = Math.max(kbPad, kbDims.width - kbPad);
+      var kbMaxY = Math.max(kbPad, kbDims.height - kbPad);
+      for (var ksi = 0; ksi < kbSubSteps; ksi++) {
+        player.x += kbDx / kbSubSteps;
+        player.y += kbDy / kbSubSteps;
+        if (W && W.resolveObstacleCollision) {
+          W.resolveObstacleCollision(player, player.radius);
+        }
+        player.x = clamp(player.x, kbPad, kbMaxX);
+        player.y = clamp(player.y, kbPad, kbMaxY);
+      }
+      var kbDamp = Math.exp(-PLAYER_KNOCKBACK_DAMPING * dt);
+      kbVx *= kbDamp;
+      kbVy *= kbDamp;
+      if (Math.hypot(kbVx, kbVy) < PLAYER_KNOCKBACK_STOP_EPS) {
+        kbVx = 0;
+        kbVy = 0;
+      }
+      player.knockbackVx = kbVx;
+      player.knockbackVy = kbVy;
+    } else {
+      player.knockbackVx = 0;
+      player.knockbackVy = 0;
+    }
 
     // 3) 更新世界高草丛再生、固定宝箱阶段刷新、掉落物拾取、粒子与飘字对象池
     if (W) {
@@ -1961,6 +2041,7 @@
     backToMenu: backToMenu,
     showRelicBadge: showRelicBadge,
     syncLeftHudSkillFrames: syncLeftHudSkillFrames,
+    applyPlayerKnockback: applyPlayerKnockback,
     getState: function () { return state; },
     getElapsedSec: function () { return elapsedSec; }
   };
