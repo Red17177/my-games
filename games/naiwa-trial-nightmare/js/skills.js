@@ -436,6 +436,10 @@
     if (typeof out.knockback === 'number') {
       out.knockback = Math.round(out.knockback * 1.08);
     }
+    if (skillId === 'orbit_blade' || skillId === 'gale_slash' ||
+        skillId === 'flame_ring' || skillId === 'thunder_strike') {
+      out.desc = out.desc.replace(String(raw.damage), String(out.damage));
+    }
     out.isMaxLevel = true;
     out.maxBonusApplied = true;
     return out;
@@ -664,7 +668,7 @@
     var vitLv = player.passiveSkills.vitality || 0;
     var vitMax = getSkillMaxLevel(pMap.vitality, true);
     if (vitLv >= 3) {
-      shieldInterval = vitLv >= vitMax ? 8.5 : (vitLv >= 5 ? 11 : 15);
+      shieldInterval = vitLv >= vitMax ? 8.5 : 15;
     }
 
     // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
@@ -1149,7 +1153,7 @@
       });
     }
 
-    // 被动技能候选（读取配置 maxLevel，默认兼容 Lv.7）
+    // 被动技能候选使用各自的等级上限。
     var passives = cfg.PASSIVE_SKILLS || [];
     for (var j = 0; j < passives.length; j++) {
       var ps = passives[j];
@@ -1176,7 +1180,7 @@
       });
     }
 
-    // 若全技能+被动已满配（Lv.60+），启用无限极限突破卡（无硬性等级锁）
+    // 技能池耗尽后启用无限极限突破卡。
     if (pool.length === 0) {
       var overflows = cfg.OVERFLOW_UPGRADES || [];
       for (var k = 0; k < overflows.length; k++) {
@@ -1240,6 +1244,7 @@
 
       var tagText = opt.source === 'overflow' ? '突破'
         : opt.isNew ? 'NEW'
+        : opt.source === 'passive' ? ('LV.' + (opt.nextLevel - 1) + ' → LV.' + opt.nextLevel + (opt.isMaxUpgrade ? ' (MAX)' : ''))
         : opt.isMaxUpgrade ? ('MAX · LV.' + opt.nextLevel)
         : ('LV.' + opt.nextLevel);
 
@@ -1640,6 +1645,18 @@
     }
 
     if (actualDmg <= 0) return;
+
+    if (opts && !enemy.isChest && !hpTarget.dead) {
+      if (opts.thunderControl && !(hpTarget.thunderControlCooldown > 0)) {
+        hpTarget.thunderControlTimer = opts.thunderControl * (hpTarget.isBoss ? 0.5 : 1);
+        // Boss 的免控窗口包含麻痹时间，多道同帧落雷不会重复生效。
+        if (hpTarget.isBoss) hpTarget.thunderControlCooldown = 1.0;
+      }
+      if (opts.trailSlowFactor != null) {
+        hpTarget.cheeseTrailSlowFactor = opts.trailSlowFactor;
+        hpTarget.cheeseTrailSlowTimer = 0.6;
+      }
+    }
 
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
@@ -2090,6 +2107,7 @@
             y: player.y + 6,
             radius: 28 * area,
             damage: flameCfg.damage * 0.85,
+            slowFactor: flameCfg.trailSlowFactor,
             timer: 2.1,
             maxTimer: 2.1,
             tickTimer: 0.05
@@ -2151,7 +2169,10 @@
           var tdx = ten.x - tr.x;
           var tdy = ten.y - tr.y;
           if (tdx * tdx + tdy * tdy <= trr * trr) {
-            dealDamage(ten, tr.damage, { color: '#FDBA74' }, callbacks);
+            dealDamage(ten, tr.damage, {
+              color: '#FDBA74',
+              trailSlowFactor: tr.slowFactor
+            }, callbacks);
           }
         }
       }
@@ -2396,7 +2417,10 @@
               var ldx = ene.x - lx;
               var ldy = ene.y - ly;
               if (ldx * ldx + ldy * ldy <= lrr * lrr) {
-                dealDamage(ene, thCfg.damage, { color: '#FEF08A' }, callbacks);
+                dealDamage(ene, thCfg.damage, {
+                  color: '#FEF08A',
+                  thunderControl: thCfg.controlDuration
+                }, callbacks);
               }
             }
           }

@@ -504,7 +504,6 @@
     if (!player) return;
     var cfg = global.NaiwaConfig || {};
     var aMap = cfg.ACTIVE_SKILL_MAP || {};
-    var pMap = cfg.PASSIVE_SKILL_MAP || {};
     var S = global.NaiwaSkills;
 
     var actOrder = player.activeOrder || [];
@@ -552,10 +551,7 @@
     if (!needPatch && passiveRow) {
       for (var c2 = 0; c2 < pasOrder.length; c2++) {
         var cid2 = pasOrder[c2];
-        var cLv2 = (player.passiveSkills && player.passiveSkills[cid2]) || 0;
-        var cDef2 = pMap[cid2];
-        var cMax2 = (cDef2 && typeof cDef2.maxLevel === 'number' && cDef2.maxLevel <= 7) ? cDef2.maxLevel : 7;
-        var isM2 = cLv2 >= cMax2 || !!(S && S.isSkillMaxed && S.isSkillMaxed(cid2, 'passive'));
+        var isM2 = S && S.isSkillMaxed(cid2, 'passive');
         var slotEl2 = passiveRow.children[c2];
         if (isM2 && slotEl2 && !slotEl2.classList.contains('skill-slot-max')) {
           needPatch = true;
@@ -594,17 +590,14 @@
       }
     }
 
-    // 2) 同步左侧被动技能满级黄框（Lv.7 或配置 maxLevel）与盟友豆奶阵亡粉色框
+    // 2) 按各被动技能的等级上限同步左侧金框与盟友豆奶阵亡粉色框
     if (passiveRow) {
       var pasSlots = passiveRow.querySelectorAll('.skill-slot.passive');
       for (var j = 0; j < pasOrder.length; j++) {
         var pid2 = pasOrder[j];
         var pSlot = pasSlots[j];
         if (!pSlot) continue;
-        var pDef = pMap[pid2];
-        var pLv = (player.passiveSkills && player.passiveSkills[pid2]) || 0;
-        var pMax = (pDef && typeof pDef.maxLevel === 'number' && pDef.maxLevel <= 7) ? pDef.maxLevel : 7;
-        var pMaxed = pLv >= pMax || !!(S && S.isSkillMaxed && S.isSkillMaxed(pid2, 'passive'));
+        var pMaxed = !!(S && S.isSkillMaxed(pid2, 'passive'));
         pSlot.classList.toggle('skill-slot-max', pMaxed);
         pSlot.classList.toggle('maxed', pMaxed);
         if (pMaxed) {
@@ -1474,7 +1467,7 @@
     }
     if (dom.hudHpDelayed) dom.hudHpDelayed.style.width = hpPct.toFixed(1) + '%';
 
-    // 同步左侧满级黄框（主动 Lv.13 / 被动 Lv.7）与盟友豆奶阵亡粉色框
+    // 同步左侧满级金框与盟友豆奶阵亡粉色框
     syncLeftHudSkillFrames(player);
 
     // 击杀与生肖击败统计

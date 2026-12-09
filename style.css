@@ -687,6 +687,7 @@ p {
 
 .card-art.has-cover-image {
   display: block;
+  width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 157px;
 }
@@ -728,16 +729,18 @@ p {
 
 .art-label {
   position: absolute;
-  right: 10px;
+  right: 12px;
   bottom: 10px;
   z-index: 2;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
   background: rgba(9, 10, 16, .68);
   border: 1px solid rgba(255, 255, 255, .14);
   backdrop-filter: blur(4px);
   color: rgba(236, 238, 248, .88);
   font-size: 9px;
+  letter-spacing: .1em;
+  white-space: nowrap;
 }
 
 .card-content {

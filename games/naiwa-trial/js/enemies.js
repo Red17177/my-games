@@ -694,6 +694,7 @@
       driftTimer: 0,
       hornShieldTimer: 0,
       hornShieldCooldown: 4.0,
+      sheepAbsorbFlashTimer: 0,
       shieldAngle: 0,
       venomAlt: false,
       dead: false
@@ -3143,6 +3144,13 @@
     });
   }
 
+  function enemySlowFactor(enemy, slowResistance) {
+    var factor = enemy.slowTimer > 0 ? 1 - enemy.slowAmount * slowResistance : 1;
+    if (enemy.cheeseTrailSlowTimer > 0) factor = Math.min(factor, enemy.cheeseTrailSlowFactor);
+    if (enemy.thunderControlTimer > 0) factor = Math.min(factor, enemy.isBoss ? 0.35 : 0.1);
+    return factor;
+  }
+
   function enemySpeedBuff(enemy) {
     var frenzyBonus = enemy.frenzyTimer > 0 ? 0.30 : 0;
     var laughBonus = enemy.laughBurstTimer > 0 ? enemy.laughBurstBonus : 0;
@@ -3417,10 +3425,10 @@
   }
 
   function spawnDragonBeam(boss, aim, breath, damage) {
-    if (dragonBeams.length >= 4) dragonBeams.shift();
+    if (dragonBeams.length >= 4) dragonBeams.shift().sweepTimer = 0;
     var dir = Math.random() < 0.5 ? 1 : -1;
     var halfArc = breath.arc * 0.5;
-    dragonBeams.push({
+    var beam = {
       owner: boss,
       x: boss.x,
       y: boss.y,
@@ -3439,7 +3447,9 @@
       hitCooldowns: {},
       damage: Math.round(damage),
       slowDuration: breath.slowDuration
-    });
+    };
+    dragonBeams.push(beam);
+    return beam;
   }
 
   function dragonBeamHits(beam, unit, dx, dy) {
@@ -3520,14 +3530,15 @@
     var frenzyDmg = (frenzy ? 1.20 : 1.0) * naichaDmg;
     boss.splitBoost = Math.max(0, (boss.splitBoost || 0) - dt);
     boss.panicTimer = Math.max(0, (boss.panicTimer || 0) - dt);
-    boss.breathBoost = Math.max(0, (boss.breathBoost || 0) - dt);
     boss.horseSprintTimer = Math.max(0, (boss.horseSprintTimer || 0) - dt);
     var panicBonus = cfg.panicSpeedBonus != null ? cfg.panicSpeedBonus : 1.275;
     var splitBonus = cfg.splitBurstBonus != null ? cfg.splitBurstBonus : 1.275;
     var burst = 1 + panicBonus * (boss.panicTimer / (cfg.panicDuration || 1))
-      + splitBonus * (boss.splitBoost / (cfg.splitBoostDuration || 1))
-      + 0.5 * (boss.breathBoost / (cfg.breathBoostDuration || 1));
-    var slowMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1) * frenzySpd * burst;
+      + splitBonus * (boss.splitBoost / (cfg.splitBoostDuration || 1));
+    var breathBeam = boss.breathBeam;
+    var breathing = breathBeam && breathBeam.warnTimer <= 0 && breathBeam.sweepTimer > 0;
+    var moveMult = breathing ? cfg.breath.moveSpeedMult : frenzySpd * burst;
+    var slowMult = enemySlowFactor(boss, 1) * moveMult;
 
     if (boss.typeId === 'dog') updateDogPoop(boss, dt);
     if (boss.rearEntryTimer > 0) {
@@ -3870,8 +3881,7 @@
           var da = aimAngle + (TWO_PI / dc) * di;
           spawnEnemyProjectile(boss.x, boss.y, Math.cos(da) * dSpd, Math.sin(da) * dSpd, boss.damage * 0.9, 9.5, '#F97316', false);
         }
-        boss.breathBoost = cfg.breathBoostDuration;
-        spawnDragonBeam(boss, aimAngle, cfg.breath, boss.damage * cfg.breath.damageMult);
+        boss.breathBeam = spawnDragonBeam(boss, aimAngle, cfg.breath, boss.damage * cfg.breath.damageMult);
         boss.attackTimer = cfg.attackCooldown || 3.4;
       } else {
         boss.attackTimer = 3.5;
@@ -3892,7 +3902,7 @@
     var W = global.NaiwaWorld;
     var naichaSpd = (boss.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (boss.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var slowMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1) * naichaSpd;
+    var slowMult = enemySlowFactor(boss, 1) * naichaSpd;
 
     // A) 未激怒：固定驻守自己据点极小区域（leashRadius ≈ 95px），停顿为主、偶尔慢步转悠
     if (boss.peaceful && !boss.forcedGlobalChase) {
@@ -4820,7 +4830,7 @@
           A.playFinaleLaugh({ loop: true });
         }
       }
-      var slowM = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.45) : 1;
+      var slowM = enemySlowFactor(boss, 0.45);
       var brosDead = (!brotherNiulai || brotherNiulai.dead) && (!brotherDaishu || brotherDaishu.dead);
       var lastStand = brosDead ? 1.12 : 1.0;
       var ramp = tf.fullFusionRamp;
@@ -4957,7 +4967,7 @@
       boss.radius = boss.targetRadius;
     }
 
-    var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.55) : 1;
+    var slowMult = enemySlowFactor(boss, 0.55);
 
     // 二阶段狂笑怒气系统（满格触发 5.5s 疯狂大笑加速狂追 + 中小范围声波震荡）
     var crazySpeedMult = 1.0;
@@ -5166,7 +5176,7 @@
     var dy = player.y - chick.y;
     var dist = Math.hypot(dx, dy) || 1;
     chick.facing = dx < 0 ? -1 : 1;
-    var slowMult = (chick.slowTimer > 0 ? (1 - chick.slowAmount) : 1) * enemySpeedBuff(chick);
+    var slowMult = enemySlowFactor(chick, 1) * enemySpeedBuff(chick);
 
     // 滑稽弹跳趋近至中近投篮射程 (~180px)
     if (dist > 165) {
@@ -5249,7 +5259,7 @@
     var dirY = dy / dist;
     var aimAngle = Math.atan2(dy, dx);
     boss.facing = dx < 0 ? -1 : 1;
-    var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1;
+    var slowMult = enemySlowFactor(boss, 0.5);
 
     // 1) 边打边生奶蛋（一阶段慢速不孵化；二阶段加快产蛋，并在 3.6 秒后孵化）
     boss.timers.egg -= dt;
@@ -5422,7 +5432,7 @@
     boss.facing = dx < 0 ? -1 : 1;
 
     var frenzy = (boss.frenzyTimer || 0) > 0;
-    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * enemySpeedBuff(boss);
+    var spdMult = enemySlowFactor(boss, 0.5) * enemySpeedBuff(boss);
     var freqMult = frenzy ? 1.30 : 1.0;
     var dmgMult = frenzy ? 1.20 : 1.0;
 
@@ -5599,7 +5609,7 @@
     var frenzy = (boss.frenzyTimer || 0) > 0;
     var naichaSpd = (boss.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (boss.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var spdMult = (boss.slowTimer > 0 ? (1 - boss.slowAmount * 0.5) : 1) * enemySpeedBuff(boss) * naichaSpd;
+    var spdMult = enemySlowFactor(boss, 0.5) * enemySpeedBuff(boss) * naichaSpd;
     var freqMult = frenzy ? 1.30 : 1.0;
     var dmgMult = (frenzy ? 1.20 : 1.0) * naichaDmg;
 
@@ -5864,7 +5874,7 @@
     var dist = Math.hypot(dx, dy) || 1;
     var naichaSpd = (mob.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
     var naichaDmg = (mob.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0;
-    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * enemySpeedBuff(mob) * naichaSpd;
+    var slowMult = enemySlowFactor(mob, 1) * enemySpeedBuff(mob) * naichaSpd;
     var freqMult = (mob.frenzyTimer || 0) > 0 ? 1.30 : 1.0;
 
     // 冲刺型小怪（milk_rat / cape_general）周期性短促冲锋加速
@@ -6061,7 +6071,7 @@
     mob.dashInvuln = mob.wormInvulnTimer > 0;
 
     var naichaSpd = (mob.naichaBuffTimer || 0) > 0 ? 1.25 : 1.0;
-    var slowMult = (mob.slowTimer > 0 ? (1 - mob.slowAmount) : 1) * enemySpeedBuff(mob) * naichaSpd;
+    var slowMult = enemySlowFactor(mob, 1) * enemySpeedBuff(mob) * naichaSpd;
 
     if (mob.wormDashState === 'windup') {
       mob.state = 'windup';
@@ -7219,7 +7229,7 @@
     } else {
       boss.naichongInvulnReflect = false;
       boss.damage = boss.isFrenzy ? (ncCfg.frenzyContactDamage || 132) : (ncCfg.contactDamage || 114);
-      var slowMult = boss.slowTimer > 0 ? (1 - boss.slowAmount) : 1;
+      var slowMult = enemySlowFactor(boss, 1);
       var moveSpd = (boss.isFrenzy ? (ncCfg.frenzySpeed || 338) : (ncCfg.speed || 288)) * slowMult * enemySpeedBuff(boss);
       var turnRate = boss.isFrenzy ? (ncCfg.frenzyTurnRate || 2.75) : (ncCfg.turnRate || 2.35);
 
@@ -7854,6 +7864,10 @@
       if ((en.frenzyTimer || 0) > 0) en.frenzyTimer = Math.max(0, en.frenzyTimer - dt);
       if (en.laughBurstTimer > 0) en.laughBurstTimer = Math.max(0, en.laughBurstTimer - dt);
       if ((en.sprintDrTimer || 0) > 0) en.sprintDrTimer = Math.max(0, en.sprintDrTimer - dt);
+      if (en.sheepAbsorbFlashTimer > 0) en.sheepAbsorbFlashTimer = Math.max(0, en.sheepAbsorbFlashTimer - dt);
+      if (en.thunderControlTimer > 0) en.thunderControlTimer = Math.max(0, en.thunderControlTimer - dt);
+      if (en.thunderControlCooldown > 0) en.thunderControlCooldown = Math.max(0, en.thunderControlCooldown - dt);
+      if (en.cheeseTrailSlowTimer > 0) en.cheeseTrailSlowTimer = Math.max(0, en.cheeseTrailSlowTimer - dt);
       if (en.slowTimer > 0) {
         en.slowTimer = Math.max(0, en.slowTimer - dt);
         if (en.slowTimer <= 0) en.slowAmount = 0;

@@ -433,6 +433,10 @@
     if (typeof out.knockback === 'number') {
       out.knockback = Math.round(out.knockback * 1.08);
     }
+    if (skillId === 'orbit_blade' || skillId === 'gale_slash' ||
+        skillId === 'flame_ring' || skillId === 'thunder_strike') {
+      out.desc = out.desc.replace(String(raw.damage), String(out.damage));
+    }
     out.isMaxLevel = true;
     out.maxBonusApplied = true;
     return out;
@@ -661,7 +665,7 @@
     var vitLv = player.passiveSkills.vitality || 0;
     var vitMax = getSkillMaxLevel(pMap.vitality, true);
     if (vitLv >= 3) {
-      shieldInterval = vitLv >= vitMax ? 8.5 : (vitLv >= 5 ? 11 : 15);
+      shieldInterval = vitLv >= vitMax ? 8.5 : 15;
     }
 
     // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
@@ -1143,7 +1147,7 @@
       });
     }
 
-    // 被动技能候选（读取配置 maxLevel，默认兼容 Lv.7）
+    // 被动技能候选使用各自的等级上限。
     var passives = cfg.PASSIVE_SKILLS || [];
     for (var j = 0; j < passives.length; j++) {
       var ps = passives[j];
@@ -1170,7 +1174,7 @@
       });
     }
 
-    // 若全技能+被动已满配（Lv.60+），启用无限极限突破卡（无硬性等级锁）
+    // 技能池耗尽后启用无限极限突破卡。
     if (pool.length === 0) {
       var overflows = cfg.OVERFLOW_UPGRADES || [];
       for (var k = 0; k < overflows.length; k++) {
@@ -1234,6 +1238,7 @@
 
       var tagText = opt.source === 'overflow' ? '突破'
         : opt.isNew ? 'NEW'
+        : opt.source === 'passive' ? ('LV.' + (opt.nextLevel - 1) + ' → LV.' + opt.nextLevel + (opt.isMaxUpgrade ? ' (MAX)' : ''))
         : opt.isMaxUpgrade ? ('MAX · LV.' + opt.nextLevel)
         : ('LV.' + opt.nextLevel);
 
@@ -1517,6 +1522,42 @@
     return best;
   }
 
+  function isSheepEnemy(enemy) {
+    if (!enemy) return false;
+    return enemy.id === 'sheep' ||
+      enemy.typeId === 'sheep' ||
+      enemy.kind === 'sheep' ||
+      (enemy.cfg && enemy.cfg.id === 'sheep');
+  }
+
+  function isSheepHornShieldFrontHit(enemy, srcX, srcY) {
+    if (!isSheepEnemy(enemy)) return false;
+    if (!((enemy.hornShieldTimer || 0) > 0)) return false;
+    var ax = srcX != null ? srcX : (player ? player.x : enemy.x);
+    var ay = srcY != null ? srcY : (player ? player.y : enemy.y);
+    var atkAngle = Math.atan2(ay - enemy.y, ax - enemy.x);
+    var diff = Math.abs(Math.atan2(
+      Math.sin(atkAngle - (enemy.shieldAngle || 0)),
+      Math.cos(atkAngle - (enemy.shieldAngle || 0))
+    ));
+    return diff <= 1.047;
+  }
+
+  function triggerSheepAbsorbFeedback(enemy, srcX, srcY, W) {
+    if (!enemy) return;
+    enemy.sheepAbsorbFlashTimer = 0.24;
+    if (!W) return;
+    var ax = srcX != null ? srcX : enemy.x;
+    var ay = srcY != null ? srcY : enemy.y;
+    var impAng = Math.atan2(ay - enemy.y, ax - enemy.x);
+    var rad = enemy.radius || 34;
+    var impX = enemy.x + Math.cos(impAng) * rad;
+    var impY = enemy.y + Math.sin(impAng) * rad;
+    if (W.spawnBurst) W.spawnBurst(impX, impY, 6, '#BAE6FD', 165, 'dot');
+    if (W.spawnRing) W.spawnRing(impX, impY, 26, '#E0F2FE', 2.5, 0.20);
+    if (W.spawnFloatingText) W.spawnFloatingText(impX, impY - 12, '🛡️吸收', '#E0F2FE', false);
+  }
+
   function estimateMitigatedDamage(target, baseDmg, srcX, srcY) {
     if (!target) return baseDmg;
     var est = baseDmg;
@@ -1594,6 +1635,18 @@
     }
 
     if (actualDmg <= 0) return;
+
+    if (opts && !enemy.isChest && !hpTarget.dead) {
+      if (opts.thunderControl && !(hpTarget.thunderControlCooldown > 0)) {
+        hpTarget.thunderControlTimer = opts.thunderControl * (hpTarget.isBoss ? 0.5 : 1);
+        // Boss 的免控窗口包含麻痹时间，多道同帧落雷不会重复生效。
+        if (hpTarget.isBoss) hpTarget.thunderControlCooldown = 1.0;
+      }
+      if (opts.trailSlowFactor != null) {
+        hpTarget.cheeseTrailSlowFactor = opts.trailSlowFactor;
+        hpTarget.cheeseTrailSlowTimer = 0.6;
+      }
+    }
 
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
@@ -2044,6 +2097,7 @@
             y: player.y + 6,
             radius: 28 * area,
             damage: flameCfg.damage * 0.85,
+            slowFactor: flameCfg.trailSlowFactor,
             timer: 2.1,
             maxTimer: 2.1,
             tickTimer: 0.05
@@ -2105,7 +2159,10 @@
           var tdx = ten.x - tr.x;
           var tdy = ten.y - tr.y;
           if (tdx * tdx + tdy * tdy <= trr * trr) {
-            dealDamage(ten, tr.damage, { color: '#FDBA74' }, callbacks);
+            dealDamage(ten, tr.damage, {
+              color: '#FDBA74',
+              trailSlowFactor: tr.slowFactor
+            }, callbacks);
           }
         }
       }
@@ -2258,6 +2315,11 @@
         var sdx = sen.x - orb.x;
         var sdy = sen.y - orb.y;
         if (sdx * sdx + sdy * sdy <= srr * srr) {
+          var orbDistToEnemy = Math.hypot(orb.x - sen.x, orb.y - sen.y);
+          var orbAtSheepCenter = orbDistToEnemy <= 4 && isSheepEnemy(sen);
+          var orbSrcX = orbAtSheepCenter ? orb.x - orb.vx * dt : orb.x;
+          var orbSrcY = orbAtSheepCenter ? orb.y - orb.vy * dt : orb.y;
+          var orbAbsorbedBySheep = isSheepHornShieldFrontHit(sen, orbSrcX, orbSrcY);
           orb.hitCd[sen.uid] = 0.24;
           orb.squashTimer = 0.20;
           orb.squashAngle = Math.atan2(orb.vy, orb.vx);
@@ -2265,9 +2327,16 @@
             color: '#FDE68A',
             slow: orb.slow,
             knockback: sen.isBoss ? 4 : 22,
-            originX: orb.x,
-            originY: orb.y
+            originX: orbSrcX,
+            originY: orbSrcY
           }, callbacks);
+          if (orbAbsorbedBySheep) {
+            triggerSheepAbsorbFeedback(sen, orbSrcX, orbSrcY, W);
+            orb.dead = true;
+            orb.life = 0;
+            skillState.sonicOrbs.splice(si, 1);
+            break;
+          }
         }
       }
     }
@@ -2339,7 +2408,10 @@
               var ldx = ene.x - lx;
               var ldy = ene.y - ly;
               if (ldx * ldx + ldy * ldy <= lrr * lrr) {
-                dealDamage(ene, thCfg.damage, { color: '#FEF08A' }, callbacks);
+                dealDamage(ene, thCfg.damage, {
+                  color: '#FEF08A',
+                  thunderControl: thCfg.controlDuration
+                }, callbacks);
               }
             }
           }
@@ -2441,15 +2513,27 @@
           var bdx2 = ben2.x - pr.x;
           var bdy2 = ben2.y - pr.y;
           if (bdx2 * bdx2 + bdy2 * bdy2 <= brr2 * brr2) {
+            var boomDistToEnemy = Math.hypot(pr.x - ben2.x, pr.y - ben2.y);
+            var boomSrcX = boomDistToEnemy > 4 ? pr.x : (pr.x - pr.vx * dt);
+            var boomSrcY = boomDistToEnemy > 4 ? pr.y : (pr.y - pr.vy * dt);
+            var boomIsSheep = isSheepEnemy(ben2);
+            var boomAbsorbedBySheep = isSheepHornShieldFrontHit(ben2, boomSrcX, boomSrcY);
             pr.hitMap[ben2.uid] = true;
             pr.squashTimer = 0.22;
-            if (W) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
+            if (W && !boomAbsorbedBySheep) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
             dealDamage(ben2, pr.damage, {
               color: '#FEF9C3',
               knockback: ben2.isBoss ? 6 : 26,
-              originX: player.x,
-              originY: player.y
+              originX: boomIsSheep ? boomSrcX : player.x,
+              originY: boomIsSheep ? boomSrcY : player.y
             }, callbacks);
+            if (boomAbsorbedBySheep) {
+              triggerSheepAbsorbFeedback(ben2, boomSrcX, boomSrcY, W);
+              pr.dead = true;
+              pr.life = 0;
+              skillState.projectiles.splice(pi, 1);
+              break;
+            }
           }
         }
       }

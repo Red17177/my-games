@@ -715,7 +715,7 @@
       spawnTime: 274,       // 04:34
       neverDespawn: true,
       radius: 32,
-      hp: 29000,
+      hp: 43500,
       speed: 170,
       damage: 36,
       attackType: 'charge',
@@ -736,7 +736,7 @@
       spawnTime: 298,       // 04:58
       neverDespawn: true,
       radius: 34,
-      hp: 35000,
+      hp: 52500,
       speed: 146,
       damage: 38,
       attackType: 'shock_ring',
@@ -757,7 +757,7 @@
       spawnTime: 322,       // 05:22
       neverDespawn: true,
       radius: 29,
-      hp: 44000,
+      hp: 66000,
       speed: 176,
       damage: 40,
       attackType: 'summon_dash',
@@ -766,7 +766,7 @@
       panicWindow: 1.5,
       panicThreshold: 0.09,
       panicDuration: 2.75,
-      panicSpeedBonus: 1.275, // 原 0.85 × 1.5，狂暴加速再强 0.5 倍
+      panicSpeedBonus: 1.6845, // 峰值移速从 2.275 倍提高 18%，仍随狂暴计时平滑衰减
       panicCooldown: 4.5,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 9,
@@ -781,7 +781,7 @@
       spawnTime: 346,       // 05:46
       neverDespawn: true,
       radius: 38,
-      hp: 54000,
+      hp: 81000,
       speed: 142,
       damage: 44,
       attackType: 'roll_crush',
@@ -804,7 +804,7 @@
       spawnTime: 370,       // 06:10
       neverDespawn: true,
       radius: 36,
-      hp: 68000,
+      hp: 102000,
       speed: 180,
       damage: 48,
       attackType: 'horse_dash',
@@ -828,13 +828,14 @@
       spawnTime: 394,       // 06:34
       neverDespawn: true,
       radius: 42,
-      hp: 108000,
+      hp: 162000,
       speed: 192,
       damage: 62,
       breathBoostDuration: 1.8,
       attackType: 'dragon_breath',
       breath: {
-        length: 660,
+        length: 759,
+        moveSpeedMult: 0.45,
         width: 42,
         arc: 1.85,
         duration: 1.75,
@@ -1884,13 +1885,12 @@
       icon: '❤️',
       category: 'passive',
       kindLabel: '被动 · 生命与恢复',
-      maxLevel: 7,
+      maxLevel: 4,
       levels: [
-        { maxHpAdd: 28,  regenAdd: 0.9, instantHeal: 30, desc: '最大生命 +28，每秒自然回血 +0.9，并立刻恢复 30 点生命。' },
-        { maxHpAdd: 60,  regenAdd: 1.8, instantHeal: 38, desc: '累计最大生命 +60，每秒回血 +1.8，立刻恢复 38 点生命。' },
-        { maxHpAdd: 96,  regenAdd: 2.8, instantHeal: 48, desc: '累计最大生命 +96，每秒回血 +2.8，并解锁周期奶盾！' },
-        { maxHpAdd: 138, regenAdd: 4.0, instantHeal: 58, desc: '累计最大生命 +138，每秒回血 +4.0，立刻恢复 58 点生命。' },
-        { maxHpAdd: 185, regenAdd: 5.5, instantHeal: 75, desc: '【5级突破】累计生命 +185，每秒回血 +5.5，11 秒一次免伤脉冲盾！' }
+        { maxHpAdd: 73.25, regenAdd: 2.15, instantHeal: 29, desc: '最大生命 +73.25，每秒回血 +2.15，立刻回复 29 点生命。' },
+        { maxHpAdd: 146.5, regenAdd: 4.3, instantHeal: 58, desc: '累计最大生命 +146.5，每秒回血 +4.3，立刻回复 58 点生命。' },
+        { maxHpAdd: 219.75, regenAdd: 6.45, instantHeal: 87, desc: '累计最大生命 +219.75，每秒回血 +6.45，立刻回复 87 点生命，并解锁周期奶盾。' },
+        { maxHpAdd: 293, regenAdd: 8.6, instantHeal: 116, capstoneApplied: true, desc: '【满级】累计最大生命 +293，每秒回血 +8.6，立刻回复 116 点生命，奶盾周期缩短至 8.5 秒。' }
       ]
     },
     {
@@ -1944,13 +1944,12 @@
       icon: '🧲',
       category: 'passive',
       kindLabel: '被动 · 拾取范围',
-      maxLevel: 7,
+      maxLevel: 4,
       levels: [
-        { pickupMult: 0.35, desc: '经验球与血包吸附范围 +35%。' },
-        { pickupMult: 0.75, desc: '累计吸附范围 +75%，走位与开箱时不再漏吃经验。' },
-        { pickupMult: 1.20, desc: '累计吸附范围 +120%，安全距离外回收经验核与急救血包。' },
-        { pickupMult: 1.75, desc: '累计吸附范围 +175%，激烈 BOSS 战拉扯稳步吸球回血。' },
-        { pickupMult: 2.40, desc: '【5级突破】累计吸附范围 +240%，颗粒归仓！' }
+        { pickupMult: 0.78, desc: '经验球与血包吸附范围 +78%。' },
+        { pickupMult: 1.56, desc: '累计吸附范围 +156%。' },
+        { pickupMult: 2.34, desc: '累计吸附范围 +234%。' },
+        { pickupMult: 3.12, capstoneApplied: true, desc: '【满级】累计吸附范围 +312%。' }
       ]
     },
     {
@@ -1974,6 +1973,14 @@
      程序化生成递推成长数值表（主动 Lv.6~13，被动 Lv.6~7）
      - 最后一级（主动 Lv.13 / 被动 Lv.7）单级增量比常规高出约 20%~30%（满级突破微增）
      ------------------------------------------------------------------------ */
+  // Lv.6～13 基础伤害，实际满级伤害还会应用 8% 奖励。
+  var LATE_ACTIVE_DAMAGE = {
+    orbit_blade: [111, 180, 278, 405, 565, 757, 985, 1278],
+    gale_slash: [150, 188, 232, 282, 340, 405, 477, 559],
+    flame_ring: [94, 145, 205, 276, 358, 452, 558, 678],
+    thunder_strike: [199, 250, 309, 376, 451, 534, 627, 732]
+  };
+
   function buildExtraActiveLevel(skill, lv) {
     var prev = skill.levels[lv - 2];
     var step = lv - 5;
@@ -1989,8 +1996,7 @@
     }
 
     if (id === 'orbit_blade') {
-      var orbitDamageGain = lv >= 8 ? prev.damage * 0.19 + 9 : prev.damage * 0.14 + 5;
-      next.damage = Math.round(prev.damage + orbitDamageGain * capBoost);
+      next.damage = LATE_ACTIVE_DAMAGE[id][step - 1];
       next.count = Math.min(10, prev.count + (lv === 10 || isFinal ? 1 : 0));
       var rStep = step <= 6 ? 4 : 2;
       next.radius = Math.min(160, prev.radius + Math.round(rStep * capBoost));
@@ -1999,7 +2005,7 @@
       next.desc = capTag + 'Lv.' + lv + ' 护体小汤圆：伤害提升至 ' + next.damage + '，转速与护圈同步强化' +
         (next.count > prev.count ? '，汤圆数量 +1（共 ' + next.count + ' 颗）！' : '。');
     } else if (id === 'gale_slash') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 7) * capBoost);
+      next.damage = LATE_ACTIVE_DAMAGE[id][step - 1];
       next.cooldown = Number(Math.max(0.38, prev.cooldown * (1 - 0.04 * capBoost)).toFixed(2));
       var gRangeStep = step <= 8 ? 5 : 3;
       next.range = Math.min(265, prev.range + Math.round(gRangeStep * capBoost));
@@ -2009,7 +2015,7 @@
       next.desc = capTag + 'Lv.' + lv + ' 棒棒糖挥拍：伤害升至 ' + next.damage + '，冷却降至 ' + next.cooldown + 's' +
         (next.slashes > prev.slashes ? '，连拍段数 +1！' : '。');
     } else if (id === 'flame_ring') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.16 + 5) * capBoost);
+      next.damage = LATE_ACTIVE_DAMAGE[id][step - 1];
       var fRadiusStep = step <= 8 ? 6 : 3;
       next.radius = Math.min(245, prev.radius + Math.round(fRadiusStep * capBoost));
       next.tick = Number(Math.max(0.14, prev.tick * (1 - 0.04 * capBoost)).toFixed(2));
@@ -2028,7 +2034,7 @@
       next.desc = capTag + 'Lv.' + lv + ' QQ 弹力珍珠：珍珠弹伤 ' + next.orbDamage + '，减速 ' + Math.round(next.slow * 100) + '%' +
         (next.orbCount > (prev.orbCount || 1) ? '，珍珠数量 +1！' : '。');
     } else if (id === 'thunder_strike') {
-      next.damage = Math.round(prev.damage + (prev.damage * 0.15 + 10) * capBoost);
+      next.damage = LATE_ACTIVE_DAMAGE[id][step - 1];
       next.strikes = Math.min(12, prev.strikes + (lv === 8 || lv === 12 ? 1 : 0));
       next.aoeRadius = Math.min(138, prev.aoeRadius + Math.round(3 * capBoost));
       next.cooldown = Number(Math.max(0.55, prev.cooldown * (1 - 0.05 * capBoost)).toFixed(2));
@@ -2054,12 +2060,7 @@
     var isFinal = (lv === maxLv);
     var capTag = isFinal ? '【满级突破】' : '';
     var next = {};
-    if (id === 'vitality') {
-      next.maxHpAdd = prev.maxHpAdd + (isFinal ? 48 : 38);       // 满级增量 +26.3%
-      next.regenAdd = Number((prev.regenAdd + (isFinal ? 1.4 : 1.1)).toFixed(1)); // 满级增量 +27.3%
-      next.instantHeal = Math.round(prev.instantHeal + (isFinal ? 13 : 10));      // 满级增量 +30%
-      next.desc = capTag + 'Lv.' + lv + ' 棉花糖体魄：累计最大生命 +' + next.maxHpAdd + '，回血 +' + next.regenAdd + '/s，立刻回复 ' + next.instantHeal + ' 血。';
-    } else if (id === 'swiftness') {
+    if (id === 'swiftness') {
       next.speedMult = Number((prev.speedMult + (isFinal ? 0.06 : 0.05)).toFixed(2)); // 满级增量 +20%
       next.desc = capTag + 'Lv.' + lv + ' 轻盈蛙跳步：累计移动速度 +' + Math.round(next.speedMult * 100) + '%。';
     } else if (id === 'might') {
@@ -2069,9 +2070,6 @@
       next.cooldownReduce = Number(Math.min(0.62, prev.cooldownReduce + (isFinal ? 0.025 : 0.02)).toFixed(3)); // 满级增量 +25%
       var cdText = isFinal ? (next.cooldownReduce * 100).toFixed(1) : String(Math.round(next.cooldownReduce * 100));
       next.desc = capTag + 'Lv.' + lv + ' 气泡加速施法：累计主动技能冷却缩减 -' + cdText + '%。';
-    } else if (id === 'magnet') {
-      next.pickupMult = Number((prev.pickupMult + (isFinal ? 0.32 : 0.25)).toFixed(2)); // 满级增量 +28%
-      next.desc = capTag + 'Lv.' + lv + ' 奶香吸铁石：累计拾取吸附范围 +' + Math.round(next.pickupMult * 100) + '%。';
     } else if (id === 'wisdom') {
       next.expMult = Number((prev.expMult + (isFinal ? 0.13 : 0.10)).toFixed(2)); // 满级增量 +30%
       next.desc = capTag + 'Lv.' + lv + ' 小吃货经验簿：累计经验值获取 +' + Math.round(next.expMult * 100) + '%。';
@@ -2085,6 +2083,22 @@
       var maxLv = a.maxLevel || 13;
       while (a.levels.length < maxLv) {
         a.levels.push(buildExtraActiveLevel(a, a.levels.length + 1));
+      }
+      if (a.id === 'flame_ring' || a.id === 'thunder_strike') {
+        for (var levelIndex = 0; levelIndex < a.levels.length; levelIndex++) {
+          var stats = a.levels[levelIndex];
+          if (a.id === 'flame_ring') {
+            stats.trailSlowFactor = (85 - 2 * levelIndex) / 100;
+            stats.desc += '地面芝士拖尾命中时减速 ' + (15 + 2 * levelIndex) + '%，持续 0.6 秒。';
+          } else {
+            // Lv.1 / 6 / 13 分别为 0.15 / 0.28 / 0.50 秒。
+            var control = levelIndex <= 5
+              ? 0.15 + 0.13 * levelIndex / 5
+              : 0.28 + 0.22 * (levelIndex - 5) / 7;
+            stats.controlDuration = Number(control.toFixed(2));
+            stats.desc += '命中麻痹 ' + stats.controlDuration.toFixed(2) + ' 秒，Boss 的控制时间减半且有免控间隔。';
+          }
+        }
       }
     }
     for (var j = 0; j < PASSIVE_SKILLS.length; j++) {
@@ -2113,7 +2127,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     突破全满配（主动 Lv.13 / 被动 Lv.7 全满）后的兜底祝福卡片（确保无硬性等级锁）
+     所有已装备技能达到各自上限后的兜底祝福卡片（确保无硬性等级锁）
      ------------------------------------------------------------------------ */
   var OVERFLOW_UPGRADES = [
     {

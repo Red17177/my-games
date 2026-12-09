@@ -7729,6 +7729,113 @@
     if (segs[0]) drawReflectFlash(ctx, segs[0].x, segs[0].y, segs[0].radius, boss.reflectFlashTimer);
   }
 
+  function drawSheepAbsorbFlash(ctx, boss, radius, time) {
+    if (!boss || (boss.sheepAbsorbFlashTimer || 0) <= 0) return;
+    var timer = boss.sheepAbsorbFlashTimer;
+    var maxDur = 0.35;
+    var norm = Math.max(0, Math.min(1, timer / maxDur));
+    var prog = 1 - norm; // 0 -> 1 扩散与吸能进度
+    var alpha = Math.max(0, Math.min(1, timer / 0.22));
+    var r = radius || boss.radius || 34;
+    var jumpZ = boss.jumpHeight || 0;
+    var t = time || 0;
+    var shieldAng = boss.shieldAngle || 0;
+    var shieldR = r + 11;
+    var arcHalf = 1.02;
+
+    var cx = Math.cos(shieldAng) * shieldR;
+    var cy = Math.sin(shieldAng) * shieldR;
+
+    ctx.save();
+    ctx.translate(0, -jumpZ);
+    ctx.lineCap = 'round';
+
+    // 1) 正面角盾弧青白/亮金色三层吞噬高光闪耀（零 shadowBlur）
+    ctx.strokeStyle = 'rgba(103, 232, 249, ' + (alpha * 0.48).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(15, r * 0.36);
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR, shieldAng - arcHalf, shieldAng + arcHalf);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(253, 224, 71, ' + (alpha * 0.88).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(8, r * 0.18);
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR, shieldAng - arcHalf * 0.96, shieldAng + arcHalf * 0.96);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, ' + (alpha * 0.96).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(3.2, r * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, shieldR, shieldAng - arcHalf * 0.88, shieldAng + arcHalf * 0.88);
+    ctx.stroke();
+
+    // 2) 沿盾弧外扩的青白吞噬波纹弧
+    var waveArcR = shieldR + r * (0.14 + prog * 0.56);
+    ctx.strokeStyle = 'rgba(207, 250, 254, ' + (alpha * (1 - prog * 0.55) * 0.85).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(2.6, (1 - prog * 0.5) * 5.2);
+    ctx.beginPath();
+    ctx.arc(0, 0, waveArcR, shieldAng - (0.78 + prog * 0.32), shieldAng + (0.78 + prog * 0.32));
+    ctx.stroke();
+
+    // 3) 盾面撞击中心爆发双层青白/亮金吞噬涟漪波纹 + 中心耀斑
+    var coreFlashR = r * (0.28 + prog * 0.36);
+    var cg = ctx.createRadialGradient(cx, cy, coreFlashR * 0.08, cx, cy, coreFlashR);
+    cg.addColorStop(0, 'rgba(255, 255, 255, ' + (alpha * 0.90).toFixed(2) + ')');
+    cg.addColorStop(0.45, 'rgba(254, 240, 138, ' + (alpha * 0.65).toFixed(2) + ')');
+    cg.addColorStop(0.82, 'rgba(103, 232, 249, ' + (alpha * 0.35).toFixed(2) + ')');
+    cg.addColorStop(1, 'rgba(103, 232, 249, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreFlashR, 0, TWO_PI);
+    ctx.fill();
+
+    // 涟漪圈 1（亮金外圈）与涟漪圈 2（青白内圈）
+    var ripR1 = r * (0.26 + prog * 0.78);
+    ctx.strokeStyle = 'rgba(253, 224, 71, ' + (alpha * 0.92).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(2.2, (1 - prog * 0.6) * 4.8);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ripR1, 0, TWO_PI);
+    ctx.stroke();
+
+    var ripR2 = r * (0.14 + prog * 0.48);
+    ctx.strokeStyle = 'rgba(224, 249, 255, ' + (alpha * 0.94).toFixed(2) + ')';
+    ctx.lineWidth = Math.max(1.8, (1 - prog * 0.5) * 3.4);
+    ctx.beginPath();
+    ctx.arc(cx, cy, ripR2, 0, TWO_PI);
+    ctx.stroke();
+
+    // 4) 8 颗向盾面中心收缩的青白/亮金吸能粒子与吸能流线
+    var pullFrac = 1 - prog * 0.78;
+    for (var pi = 0; pi < 8; pi++) {
+      var spread = -1.25 + (pi / 7) * 2.50;
+      var pAng = shieldAng + spread + Math.sin(t * 16 + pi * 1.9) * 0.08;
+      var distOut = r * (0.42 + (pi % 3) * 0.24) * pullFrac;
+      var px = cx + Math.cos(pAng) * distOut;
+      var py = cy + Math.sin(pAng) * distOut;
+      var tailX = cx + Math.cos(pAng) * (distOut + r * 0.22 * pullFrac);
+      var tailY = cy + Math.sin(pAng) * (distOut + r * 0.22 * pullFrac);
+      var isGold = (pi % 2 === 0);
+
+      ctx.strokeStyle = isGold
+        ? 'rgba(254, 240, 138, ' + (alpha * 0.85).toFixed(2) + ')'
+        : 'rgba(165, 243, 252, ' + (alpha * 0.88).toFixed(2) + ')';
+      ctx.lineWidth = isGold ? 2.4 : 2.0;
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+
+      ctx.fillStyle = isGold
+        ? 'rgba(253, 224, 71, ' + alpha.toFixed(2) + ')'
+        : 'rgba(224, 249, 255, ' + alpha.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(2.2, (isGold ? 3.8 : 3.2) * (0.65 + norm * 0.35)), 0, TWO_PI);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   function drawBoss(ctx, boss, time) {
     if (boss.bossCategory === 'naichong' || boss.typeId === 'naichong' || boss.kind === 'naichong') {
       drawNaichong(ctx, boss, time);
@@ -7825,6 +7932,7 @@
 
     drawSigmaReflectOverlay(ctx, boss, time);
     drawReflectFlash(ctx, 0, -jumpZ, r, boss.reflectFlashTimer);
+    if (boss.sheepAbsorbFlashTimer > 0) drawSheepAbsorbFlash(ctx, boss, r, time);
     if (!isAlly && (boss.naichaBuffTimer || 0) > 0) drawNaichaBuffOverlay(ctx, boss, time);
     if ((boss.sprintDrTimer || 0) > 0) drawSprintDrShield(ctx, boss, r, time);
     drawFrenzyOverlay(ctx, boss, time);
