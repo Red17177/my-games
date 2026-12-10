@@ -191,6 +191,15 @@
       path: './games/naiwa-slope/index.html',
       coverImage: './games/naiwa-slope/cover.svg',
       coverEmoji: '🏂'
+    },
+    {
+      id: 'thunder-crash',
+      title: '雷霆摔车王（Thunder Crash）',
+      description: '纯正极简工业风双键物理喜剧！控油门抬头、压避震蓄力防过载，精准弹射飞入工地、采石谷与立体货场，引爆油桶、矿车与气罐连锁惨案，小心失控爱车回来补刀！',
+      tags: ['物理布娃娃', '双键微操', '连锁机关'],
+      path: './games/thunder-crash/index.html',
+      coverImage: './games/thunder-crash/cover.svg',
+      coverEmoji: '🏍️'
     }
   ];
 })();

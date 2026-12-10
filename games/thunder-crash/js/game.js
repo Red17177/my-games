@@ -1,0 +1,2174 @@
+/* =========================================================
+   雷霆摔车王 (Thunder Crash) — 主循环、双键输入、受难计分、慢动作与榜单接入
+   挂载：window.TCGame
+   规范：纯原生 JS，严禁 ES Module，60FPS 固定步长与切后台休眠保护
+   ========================================================= */
+(function (global) {
+  'use strict';
+
+  var STORAGE_KEY = 'thunder_crash_records_v1';
+  var GAME_ID = 'thunder-crash';
+  var RIDER_CENTER_PROP = 'com';
+
+  var SLOWMO_SCALE = 0.25;
+  var SLOWMO_DURATION = 0.38;
+  var SLOWMO_COOLDOWN = 2.5;
+  var SETTLE_WAIT_SEC = 2.3;
+  var SETTLE_OOB_SEC = 0.9;
+  var MAX_RAGDOLL_SEC = 22.0;
+
+  var FIXED_DT = 1 / 60;
+  var MAX_FRAME_DT = 0.05;
+  var MAX_SIM_STEPS = 5;
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function hypot(x, y) {
+    return Math.sqrt(x * x + y * y);
+  }
+
+  function getRiderCenter(rider) {
+    if (!rider) return null;
+    return rider[RIDER_CENTER_PROP] || null;
+  }
+
+  function nowMs() {
+    if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+      return performance.now();
+    }
+    return Date.now();
+  }
+
+  function isMobileDevice() {
+    if (typeof navigator === 'undefined') return false;
+    var ua = navigator.userAgent || '';
+    var coarse = typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    return coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  }
+
+  function formatInt(n) {
+    var val = Math.max(0, Math.round(Number(n) || 0));
+    return String(val).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function extractDataUrl(res) {
+    if (typeof res === 'string' && res.indexOf('data:image/') === 0) {
+      return res;
+    }
+    if (res && typeof res === 'object') {
+      if (typeof res.dataUrl === 'string' && res.dataUrl.indexOf('data:image/') === 0) {
+        return res.dataUrl;
+      }
+      if (typeof res.src === 'string' && res.src.indexOf('data:image/') === 0) {
+        return res.src;
+      }
+      if (typeof res.url === 'string' && res.url.indexOf('data:image/') === 0) {
+        return res.url;
+      }
+    }
+    return '';
+  }
+
+  function normalizePartName(part) {
+    if (!part) return 'torso';
+    var p = String(part);
+    if (p === 'head') return 'head';
+    if (p === 'neck') return 'neck';
+    if (p === 'hip') return 'pelvis';
+    if (p === 'elbowL' || p === 'elbowR') return 'elbow';
+    if (p === 'handL' || p === 'handR') return 'hand';
+    if (p === 'kneeL' || p === 'kneeR') return 'knee';
+    if (p === 'footL' || p === 'footR') return 'foot';
+    return p.toLowerCase();
+  }
+
+  function getPartLabel(part) {
+    var norm = normalizePartName(part);
+    switch (norm) {
+      case 'head': return '爆头撞击';
+      case 'neck': return '折颈重创';
+      case 'pelvis': return '尾椎重摔';
+      case 'elbow': return '肘部刮擦';
+      case 'hand': return '撑地挫伤';
+      case 'knee': return '膝盖磕碰';
+      case 'foot': return '脚踝扭伤';
+      default: return '躯干重击';
+    }
+  }
+
+  // -------------------- 独立本地纪录存储（严禁回传旧缓存） --------------------
+  function createEmptyRecords() {
+    return {
+      version: 1,
+      lastMapId: 'rooftop',
+      bestScore: 0,
+      bestByMap: {
+        rooftop: 0,
+        quarry: 0,
+        freight: 0
+      },
+      runs: []
+    };
+  }
+
+  function loadRecords() {
+    var base = createEmptyRecords();
+    try {
+      if (!global.localStorage) return base;
+      var raw = global.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return base;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return base;
+      if (typeof parsed.lastMapId === 'string' && parsed.lastMapId) {
+        base.lastMapId = parsed.lastMapId;
+      }
+      if (typeof parsed.bestScore === 'number' && isFinite(parsed.bestScore)) {
+        base.bestScore = Math.max(0, Math.floor(parsed.bestScore));
+      }
+      if (parsed.bestByMap && typeof parsed.bestByMap === 'object') {
+        var keys = Object.keys(parsed.bestByMap);
+        for (var i = 0; i < keys.length; i++) {
+          var k = keys[i];
+          var val = Number(parsed.bestByMap[k]);
+          if (isFinite(val) && val > 0) {
+            base.bestByMap[k] = Math.floor(val);
+          }
+        }
+      }
+      if (Array.isArray(parsed.runs)) {
+        base.runs = parsed.runs.slice(0, 15);
+      }
+    } catch (_err) {
+      return base;
+    }
+    return base;
+  }
+
+  function saveRecords(rec) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(STORAGE_KEY, JSON.stringify(rec));
+      }
+    } catch (_err) {
+      // 忽略隐私模式或配额异常
+    }
+  }
+
+  // -------------------- 主游戏控制器 --------------------
+  function createGameController() {
+    var dom = {};
+    var canvas = null;
+    var ctx = null;
+    var renderer = null;
+
+    var records = loadRecords();
+    var currentMapId = records.lastMapId || 'rooftop';
+    var currentMap = null;
+    var world = null;
+
+    var phase = 'menu'; // 'menu' | 'ride' | 'ragdoll' | 'result'
+    var running = false;
+    var rafId = 0;
+    var lastFrameMs = 0;
+    var accumulator = 0;
+    var isHidden = false;
+    var initialized = false;
+
+    // 严格 2 键输入源（键盘 / 鼠标 / 触屏多指独立追踪）
+    var inputState = {
+      key1Key: false,
+      key1Mouse: false,
+      key2Key: false,
+      key2Mouse: false,
+      leftPointers: {},
+      rightPointers: {}
+    };
+
+    // 局内计分与状态机
+    var run = null;
+
+    // 慢动作与镜头抖动
+    var slowMoTimer = 0;
+    var slowMoCooldown = 0;
+    var shakeIntensity = 0;
+    var simTime = 0;
+
+    // 浮动弹窗（世界坐标，供 TCRenderer 渲染或在降级模式绘制）
+    var popups = [];
+    var pendingPolaroid = null;
+    var lastShutterMs = 0;
+
+    // HUD 脏检查缓存，避免 60FPS 重复写 DOM
+    var hudCache = {
+      score: -1,
+      combo: -1,
+      comboClass: '',
+      comboBarPct: -1,
+      touchPhase: '',
+      leftPressed: false,
+      rightPressed: false,
+      chargeState: '',
+      chargeWidth: ''
+    };
+
+    function getConfig() {
+      return global.TCConfig || null;
+    }
+
+    function getAudio() {
+      return global.TCAudio || null;
+    }
+
+    function getScoringConfig() {
+      var cfg = getConfig();
+      var sc = cfg && cfg.SCORING ? cfg.SCORING : {};
+      var bonus = sc.BONUS || {};
+      var comboCfg = sc.COMBO || {};
+      var mats = sc.MATERIAL_MULTIPLIERS || {};
+      return {
+        minImpactSpeed: typeof sc.MIN_IMPACT_SPEED === 'number' ? sc.MIN_IMPACT_SPEED : 110,
+        baseSpeedFactor: typeof sc.BASE_SPEED_FACTOR === 'number' ? sc.BASE_SPEED_FACTOR : 1.35,
+        boneCrackSpeed: typeof sc.BONE_CRACK_SPEED === 'number' ? sc.BONE_CRACK_SPEED : 315,
+        heavyImpactSpeed: typeof sc.HEAVY_IMPACT_SPEED === 'number' ? sc.HEAVY_IMPACT_SPEED : 380,
+        hitCooldownPerPart: typeof sc.HIT_COOLDOWN_PER_PART === 'number' ? sc.HIT_COOLDOWN_PER_PART : 0.14,
+        materials: {
+          concrete: typeof mats.concrete === 'number' ? mats.concrete : 1.0,
+          metal: typeof mats.metal === 'number' ? mats.metal : 1.25,
+          wood: typeof mats.wood === 'number' ? mats.wood : 0.95,
+          glass: typeof mats.glass === 'number' ? mats.glass : 1.15,
+          barrel: typeof mats.barrel === 'number' ? mats.barrel : 1.3,
+          sharp: typeof mats.sharp === 'number' ? mats.sharp : 1.65,
+          bike: typeof mats.bike === 'number' ? mats.bike : 1.4,
+          explosion: 1.5
+        },
+        bonus: {
+          sharpCrit: typeof bonus.SHARP_CRIT === 'number' ? bonus.SHARP_CRIT : 1800,
+          bikeFollowup: typeof bonus.BIKE_FOLLOWUP === 'number' ? bonus.BIKE_FOLLOWUP : 3000,
+          chainObject: typeof bonus.CHAIN_OBJECT === 'number' ? bonus.CHAIN_OBJECT : 1200,
+          mutualExplosion: typeof bonus.MUTUAL_EXPLOSION === 'number' ? bonus.MUTUAL_EXPLOSION : 5000,
+          glassShatter: typeof bonus.GLASS_SHATTER === 'number' ? bonus.GLASS_SHATTER : 650,
+          barrelExplode: typeof bonus.BARREL_EXPLODE === 'number' ? bonus.BARREL_EXPLODE : 2000
+        },
+        comboWindow: typeof comboCfg.WINDOW === 'number' ? comboCfg.WINDOW : 1.3,
+        comboMin: typeof comboCfg.MIN_MULT === 'number' ? comboCfg.MIN_MULT : 1,
+        comboMax: typeof comboCfg.MAX_MULT === 'number' ? comboCfg.MAX_MULT : 8
+      };
+    }
+
+    function createFreshRunStats() {
+      return {
+        scoringActive: false,
+        score: 0,
+        combo: 1,
+        maxCombo: 1,
+        comboTimer: 0,
+        hitCount: 0,
+        concreteHits: 0,
+        metalHits: 0,
+        glassBroken: 0,
+        woodBroken: 0,
+        sharpCrits: 0,
+        bikeFollowups: 0,
+        chainHits: 0,
+        explosionsHit: 0,
+        explosionsTriggered: 0,
+        mutualExplosion: false,
+        overloadEject: false,
+        perfectEject: false,
+        resonantEject: false,
+        twitchCount: 0,
+        chainBonus: 0,
+        bikeBonus: 0,
+        specialBonus: 0,
+        postEjectTime: 0,
+        settleTimer: 0,
+        settled: false,
+        wasChargingAudio: false,
+        bikeFollowupCd: 0,
+        movableBonusCd: {},
+        partScoreCd: {},
+        peakMoment: {
+          score: 0,
+          dataUrl: '',
+          caption: '',
+          x: 0,
+          y: 0
+        }
+      };
+    }
+
+    // -------------------- 输入汇总 --------------------
+    function hasAnyKey(mapObj) {
+      var keys = Object.keys(mapObj);
+      return keys.length > 0;
+    }
+
+    function getActiveInput() {
+      if (phase !== 'ride' && phase !== 'ragdoll') {
+        return { throttle: false, charge: false };
+      }
+      var key1 = inputState.key1Key || inputState.key1Mouse || hasAnyKey(inputState.leftPointers);
+      var key2 = inputState.key2Key || inputState.key2Mouse || hasAnyKey(inputState.rightPointers);
+      return {
+        throttle: Boolean(key1),
+        charge: Boolean(key2)
+      };
+    }
+
+    function clearAllInputs() {
+      inputState.key1Key = false;
+      inputState.key1Mouse = false;
+      inputState.key2Key = false;
+      inputState.key2Mouse = false;
+      inputState.leftPointers = {};
+      inputState.rightPointers = {};
+    }
+
+    // -------------------- 渲染器适配层 --------------------
+    function initRenderer() {
+      if (!canvas) return;
+      ctx = canvas.getContext('2d');
+      var R = global.TCRenderer;
+      if (!R) {
+        renderer = null;
+        return;
+      }
+
+      try {
+        if (typeof R.create === 'function') {
+          renderer = R.create(canvas, getConfig());
+        } else if (typeof R === 'function') {
+          renderer = new R(canvas, getConfig());
+        } else if (typeof R === 'object') {
+          renderer = R;
+          if (typeof renderer.init === 'function') {
+            renderer.init(canvas, getConfig());
+          }
+        }
+      } catch (_err) {
+        renderer = null;
+      }
+    }
+
+    function resizeCanvas() {
+      if (!canvas) return;
+      var cfg = getConfig();
+      var maxDpr = isMobileDevice()
+        ? (cfg && cfg.CANVAS ? cfg.CANVAS.MAX_DPR_MOBILE : 1.5)
+        : (cfg && cfg.CANVAS ? cfg.CANVAS.MAX_DPR_DESKTOP : 2);
+      var dpr = clamp(global.devicePixelRatio || 1, 1, maxDpr);
+      var rect = canvas.getBoundingClientRect();
+      var cssW = Math.max(320, Math.round(rect.width || global.innerWidth || 960));
+      var cssH = Math.max(240, Math.round(rect.height || global.innerHeight || 540));
+
+      if (renderer && typeof renderer.resize === 'function') {
+        try {
+          renderer.resize(cssW, cssH, dpr);
+          return;
+        } catch (_err) {
+          // 降级到默认尺寸适配
+        }
+      }
+
+      var targetW = Math.round(cssW * dpr);
+      var targetH = Math.round(cssH * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    }
+
+    function notifyRendererMapReset() {
+      if (!renderer) return;
+      try {
+        if (typeof renderer.reset === 'function') {
+          renderer.reset(currentMap, world);
+        } else if (typeof renderer.setMap === 'function') {
+          renderer.setMap(currentMap, world);
+        }
+      } catch (_err) {
+        // noop
+      }
+    }
+
+    function rendererHasPopupApi() {
+      if (!renderer) return false;
+      return typeof renderer.addPopup === 'function' ||
+        typeof renderer.spawnPopup === 'function' ||
+        typeof renderer.pushPopup === 'function' ||
+        typeof renderer.addFloatingText === 'function';
+    }
+
+    function forwardPopupToRenderer(popup) {
+      if (!renderer) return false;
+      try {
+        if (typeof renderer.addPopup === 'function') {
+          renderer.addPopup(popup.text, popup.x, popup.y, popup.color, popup);
+          return true;
+        }
+        if (typeof renderer.spawnPopup === 'function') {
+          renderer.spawnPopup(popup);
+          return true;
+        }
+        if (typeof renderer.pushPopup === 'function') {
+          renderer.pushPopup(popup);
+          return true;
+        }
+        if (typeof renderer.addFloatingText === 'function') {
+          renderer.addFloatingText(popup.text, popup.x, popup.y, popup.color);
+          return true;
+        }
+      } catch (_err) {
+        return false;
+      }
+      return false;
+    }
+
+    function addShake(amount) {
+      var val = Math.max(0, Number(amount) || 0);
+      if (val > shakeIntensity) {
+        shakeIntensity = Math.min(28, val);
+      }
+      if (!renderer) return;
+      try {
+        if (typeof renderer.addShake === 'function') {
+          renderer.addShake(val);
+        } else if (typeof renderer.shake === 'function') {
+          renderer.shake(val);
+        }
+      } catch (_err) {
+        // noop
+      }
+    }
+
+    function forwardEventToRenderer(ev) {
+      if (!renderer) return;
+      try {
+        if (typeof renderer.onEvent === 'function') {
+          renderer.onEvent(ev, world);
+        } else if (typeof renderer.handleEvent === 'function') {
+          renderer.handleEvent(ev, world);
+        } else if (typeof renderer.pushEvent === 'function') {
+          renderer.pushEvent(ev, world);
+        }
+      } catch (_err) {
+        // noop
+      }
+    }
+
+    function pushPopup(text, x, y, opts) {
+      var o = opts || {};
+      var center = getRiderCenter(world ? world.rider : null);
+      var popup = {
+        text: String(text || ''),
+        x: Number(x) || (center ? center.x : 0),
+        y: (Number(y) || (center ? center.y : 0)) - 14,
+        vx: (Math.random() - 0.5) * 28,
+        vy: o.big ? -78 : -54,
+        color: o.color || '#f5c518',
+        bg: o.bg || '#111317',
+        scale: o.big ? 1.28 : 1.0,
+        big: Boolean(o.big),
+        kind: o.kind || 'score',
+        life: o.duration || (o.big ? 1.35 : 0.92),
+        maxLife: o.duration || (o.big ? 1.35 : 0.92)
+      };
+      if (forwardPopupToRenderer(popup)) {
+        return;
+      }
+      popups.push(popup);
+      if (popups.length > 26) {
+        popups.shift();
+      }
+    }
+
+    // -------------------- 慢动作与拍立得抓拍 --------------------
+    function triggerSlowMo(reason) {
+      if (slowMoCooldown > 0 && reason !== 'mutual_explosion') {
+        return false;
+      }
+      slowMoTimer = SLOWMO_DURATION;
+      slowMoCooldown = SLOWMO_COOLDOWN;
+      if (renderer && typeof renderer.triggerSlowMo === 'function') {
+        try {
+          renderer.triggerSlowMo(SLOWMO_DURATION, SLOWMO_SCALE);
+        } catch (_err) {
+          // noop
+        }
+      }
+      return true;
+    }
+
+    function schedulePeakPolaroid(gain, x, y, caption, forcePriority) {
+      if (!run) return;
+      var effectiveScore = forcePriority ? Math.max(gain, run.peakMoment.score + 1) : gain;
+      if (effectiveScore <= run.peakMoment.score) return;
+      if (effectiveScore < 180 && !forcePriority) return;
+
+      if (!pendingPolaroid || effectiveScore > pendingPolaroid.effectiveScore) {
+        pendingPolaroid = {
+          score: gain,
+          effectiveScore: effectiveScore,
+          x: x,
+          y: y,
+          caption: caption || 'PEAK IMPACT'
+        };
+      }
+    }
+
+    function fallbackCaptureCanvas() {
+      if (!canvas || canvas.width <= 0 || canvas.height <= 0) return '';
+      try {
+        var outW = 480;
+        var outH = 300;
+        var off = document.createElement('canvas');
+        off.width = outW;
+        off.height = outH;
+        var octx = off.getContext('2d');
+        if (!octx) return '';
+
+        var srcW = canvas.width;
+        var srcH = canvas.height;
+        var targetAspect = outW / outH;
+        var srcAspect = srcW / srcH;
+        var sx = 0;
+        var sy = 0;
+        var sw = srcW;
+        var sh = srcH;
+        if (srcAspect > targetAspect) {
+          sw = srcH * targetAspect;
+          sx = (srcW - sw) * 0.5;
+        } else {
+          sh = srcW / targetAspect;
+          sy = (srcH - sh) * 0.5;
+        }
+        octx.fillStyle = '#111317';
+        octx.fillRect(0, 0, outW, outH);
+        octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, outW, outH);
+        return off.toDataURL('image/jpeg', 0.84);
+      } catch (_err) {
+        try {
+          return canvas.toDataURL('image/png');
+        } catch (_e2) {
+          return '';
+        }
+      }
+    }
+
+    function capturePolaroidFrame(focusX, focusY, caption, gain) {
+      var dataUrl = '';
+      if (renderer && typeof renderer.capturePolaroid === 'function') {
+        try {
+          var fn = renderer.capturePolaroid;
+          var res = null;
+          if (fn.length === 0) {
+            res = fn.call(renderer);
+          } else if (fn.length === 1) {
+            res = fn.call(renderer, {
+              x: focusX,
+              y: focusY,
+              world: world,
+              canvas: canvas,
+              caption: caption,
+              score: gain
+            });
+            if (!extractDataUrl(res)) {
+              res = fn.call(renderer, canvas);
+            }
+          } else {
+            res = fn.call(renderer, world, focusX, focusY, caption);
+            if (!extractDataUrl(res)) {
+              res = fn.call(renderer, focusX, focusY, caption);
+            }
+          }
+          dataUrl = extractDataUrl(res);
+        } catch (_err) {
+          dataUrl = '';
+        }
+      }
+      if (!dataUrl) {
+        dataUrl = fallbackCaptureCanvas();
+      }
+      return dataUrl;
+    }
+
+    function flushPendingPolaroid() {
+      if (!pendingPolaroid || !run) return;
+      var req = pendingPolaroid;
+      pendingPolaroid = null;
+
+      var url = capturePolaroidFrame(req.x, req.y, req.caption, req.score);
+      if (url) {
+        run.peakMoment.score = req.effectiveScore;
+        run.peakMoment.dataUrl = url;
+        run.peakMoment.caption = req.caption + ' · +' + formatInt(req.score);
+        run.peakMoment.x = req.x;
+        run.peakMoment.y = req.y;
+
+        var audio = getAudio();
+        var tNow = nowMs();
+        if (audio && typeof audio.playCameraShutter === 'function' && (tNow - lastShutterMs > 700)) {
+          lastShutterMs = tNow;
+          audio.playCameraShutter();
+        }
+      }
+    }
+
+    // -------------------- 计分与物理事件消费 --------------------
+    function bumpCombo(scCfg) {
+      if (!run) return 1;
+      if (run.comboTimer > 0) {
+        run.combo = Math.min(scCfg.comboMax, run.combo + 1);
+      } else {
+        run.combo = scCfg.comboMin;
+      }
+      run.comboTimer = scCfg.comboWindow;
+      if (run.combo > run.maxCombo) {
+        run.maxCombo = run.combo;
+      }
+      var audio = getAudio();
+      if (audio && run.combo >= 2 && typeof audio.playComboTick === 'function') {
+        audio.playComboTick(run.combo);
+      }
+      return run.combo;
+    }
+
+    function addScorePoints(points, category) {
+      if (!run || !run.scoringActive) return 0;
+      var add = Math.max(0, Math.round(points));
+      if (add <= 0) return 0;
+      run.score += add;
+      if (category === 'chain') {
+        run.chainBonus += add;
+      } else if (category === 'bike') {
+        run.bikeBonus += add;
+      } else if (category === 'special') {
+        run.specialBonus += add;
+      }
+      return add;
+    }
+
+    function handlePhysicsEvents(events) {
+      if (!events || !events.length || !run) return;
+      var scCfg = getScoringConfig();
+      var cfg = getConfig();
+      var audio = getAudio();
+
+      for (var i = 0; i < events.length; i++) {
+        var ev = events[i];
+        if (!ev || !ev.type) continue;
+
+        forwardEventToRenderer(ev);
+
+        if (ev.type === 'auto_eject_overload') {
+          run.overloadEject = true;
+          run.scoringActive = true;
+          phase = 'ragdoll';
+          addShake(11);
+          pushPopup('过载强制弹飞！', ev.x, ev.y - 18, { color: '#ff2a2a', big: true });
+          continue;
+        }
+
+        if (ev.type === 'perfect_eject') {
+          run.perfectEject = true;
+          pushPopup(ev.resonant ? '避震共振·黄金弹射！' : '黄金区完美弹射！', ev.x, ev.y - 26, {
+            color: '#ffd426',
+            big: true
+          });
+          continue;
+        }
+
+        if (ev.type === 'eject') {
+          run.scoringActive = true;
+          phase = 'ragdoll';
+          if (ev.resonant) run.resonantEject = true;
+          if (ev.overload) run.overloadEject = true;
+          if (ev.perfect) run.perfectEject = true;
+
+          if (audio) {
+            if (typeof audio.stopCharge === 'function') audio.stopCharge();
+            if (typeof audio.stopEngine === 'function') audio.stopEngine();
+            if (typeof audio.playEject === 'function') {
+              audio.playEject(Boolean(ev.perfect), Boolean(ev.overload));
+            }
+          }
+          run.wasChargingAudio = false;
+          if (ev.reason === 'flip') {
+            pushPopup('翻车甩飞！', ev.x, ev.y - 16, { color: '#f5c518', big: true });
+          } else if (!ev.perfect && !ev.overload) {
+            pushPopup(ev.resonant ? '避震共振跳车！' : '弹射起飞！', ev.x, ev.y - 16, { color: '#ffffff' });
+          }
+          addShake(ev.perfect ? 9 : 6);
+          continue;
+        }
+
+        if (ev.type === 'twitch') {
+          run.twitchCount += 1;
+          if (audio && typeof audio.playClick === 'function') {
+            audio.playClick();
+          }
+          pushPopup('临死抽搐', ev.x, ev.y - 10, { color: '#f4f3ee', duration: 0.6 });
+          continue;
+        }
+
+        if (ev.type === 'bike_damage') {
+          var bInt = clamp((Number(ev.damage) || 15) / 42, 0.3, 1.0);
+          if (audio && typeof audio.playMetalClang === 'function') {
+            audio.playMetalClang(bInt);
+          }
+          addShake(4 + bInt * 5);
+          continue;
+        }
+
+        if (ev.type === 'cylinder_hiss') {
+          if (audio && typeof audio.playSharpCrit === 'function') {
+            audio.playSharpCrit(0.42);
+          }
+          pushPopup('高压泄漏！', ev.x, ev.y - 16, { color: '#ff2a2a', duration: 0.75 });
+          continue;
+        }
+
+        if (ev.type === 'breakable_shatter') {
+          if (audio) {
+            if (ev.material === 'glass' && typeof audio.playGlassShatter === 'function') {
+              audio.playGlassShatter(0.95);
+            } else if (typeof audio.playImpact === 'function') {
+              audio.playImpact(0.8, false);
+            }
+          }
+          addShake(ev.material === 'glass' ? 6 : 5);
+
+          // 严格锁定：跳车后才计分
+          if (run.scoringActive) {
+            if (ev.material === 'glass') {
+              run.glassBroken += 1;
+              bumpCombo(scCfg);
+              var gPts = addScorePoints(scCfg.bonus.glassShatter, 'chain');
+              pushPopup('碎玻璃 +' + gPts, ev.x, ev.y, { color: '#ffffff' });
+              schedulePeakPolaroid(gPts, ev.x, ev.y, '玻璃爆裂', false);
+            } else {
+              run.woodBroken += 1;
+              var wPts = addScorePoints(300, 'chain');
+              pushPopup('木障粉碎 +' + wPts, ev.x, ev.y, { color: '#f5c518' });
+            }
+          }
+          continue;
+        }
+
+        if (ev.type === 'bike_hit_rider') {
+          if (audio) {
+            if (typeof audio.playMetalClang === 'function') audio.playMetalClang(1.0);
+            if (typeof audio.playBoneCrack === 'function') audio.playBoneCrack(1.0);
+          }
+          addShake(16);
+
+          if (run.scoringActive && run.bikeFollowupCd <= 0) {
+            run.bikeFollowupCd = (cfg && cfg.BIKE && cfg.BIKE.FOLLOWUP_COOLDOWN) ? cfg.BIKE.FOLLOWUP_COOLDOWN : 0.65;
+            run.bikeFollowups += 1;
+            bumpCombo(scCfg);
+            var bikePts = addScorePoints(scCfg.bonus.bikeFollowup, 'bike');
+            pushPopup('【爱车背刺 +' + bikePts + '】', ev.x, ev.y - 20, {
+              color: '#ff2a2a',
+              big: true,
+              kind: 'bike'
+            });
+            triggerSlowMo('bike_followup');
+            schedulePeakPolaroid(bikePts + 1500, ev.x, ev.y, '爱车背刺补刀', true);
+          }
+          continue;
+        }
+
+        if (ev.type === 'movable_hit_rider') {
+          if (audio) {
+            if ((ev.kind === 'barrel' || ev.kind === 'boulder') && typeof audio.playBarrelRoll === 'function') {
+              audio.playBarrelRoll(0.95);
+            } else if (typeof audio.playImpact === 'function') {
+              audio.playImpact(0.9, true);
+            }
+          }
+          addShake(11);
+
+          var mKey = String(ev.movableId || ev.kind || 'mov');
+          if (run.scoringActive && (run.movableBonusCd[mKey] || 0) <= 0) {
+            run.movableBonusCd[mKey] = 0.55;
+            run.chainHits += 1;
+            bumpCombo(scCfg);
+            var chainPts = addScorePoints(scCfg.bonus.chainObject, 'chain');
+            pushPopup('【连锁祸端 +' + chainPts + '】', ev.x, ev.y - 16, {
+              color: '#ffd426',
+              big: true,
+              kind: 'chain'
+            });
+            if ((Number(ev.speed) || 0) >= 260) {
+              triggerSlowMo('chain_heavy');
+            }
+            schedulePeakPolaroid(chainPts + Math.round(Number(ev.speed) || 0), ev.x, ev.y, '连锁重物砸中', false);
+          }
+          continue;
+        }
+
+        if (ev.type === 'explosion') {
+          if (audio && typeof audio.playExplosion === 'function') {
+            audio.playExplosion(1.15);
+          }
+          addShake(24);
+          run.explosionsTriggered += 1;
+
+          // 检查骑手是否在爆炸波及范围内
+          var rCenter = getRiderCenter(world ? world.rider : null);
+          var blastDist = rCenter ? hypot(rCenter.x - ev.x, rCenter.y - ev.y) : 9999;
+          var blastRadius = (Number(ev.radius) || 240) * 1.18;
+          var hitRider = blastDist <= blastRadius;
+
+          if (run.scoringActive) {
+            if (hitRider) {
+              run.mutualExplosion = true;
+              run.explosionsHit += 1;
+              bumpCombo(scCfg);
+              var mutualPts = addScorePoints(scCfg.bonus.mutualExplosion, 'special');
+              pushPopup('【人车同归 +' + mutualPts + '】', ev.x, ev.y - 26, {
+                color: '#ff2a2a',
+                big: true,
+                kind: 'explosion',
+                duration: 1.5
+              });
+              triggerSlowMo('mutual_explosion');
+              schedulePeakPolaroid(mutualPts + 2500, ev.x, ev.y, '人车同归大爆炸', true);
+            } else {
+              bumpCombo(scCfg);
+              var expPts = addScorePoints(scCfg.bonus.barrelExplode, 'special');
+              pushPopup('【高压引爆 +' + expPts + '】', ev.x, ev.y - 20, {
+                color: '#ffd426',
+                big: true,
+                kind: 'explosion'
+              });
+              if (blastDist <= blastRadius * 1.8) {
+                triggerSlowMo('explosion');
+              }
+              schedulePeakPolaroid(expPts, ev.x, ev.y, '连环爆破现场', false);
+            }
+          }
+          continue;
+        }
+
+        if (ev.type === 'hit') {
+          // 严格锁定：离开车座前不计任何分
+          if (!run.scoringActive) continue;
+
+          var speed = Number(ev.speed) || Number(ev.force) || 0;
+          var isSharp = Boolean(ev.sharp);
+          var minSpd = isSharp ? 62 : scCfg.minImpactSpeed;
+          if (speed < minSpd) continue;
+
+          var partKey = String(ev.part || ev.node || 'torso');
+          if ((run.partScoreCd[partKey] || 0) > 0) continue;
+          run.partScoreCd[partKey] = scCfg.hitCooldownPerPart;
+
+          var normPart = normalizePartName(partKey);
+          var bodyMult = cfg && typeof cfg.getBodyMultiplier === 'function'
+            ? cfg.getBodyMultiplier(normPart)
+            : 1.0;
+
+          var matKey = isSharp ? 'sharp' : String(ev.material || 'concrete').toLowerCase();
+          var matMult = typeof scCfg.materials[matKey] === 'number' ? scCfg.materials[matKey] : 1.0;
+
+          var comboMult = bumpCombo(scCfg);
+          var basePts = Math.round(speed * scCfg.baseSpeedFactor * bodyMult * matMult * comboMult);
+          var gained = addScorePoints(basePts, 'base');
+          run.hitCount += 1;
+
+          if (ev.material === 'concrete') run.concreteHits += 1;
+          if (ev.material === 'metal' || ev.source === 'rotor') run.metalHits += 1;
+
+          // 尖锐物暴击加分
+          var critBonus = 0;
+          if (isSharp) {
+            run.sharpCrits += 1;
+            critBonus = addScorePoints(scCfg.bonus.sharpCrit, 'special');
+            pushPopup('【尖锐暴击 +' + (gained + critBonus) + '】', ev.x, ev.y - 16, {
+              color: '#ff2a2a',
+              big: true,
+              kind: 'crit'
+            });
+            if (audio && typeof audio.playSharpCrit === 'function') {
+              audio.playSharpCrit(clamp(speed / 360, 0.55, 1.1));
+            }
+          } else {
+            var isBoneCrack = speed >= scCfg.boneCrackSpeed || (normPart === 'head' && speed >= 240);
+            var intensity = clamp(speed / 440, 0.25, 1.15);
+            if (audio) {
+              if (ev.material === 'metal' || ev.source === 'rotor') {
+                if (typeof audio.playMetalClang === 'function') audio.playMetalClang(intensity);
+                if (isBoneCrack && typeof audio.playBoneCrack === 'function') audio.playBoneCrack(intensity);
+              } else if (typeof audio.playImpact === 'function') {
+                audio.playImpact(intensity, isBoneCrack);
+              }
+            }
+            var tag = gained >= 1200 ? (getPartLabel(partKey) + ' +' + gained) : ('+' + gained);
+            pushPopup(tag, ev.x, ev.y, {
+              color: gained >= 1200 ? '#ffd426' : '#ffffff',
+              big: gained >= 1500
+            });
+          }
+
+          var totalGain = gained + critBonus;
+          addShake(clamp(speed / 48, 3, 15));
+
+          // 超大单次受击触发 0.25x 子弹时间慢动作 0.38s
+          if (totalGain >= 1650 || speed >= 435 || (isSharp && speed >= 240)) {
+            triggerSlowMo('heavy_hit');
+          }
+
+          schedulePeakPolaroid(
+            totalGain,
+            ev.x,
+            ev.y,
+            isSharp ? '尖锐暴击定格' : getPartLabel(partKey),
+            false
+          );
+        }
+      }
+    }
+
+    // -------------------- 喜剧称号生成 --------------------
+    function computeComedicTitle(stats) {
+      if (!stats) return '工地安全反面教材';
+      if (stats.mutualExplosion) {
+        return '人车同归爆破专家';
+      }
+      if (stats.bikeFollowups >= 2) {
+        return '爱车亲自送终';
+      }
+      if (stats.bikeFollowups === 1 && stats.score >= 8500) {
+        return '爱车亲自送终';
+      }
+      if (stats.overloadEject && stats.score < 9000) {
+        return '过载早泄选手';
+      }
+      if (stats.explosionsTriggered >= 2 || stats.explosionsHit >= 1) {
+        return '爆破专家';
+      }
+      if (currentMapId === 'rooftop' && stats.concreteHits >= 6) {
+        return '楼梯质检员';
+      }
+      if (stats.glassBroken >= 4) {
+        return '玻璃幕墙拆迁队长';
+      }
+      if (stats.sharpCrits >= 2) {
+        return '钢筋尖刺精准磁铁';
+      }
+      if (stats.chainHits >= 3) {
+        return '工地多米诺祸首';
+      }
+      if (stats.twitchCount >= 3 && stats.score < 8000) {
+        return '临终抽搐艺术家';
+      }
+
+      var cfg = getConfig();
+      if (cfg && typeof cfg.getComedicTitle === 'function') {
+        return cfg.getComedicTitle({
+          totalScore: stats.score,
+          mutualExplosion: stats.mutualExplosion,
+          bikeFollowups: stats.bikeFollowups,
+          overloadEject: stats.overloadEject,
+          sharpCrits: stats.sharpCrits,
+          chainHits: stats.chainHits
+        });
+      }
+      return '工地安全反面教材';
+    }
+
+    // -------------------- 结算与榜单提交 --------------------
+    function settleRun() {
+      if (!run || run.settled || phase === 'result') return;
+      run.settled = true;
+      phase = 'result';
+      clearAllInputs();
+
+      var audio = getAudio();
+      if (audio && typeof audio.stopAllLoops === 'function') {
+        audio.stopAllLoops();
+      }
+
+      // 若整局尚未捕获到定格照片，补拍当前终局惨状一帧
+      if (!run.peakMoment.dataUrl) {
+        var rCenter = getRiderCenter(world ? world.rider : null) || { x: 0, y: 0 };
+        renderFrame(0, 0, []);
+        var snap = capturePolaroidFrame(rCenter.x, rCenter.y, '终局定格', run.score);
+        if (snap) {
+          run.peakMoment.dataUrl = snap;
+          run.peakMoment.caption = run.score > 0
+            ? ('FINAL REPORT · ' + formatInt(run.score))
+            : 'SAFE LANDING // 零伤收场';
+        }
+      }
+
+      var mapName = getMapName(currentMapId);
+      var title = computeComedicTitle(run);
+      var totalScore = Math.max(0, Math.round(run.score));
+
+      // 更新独立本地纪录（'thunder_crash_records_v1'）
+      var prevBestAll = records.bestScore || 0;
+      var prevBestMap = (records.bestByMap && records.bestByMap[currentMapId]) || 0;
+      var isNewBest = totalScore > 0 && (totalScore > prevBestAll || totalScore > prevBestMap);
+
+      if (totalScore > prevBestAll) {
+        records.bestScore = totalScore;
+      }
+      if (!records.bestByMap) records.bestByMap = {};
+      if (totalScore > prevBestMap) {
+        records.bestByMap[currentMapId] = totalScore;
+      }
+      records.lastMapId = currentMapId;
+      if (totalScore > 0) {
+        records.runs.push({
+          score: totalScore,
+          mapId: currentMapId,
+          mapName: mapName,
+          title: title,
+          maxCombo: run.maxCombo,
+          hitCount: run.hitCount,
+          at: Date.now()
+        });
+        records.runs.sort(function (a, b) {
+          return (b.score - a.score) || (a.at - b.at);
+        });
+        records.runs = records.runs.slice(0, 10);
+      }
+      saveRecords(records);
+
+      // 接入 PlayroomStore 云端排行榜（仅上传本局新成绩，绝不回传旧缓存）
+      if (totalScore > 0 && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+        try {
+          var res = global.PlayroomStore.submitScore(GAME_ID, totalScore, {
+            mapId: currentMapId,
+            mapName: mapName,
+            title: title,
+            maxCombo: run.maxCombo,
+            hitCount: run.hitCount,
+            chainBonus: run.chainBonus,
+            bikeBonus: run.bikeBonus,
+            specialBonus: run.specialBonus,
+            badge: mapName + ' · ' + title
+          });
+          if (res && res.isPersonalBest) {
+            isNewBest = true;
+          }
+        } catch (_err) {
+          // 离线或商店未就绪时不影响结算弹窗
+        }
+      }
+
+      // 填充 #resultModal DOM
+      if (dom.resultMapName) dom.resultMapName.textContent = mapName;
+      if (dom.resultTitle) dom.resultTitle.textContent = '《' + title + '》';
+      if (dom.polaroidCaption) {
+        dom.polaroidCaption.textContent = run.peakMoment.caption || ('ACCIDENT REPORT // ' + mapName);
+      }
+      if (dom.polaroidImg) {
+        if (run.peakMoment.dataUrl) {
+          dom.polaroidImg.setAttribute('src', run.peakMoment.dataUrl);
+        } else {
+          dom.polaroidImg.removeAttribute('src');
+        }
+      }
+      if (dom.resultTotalScore) dom.resultTotalScore.textContent = formatInt(totalScore);
+      if (dom.resultMaxCombo) dom.resultMaxCombo.textContent = 'x' + run.maxCombo;
+      if (dom.resultHitCount) dom.resultHitCount.textContent = run.hitCount + ' 次';
+      if (dom.resultChainBonus) dom.resultChainBonus.textContent = '+' + formatInt(run.chainBonus);
+      if (dom.resultBikeBonus) dom.resultBikeBonus.textContent = '+' + formatInt(run.bikeBonus);
+      if (dom.resultSpecialBonus) dom.resultSpecialBonus.textContent = '+' + formatInt(run.specialBonus);
+      if (dom.resultNewBest) {
+        dom.resultNewBest.classList.toggle('hidden', !isNewBest);
+      }
+
+      if (dom.touchControls) dom.touchControls.classList.add('hidden');
+      if (dom.resultModal) dom.resultModal.classList.remove('hidden');
+    }
+
+    // -------------------- 地图与对局流程 --------------------
+    function getMapName(mapId) {
+      if (currentMap && currentMap.id === mapId && currentMap.name) {
+        return currentMap.name;
+      }
+      var cfg = getConfig();
+      if (cfg && typeof cfg.getMapMeta === 'function') {
+        var meta = cfg.getMapMeta(mapId);
+        if (meta && meta.name) return meta.name;
+      }
+      if (global.TCMaps && typeof global.TCMaps.getMap === 'function') {
+        var m = global.TCMaps.getMap(mapId);
+        if (m && m.name) return m.name;
+      }
+      return '高楼工地天台';
+    }
+
+    function loadMapWorld(mapId) {
+      var targetId = mapId || currentMapId || 'rooftop';
+      if (global.TCMaps && typeof global.TCMaps.getMap === 'function') {
+        currentMap = global.TCMaps.getMap(targetId);
+        currentMapId = currentMap.id || targetId;
+      } else {
+        currentMapId = targetId;
+        currentMap = {
+          id: targetId,
+          name: getMapName(targetId),
+          start: { x: 200, y: 340 },
+          bounds: { width: 3400, height: 2200 },
+          solids: [],
+          rotors: [],
+          movables: [],
+          decors: []
+        };
+      }
+
+      if (global.TCPhysics && typeof global.TCPhysics.createWorld === 'function') {
+        world = global.TCPhysics.createWorld(currentMap);
+      } else {
+        world = null;
+      }
+
+      run = createFreshRunStats();
+      popups = [];
+      pendingPolaroid = null;
+      slowMoTimer = 0;
+      slowMoCooldown = 0;
+      shakeIntensity = 0;
+      accumulator = 0;
+      simTime = 0;
+      resetHudCache();
+      notifyRendererMapReset();
+      updateMapCardsUI();
+      if (dom.hudMapBadge) {
+        dom.hudMapBadge.textContent = getMapName(currentMapId);
+      }
+    }
+
+    function startRun(mapId) {
+      if (mapId) {
+        currentMapId = mapId;
+        records.lastMapId = currentMapId;
+        saveRecords(records);
+      }
+      var audio = getAudio();
+      if (audio) {
+        if (typeof audio.unlock === 'function') audio.unlock();
+        if (typeof audio.stopAllLoops === 'function') audio.stopAllLoops();
+      }
+
+      clearAllInputs();
+      loadMapWorld(currentMapId);
+      phase = 'ride';
+
+      if (dom.startModal) dom.startModal.classList.add('hidden');
+      if (dom.resultModal) dom.resultModal.classList.add('hidden');
+      if (dom.hud) dom.hud.classList.remove('hidden');
+      if (dom.touchControls) dom.touchControls.classList.remove('hidden');
+
+      updateHudAndTouch(true);
+      ensureLoopRunning();
+    }
+
+    function restartRun() {
+      startRun(currentMapId);
+    }
+
+    function openStartModal() {
+      var audio = getAudio();
+      if (audio && typeof audio.stopAllLoops === 'function') {
+        audio.stopAllLoops();
+      }
+      clearAllInputs();
+      phase = 'menu';
+      loadMapWorld(currentMapId);
+
+      if (dom.resultModal) dom.resultModal.classList.add('hidden');
+      if (dom.hud) dom.hud.classList.add('hidden');
+      if (dom.touchControls) dom.touchControls.classList.add('hidden');
+      if (dom.startModal) dom.startModal.classList.remove('hidden');
+      updateMapCardsUI();
+      renderFrame(0, 0, []);
+    }
+
+    function selectMap(mapId) {
+      if (!mapId) return;
+      currentMapId = mapId;
+      records.lastMapId = mapId;
+      saveRecords(records);
+      updateMapCardsUI();
+      if (phase === 'menu') {
+        loadMapWorld(currentMapId);
+        renderFrame(0, 0, []);
+      }
+    }
+
+    function updateMapCardsUI() {
+      if (!dom.mapCards || !dom.mapCards.length) return;
+      for (var i = 0; i < dom.mapCards.length; i++) {
+        var btn = dom.mapCards[i];
+        var id = btn.getAttribute('data-map-id');
+        var selected = id === currentMapId;
+        btn.classList.toggle('is-selected', selected);
+        btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+      }
+    }
+
+    // -------------------- 排行榜弹窗（优先云端 PlayroomStore，未注册时本地降级） --------------------
+    function closeLocalBoardModal() {
+      var existing = document.getElementById('tcLocalLbOverlay');
+      if (existing && existing.parentNode) {
+        existing.parentNode.removeChild(existing);
+      }
+    }
+
+    function openLocalFallbackLeaderboard() {
+      closeLocalBoardModal();
+      var overlay = document.createElement('div');
+      overlay.id = 'tcLocalLbOverlay';
+      overlay.className = 'modal-backdrop';
+      overlay.style.zIndex = '9999';
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) closeLocalBoardModal();
+      });
+
+      var panel = document.createElement('div');
+      panel.className = 'modal-panel';
+      panel.style.maxWidth = '560px';
+      panel.style.padding = '0 0 18px';
+
+      var bar = document.createElement('div');
+      bar.className = 'hazard-bar';
+      panel.appendChild(bar);
+
+      var head = document.createElement('div');
+      head.style.display = 'flex';
+      head.style.justifyContent = 'space-between';
+      head.style.alignItems = 'center';
+      head.style.padding = '14px 18px 10px';
+      head.style.borderBottom = '2px solid #111317';
+
+      var hTitle = document.createElement('div');
+      hTitle.style.fontWeight = '900';
+      hTitle.style.fontSize = '18px';
+      hTitle.textContent = '雷霆摔车王 // 本地受难纪录 TOP 10';
+      head.appendChild(hTitle);
+
+      var closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'btn btn-ghost';
+      closeBtn.style.minHeight = '34px';
+      closeBtn.style.padding = '4px 12px';
+      closeBtn.textContent = '关闭';
+      closeBtn.addEventListener('click', closeLocalBoardModal);
+      head.appendChild(closeBtn);
+      panel.appendChild(head);
+
+      var body = document.createElement('div');
+      body.style.padding = '12px 18px 0';
+
+      var list = (records && Array.isArray(records.runs)) ? records.runs : [];
+      if (!list.length) {
+        var empty = document.createElement('div');
+        empty.style.padding = '24px 0';
+        empty.style.textAlign = 'center';
+        empty.style.fontWeight = '700';
+        empty.style.color = '#5a616d';
+        empty.textContent = '暂无受难纪录，快发车开摔冲榜！';
+        body.appendChild(empty);
+      } else {
+        var dl = document.createElement('div');
+        dl.className = 'stat-list';
+        for (var i = 0; i < Math.min(10, list.length); i++) {
+          var r = list[i];
+          var row = document.createElement('div');
+          row.className = 'stat-row';
+
+          var left = document.createElement('div');
+          left.style.fontWeight = '800';
+          left.textContent = '#' + (i + 1) + '  ' + (r.mapName || r.mapId) + ' · 《' + (r.title || '工地反面教材') + '》';
+
+          var right = document.createElement('div');
+          right.style.fontFamily = 'var(--font-mono)';
+          right.style.fontWeight = '900';
+          right.textContent = formatInt(r.score) + ' 分';
+
+          row.appendChild(left);
+          row.appendChild(right);
+          dl.appendChild(row);
+        }
+        body.appendChild(dl);
+      }
+
+      panel.appendChild(body);
+      overlay.appendChild(panel);
+      document.body.appendChild(overlay);
+    }
+
+    function openLeaderboard() {
+      var audio = getAudio();
+      if (audio && typeof audio.playClick === 'function') audio.playClick();
+
+      var store = global.PlayroomStore;
+      if (store && typeof store.openModal === 'function') {
+        var hasCfg = typeof store.getLeaderboardGameConfig === 'function' &&
+          Boolean(store.getLeaderboardGameConfig(GAME_ID));
+        if (hasCfg) {
+          store.openModal(GAME_ID);
+          return;
+        }
+      }
+      openLocalFallbackLeaderboard();
+    }
+
+    // -------------------- HUD 与触屏双态刷新 --------------------
+    function resetHudCache() {
+      hudCache.score = -1;
+      hudCache.combo = -1;
+      hudCache.comboClass = '';
+      hudCache.comboBarPct = -1;
+      hudCache.touchPhase = '';
+      hudCache.leftPressed = false;
+      hudCache.rightPressed = false;
+      hudCache.chargeState = '';
+      hudCache.chargeWidth = '';
+    }
+
+    function updateMuteButtonUI() {
+      if (!dom.btnHudMute) return;
+      var audio = getAudio();
+      var muted = audio && typeof audio.isMuted === 'function' ? audio.isMuted() : false;
+      dom.btnHudMute.classList.toggle('is-muted', muted);
+      dom.btnHudMute.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+
+    function updateHudAndTouch(force) {
+      if (!run) return;
+      var scCfg = getScoringConfig();
+      var cfg = getConfig();
+
+      // 1. 分数（未跳车前严格显示 0）
+      var displayScore = run.scoringActive ? Math.max(0, Math.round(run.score)) : 0;
+      if (force || displayScore !== hudCache.score) {
+        hudCache.score = displayScore;
+        if (dom.hudScore) dom.hudScore.textContent = formatInt(displayScore);
+      }
+
+      // 2. 连击倍率与衰减条
+      var displayCombo = run.scoringActive ? run.combo : 1;
+      if (force || displayCombo !== hudCache.combo) {
+        hudCache.combo = displayCombo;
+        if (dom.hudCombo) dom.hudCombo.textContent = 'x' + displayCombo;
+        if (dom.hudComboWrap) dom.hudComboWrap.setAttribute('data-combo', String(displayCombo));
+      }
+
+      var comboCls = '';
+      if (run.scoringActive && run.comboTimer > 0 && displayCombo >= 7) {
+        comboCls = 'is-max';
+      } else if (run.scoringActive && run.comboTimer > 0 && displayCombo >= 4) {
+        comboCls = 'is-hot';
+      } else if (run.scoringActive && run.comboTimer > 0 && displayCombo >= 2) {
+        comboCls = 'is-active';
+      }
+      if (force || comboCls !== hudCache.comboClass) {
+        hudCache.comboClass = comboCls;
+        if (dom.hudComboWrap) {
+          dom.hudComboWrap.classList.toggle('is-active', comboCls === 'is-active');
+          dom.hudComboWrap.classList.toggle('is-hot', comboCls === 'is-hot');
+          dom.hudComboWrap.classList.toggle('is-max', comboCls === 'is-max');
+        }
+      }
+
+      var barPct = (run.scoringActive && run.comboTimer > 0)
+        ? Math.round(clamp(run.comboTimer / Math.max(0.01, scCfg.comboWindow), 0, 1) * 100)
+        : 0;
+      if (force || barPct !== hudCache.comboBarPct) {
+        hudCache.comboBarPct = barPct;
+        if (dom.hudComboBar) dom.hudComboBar.style.width = barPct + '%';
+      }
+
+      // 3. 底部双触屏钮骑车 / 跳车双态同步
+      var seated = world && world.rider ? Boolean(world.rider.seated) : (phase === 'ride');
+      var tPhase = seated ? 'ride' : 'ragdoll';
+      if (force || tPhase !== hudCache.touchPhase) {
+        hudCache.touchPhase = tPhase;
+        if (dom.touchControls) dom.touchControls.setAttribute('data-phase', tPhase);
+        if (dom.btnTouchLeft) {
+          var lMain = dom.btnTouchLeft.getAttribute(seated ? 'data-ride-label' : 'data-ragdoll-label');
+          var lSub = dom.btnTouchLeft.getAttribute(seated ? 'data-ride-sub' : 'data-ragdoll-sub');
+          if (dom.touchLeftLabel && lMain) dom.touchLeftLabel.textContent = lMain;
+          if (dom.touchLeftSub && lSub) dom.touchLeftSub.textContent = lSub;
+        }
+        if (dom.btnTouchRight) {
+          var rMain = dom.btnTouchRight.getAttribute(seated ? 'data-ride-label' : 'data-ragdoll-label');
+          var rSub = dom.btnTouchRight.getAttribute(seated ? 'data-ride-sub' : 'data-ragdoll-sub');
+          if (dom.touchRightLabel && rMain) dom.touchRightLabel.textContent = rMain;
+          if (dom.touchRightSub && rSub) dom.touchRightSub.textContent = rSub;
+        }
+      }
+
+      // 4. 按钮按压态 & 蓄力条实时反馈
+      var inp = getActiveInput();
+      if (force || inp.throttle !== hudCache.leftPressed) {
+        hudCache.leftPressed = inp.throttle;
+        if (dom.btnTouchLeft) dom.btnTouchLeft.classList.toggle('is-pressed', inp.throttle);
+      }
+      if (force || inp.charge !== hudCache.rightPressed) {
+        hudCache.rightPressed = inp.charge;
+        if (dom.btnTouchRight) dom.btnTouchRight.classList.toggle('is-pressed', inp.charge);
+      }
+
+      var bike = world ? world.bike : null;
+      var chargeState = 'idle';
+      var fillWidth = '0%';
+      if (seated && bike && bike.isCharging) {
+        var progress = cfg && typeof cfg.getChargeProgress === 'function'
+          ? cfg.getChargeProgress(bike.chargeTime)
+          : clamp(bike.chargeRatio || 0, 0, 1);
+        fillWidth = Math.round(clamp(progress, 0, 1) * 100) + '%';
+        if (bike.overloadWarn) {
+          chargeState = 'overload';
+        } else if (bike.inPerfectZone) {
+          chargeState = 'perfect';
+        } else {
+          chargeState = 'charging';
+        }
+      }
+
+      if (force || chargeState !== hudCache.chargeState) {
+        hudCache.chargeState = chargeState;
+        if (dom.btnTouchRight) {
+          dom.btnTouchRight.classList.toggle('is-perfect', chargeState === 'perfect');
+          dom.btnTouchRight.classList.toggle('is-optimal', chargeState === 'perfect');
+          dom.btnTouchRight.classList.toggle('is-overload', chargeState === 'overload');
+        }
+      }
+      if (force || fillWidth !== hudCache.chargeWidth) {
+        hudCache.chargeWidth = fillWidth;
+        if (dom.touchChargeFill) dom.touchChargeFill.style.width = fillWidth;
+      }
+    }
+
+    // -------------------- 物理与演出步进 --------------------
+    function decayRunTimers(dt) {
+      if (!run) return;
+      if (run.comboTimer > 0) {
+        run.comboTimer = Math.max(0, run.comboTimer - dt);
+        if (run.comboTimer <= 0) {
+          run.combo = 1;
+        }
+      }
+      if (run.bikeFollowupCd > 0) {
+        run.bikeFollowupCd = Math.max(0, run.bikeFollowupCd - dt);
+      }
+      var mKeys = Object.keys(run.movableBonusCd);
+      for (var i = 0; i < mKeys.length; i++) {
+        var mk = mKeys[i];
+        run.movableBonusCd[mk] -= dt;
+        if (run.movableBonusCd[mk] <= 0) delete run.movableBonusCd[mk];
+      }
+      var pKeys = Object.keys(run.partScoreCd);
+      for (var j = 0; j < pKeys.length; j++) {
+        var pk = pKeys[j];
+        run.partScoreCd[pk] -= dt;
+        if (run.partScoreCd[pk] <= 0) delete run.partScoreCd[pk];
+      }
+    }
+
+    function stepPopups(realDt) {
+      for (var i = popups.length - 1; i >= 0; i--) {
+        var p = popups[i];
+        p.life -= realDt;
+        p.x += p.vx * realDt;
+        p.y += p.vy * realDt;
+        p.vy *= Math.pow(0.28, realDt);
+        if (p.life <= 0) {
+          popups.splice(i, 1);
+        }
+      }
+    }
+
+    function updateAudioRideLoops(input) {
+      var audio = getAudio();
+      if (!audio || !world || !world.bike || !world.rider) return;
+
+      if (phase === 'ride' && world.rider.seated) {
+        var bike = world.bike;
+        var spd = hypot(bike.vx, bike.vy);
+        var maxSpd = (getConfig() && getConfig().BIKE && getConfig().BIKE.MAX_SPEED) || 860;
+        var speedRatio = clamp(spd / maxSpd, 0, 1.15);
+        var rpm = clamp(0.18 + speedRatio * 0.65 + (input.throttle ? 0.34 : 0), 0.14, 1.2);
+        if (typeof audio.updateEngine === 'function') {
+          audio.updateEngine(rpm, input.throttle, speedRatio);
+        }
+
+        if (bike.isCharging) {
+          if (!run.wasChargingAudio && typeof audio.startCharge === 'function') {
+            audio.startCharge();
+          }
+          run.wasChargingAudio = true;
+          if (typeof audio.playChargeTick === 'function') {
+            audio.playChargeTick(bike.chargeTime);
+          }
+        } else if (run.wasChargingAudio) {
+          run.wasChargingAudio = false;
+          if (typeof audio.stopCharge === 'function') {
+            audio.stopCharge();
+          }
+        }
+      } else {
+        if (run && run.wasChargingAudio) {
+          run.wasChargingAudio = false;
+          if (typeof audio.stopCharge === 'function') audio.stopCharge();
+        }
+        if (typeof audio.stopEngine === 'function') {
+          audio.stopEngine();
+        }
+      }
+    }
+
+    function checkAutoSettle(realDt) {
+      if (!run || !world || !world.rider || world.rider.seated || phase !== 'ragdoll') return;
+
+      run.postEjectTime += realDt;
+      var rider = world.rider;
+      var bike = world.bike;
+      var rCenter = getRiderCenter(rider);
+      var riderSpeed = rCenter ? rCenter.speed : 0;
+      var bikeSpeed = bike ? hypot(bike.vx, bike.vy) : 0;
+
+      var anyHissing = false;
+      if (world.movables) {
+        for (var i = 0; i < world.movables.length; i++) {
+          if (world.movables[i].hissing && !world.movables[i].exploded) {
+            anyHissing = true;
+            break;
+          }
+        }
+      }
+
+      if (rider.outOfBounds) {
+        run.settleTimer += realDt;
+        if (run.settleTimer >= SETTLE_OOB_SEC) {
+          settleRun();
+        }
+        return;
+      }
+
+      var basicallyStill = riderSpeed < 26 && bikeSpeed < 48 && !anyHissing;
+      if (basicallyStill) {
+        run.settleTimer += realDt;
+        if (run.settleTimer >= SETTLE_WAIT_SEC) {
+          settleRun();
+          return;
+        }
+      } else {
+        run.settleTimer = Math.max(0, run.settleTimer - realDt * 2.2);
+      }
+
+      if (run.postEjectTime >= MAX_RAGDOLL_SEC) {
+        settleRun();
+      }
+    }
+
+    // -------------------- 降级简易绘制（仅当 TCRenderer 未加载时兜底） --------------------
+    function renderFallbackScene(renderState) {
+      if (!ctx || !canvas || !world) return;
+      var w = canvas.width;
+      var h = canvas.height;
+      ctx.save();
+      ctx.fillStyle = '#eae8e0';
+      ctx.fillRect(0, 0, w, h);
+
+      var target = typeof world.getCameraTarget === 'function'
+        ? world.getCameraTarget()
+        : { x: world.bike.x, y: world.bike.y };
+      var camX = target.x - w * 0.42;
+      var camY = target.y - h * 0.52;
+      var sx = shakeIntensity > 0.2 ? (Math.random() - 0.5) * shakeIntensity : 0;
+      var sy = shakeIntensity > 0.2 ? (Math.random() - 0.5) * shakeIntensity : 0;
+
+      ctx.translate(-camX + sx, -camY + sy);
+
+      // Solids
+      for (var i = 0; i < world.solids.length; i++) {
+        var s = world.solids[i];
+        if (s.broken) continue;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle || 0);
+        if (s.material === 'glass') {
+          ctx.fillStyle = 'rgba(255,255,255,0.72)';
+        } else if (s.material === 'wood') {
+          ctx.fillStyle = '#c89b62';
+        } else if (s.sharp) {
+          ctx.fillStyle = '#e53935';
+        } else if (s.bounce > 0.7) {
+          ctx.fillStyle = '#f5c518';
+        } else {
+          ctx.fillStyle = s.material === 'metal' ? '#4c535f' : '#2b3038';
+        }
+        ctx.fillRect(-s.w * 0.5, -s.h * 0.5, s.w, s.h);
+        ctx.strokeStyle = '#111317';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-s.w * 0.5, -s.h * 0.5, s.w, s.h);
+        ctx.restore();
+      }
+
+      // Movables
+      var sp = global.TCSprites;
+      for (var m = 0; m < world.movables.length; m++) {
+        var mv = world.movables[m];
+        if (mv.removed || mv.exploded) continue;
+        if (sp && typeof sp.drawMovable === 'function') {
+          sp.drawMovable(ctx, mv);
+        } else {
+          ctx.save();
+          ctx.translate(mv.x, mv.y);
+          ctx.rotate(mv.angle || 0);
+          ctx.fillStyle = mv.explosive ? '#e53935' : '#f5c518';
+          ctx.fillRect(-mv.w * 0.5, -mv.h * 0.5, mv.w, mv.h);
+          ctx.restore();
+        }
+      }
+
+      // Bike & Rider
+      if (sp && typeof sp.drawMotorcycle === 'function') {
+        sp.drawMotorcycle(ctx, world.bike, renderState);
+      }
+      if (world.rider.seated) {
+        if (sp && typeof sp.drawSeatedRider === 'function') {
+          sp.drawSeatedRider(ctx, world.bike, world.bike.chargeRatio || 0, renderState);
+        }
+      } else if (sp && typeof sp.drawRagdoll === 'function') {
+        sp.drawRagdoll(ctx, world.rider, renderState);
+      }
+
+      // Fallback popups
+      for (var p = 0; p < popups.length; p++) {
+        var pop = popups[p];
+        var alpha = clamp(pop.life / Math.max(0.05, pop.maxLife), 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = (pop.big ? '900 22px ' : '800 15px ') + 'Consolas, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#111317';
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function buildRenderState(simDt, realDt, frameEvents) {
+      var cfg = getConfig();
+      var bike = world ? world.bike : null;
+      var rider = world ? world.rider : null;
+      var slowActive = slowMoTimer > 0;
+      var chargeTime = bike ? (bike.chargeTime || 0) : 0;
+
+      return {
+        phase: phase,
+        seated: rider ? Boolean(rider.seated) : true,
+        dt: simDt,
+        realDt: realDt,
+        time: simTime,
+        timeScale: slowActive ? SLOWMO_SCALE : 1.0,
+        slowMo: slowActive,
+        slowMoRatio: slowActive ? clamp(slowMoTimer / SLOWMO_DURATION, 0, 1) : 0,
+        map: currentMap,
+        mapId: currentMapId,
+        score: run && run.scoringActive ? run.score : 0,
+        combo: run && run.scoringActive ? run.combo : 1,
+        comboTimer: run ? run.comboTimer : 0,
+        comboWindow: getScoringConfig().comboWindow,
+        chargeTime: chargeTime,
+        chargeRatio: bike ? (bike.chargeRatio || 0) : 0,
+        chargeProgress: cfg && typeof cfg.getChargeProgress === 'function'
+          ? cfg.getChargeProgress(chargeTime)
+          : (bike ? (bike.chargeRatio || 0) : 0),
+        chargeZone: bike ? (bike.chargeZone || 'idle') : 'idle',
+        inPerfectZone: bike ? Boolean(bike.inPerfectZone) : false,
+        overloadWarn: bike ? Boolean(bike.overloadWarn) : false,
+        overloadRatio: bike ? (bike.overloadRatio || 0) : 0,
+        isCharging: bike ? Boolean(bike.isCharging) : false,
+        tucking: rider ? Boolean(rider.tucking) : false,
+        twitchCooldown: rider ? (rider.twitchCooldown || 0) : 0,
+        settleProgress: run && run.settleTimer > 0 ? clamp(run.settleTimer / SETTLE_WAIT_SEC, 0, 1) : 0,
+        shake: shakeIntensity,
+        popups: rendererHasPopupApi() ? [] : popups,
+        events: frameEvents || [],
+        input: getActiveInput()
+      };
+    }
+
+    function renderFrame(simDt, realDt, frameEvents) {
+      if (!world) return;
+      var renderState = buildRenderState(simDt, realDt, frameEvents);
+      if (renderer) {
+        try {
+          if (typeof renderer.update === 'function') {
+            renderer.update(simDt, world, renderState);
+          }
+          if (typeof renderer.render === 'function') {
+            renderer.render(world, renderState);
+            return;
+          }
+        } catch (_err) {
+          // 渲染器异常时降级至基础绘制，避免黑屏卡死
+        }
+      }
+      renderFallbackScene(renderState);
+    }
+
+    // -------------------- 60FPS 主循环 --------------------
+    function tick(ts) {
+      rafId = 0;
+      if (!running) return;
+      if (isHidden) {
+        lastFrameMs = 0;
+        return;
+      }
+
+      if (!lastFrameMs) {
+        lastFrameMs = ts;
+      }
+      var rawDt = (ts - lastFrameMs) * 0.001;
+      lastFrameMs = ts;
+      var realDt = clamp(rawDt, 0, MAX_FRAME_DT);
+
+      // 慢动作计时按真实时间流逝，避免拖沓
+      if (slowMoTimer > 0) {
+        slowMoTimer = Math.max(0, slowMoTimer - realDt);
+      }
+      if (slowMoCooldown > 0) {
+        slowMoCooldown = Math.max(0, slowMoCooldown - realDt);
+      }
+      if (shakeIntensity > 0) {
+        shakeIntensity = Math.max(0, shakeIntensity - realDt * 34);
+      }
+
+      var timeScale = slowMoTimer > 0 ? SLOWMO_SCALE : 1.0;
+      var simDt = 0;
+      var frameEvents = [];
+
+      if ((phase === 'ride' || phase === 'ragdoll') && world) {
+        var scaledDt = realDt * timeScale;
+        accumulator += scaledDt;
+        var input = getActiveInput();
+        var steps = 0;
+
+        while (accumulator >= FIXED_DT && steps < MAX_SIM_STEPS) {
+          var stepEvents = world.step(FIXED_DT, input);
+          simTime += FIXED_DT;
+          simDt += FIXED_DT;
+          decayRunTimers(FIXED_DT);
+          if (stepEvents && stepEvents.length) {
+            handlePhysicsEvents(stepEvents);
+            for (var e = 0; e < stepEvents.length; e++) {
+              frameEvents.push(stepEvents[e]);
+            }
+          }
+          accumulator -= FIXED_DT;
+          steps++;
+        }
+        if (steps >= MAX_SIM_STEPS && accumulator > FIXED_DT * 2) {
+          accumulator = 0;
+        }
+
+        // 若因某种原因离开车座未触发 eject 事件，兜底切换状态
+        if (phase === 'ride' && world.rider && !world.rider.seated) {
+          phase = 'ragdoll';
+          run.scoringActive = true;
+        }
+
+        updateAudioRideLoops(input);
+        checkAutoSettle(realDt);
+      }
+
+      stepPopups(realDt);
+      renderFrame(simDt, realDt, frameEvents);
+
+      // 在当前帧渲染完成后抓拍最高能瞬间，确保定格图包含真实撞击画面
+      if (pendingPolaroid) {
+        flushPendingPolaroid();
+      }
+
+      updateHudAndTouch(false);
+
+      if (running && !isHidden) {
+        rafId = global.requestAnimationFrame(tick);
+      }
+    }
+
+    function ensureLoopRunning() {
+      running = true;
+      if (!rafId && !isHidden) {
+        lastFrameMs = 0;
+        rafId = global.requestAnimationFrame(tick);
+      }
+    }
+
+    // -------------------- 事件绑定 --------------------
+    function isTypingTarget(target) {
+      if (!target || !target.tagName) return false;
+      var tag = target.tagName.toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    }
+
+    function onKeyDown(e) {
+      if (isTypingTarget(e.target)) return;
+      var audio = getAudio();
+      if (audio && typeof audio.unlock === 'function') audio.unlock();
+
+      var code = e.code || '';
+      var key = e.key || '';
+
+      // 快捷重开 R
+      if ((code === 'KeyR' || key === 'r' || key === 'R') && !e.repeat) {
+        if (phase === 'ride' || phase === 'ragdoll' || phase === 'result') {
+          e.preventDefault();
+          restartRun();
+          return;
+        }
+      }
+
+      // 静音快捷键 M
+      if ((code === 'KeyM' || key === 'm' || key === 'M') && !e.repeat) {
+        e.preventDefault();
+        if (audio && typeof audio.toggleMute === 'function') {
+          audio.toggleMute();
+          updateMuteButtonUI();
+        }
+        return;
+      }
+
+      // 结算快捷键（跳车后按 Enter / E 快速结算，弹窗按 Enter 开局/重开）
+      if ((code === 'Enter' || code === 'KeyE' || key === 'e' || key === 'E') && !e.repeat) {
+        if (phase === 'ragdoll' && run && run.postEjectTime >= 1.2) {
+          e.preventDefault();
+          settleRun();
+          return;
+        }
+        if (code === 'Enter') {
+          if (phase === 'menu') {
+            e.preventDefault();
+            startRun(currentMapId);
+            return;
+          }
+          if (phase === 'result') {
+            e.preventDefault();
+            restartRun();
+            return;
+          }
+        }
+      }
+
+      // 严格 2 键：键 1 (D / ArrowRight)
+      if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'D') {
+        if (phase === 'ride' || phase === 'ragdoll') {
+          e.preventDefault();
+          inputState.key1Key = true;
+        }
+        return;
+      }
+
+      // 严格 2 键：键 2 (Space / J)
+      if (code === 'Space' || code === 'KeyJ' || key === ' ' || key === 'j' || key === 'J') {
+        if (phase === 'ride' || phase === 'ragdoll') {
+          e.preventDefault();
+          inputState.key2Key = true;
+        }
+      }
+    }
+
+    function onKeyUp(e) {
+      var code = e.code || '';
+      var key = e.key || '';
+      if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'D') {
+        inputState.key1Key = false;
+      } else if (code === 'Space' || code === 'KeyJ' || key === ' ' || key === 'j' || key === 'J') {
+        inputState.key2Key = false;
+      }
+    }
+
+    function onCanvasMouseDown(e) {
+      if (phase !== 'ride' && phase !== 'ragdoll') return;
+      var audio = getAudio();
+      if (audio && typeof audio.unlock === 'function') audio.unlock();
+
+      if (e.button === 0) {
+        e.preventDefault();
+        inputState.key1Mouse = true;
+      } else if (e.button === 2) {
+        e.preventDefault();
+        inputState.key2Mouse = true;
+      }
+    }
+
+    function onWindowMouseUp(e) {
+      if (e.button === 0) {
+        inputState.key1Mouse = false;
+      } else if (e.button === 2) {
+        inputState.key2Mouse = false;
+      }
+    }
+
+    function bindTouchButton(btn, pointerMap) {
+      if (!btn) return;
+      btn.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        var audio = getAudio();
+        if (audio && typeof audio.unlock === 'function') audio.unlock();
+        pointerMap[String(e.pointerId)] = true;
+        if (typeof btn.setPointerCapture === 'function') {
+          try {
+            btn.setPointerCapture(e.pointerId);
+          } catch (_err) {
+            // noop
+          }
+        }
+      });
+
+      function release(e) {
+        delete pointerMap[String(e.pointerId)];
+      }
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('lostpointercapture', release);
+      btn.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+      });
+    }
+
+    function bindDomEvents() {
+      // 地图卡片选择
+      for (var i = 0; i < dom.mapCards.length; i++) {
+        (function (card) {
+          card.addEventListener('click', function () {
+            var audio = getAudio();
+            if (audio) {
+              if (typeof audio.unlock === 'function') audio.unlock();
+              if (typeof audio.playClick === 'function') audio.playClick();
+            }
+            var mapId = card.getAttribute('data-map-id');
+            if (mapId) selectMap(mapId);
+          });
+        })(dom.mapCards[i]);
+      }
+
+      if (dom.btnStartGame) {
+        dom.btnStartGame.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio) {
+            if (typeof audio.unlock === 'function') audio.unlock();
+            if (typeof audio.playClick === 'function') audio.playClick();
+          }
+          startRun(currentMapId);
+        });
+      }
+
+      if (dom.btnStartLeaderboard) {
+        dom.btnStartLeaderboard.addEventListener('click', openLeaderboard);
+      }
+
+      if (dom.btnHudMaps) {
+        dom.btnHudMaps.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          openStartModal();
+        });
+      }
+
+      if (dom.btnHudRestart) {
+        dom.btnHudRestart.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          restartRun();
+        });
+      }
+
+      if (dom.btnHudMute) {
+        dom.btnHudMute.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio) {
+            if (typeof audio.unlock === 'function') audio.unlock();
+            if (typeof audio.toggleMute === 'function') audio.toggleMute();
+          }
+          updateMuteButtonUI();
+        });
+      }
+
+      if (dom.btnResultRestart) {
+        dom.btnResultRestart.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          restartRun();
+        });
+      }
+
+      if (dom.btnResultMaps) {
+        dom.btnResultMaps.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          openStartModal();
+        });
+      }
+
+      if (dom.btnResultLeaderboard) {
+        dom.btnResultLeaderboard.addEventListener('click', openLeaderboard);
+      }
+
+      bindTouchButton(dom.btnTouchLeft, inputState.leftPointers);
+      bindTouchButton(dom.btnTouchRight, inputState.rightPointers);
+
+      if (canvas) {
+        canvas.addEventListener('mousedown', onCanvasMouseDown);
+        canvas.addEventListener('contextmenu', function (e) {
+          e.preventDefault();
+        });
+      }
+
+      global.addEventListener('keydown', onKeyDown, { passive: false });
+      global.addEventListener('keyup', onKeyUp);
+      global.addEventListener('mouseup', onWindowMouseUp);
+      global.addEventListener('resize', resizeCanvas);
+      global.addEventListener('blur', function () {
+        clearAllInputs();
+        var audio = getAudio();
+        if (audio && typeof audio.stopAllLoops === 'function') {
+          audio.stopAllLoops();
+        }
+      });
+
+      document.addEventListener('visibilitychange', function () {
+        isHidden = document.visibilityState === 'hidden';
+        if (isHidden) {
+          clearAllInputs();
+          lastFrameMs = 0;
+          if (rafId) {
+            global.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          var audio = getAudio();
+          if (audio && typeof audio.stopAllLoops === 'function') {
+            audio.stopAllLoops();
+          }
+        } else if (running && !rafId) {
+          lastFrameMs = 0;
+          rafId = global.requestAnimationFrame(tick);
+        }
+      });
+    }
+
+    function queryDom() {
+      canvas = document.getElementById('gameCanvas');
+      dom.hud = document.getElementById('hud');
+      dom.hudMapBadge = document.getElementById('hudMapBadge');
+      dom.hudScore = document.getElementById('hudScore');
+      dom.hudComboWrap = document.getElementById('hudComboWrap');
+      dom.hudCombo = document.getElementById('hudCombo');
+      dom.hudComboBar = document.getElementById('hudComboBar');
+      dom.btnHudMaps = document.getElementById('btnHudMaps');
+      dom.btnHudRestart = document.getElementById('btnHudRestart');
+      dom.btnHudMute = document.getElementById('btnHudMute');
+
+      dom.touchControls = document.getElementById('touchControls');
+      dom.btnTouchLeft = document.getElementById('btnTouchLeft');
+      dom.touchLeftLabel = document.getElementById('touchLeftLabel');
+      dom.touchLeftSub = document.getElementById('touchLeftSub');
+      dom.btnTouchRight = document.getElementById('btnTouchRight');
+      dom.touchRightLabel = document.getElementById('touchRightLabel');
+      dom.touchRightSub = document.getElementById('touchRightSub');
+      dom.touchChargeFill = document.getElementById('touchChargeFill');
+
+      dom.startModal = document.getElementById('startModal');
+      dom.mapSelectGrid = document.getElementById('mapSelectGrid');
+      dom.mapCards = dom.mapSelectGrid
+        ? Array.prototype.slice.call(dom.mapSelectGrid.querySelectorAll('.map-card[data-map-id]'))
+        : [];
+      dom.btnStartGame = document.getElementById('btnStartGame');
+      dom.btnStartLeaderboard = document.getElementById('btnStartLeaderboard');
+
+      dom.resultModal = document.getElementById('resultModal');
+      dom.polaroidImg = document.getElementById('polaroidImg');
+      dom.polaroidPlaceholder = document.getElementById('polaroidPlaceholder');
+      dom.resultTitle = document.getElementById('resultTitle');
+      dom.polaroidCaption = document.getElementById('polaroidCaption');
+      dom.resultMapName = document.getElementById('resultMapName');
+      dom.resultNewBest = document.getElementById('resultNewBest');
+      dom.resultTotalScore = document.getElementById('resultTotalScore');
+      dom.resultMaxCombo = document.getElementById('resultMaxCombo');
+      dom.resultHitCount = document.getElementById('resultHitCount');
+      dom.resultChainBonus = document.getElementById('resultChainBonus');
+      dom.resultBikeBonus = document.getElementById('resultBikeBonus');
+      dom.resultSpecialBonus = document.getElementById('resultSpecialBonus');
+      dom.btnResultRestart = document.getElementById('btnResultRestart');
+      dom.btnResultMaps = document.getElementById('btnResultMaps');
+      dom.btnResultLeaderboard = document.getElementById('btnResultLeaderboard');
+    }
+
+    function init() {
+      if (initialized) return;
+      initialized = true;
+      queryDom();
+      initRenderer();
+      resizeCanvas();
+      updateMuteButtonUI();
+      bindDomEvents();
+      loadMapWorld(currentMapId);
+      phase = 'menu';
+      renderFrame(0, 0, []);
+      ensureLoopRunning();
+    }
+
+    function getState() {
+      return {
+        phase: phase,
+        mapId: currentMapId,
+        score: run && run.scoringActive ? run.score : 0,
+        combo: run && run.scoringActive ? run.combo : 1,
+        maxCombo: run ? run.maxCombo : 1,
+        hitCount: run ? run.hitCount : 0,
+        chainBonus: run ? run.chainBonus : 0,
+        bikeBonus: run ? run.bikeBonus : 0,
+        specialBonus: run ? run.specialBonus : 0,
+        slowMoActive: slowMoTimer > 0,
+        seated: world && world.rider ? world.rider.seated : true,
+        world: world
+      };
+    }
+
+    return {
+      STORAGE_KEY: STORAGE_KEY,
+      init: init,
+      start: startRun,
+      restart: restartRun,
+      selectMap: selectMap,
+      openStartModal: openStartModal,
+      openLeaderboard: openLeaderboard,
+      settleNow: settleRun,
+      getState: getState,
+      getRecords: function () { return loadRecords(); }
+    };
+  }
+
+  var TCGame = createGameController();
+  global.TCGame = TCGame;
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () {
+        TCGame.init();
+      });
+    } else {
+      TCGame.init();
+    }
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

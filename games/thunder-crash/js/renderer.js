@@ -1,0 +1,2608 @@
+/* =========================================================
+   雷霆摔车王 (Thunder Crash) — 场景渲染器、动态镜头与拍立得抓拍系统
+   挂载：window.TCRenderer
+   风格：清爽工业风（高对比前景黑白火柴人 + 红黄机关，低饱和清爽背景）
+   规范：纯原生 Canvas 2D，严禁 ES Module，零离屏高开销模糊
+   ========================================================= */
+(function (global) {
+  'use strict';
+
+  var TWO_PI = Math.PI * 2;
+  var HALF_PI = Math.PI * 0.5;
+
+  var ZOOM_MIN = 0.58;
+  var ZOOM_MAX = 1.05;
+  var POLAROID_W = 320;
+  var POLAROID_H = 220;
+  var MAX_PARTICLES = 260;
+  var MAX_SHOCKWAVES = 28;
+  var MAX_FLOATING = 32;
+
+  // 清爽工业风分主题配色表（低饱和浅色天空 + 柔和远景剪影，突出前景高对比）
+  var THEMES = {
+    rooftop: {
+      skyTop: '#dfe4ea',
+      skyMid: '#eceae2',
+      skyBottom: '#f4f1e8',
+      grid: 'rgba(60, 72, 88, 0.075)',
+      gridAccent: 'rgba(60, 72, 88, 0.13)',
+      sunFill: 'rgba(255, 250, 232, 0.72)',
+      sunRing: 'rgba(245, 197, 24, 0.22)',
+      farSil: '#ccd2da',
+      midSil: '#b8c1cc',
+      nearSil: '#a4afb9',
+      accentSil: '#94a0ad',
+      haze: 'rgba(240, 238, 230, 0.42)'
+    },
+    quarry: {
+      skyTop: '#e7dac6',
+      skyMid: '#f1e7d7',
+      skyBottom: '#f7f1e5',
+      grid: 'rgba(110, 88, 62, 0.065)',
+      gridAccent: 'rgba(110, 88, 62, 0.12)',
+      sunFill: 'rgba(255, 246, 214, 0.78)',
+      sunRing: 'rgba(229, 138, 53, 0.20)',
+      farSil: '#d8c7ae',
+      midSil: '#c6b093',
+      nearSil: '#b39a7c',
+      accentSil: '#9f8669',
+      haze: 'rgba(245, 235, 218, 0.40)'
+    },
+    freight: {
+      skyTop: '#cddae6',
+      skyMid: '#e0eaf2',
+      skyBottom: '#edf3f8',
+      grid: 'rgba(42, 68, 96, 0.075)',
+      gridAccent: 'rgba(42, 68, 96, 0.135)',
+      sunFill: 'rgba(248, 252, 255, 0.78)',
+      sunRing: 'rgba(56, 146, 214, 0.18)',
+      farSil: '#bccad8',
+      midSil: '#a3b5c7',
+      nearSil: '#8ca0b5',
+      accentSil: '#788ea4',
+      haze: 'rgba(232, 241, 248, 0.42)'
+    }
+  };
+
+  var INK = {
+    black: '#111317',
+    soft: '#272c34',
+    white: '#ffffff',
+    paper: '#f7f5ee',
+    yellow: '#f5c518',
+    yellowBright: '#ffd426',
+    orange: '#ff7a18',
+    red: '#e53935',
+    redBright: '#ff2a2a',
+    redDark: '#9e1c1a',
+    concreteBase: '#9ea4ad',
+    concreteLight: '#b9bfc7',
+    concreteDark: '#737a84',
+    metalBase: '#505966',
+    metalLight: '#7b8594',
+    metalDark: '#303640',
+    woodBase: '#c6985e',
+    woodLight: '#dfb984',
+    woodDark: '#8b6133',
+    glassFill: 'rgba(218, 242, 252, 0.52)',
+    glassEdge: '#274457'
+  };
+
+  var _polaroidCanvas = null;
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function hypot(x, y) {
+    return Math.sqrt(x * x + y * y);
+  }
+
+  function randRange(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function getTheme(themeName) {
+    return THEMES[themeName] || THEMES.rooftop;
+  }
+
+  function getRiderCenter(rider) {
+    if (!rider) return { x: 0, y: 0, vx: 0, vy: 0, speed: 0 };
+    var center = rider['com'];
+    return center || { x: 0, y: 0, vx: 0, vy: 0, speed: 0 };
+  }
+
+  // 读取蓄力区间：优先同步 window.TCConfig / TCPhysics，确保与物理判定完全一致
+  function readChargeThresholds() {
+    var cfg = global.TCConfig || null;
+    var phys = global.TCPhysics || null;
+    if (phys && typeof phys.getChargeTiming === 'function') {
+      var t = phys.getChargeTiming();
+      return {
+        perfectMin: t.CHARGE_PERFECT_MIN,
+        perfectMax: t.CHARGE_PERFECT_MAX,
+        warnStart: t.CHARGE_WARN_START,
+        overloadTime: t.OVERLOAD_EJECT_TIME
+      };
+    }
+    if (cfg) {
+      var c = cfg.CHARGE || {};
+      var pMin = typeof cfg.CHARGE_PERFECT_MIN === 'number' ? cfg.CHARGE_PERFECT_MIN : (typeof c.PERFECT_MIN === 'number' ? c.PERFECT_MIN : 1.50);
+      var pMax = typeof cfg.CHARGE_PERFECT_MAX === 'number' ? cfg.CHARGE_PERFECT_MAX : (typeof c.PERFECT_MAX === 'number' ? c.PERFECT_MAX : 2.00);
+      var wStart = typeof cfg.CHARGE_WARN_START === 'number' ? cfg.CHARGE_WARN_START : (typeof c.WARN_START === 'number' ? c.WARN_START : pMax);
+      var oTime = typeof cfg.OVERLOAD_EJECT_TIME === 'number' ? cfg.OVERLOAD_EJECT_TIME : (typeof c.MAX_TIME === 'number' ? c.MAX_TIME : 2.50);
+      return {
+        perfectMin: pMin,
+        perfectMax: pMax,
+        warnStart: wStart,
+        overloadTime: oTime
+      };
+    }
+    return {
+      perfectMin: 0.55,
+      perfectMax: 0.85,
+      warnStart: 0.85,
+      overloadTime: 1.15
+    };
+  }
+
+  // =========================================================
+  // 1. 拍立得高能惨案定格抓拍（320x220，白色相框 dataURL）
+  // =========================================================
+  function capturePolaroid(mainCanvas, riderScreenX, riderScreenY, opts) {
+    if (!mainCanvas) return '';
+    var o = opts || {};
+
+    var outW = o.width || POLAROID_W;
+    var outH = o.height || POLAROID_H;
+
+    var outCanvas = o.targetCanvas || _polaroidCanvas;
+    if (!outCanvas) {
+      if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        outCanvas = document.createElement('canvas');
+        _polaroidCanvas = outCanvas;
+      } else {
+        return '';
+      }
+    }
+    if (outCanvas.width !== outW) outCanvas.width = outW;
+    if (outCanvas.height !== outH) outCanvas.height = outH;
+
+    var pctx = outCanvas.getContext ? outCanvas.getContext('2d') : null;
+    if (!pctx) return '';
+
+    var srcW = mainCanvas.width || 960;
+    var srcH = mainCanvas.height || 540;
+    if (srcW <= 0 || srcH <= 0) return '';
+
+    // 自动兼容逻辑坐标与物理像素坐标（DPR）
+    var scaleX = 1;
+    var scaleY = 1;
+    if (typeof o.dpr === 'number' && o.dpr > 0) {
+      scaleX = o.dpr;
+      scaleY = o.dpr;
+    } else if (!o.isBackingCoords && mainCanvas.clientWidth > 0 && mainCanvas.clientHeight > 0) {
+      var ratioX = srcW / mainCanvas.clientWidth;
+      var ratioY = srcH / mainCanvas.clientHeight;
+      if (ratioX > 1.05 && riderScreenX <= mainCanvas.clientWidth + 2) {
+        scaleX = ratioX;
+        scaleY = ratioY;
+      }
+    }
+
+    var cx = (typeof riderScreenX === 'number' && isFinite(riderScreenX))
+      ? riderScreenX * scaleX
+      : srcW * 0.5;
+    var cy = (typeof riderScreenY === 'number' && isFinite(riderScreenY))
+      ? riderScreenY * scaleY
+      : srcH * 0.5;
+
+    // 拍立得白色相纸底
+    pctx.save();
+    pctx.fillStyle = '#faf9f5';
+    pctx.fillRect(0, 0, outW, outH);
+
+    // 工业纸张细边与轻微底纹
+    pctx.strokeStyle = '#d4d0c4';
+    pctx.lineWidth = 1;
+    pctx.strokeRect(0.5, 0.5, outW - 1, outH - 1);
+
+    // 内层照片视口（留经典拍立得窄上/左右白边 + 宽下白边）
+    var padX = 12;
+    var padTop = 12;
+    var padBottom = 42;
+    var photoW = outW - padX * 2;
+    var photoH = outH - padTop - padBottom;
+    var photoAspect = photoW / photoH;
+
+    // 从主画布截取以骑手为中心的紧凑局部（突出惨案瞬间）
+    var cropH = clamp(srcH * (o.cropScale || 0.48), Math.min(srcH, 160), srcH);
+    var cropW = cropH * photoAspect;
+    if (cropW > srcW) {
+      cropW = srcW;
+      cropH = cropW / photoAspect;
+    }
+
+    var sx = clamp(cx - cropW * 0.5, 0, Math.max(0, srcW - cropW));
+    var sy = clamp(cy - cropH * 0.5, 0, Math.max(0, srcH - cropH));
+
+    // 绘制裁剪后的高能画面
+    pctx.save();
+    pctx.beginPath();
+    pctx.rect(padX, padTop, photoW, photoH);
+    pctx.clip();
+
+    pctx.fillStyle = '#e7e4da';
+    pctx.fillRect(padX, padTop, photoW, photoH);
+    try {
+      pctx.drawImage(mainCanvas, sx, sy, cropW, cropH, padX, padTop, photoW, photoH);
+    } catch (_err) {
+      // Headless mock canvas fallback
+    }
+
+    // 轻微拍立得暖色胶片泛光与四周暗角边框
+    pctx.fillStyle = 'rgba(255, 244, 214, 0.08)';
+    pctx.fillRect(padX, padTop, photoW, photoH);
+
+    pctx.strokeStyle = 'rgba(17, 19, 23, 0.22)';
+    pctx.lineWidth = 4;
+    pctx.strokeRect(padX + 2, padTop + 2, photoW - 4, photoH - 4);
+
+    // 取景器工业四角准星
+    var corner = 10;
+    pctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+    pctx.lineWidth = 1.6;
+    pctx.beginPath();
+    pctx.moveTo(padX + 8, padTop + 8 + corner); pctx.lineTo(padX + 8, padTop + 8); pctx.lineTo(padX + 8 + corner, padTop + 8);
+    pctx.moveTo(padX + photoW - 8 - corner, padTop + 8); pctx.lineTo(padX + photoW - 8, padTop + 8); pctx.lineTo(padX + photoW - 8, padTop + 8 + corner);
+    pctx.moveTo(padX + 8, padTop + photoH - 8 - corner); pctx.lineTo(padX + 8, padTop + photoH - 8); pctx.lineTo(padX + 8 + corner, padTop + photoH - 8);
+    pctx.moveTo(padX + photoW - 8 - corner, padTop + photoH - 8); pctx.lineTo(padX + photoW - 8, padTop + photoH - 8); pctx.lineTo(padX + photoW - 8, padTop + photoH - 8 - corner);
+    pctx.stroke();
+
+    // 右上角红色事故抓拍小章
+    var badgeText = o.badge || 'PEAK IMPACT';
+    pctx.save();
+    pctx.translate(padX + photoW - 50, padTop + 20);
+    pctx.rotate(0.08);
+    pctx.fillStyle = 'rgba(229, 57, 53, 0.90)';
+    pctx.fillRect(-38, -9, 76, 18);
+    pctx.strokeStyle = '#ffffff';
+    pctx.lineWidth = 1.2;
+    pctx.strokeRect(-38, -9, 76, 18);
+    pctx.fillStyle = '#ffffff';
+    pctx.font = 'bold 9px monospace, sans-serif';
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.fillText(badgeText, 0, 0.5);
+    pctx.restore();
+
+    pctx.restore();
+
+    // 照片框深色清晰描边
+    pctx.strokeStyle = INK.black;
+    pctx.lineWidth = 2;
+    pctx.strokeRect(padX, padTop, photoW, photoH);
+
+    // 底部拍立得手写风格工业档案注脚
+    var caption = o.caption || 'THUNDER CRASH // 事故高能瞬间';
+    pctx.fillStyle = INK.black;
+    pctx.font = 'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+    pctx.textAlign = 'left';
+    pctx.textBaseline = 'middle';
+    pctx.fillText(caption, padX + 2, outH - padBottom * 0.5);
+
+    if (o.scoreText) {
+      pctx.fillStyle = INK.red;
+      pctx.font = 'bold 12px monospace, sans-serif';
+      pctx.textAlign = 'right';
+      pctx.fillText(String(o.scoreText), outW - padX - 2, outH - padBottom * 0.5);
+    } else {
+      // 小红黄工业条码点缀
+      pctx.fillStyle = INK.yellow;
+      pctx.fillRect(outW - padX - 26, outH - padBottom * 0.5 - 4, 12, 8);
+      pctx.fillStyle = INK.red;
+      pctx.fillRect(outW - padX - 12, outH - padBottom * 0.5 - 4, 10, 8);
+      pctx.strokeStyle = INK.black;
+      pctx.lineWidth = 1.2;
+      pctx.strokeRect(outW - padX - 26, outH - padBottom * 0.5 - 4, 24, 8);
+    }
+
+    pctx.restore();
+
+    try {
+      return outCanvas.toDataURL('image/png');
+    } catch (_err2) {
+      return '';
+    }
+  }
+
+  // =========================================================
+  // 2. 分层工业天际线与远景建筑/山谷/高架桥剪影绘制
+  // =========================================================
+  function drawBackgroundLayer(ctx, w, h, cam, themeName, time) {
+    var th = getTheme(themeName);
+
+    // 天空渐变
+    var grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, th.skyTop);
+    grad.addColorStop(0.55, th.skyMid);
+    grad.addColorStop(1, th.skyBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 淡工业太阳/天光圆盘
+    var sunX = w * 0.78 - ((cam.x * 0.015) % 120);
+    var sunY = h * 0.21;
+    ctx.save();
+    ctx.fillStyle = th.sunRing;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 58, 0, TWO_PI);
+    ctx.fill();
+    ctx.fillStyle = th.sunFill;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 38, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+
+    // 极简工业蓝图方格线（极低透明度，强化速度感与工程风）
+    var gridStep = 64;
+    var gxOff = -((cam.x * 0.12) % gridStep);
+    var gyOff = -((cam.y * 0.12) % gridStep);
+    ctx.save();
+    ctx.strokeStyle = th.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var gx = gxOff; gx < w; gx += gridStep) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+    }
+    for (var gy = gyOff; gy < h; gy += gridStep) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 主题化远景剪影（双层视差）
+    var horizonY = h * 0.78 - clamp((cam.y - 500) * 0.04, -70, 90);
+
+    if (themeName === 'quarry') {
+      drawQuarryParallax(ctx, w, h, horizonY, cam.x, th);
+    } else if (themeName === 'freight') {
+      drawFreightParallax(ctx, w, h, horizonY, cam.x, th);
+    } else {
+      drawRooftopParallax(ctx, w, h, horizonY, cam.x, th, time);
+    }
+
+    // 柔和雾气过渡层，拉开背景与前景高对比距离
+    var hazeGrad = ctx.createLinearGradient(0, horizonY - 90, 0, h);
+    hazeGrad.addColorStop(0, 'rgba(255,255,255,0)');
+    hazeGrad.addColorStop(1, th.haze);
+    ctx.fillStyle = hazeGrad;
+    ctx.fillRect(0, horizonY - 90, w, h - (horizonY - 90));
+  }
+
+  function drawRooftopParallax(ctx, w, h, horizonY, camX, th, time) {
+    // 远层城市剪影
+    var farSpan = 480;
+    var farShift = -((camX * 0.08) % farSpan);
+    ctx.fillStyle = th.farSil;
+    var farHeights = [145, 95, 190, 120, 165, 80, 210, 130];
+    var farWidths = [56, 44, 62, 52, 68, 48, 72, 78];
+    for (var bx = farShift - farSpan; bx < w + farSpan; bx += farSpan) {
+      var curX = bx;
+      for (var i = 0; i < farHeights.length; i++) {
+        var bw = farWidths[i];
+        var bh = farHeights[i];
+        ctx.fillRect(curX, horizonY - bh, bw - 3, bh + (h - horizonY + 100));
+        curX += bw;
+      }
+    }
+
+    // 中层工地楼宇 + 塔吊轮廓
+    var midSpan = 560;
+    var midShift = -((camX * 0.16) % midSpan);
+    ctx.fillStyle = th.midSil;
+    ctx.strokeStyle = th.accentSil;
+    ctx.lineWidth = 2;
+    for (var mx = midShift - midSpan; mx < w + midSpan; mx += midSpan) {
+      ctx.fillRect(mx + 20, horizonY - 115, 110, h - horizonY + 190);
+      ctx.fillRect(mx + 210, horizonY - 150, 96, h - horizonY + 225);
+      ctx.fillRect(mx + 390, horizonY - 88, 128, h - horizonY + 160);
+
+      // 远景塔吊臂
+      var craneX = mx + 340;
+      var craneTop = horizonY - 215;
+      ctx.fillStyle = th.nearSil;
+      ctx.fillRect(craneX - 4, craneTop, 8, 225);
+      ctx.fillRect(craneX - 46, craneTop + 10, 152, 6);
+      ctx.beginPath();
+      ctx.moveTo(craneX, craneTop - 16);
+      ctx.lineTo(craneX + 92, craneTop + 10);
+      ctx.moveTo(craneX, craneTop - 16);
+      ctx.lineTo(craneX - 42, craneTop + 10);
+      ctx.stroke();
+      if (Math.sin(time * 4 + mx) > 0) {
+        ctx.fillStyle = 'rgba(229, 57, 53, 0.55)';
+        ctx.beginPath();
+        ctx.arc(craneX, craneTop - 18, 2.5, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.fillStyle = th.midSil;
+    }
+  }
+
+  function drawQuarryParallax(ctx, w, h, horizonY, camX, th) {
+    // 远景层叠采石山脊
+    var farSpan = 640;
+    var farShift = -((camX * 0.07) % farSpan);
+    ctx.fillStyle = th.farSil;
+    ctx.beginPath();
+    ctx.moveTo(-20, h + 40);
+    for (var fx = farShift - farSpan; fx <= w + farSpan; fx += farSpan) {
+      ctx.lineTo(fx, horizonY - 60);
+      ctx.lineTo(fx + 110, horizonY - 148);
+      ctx.lineTo(fx + 230, horizonY - 118);
+      ctx.lineTo(fx + 350, horizonY - 186);
+      ctx.lineTo(fx + 490, horizonY - 102);
+      ctx.lineTo(fx + 640, horizonY - 60);
+    }
+    ctx.lineTo(w + 40, h + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中景阶梯状采石场岩壁 + 矿山选矿塔
+    var midSpan = 520;
+    var midShift = -((camX * 0.15) % midSpan);
+    ctx.fillStyle = th.midSil;
+    ctx.beginPath();
+    ctx.moveTo(-20, h + 40);
+    for (var mx = midShift - midSpan; mx <= w + midSpan; mx += midSpan) {
+      ctx.lineTo(mx, horizonY - 30);
+      ctx.lineTo(mx + 80, horizonY - 92);
+      ctx.lineTo(mx + 170, horizonY - 92);
+      ctx.lineTo(mx + 205, horizonY - 58);
+      ctx.lineTo(mx + 300, horizonY - 58);
+      ctx.lineTo(mx + 365, horizonY - 122);
+      ctx.lineTo(mx + 445, horizonY - 122);
+      ctx.lineTo(mx + 520, horizonY - 30);
+    }
+    ctx.lineTo(w + 40, h + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // 矿山传送带剪影
+    ctx.strokeStyle = th.nearSil;
+    ctx.lineWidth = 3;
+    for (var sx = midShift - midSpan; sx < w + midSpan; sx += midSpan) {
+      ctx.fillStyle = th.nearSil;
+      ctx.fillRect(sx + 105, horizonY - 134, 34, 48);
+      ctx.beginPath();
+      ctx.moveTo(sx + 138, horizonY - 120);
+      ctx.lineTo(sx + 255, horizonY - 62);
+      ctx.stroke();
+    }
+  }
+
+  function drawFreightParallax(ctx, w, h, horizonY, camX, th) {
+    // 远景货港龙门吊与仓储屋脊
+    var farSpan = 560;
+    var farShift = -((camX * 0.08) % farSpan);
+    ctx.fillStyle = th.farSil;
+    for (var fx = farShift - farSpan; fx < w + farSpan; fx += farSpan) {
+      ctx.beginPath();
+      ctx.moveTo(fx, horizonY + 80);
+      ctx.lineTo(fx, horizonY - 82);
+      ctx.lineTo(fx + 95, horizonY - 115);
+      ctx.lineTo(fx + 95, horizonY - 82);
+      ctx.lineTo(fx + 190, horizonY - 115);
+      ctx.lineTo(fx + 190, horizonY - 82);
+      ctx.lineTo(fx + 285, horizonY - 115);
+      ctx.lineTo(fx + 285, horizonY + 80);
+      ctx.closePath();
+      ctx.fill();
+
+      var gx = fx + 395;
+      ctx.fillRect(gx - 28, horizonY - 165, 8, 175);
+      ctx.fillRect(gx + 22, horizonY - 165, 8, 175);
+      ctx.fillRect(gx - 68, horizonY - 165, 148, 10);
+    }
+
+    // 中景高架桥桥墩与箱梁轮廓
+    var midSpan = 360;
+    var midShift = -((camX * 0.17) % midSpan);
+    var deckY = horizonY - 52;
+    ctx.fillStyle = th.midSil;
+    ctx.fillRect(0, deckY, w, 16);
+    ctx.fillStyle = th.nearSil;
+    ctx.fillRect(0, deckY - 4, w, 4);
+    for (var px = midShift - midSpan; px < w + midSpan; px += midSpan) {
+      ctx.fillStyle = th.midSil;
+      ctx.fillRect(px + 40, deckY + 16, 26, h - deckY + 40);
+      ctx.beginPath();
+      ctx.moveTo(px + 26, deckY + 16);
+      ctx.lineTo(px + 80, deckY + 16);
+      ctx.lineTo(px + 66, deckY + 34);
+      ctx.lineTo(px + 40, deckY + 34);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillRect(px + 180, deckY - 38, 3, 34);
+      ctx.fillRect(px + 180, deckY - 38, 12, 3);
+    }
+  }
+
+  // =========================================================
+  // 3. 地图装饰物 decors（低饱和背景层，不抢前景视觉）
+  // =========================================================
+  function drawDecors(ctx, decors) {
+    if (!decors || !decors.length) return;
+    for (var i = 0; i < decors.length; i++) {
+      var d = decors[i];
+      ctx.save();
+      ctx.translate(d.x || 0, d.y || 0);
+      if (d.angle) ctx.rotate(d.angle);
+      var hw = (d.w || 40) * 0.5;
+      var hh = (d.h || 40) * 0.5;
+
+      switch (d.kind) {
+        case 'building':
+          ctx.fillStyle = 'rgba(130, 142, 156, 0.24)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(92, 104, 118, 0.30)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          break;
+
+        case 'rock_ridge':
+          ctx.fillStyle = 'rgba(138, 122, 102, 0.25)';
+          ctx.beginPath();
+          ctx.moveTo(-hw, hh);
+          ctx.lineTo(-hw * 0.72, -hh * 0.55);
+          ctx.lineTo(-hw * 0.15, -hh);
+          ctx.lineTo(hw * 0.45, -hh * 0.68);
+          ctx.lineTo(hw, hh);
+          ctx.closePath();
+          ctx.fill();
+          break;
+
+        case 'silo':
+          ctx.fillStyle = 'rgba(128, 120, 110, 0.32)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(82, 76, 70, 0.38)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh * 0.35); ctx.lineTo(hw, -hh * 0.35);
+          ctx.moveTo(-hw, hh * 0.25); ctx.lineTo(hw, hh * 0.25);
+          ctx.stroke();
+          break;
+
+        case 'crane':
+        case 'truss':
+        case 'gantry':
+          ctx.strokeStyle = d.kind === 'crane' ? 'rgba(205, 142, 24, 0.45)' : 'rgba(72, 86, 102, 0.38)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          if (d.w >= d.h) {
+            var seg = Math.max(28, d.h);
+            for (var tx = -hw; tx < hw - 2; tx += seg) {
+              var nextX = Math.min(hw, tx + seg);
+              ctx.moveTo(tx, -hh); ctx.lineTo(nextX, hh);
+              ctx.moveTo(nextX, -hh); ctx.lineTo(tx, hh);
+            }
+          } else {
+            var segV = Math.max(28, d.w);
+            for (var ty = -hh; ty < hh - 2; ty += segV) {
+              var nextY = Math.min(hh, ty + segV);
+              ctx.moveTo(-hw, ty); ctx.lineTo(hw, nextY);
+              ctx.moveTo(hw, ty); ctx.lineTo(-hw, nextY);
+            }
+          }
+          ctx.stroke();
+          break;
+
+        case 'scaffold':
+          ctx.strokeStyle = 'rgba(100, 114, 130, 0.28)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          ctx.beginPath();
+          var cols = 3;
+          for (var c = 1; c < cols; c++) {
+            var sx = -hw + (d.w / cols) * c;
+            ctx.moveTo(sx, -hh); ctx.lineTo(sx, hh);
+          }
+          ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0);
+          ctx.moveTo(-hw, -hh); ctx.lineTo(hw, 0);
+          ctx.moveTo(hw, -hh); ctx.lineTo(-hw, 0);
+          ctx.moveTo(-hw, 0); ctx.lineTo(hw, hh);
+          ctx.moveTo(hw, 0); ctx.lineTo(-hw, hh);
+          ctx.stroke();
+          break;
+
+        case 'pillar':
+        case 'rail_post':
+          ctx.fillStyle = d.kind === 'rail_post' ? 'rgba(130, 86, 46, 0.34)' : 'rgba(84, 98, 114, 0.28)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(54, 64, 76, 0.30)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          break;
+
+        case 'rail_track':
+          ctx.fillStyle = 'rgba(110, 104, 98, 0.45)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(60, 56, 52, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh + 3); ctx.lineTo(hw, -hh + 3);
+          ctx.moveTo(-hw, hh - 3); ctx.lineTo(hw, hh - 3);
+          ctx.stroke();
+          break;
+
+        case 'container':
+          ctx.fillStyle = d.color === '#b91c1c' ? 'rgba(196, 62, 54, 0.24)' : 'rgba(52, 102, 168, 0.24)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(38, 46, 58, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          for (var cx = -hw + 16; cx < hw; cx += 18) {
+            ctx.moveTo(cx, -hh + 6);
+            ctx.lineTo(cx, hh - 6);
+          }
+          ctx.stroke();
+          break;
+
+        case 'window':
+          ctx.fillStyle = 'rgba(118, 136, 154, 0.22)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = 'rgba(84, 98, 114, 0.30)';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          ctx.beginPath();
+          ctx.moveTo(0, -hh); ctx.lineTo(0, hh);
+          ctx.moveTo(-hw, 0); ctx.lineTo(hw, 0);
+          ctx.stroke();
+          break;
+
+        case 'hazard':
+          ctx.fillStyle = INK.yellow;
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-hw, -hh, d.w, d.h);
+          ctx.clip();
+          ctx.fillStyle = INK.black;
+          for (var hx = -hw - d.h; hx < hw + d.h; hx += 18) {
+            ctx.beginPath();
+            ctx.moveTo(hx, -hh);
+            ctx.lineTo(hx + 9, -hh);
+            ctx.lineTo(hx - d.h + 9, hh);
+            ctx.lineTo(hx - d.h, hh);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.strokeStyle = INK.black;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          break;
+
+        case 'lamp':
+          if (d.w > d.h) {
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(-hw, -hh, d.w, d.h * 0.5);
+            ctx.fillStyle = 'rgba(255, 240, 148, 0.72)';
+            ctx.fillRect(-hw + 4, 0, d.w - 8, d.h * 0.5);
+          } else {
+            ctx.fillStyle = 'rgba(104, 116, 130, 0.55)';
+            ctx.fillRect(-3, -hh, 6, d.h);
+            ctx.fillRect(-3, -hh, 20, 4);
+            ctx.fillStyle = 'rgba(255, 232, 128, 0.65)';
+            ctx.fillRect(8, -hh + 4, 10, 4);
+          }
+          break;
+
+        case 'sign':
+          ctx.fillStyle = 'rgba(72, 80, 90, 0.75)';
+          ctx.fillRect(-2.5, hh, 5, 28);
+          ctx.fillStyle = d.color === '#ef4444' ? '#e53935' : (d.color === '#38bdf8' ? '#3b82b6' : '#f5c518');
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          ctx.strokeStyle = INK.black;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-hw, -hh, d.w, d.h);
+          if (d.label) {
+            ctx.fillStyle = d.color === '#ef4444' || d.color === '#38bdf8' ? '#ffffff' : INK.black;
+            ctx.font = 'bold 11px "Microsoft YaHei", "PingFang SC", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(d.label, 0, 0.5);
+          }
+          break;
+
+        default:
+          ctx.fillStyle = 'rgba(120, 130, 142, 0.22)';
+          ctx.fillRect(-hw, -hh, d.w, d.h);
+          break;
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // =========================================================
+  // 4. 按材质绘制 solids（水泥 / 钢梁 / 木板 / 玻璃 + 尖刺 + 弹性垫）
+  // =========================================================
+  function drawSolid(ctx, s) {
+    if (!s || s.broken) return;
+    var w = s.w || 40;
+    var h = s.h || 20;
+    var hw = w * 0.5;
+    var hh = h * 0.5;
+    var mat = s.material || 'concrete';
+    var isBouncePad = typeof s.bounce === 'number' && s.bounce >= 0.7;
+
+    ctx.save();
+    ctx.translate(s.x || 0, s.y || 0);
+    if (s.angle) ctx.rotate(s.angle);
+
+    if (s.sharp) {
+      drawSharpSolid(ctx, w, h, hw, hh, mat);
+      ctx.restore();
+      return;
+    }
+
+    if (mat === 'glass') {
+      // 半透明反光玻璃板
+      ctx.fillStyle = INK.glassFill;
+      ctx.fillRect(-hw, -hh, w, h);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-hw, -hh, w, h);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+      var span = Math.max(w, h);
+      for (var gx = -span; gx < span; gx += 38) {
+        ctx.beginPath();
+        ctx.moveTo(gx, -hh - 4);
+        ctx.lineTo(gx + 9, -hh - 4);
+        ctx.lineTo(gx - h * 0.6 + 9, hh + 4);
+        ctx.lineTo(gx - h * 0.6, hh + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (s.breakable && s.maxHp > 0 && s.hp < s.maxHp) {
+        drawDamageCracks(ctx, hw, hh, 1 - s.hp / s.maxHp, 'rgba(20, 42, 58, 0.85)');
+      }
+
+      ctx.strokeStyle = INK.glassEdge;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-hw, -hh, w, h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillRect(-hw + 2, -hh + 2, Math.min(8, w - 4), 2.5);
+    } else if (mat === 'metal' || mat === 'steel') {
+      // 工业钢梁：深钢灰底 + 上下翼缘 + 斜撑 + 铆钉
+      ctx.fillStyle = INK.metalBase;
+      ctx.fillRect(-hw, -hh, w, h);
+
+      if (w >= h && h >= 14) {
+        ctx.fillStyle = INK.metalLight;
+        ctx.fillRect(-hw, -hh, w, Math.min(5, h * 0.24));
+        ctx.fillStyle = INK.metalDark;
+        ctx.fillRect(-hw, hh - Math.min(5, h * 0.24), w, Math.min(5, h * 0.24));
+
+        ctx.strokeStyle = 'rgba(24, 28, 36, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        var step = clamp(h * 1.15, 18, 44);
+        for (var sx = -hw + 6; sx < hw - 6; sx += step) {
+          var nx = Math.min(hw - 4, sx + step);
+          ctx.moveTo(sx, -hh + 4);
+          ctx.lineTo(nx, hh - 4);
+          ctx.moveTo(nx, -hh + 4);
+          ctx.lineTo(sx, hh - 4);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#bcc5d1';
+        var rivetStep = clamp(step, 26, 56);
+        for (var rx = -hw + 12; rx < hw - 8; rx += rivetStep) {
+          ctx.fillRect(rx - 1.2, -hh + 1.5, 2.4, 2.4);
+          ctx.fillRect(rx - 1.2, hh - 3.9, 2.4, 2.4);
+        }
+      } else if (h > w) {
+        ctx.fillStyle = INK.metalLight;
+        ctx.fillRect(-hw, -hh, Math.min(5, w * 0.25), h);
+        ctx.fillStyle = INK.metalDark;
+        ctx.fillRect(hw - Math.min(5, w * 0.25), -hh, Math.min(5, w * 0.25), h);
+      }
+
+      if (isBouncePad) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-hw + 2, -hh + 2, w - 4, h - 4);
+        ctx.clip();
+        ctx.fillStyle = INK.yellow;
+        ctx.fillRect(-hw + 2, -hh + 2, w - 4, h - 4);
+        ctx.fillStyle = INK.black;
+        var bSpan = Math.max(w, h) + 24;
+        for (var bx = -bSpan; bx < bSpan; bx += 22) {
+          ctx.beginPath();
+          ctx.moveTo(bx, -hh - 2);
+          ctx.lineTo(bx + 10, -hh - 2);
+          ctx.lineTo(bx - 16, hh + 2);
+          ctx.lineTo(bx - 26, hh + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(-hw, -hh, w, h);
+    } else if (mat === 'wood') {
+      // 木板：暖棕木色 + 纵向木纹 + 钉头
+      ctx.fillStyle = INK.woodBase;
+      ctx.fillRect(-hw, -hh, w, h);
+
+      ctx.fillStyle = INK.woodLight;
+      ctx.fillRect(-hw, -hh, w, Math.min(4, h * 0.25));
+      ctx.fillStyle = INK.woodDark;
+      ctx.fillRect(-hw, hh - Math.min(3.5, h * 0.22), w, Math.min(3.5, h * 0.22));
+
+      ctx.strokeStyle = 'rgba(110, 72, 34, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (w >= h) {
+        for (var wy = -hh + 5; wy < hh - 3; wy += 6) {
+          ctx.moveTo(-hw + 4, wy);
+          ctx.lineTo(hw - 4, wy + ((Math.round(wy) % 2 === 0) ? 1 : -1));
+        }
+      } else {
+        for (var wx = -hw + 5; wx < hw - 3; wx += 6) {
+          ctx.moveTo(wx, -hh + 4);
+          ctx.lineTo(wx, hh - 4);
+        }
+      }
+      ctx.stroke();
+
+      if (s.breakable) {
+        ctx.strokeStyle = 'rgba(120, 62, 22, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-hw + 4, -hh + 4); ctx.lineTo(hw - 4, hh - 4);
+        ctx.stroke();
+        if (s.maxHp > 0 && s.hp < s.maxHp) {
+          drawDamageCracks(ctx, hw, hh, 1 - s.hp / s.maxHp, INK.black);
+        }
+      }
+
+      ctx.fillStyle = '#33373f';
+      var nailX = Math.max(2, hw - 6);
+      ctx.fillRect(-nailX - 1.5, -1.5, 3, 3);
+      ctx.fillRect(nailX - 1.5, -1.5, 3, 3);
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-hw, -hh, w, h);
+    } else {
+      // 水泥/沥青混凝土块（灰纹 + 顶面亮边 + 建筑伸缩缝）
+      var isAsphalt = mat === 'asphalt';
+      ctx.fillStyle = isAsphalt ? '#575d66' : INK.concreteBase;
+      ctx.fillRect(-hw, -hh, w, h);
+
+      ctx.fillStyle = isAsphalt ? '#717882' : INK.concreteLight;
+      ctx.fillRect(-hw, -hh, w, Math.min(6, h * 0.22));
+      ctx.fillStyle = isAsphalt ? '#3b4048' : INK.concreteDark;
+      ctx.fillRect(-hw, hh - Math.min(6, h * 0.24), w, Math.min(6, h * 0.24));
+
+      ctx.strokeStyle = 'rgba(54, 60, 70, 0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (w >= 90) {
+        var jointStep = 84;
+        for (var jx = -hw + jointStep; jx < hw - 12; jx += jointStep) {
+          ctx.moveTo(jx, -hh + 2);
+          ctx.lineTo(jx, hh - 2);
+        }
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(42, 46, 54, 0.20)';
+      var dotCount = clamp(Math.floor((w * h) / 1400), 2, 24);
+      var seed = Math.abs(Math.floor((s.x || 0) * 13 + (s.y || 0) * 7));
+      for (var d = 0; d < dotCount; d++) {
+        var h1 = ((seed + d * 97) % 997) / 997;
+        var h2 = ((seed + d * 193) % 991) / 991;
+        var dx = -hw + 6 + h1 * Math.max(2, w - 12);
+        var dy = -hh + 6 + h2 * Math.max(2, h - 12);
+        ctx.fillRect(dx, dy, 3, 2);
+      }
+
+      if (isBouncePad) {
+        ctx.fillStyle = INK.yellow;
+        ctx.fillRect(-hw + 2, -hh + 1, w - 4, 5);
+      }
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(-hw, -hh, w, h);
+    }
+
+    ctx.restore();
+  }
+
+  function drawSharpSolid(ctx, w, h, hw, hh, mat) {
+    var isVertical = h >= w;
+    if (isVertical) {
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh);
+      ctx.lineTo(-hw * 0.72, -hh * 0.25);
+      ctx.lineTo(0, -hh);
+      ctx.lineTo(hw * 0.72, -hh * 0.25);
+      ctx.lineTo(hw, hh);
+      ctx.closePath();
+      ctx.fillStyle = mat === 'concrete' ? '#7b7874' : '#3a414c';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.72, -hh * 0.25);
+      ctx.lineTo(0, -hh);
+      ctx.lineTo(hw * 0.72, -hh * 0.25);
+      ctx.closePath();
+      ctx.fillStyle = INK.red;
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -hh + 3);
+      ctx.lineTo(0, hh - 4);
+      ctx.stroke();
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-hw, hh);
+      ctx.lineTo(-hw * 0.72, -hh * 0.25);
+      ctx.lineTo(0, -hh);
+      ctx.lineTo(hw * 0.72, -hh * 0.25);
+      ctx.lineTo(hw, hh);
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#3d4450';
+      ctx.fillRect(-hw, 0, w, hh);
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-hw, 0, w, hh);
+
+      var toothW = clamp(h * 0.85, 12, 22);
+      var count = Math.max(2, Math.floor(w / toothW));
+      var step = w / count;
+      for (var i = 0; i < count; i++) {
+        var tx = -hw + i * step;
+        ctx.beginPath();
+        ctx.moveTo(tx, 0);
+        ctx.lineTo(tx + step * 0.5, -hh);
+        ctx.lineTo(tx + step, 0);
+        ctx.closePath();
+        ctx.fillStyle = INK.red;
+        ctx.fill();
+        ctx.strokeStyle = INK.black;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawDamageCracks(ctx, hw, hh, ratio, color) {
+    ctx.save();
+    ctx.strokeStyle = color || INK.black;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-hw * 0.65 * ratio, -hh * 0.55 * ratio);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(hw * 0.7 * ratio, -hh * 0.35 * ratio);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(hw * 0.4 * ratio, hh * 0.7 * ratio);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-hw * 0.5 * ratio, hh * 0.6 * ratio);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================
+  // 5. 旋转桨叶 / 工业风扇 rotors
+  // =========================================================
+  function drawRotor(ctx, rotor) {
+    if (!rotor) return;
+    var blades = Math.max(1, Math.round(rotor.blades || 2));
+    var len = rotor.len || 90;
+    var thickness = rotor.thickness || 14;
+    var baseAngle = rotor.angle || 0;
+    var halfT = thickness * 0.5;
+
+    ctx.save();
+    ctx.translate(rotor.x || 0, rotor.y || 0);
+
+    // 淡旋转风圈提示
+    ctx.strokeStyle = rotor.sharp ? 'rgba(229, 57, 53, 0.24)' : 'rgba(40, 48, 58, 0.16)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, len, 0, TWO_PI);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (var i = 0; i < blades; i++) {
+      var a = baseAngle + (i * TWO_PI) / blades;
+      ctx.save();
+      ctx.rotate(a);
+
+      ctx.fillStyle = rotor.sharp ? '#444b56' : '#5e6875';
+      ctx.fillRect(0, -halfT, len, thickness);
+
+      var tipW = Math.min(26, len * 0.24);
+      ctx.fillStyle = rotor.sharp ? INK.red : INK.yellow;
+      ctx.fillRect(len - tipW, -halfT, tipW, thickness);
+
+      if (rotor.sharp) {
+        var dir = rotor.speed >= 0 ? 1 : -1;
+        ctx.fillStyle = INK.redBright;
+        var toothStep = 18;
+        for (var tx = 22; tx < len - 10; tx += toothStep) {
+          ctx.beginPath();
+          ctx.moveTo(tx, dir * halfT);
+          ctx.lineTo(tx + 7, dir * (halfT + 6));
+          ctx.lineTo(tx + 14, dir * halfT);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(len - 8, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(0, -halfT, len, thickness);
+
+      ctx.restore();
+    }
+
+    var hubR = Math.max(13, thickness * 0.85);
+    ctx.beginPath();
+    ctx.arc(0, 0, hubR, 0, TWO_PI);
+    ctx.fillStyle = '#2d333c';
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = INK.black;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, hubR * 0.55, 0, TWO_PI);
+    ctx.fillStyle = rotor.sharp ? INK.red : INK.yellow;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = INK.black;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, TWO_PI);
+    ctx.fillStyle = INK.black;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // =========================================================
+  // 6. 骑行蓄力与过载直观弧形指示器（白 → 金最佳区 → 红闪震动过载）
+  // =========================================================
+  function drawChargeArcIndicator(ctx, bike, time) {
+    if (!bike) return;
+    var chargeTime = bike.chargeTime || 0;
+    if (!bike.isCharging && chargeTime <= 0.01) return;
+
+    var timing = readChargeThresholds();
+    var pMin = timing.perfectMin;
+    var pMax = timing.perfectMax;
+    var wStart = timing.warnStart;
+    var oTime = Math.max(0.1, timing.overloadTime);
+
+    var totalNorm = clamp(chargeTime / oTime, 0, 1);
+    var pMinNorm = clamp(pMin / oTime, 0.05, 0.9);
+    var pMaxNorm = clamp(pMax / oTime, pMinNorm + 0.05, 0.98);
+    var warnNorm = clamp(wStart / oTime, pMaxNorm, 0.98);
+
+    var isWarn = Boolean(bike.overloadWarn) ||
+                 bike.chargeZone === 'warn' ||
+                 bike.chargeZone === 'danger' ||
+                 bike.chargeZone === 'overload_warn' ||
+                 chargeTime >= wStart;
+    var isGold = !isWarn && (
+      Boolean(bike.inPerfectZone) ||
+      bike.chargeZone === 'gold' ||
+      bike.chargeZone === 'perfect' ||
+      (chargeTime >= pMin && chargeTime <= pMax)
+    );
+    var isRebounding = Boolean(bike.isRebounding);
+
+    // 过载预警期高频震动 + 红白闪烁
+    var shakeX = 0;
+    var shakeY = 0;
+    var flash = 1;
+    if (isWarn) {
+      var warnIntensity = clamp((chargeTime - wStart) / Math.max(0.05, oTime - wStart), 0, 1);
+      var amp = 2.4 + warnIntensity * 3.8;
+      shakeX = Math.sin(time * 82) * amp;
+      shakeY = Math.cos(time * 95) * amp;
+      flash = Math.sin(time * 36) > 0 ? 1 : 0;
+    }
+
+    // 锚定在摩托后上方（不遮挡前方路况与车头）
+    var ax = bike.x - 16 + shakeX;
+    var ay = bike.y - 46 + shakeY;
+    var radius = 56;
+    var startA = Math.PI * 1.12;
+    var sweepA = Math.PI * 0.76;
+    var endA = startA + sweepA;
+
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.lineCap = 'round';
+
+    // 1. 深黑底槽
+    ctx.strokeStyle = 'rgba(17, 19, 23, 0.78)';
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, startA, endA);
+    ctx.stroke();
+
+    // 2. 分段底色轨道（白蓄能段 / 金最佳区 / 红过载区）
+    ctx.lineWidth = 6.5;
+    ctx.strokeStyle = 'rgba(235, 238, 242, 0.25)';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, startA, startA + sweepA * pMinNorm);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 212, 38, 0.42)';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, startA + sweepA * pMinNorm, startA + sweepA * pMaxNorm);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(229, 57, 53, 0.45)';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, startA + sweepA * warnNorm, endA);
+    ctx.stroke();
+
+    // 3. 当前实时进度高亮弧
+    var curEndA = startA + sweepA * totalNorm;
+    var fillCol = INK.white;
+    if (isWarn) {
+      fillCol = flash ? INK.redBright : '#ffe1e1';
+    } else if (isGold) {
+      fillCol = INK.yellowBright;
+    }
+
+    // 半透明叠加辉光层（替代模糊）
+    if (isGold || isWarn) {
+      ctx.strokeStyle = isWarn ? 'rgba(255, 42, 42, 0.36)' : 'rgba(255, 212, 38, 0.40)';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, startA, curEndA);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = fillCol;
+    ctx.lineWidth = isGold || isWarn ? 7.5 : 6.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, startA, curEndA);
+    ctx.stroke();
+
+    // 4. 黄金区边界刻度线
+    var tickAngles = [startA + sweepA * pMinNorm, startA + sweepA * pMaxNorm];
+    ctx.strokeStyle = INK.black;
+    ctx.lineWidth = 2.4;
+    for (var ti = 0; ti < tickAngles.length; ti++) {
+      var ta = tickAngles[ti];
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ta) * (radius - 7), Math.sin(ta) * (radius - 7));
+      ctx.lineTo(Math.cos(ta) * (radius + 7), Math.sin(ta) * (radius + 7));
+      ctx.stroke();
+    }
+
+    // 5. 指针亮点头
+    var px = Math.cos(curEndA) * radius;
+    var py = Math.sin(curEndA) * radius;
+    ctx.beginPath();
+    ctx.arc(px, py, isGold || isWarn ? 5.2 : 4.2, 0, TWO_PI);
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK.black;
+    ctx.stroke();
+
+    // 6. 简短状态提示胶囊
+    var label = '蓄力中';
+    var tagBg = 'rgba(17, 19, 23, 0.86)';
+    var tagText = INK.white;
+    var tagBorder = INK.white;
+
+    if (isWarn) {
+      label = '过载将弹飞!';
+      tagBg = flash ? INK.redBright : INK.black;
+      tagText = flash ? INK.white : INK.yellowBright;
+      tagBorder = INK.black;
+    } else if (isGold) {
+      label = isRebounding ? '共鸣最佳弹射!' : '最佳弹射';
+      tagBg = INK.yellowBright;
+      tagText = INK.black;
+      tagBorder = INK.black;
+    }
+
+    var labelY = -radius - 16;
+    ctx.font = 'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+    var textW = ctx.measureText(label).width;
+    var pillW = textW + 16;
+    var pillH = 20;
+
+    ctx.fillStyle = tagBg;
+    ctx.fillRect(-pillW * 0.5, labelY - pillH * 0.5, pillW, pillH);
+    ctx.strokeStyle = tagBorder;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-pillW * 0.5, labelY - pillH * 0.5, pillW, pillH);
+
+    ctx.fillStyle = tagText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, labelY + 0.5);
+
+    ctx.restore();
+  }
+
+  // =========================================================
+  // 7. 主渲染器工厂 createRenderer(canvas, options)
+  // =========================================================
+  function createRenderer(canvas, options) {
+    var opts = options || {};
+    var ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+
+    var logicalW = opts.width || (global.TCConfig && global.TCConfig.CANVAS ? global.TCConfig.CANVAS.WIDTH : 960);
+    var logicalH = opts.height || (global.TCConfig && global.TCConfig.CANVAS ? global.TCConfig.CANVAS.HEIGHT : 540);
+    var dpr = 1;
+
+    var camera = {
+      x: 320,
+      y: 360,
+      zoom: 0.92,
+      targetX: 320,
+      targetY: 360,
+      targetZoom: 0.92,
+      initialized: false
+    };
+
+    var shake = {
+      intensity: 0,
+      duration: 0,
+      timer: 0,
+      ox: 0,
+      oy: 0
+    };
+
+    var impactLines = {
+      alpha: 0,
+      timer: 0,
+      duration: 0,
+      focusX: 0.5,
+      focusY: 0.5
+    };
+
+    var screenFlash = {
+      alpha: 0,
+      color: '#ffffff'
+    };
+
+    var particles = [];
+    var shockwaves = [];
+    var comicBursts = [];
+    var floatingTexts = [];
+    var flyingShoes = [];
+
+    var state = {
+      time: 0,
+      xrayFlash: 0,
+      shoeLost: false,
+      faceMode: null,
+      faceTimer: 0,
+      smokeAcc: 0,
+      fireAcc: 0,
+      hissAcc: 0
+    };
+
+    function resize(w, h, customDpr) {
+      if (typeof w === 'number' && w > 0) logicalW = w;
+      if (typeof h === 'number' && h > 0) logicalH = h;
+      var maxDpr = (global.TCConfig && global.TCConfig.CANVAS)
+        ? ((logicalW < 768 ? global.TCConfig.CANVAS.MAX_DPR_MOBILE : global.TCConfig.CANVAS.MAX_DPR_DESKTOP) || 2)
+        : 2;
+      var rawDpr = typeof customDpr === 'number' && customDpr > 0
+        ? customDpr
+        : (typeof global.devicePixelRatio === 'number' ? global.devicePixelRatio : 1);
+      dpr = clamp(rawDpr, 1, maxDpr);
+      if (canvas) {
+        canvas.width = Math.round(logicalW * dpr);
+        canvas.height = Math.round(logicalH * dpr);
+      }
+    }
+
+    if (canvas && !opts.skipInitialResize) {
+      resize(logicalW, logicalH, opts.dpr);
+    }
+
+    function pushParticle(p) {
+      if (particles.length >= MAX_PARTICLES) {
+        particles.shift();
+      }
+      particles.push(p);
+    }
+
+    function pushShockwave(sw) {
+      if (shockwaves.length >= MAX_SHOCKWAVES) {
+        shockwaves.shift();
+      }
+      shockwaves.push(sw);
+    }
+
+    function addFloatingText(x, y, text, styleOrColor, extra) {
+      if (!text) return;
+      var ex = extra || {};
+      var color = INK.white;
+      var stroke = INK.black;
+      var scale = ex.scale || 1;
+
+      if (styleOrColor === 'sharp' || styleOrColor === 'crit') {
+        color = INK.redBright;
+        scale = ex.scale || 1.25;
+      } else if (styleOrColor === 'bike' || styleOrColor === 'bike_hit_rider' || styleOrColor === 'perfect') {
+        color = INK.yellowBright;
+        scale = ex.scale || 1.3;
+      } else if (styleOrColor === 'chain' || styleOrColor === 'movable' || styleOrColor === 'movable_hit_rider') {
+        color = INK.orange;
+        scale = ex.scale || 1.18;
+      } else if (styleOrColor === 'explosion') {
+        color = '#ff5722';
+        scale = ex.scale || 1.38;
+      } else if (styleOrColor === 'overload') {
+        color = INK.redBright;
+        scale = ex.scale || 1.15;
+      } else if (typeof styleOrColor === 'string' && styleOrColor.charAt(0) === '#') {
+        color = styleOrColor;
+      }
+
+      if (floatingTexts.length >= MAX_FLOATING) {
+        floatingTexts.shift();
+      }
+      floatingTexts.push({
+        x: x + randRange(-14, 14),
+        y: y + randRange(-12, 6),
+        vx: randRange(-26, 26),
+        vy: ex.vy !== undefined ? ex.vy : -86,
+        text: String(text),
+        subText: ex.subText || '',
+        color: color,
+        stroke: stroke,
+        scale: scale,
+        age: 0,
+        life: ex.life || 0.95
+      });
+    }
+
+    function spawnScorePopup(x, y, pointsOrText, category) {
+      var label = typeof pointsOrText === 'number'
+        ? ('+' + Math.round(pointsOrText))
+        : String(pointsOrText);
+      addFloatingText(x, y, label, category || 'normal');
+    }
+
+    function triggerShake(intensity, duration) {
+      var amt = Number(intensity) || 6;
+      var dur = Number(duration) || 0.22;
+      if (amt >= shake.intensity) {
+        shake.intensity = Math.min(26, amt);
+        shake.duration = Math.max(shake.duration, dur);
+        shake.timer = Math.max(shake.timer, dur);
+      }
+    }
+
+    function triggerImpactLines(alpha, duration, worldX, worldY) {
+      impactLines.alpha = Math.max(impactLines.alpha, clamp(alpha || 0.7, 0.15, 1));
+      impactLines.duration = Math.max(impactLines.duration, duration || 0.24);
+      impactLines.timer = Math.max(impactLines.timer, duration || 0.24);
+      if (typeof worldX === 'number' && typeof worldY === 'number') {
+        var sp = worldToScreen(worldX, worldY);
+        impactLines.focusX = clamp(sp.x / logicalW, 0.2, 0.8);
+        impactLines.focusY = clamp(sp.y / logicalH, 0.2, 0.8);
+      } else {
+        impactLines.focusX = 0.5;
+        impactLines.focusY = 0.5;
+      }
+    }
+
+    function spawnComicBurst(x, y, radius, color, innerColor, spikes) {
+      if (comicBursts.length > 16) comicBursts.shift();
+      comicBursts.push({
+        x: x,
+        y: y,
+        radius: radius || 32,
+        color: color || INK.yellowBright,
+        innerColor: innerColor || INK.white,
+        spikes: spikes || 10,
+        angle: randRange(0, TWO_PI),
+        age: 0,
+        life: 0.24
+      });
+    }
+
+    function spawnGlassShards(x, y, count) {
+      var n = count || 18;
+      for (var i = 0; i < n; i++) {
+        var a = randRange(0, TWO_PI);
+        var sp = randRange(90, 420);
+        pushParticle({
+          kind: 'shard',
+          x: x + randRange(-14, 14),
+          y: y + randRange(-14, 14),
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - randRange(40, 140),
+          size: randRange(5, 13),
+          angle: randRange(0, TWO_PI),
+          omega: randRange(-14, 14),
+          color: i % 3 === 0 ? '#ffffff' : '#bfe8fa',
+          stroke: '#1e3a4c',
+          gravity: 880,
+          age: 0,
+          life: randRange(0.55, 1.15)
+        });
+      }
+    }
+
+    function spawnWoodSplinters(x, y, count) {
+      var n = count || 14;
+      for (var i = 0; i < n; i++) {
+        var a = randRange(0, TWO_PI);
+        var sp = randRange(80, 360);
+        pushParticle({
+          kind: 'splinter',
+          x: x + randRange(-12, 12),
+          y: y + randRange(-12, 12),
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - randRange(50, 150),
+          size: randRange(8, 17),
+          angle: randRange(0, TWO_PI),
+          omega: randRange(-16, 16),
+          color: i % 2 === 0 ? INK.woodBase : INK.woodDark,
+          stroke: INK.black,
+          gravity: 960,
+          age: 0,
+          life: randRange(0.55, 1.05)
+        });
+      }
+    }
+
+    function spawnImpactSparks(x, y, force, sharp, colorOverride) {
+      var n = clamp(Math.round(force / 48), 5, 18);
+      for (var i = 0; i < n; i++) {
+        var a = randRange(0, TWO_PI);
+        var sp = randRange(70, 260 + force * 0.45);
+        pushParticle({
+          kind: sharp ? 'spark' : 'dust',
+          x: x,
+          y: y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 45,
+          size: sharp ? randRange(4, 9) : randRange(3, 8),
+          angle: a,
+          omega: randRange(-8, 8),
+          color: colorOverride || (sharp ? INK.redBright : (i % 2 === 0 ? INK.yellowBright : INK.white)),
+          stroke: INK.black,
+          gravity: sharp ? 620 : 380,
+          age: 0,
+          life: randRange(0.24, 0.52)
+        });
+      }
+    }
+
+    function spawnExplosionFX(x, y, radius) {
+      var rad = radius || 240;
+      pushShockwave({
+        x: x,
+        y: y,
+        r: 14,
+        maxR: rad * 1.12,
+        color: INK.redBright,
+        lineWidth: 8,
+        age: 0,
+        life: 0.42
+      });
+      pushShockwave({
+        x: x,
+        y: y,
+        r: 8,
+        maxR: rad * 0.78,
+        color: INK.yellowBright,
+        lineWidth: 5,
+        age: 0,
+        life: 0.30
+      });
+      spawnComicBurst(x, y, Math.min(96, rad * 0.36), INK.redBright, INK.yellowBright, 14);
+
+      for (var i = 0; i < 28; i++) {
+        var a = randRange(0, TWO_PI);
+        var sp = randRange(45, 360);
+        var isFire = i < 16;
+        pushParticle({
+          kind: 'cloud',
+          x: x + randRange(-18, 18),
+          y: y + randRange(-18, 18),
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - randRange(40, 140),
+          size: isFire ? randRange(16, 36) : randRange(18, 38),
+          grow: isFire ? 26 : 38,
+          color: isFire
+            ? (i % 3 === 0 ? INK.yellowBright : (i % 2 === 0 ? INK.orange : INK.red))
+            : (i % 2 === 0 ? '#2b3038' : '#4f5662'),
+          stroke: INK.black,
+          gravity: isFire ? -90 : -140,
+          drag: 0.94,
+          age: 0,
+          life: isFire ? randRange(0.32, 0.62) : randRange(0.65, 1.25)
+        });
+      }
+
+      for (var j = 0; j < 14; j++) {
+        var fa = randRange(0, TWO_PI);
+        var fsp = randRange(180, 560);
+        pushParticle({
+          kind: 'splinter',
+          x: x,
+          y: y,
+          vx: Math.cos(fa) * fsp,
+          vy: Math.sin(fa) * fsp - 160,
+          size: randRange(6, 13),
+          angle: randRange(0, TWO_PI),
+          omega: randRange(-18, 18),
+          color: j % 2 === 0 ? INK.black : INK.orange,
+          stroke: INK.black,
+          gravity: 1020,
+          age: 0,
+          life: randRange(0.55, 1.15)
+        });
+      }
+
+      triggerShake(18, 0.42);
+      triggerImpactLines(0.92, 0.34, x, y);
+      screenFlash.alpha = 0.36;
+      screenFlash.color = '#fff4cc';
+    }
+
+    function launchFlyingShoe(world) {
+      if (state.shoeLost || !world || !world.rider || !world.rider.nodes) return;
+      state.shoeLost = true;
+      var rc = getRiderCenter(world.rider);
+      var foot = world.rider.nodes.footR || rc;
+      flyingShoes.push({
+        x: foot.x,
+        y: foot.y,
+        vx: (foot.vx || 0) * 0.7 + randRange(-180, 220),
+        vy: (foot.vy || 0) * 0.5 - randRange(240, 380),
+        angle: randRange(0, TWO_PI),
+        omega: randRange(-16, 16),
+        color: INK.black,
+        soleColor: INK.white,
+        age: 0,
+        life: 3.5
+      });
+    }
+
+    function emitEventFX(ev, world, scoreHint) {
+      if (!ev || !ev.type) return;
+      var rc = world && world.rider ? getRiderCenter(world.rider) : { x: 0, y: 0 };
+      var x = typeof ev.x === 'number' ? ev.x : rc.x;
+      var y = typeof ev.y === 'number' ? ev.y : rc.y;
+
+      switch (ev.type) {
+        case 'hit': {
+          var force = ev.force || ev.speed || 150;
+          var isSharp = Boolean(ev.sharp);
+          var isHeavy = force >= 310 || isSharp;
+          spawnImpactSparks(x, y, force, isSharp);
+          if (isHeavy) {
+            spawnComicBurst(x, y, clamp(force * 0.085, 22, 54), isSharp ? INK.redBright : INK.yellowBright, INK.white, isSharp ? 12 : 9);
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 6,
+              maxR: clamp(force * 0.16, 36, 95),
+              color: isSharp ? INK.redBright : INK.black,
+              lineWidth: 3.5,
+              age: 0,
+              life: 0.24
+            });
+            triggerShake(clamp(force * 0.022, 4, 13), 0.20);
+            if (force >= 360 || isSharp) {
+              state.xrayFlash = Math.max(state.xrayFlash, 0.22);
+              triggerImpactLines(0.55, 0.18, x, y);
+              launchFlyingShoe(world);
+            }
+          }
+          state.faceMode = 'pain';
+          state.faceTimer = 0.55;
+          if (scoreHint) {
+            addFloatingText(x, y - 16, scoreHint, isSharp ? 'sharp' : 'normal');
+          }
+          break;
+        }
+
+        case 'breakable_shatter': {
+          if (ev.material === 'wood') {
+            spawnWoodSplinters(x, y, 16);
+          } else {
+            spawnGlassShards(x, y, 20);
+          }
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 8,
+            maxR: 68,
+            color: ev.material === 'wood' ? INK.woodDark : '#7bd4f5',
+            lineWidth: 3,
+            age: 0,
+            life: 0.24
+          });
+          triggerShake(7, 0.18);
+          if (scoreHint) {
+            addFloatingText(x, y - 20, scoreHint, 'normal');
+          }
+          break;
+        }
+
+        case 'bike_hit_rider': {
+          spawnComicBurst(x, y, 48, INK.yellowBright, INK.redBright, 12);
+          spawnImpactSparks(x, y, 360, false, INK.yellowBright);
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 8,
+            maxR: 96,
+            color: INK.yellowBright,
+            lineWidth: 5,
+            age: 0,
+            life: 0.30
+          });
+          state.xrayFlash = Math.max(state.xrayFlash, 0.28);
+          state.faceMode = 'pain';
+          state.faceTimer = 0.8;
+          launchFlyingShoe(world);
+          triggerShake(13, 0.28);
+          triggerImpactLines(0.75, 0.24, x, y);
+          addFloatingText(x, y - 28, scoreHint || '爱车补刀!', 'bike');
+          break;
+        }
+
+        case 'movable_hit_rider': {
+          spawnComicBurst(x, y, 40, INK.orange, INK.white, 10);
+          spawnImpactSparks(x, y, 280, false, INK.orange);
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 6,
+            maxR: 78,
+            color: INK.orange,
+            lineWidth: 4,
+            age: 0,
+            life: 0.26
+          });
+          state.faceMode = 'pain';
+          state.faceTimer = 0.65;
+          triggerShake(9, 0.22);
+          addFloatingText(x, y - 24, scoreHint || '连锁撞击!', 'chain');
+          break;
+        }
+
+        case 'explosion': {
+          spawnExplosionFX(x, y, ev.radius || 240);
+          state.faceMode = 'charred';
+          state.faceTimer = 3.0;
+          state.xrayFlash = Math.max(state.xrayFlash, 0.32);
+          launchFlyingShoe(world);
+          if (scoreHint) {
+            addFloatingText(x, y - 34, scoreHint, 'explosion');
+          }
+          break;
+        }
+
+        case 'auto_eject_overload': {
+          spawnComicBurst(x, y, 42, INK.redBright, INK.yellowBright, 11);
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 8,
+            maxR: 84,
+            color: INK.redBright,
+            lineWidth: 4,
+            age: 0,
+            life: 0.28
+          });
+          triggerShake(10, 0.24);
+          triggerImpactLines(0.65, 0.22, x, y);
+          addFloatingText(x, y - 30, '过载弹飞!', 'overload');
+          break;
+        }
+
+        case 'perfect_eject': {
+          spawnComicBurst(x, y, 36, INK.yellowBright, INK.white, 10);
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 10,
+            maxR: 90,
+            color: INK.yellowBright,
+            lineWidth: 4.5,
+            age: 0,
+            life: 0.28
+          });
+          triggerShake(5, 0.14);
+          addFloatingText(x, y - 28, ev.resonant ? '共鸣最佳弹射!' : '最佳弹射!', 'perfect');
+          break;
+        }
+
+        case 'eject': {
+          if (!ev.perfect && !ev.overload) {
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 6,
+              maxR: 54,
+              color: INK.white,
+              lineWidth: 3,
+              age: 0,
+              life: 0.20
+            });
+          }
+          break;
+        }
+
+        case 'cylinder_hiss': {
+          addFloatingText(x, y - 24, '嘶—!', 'chain', { scale: 0.95, life: 0.6 });
+          break;
+        }
+
+        case 'bike_damage': {
+          spawnImpactSparks(x, y, 190, false, INK.yellowBright);
+          if (ev.damage > 20) triggerShake(5, 0.12);
+          break;
+        }
+
+        case 'twitch': {
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 4,
+            maxR: 34,
+            color: INK.yellow,
+            lineWidth: 2.5,
+            age: 0,
+            life: 0.18
+          });
+          break;
+        }
+      }
+    }
+
+    function handleEvents(events, scoreHints) {
+      if (!events || !events.length) return;
+      for (var i = 0; i < events.length; i++) {
+        var hint = scoreHints && scoreHints[i] ? scoreHints[i] : null;
+        emitEventFX(events[i], null, hint);
+      }
+    }
+
+    // ---- 动态喜剧镜头跟踪（自动拉远兼容人车同框 & 连锁物体）----
+    function updateCamera(dt, world) {
+      if (!world) return;
+      var bike = world.bike;
+      var rider = world.rider;
+      var bounds = world.bounds || { width: 3200, height: 2200 };
+
+      var focusX = bike ? bike.x : 200;
+      var focusY = bike ? bike.y : 360;
+      var targetZoom = 0.94;
+
+      if (rider && !rider.seated) {
+        var rc = getRiderCenter(rider);
+        var rx = rc.x;
+        var ry = rc.y;
+        var rvx = rc.vx || 0;
+        var rvy = rc.vy || 0;
+        var rSpeed = rc.speed || hypot(rvx, rvy);
+
+        // 飞行速度前瞻
+        focusX = rx + clamp(rvx * 0.24, -150, 210);
+        focusY = ry + clamp(rvy * 0.18, -100, 140);
+
+        // 依据飞行速度基础拉远
+        var speedZoom = 0.96 - clamp((rSpeed - 140) / 920, 0, 0.30);
+        targetZoom = speedZoom;
+
+        // 喜剧同框检测：失控摩托或高速滚动物在附近时，拉远镜头并略偏中心把它们装进画面
+        var minX = rx - 140;
+        var maxX = rx + 140;
+        var minY = ry - 110;
+        var maxY = ry + 110;
+        var hasCoStar = false;
+
+        if (bike && !bike.exploded) {
+          var bDist = hypot(bike.x - rx, bike.y - ry);
+          if (bDist < 760) {
+            hasCoStar = true;
+            minX = Math.min(minX, bike.x - 70);
+            maxX = Math.max(maxX, bike.x + 70);
+            minY = Math.min(minY, bike.y - 60);
+            maxY = Math.max(maxY, bike.y + 60);
+            var bikeWeight = clamp(1 - bDist / 780, 0.08, 0.28);
+            focusX = lerp(focusX, (rx + bike.x) * 0.5, bikeWeight);
+            focusY = lerp(focusY, (ry + bike.y) * 0.5, bikeWeight);
+          }
+        }
+
+        if (world.movables && world.movables.length) {
+          for (var i = 0; i < world.movables.length; i++) {
+            var m = world.movables[i];
+            if (m.removed || m.exploded) continue;
+            var mSpeed = hypot(m.vx || 0, m.vy || 0);
+            if (mSpeed > 115 || m.hissing) {
+              var mDist = hypot(m.x - rx, m.y - ry);
+              if (mDist < 540) {
+                hasCoStar = true;
+                minX = Math.min(minX, m.x - 50);
+                maxX = Math.max(maxX, m.x + 50);
+                minY = Math.min(minY, m.y - 50);
+                maxY = Math.max(maxY, m.y + 50);
+              }
+            }
+          }
+        }
+
+        if (hasCoStar) {
+          var spanW = Math.max(320, maxX - minX + 160);
+          var spanH = Math.max(220, maxY - minY + 130);
+          var fitZoom = Math.min(logicalW / spanW, logicalH / spanH);
+          targetZoom = Math.min(targetZoom, fitZoom);
+        }
+      } else if (bike) {
+        var bSpeed = hypot(bike.vx || 0, bike.vy || 0);
+        focusX = bike.x + 150 + clamp((bike.vx || 0) * 0.25, -40, 180);
+        focusY = bike.y - 24 + clamp((bike.vy || 0) * 0.12, -55, 75);
+        targetZoom = 0.98 - clamp(bSpeed / 1850, 0, 0.22);
+        if (bike.isCharging) {
+          targetZoom += clamp((bike.chargeRatio || 0) * 0.07, 0, 0.07);
+        }
+      }
+
+      targetZoom = clamp(targetZoom, ZOOM_MIN, ZOOM_MAX);
+
+      var halfViewW = (logicalW * 0.5) / targetZoom;
+      var halfViewH = (logicalH * 0.5) / targetZoom;
+      var minCamX = Math.min(halfViewW - 80, bounds.width * 0.5);
+      var maxCamX = Math.max(minCamX, bounds.width - halfViewW + 120);
+      var maxCamY = Math.max(halfViewH, bounds.height - halfViewH + 140);
+
+      focusX = clamp(focusX, minCamX, maxCamX);
+      focusY = clamp(focusY, -460, maxCamY);
+
+      camera.targetX = focusX;
+      camera.targetY = focusY;
+      camera.targetZoom = targetZoom;
+
+      if (!camera.initialized) {
+        camera.x = focusX;
+        camera.y = focusY;
+        camera.zoom = targetZoom;
+        camera.initialized = true;
+      } else {
+        var posSmooth = 1 - Math.exp(-6.8 * dt);
+        var zoomSmooth = 1 - Math.exp(-4.2 * dt);
+        camera.x = lerp(camera.x, camera.targetX, posSmooth);
+        camera.y = lerp(camera.y, camera.targetY, posSmooth);
+        camera.zoom = lerp(camera.zoom, camera.targetZoom, zoomSmooth);
+      }
+    }
+
+    function updateContinuousEmitters(dt, world) {
+      if (!world) return;
+      var bike = world.bike;
+
+      // 摩托冒烟（< 55 HP）与着火（< 25 HP）
+      if (bike && !bike.exploded) {
+        var hp = typeof bike.hp === 'number' ? bike.hp : 100;
+        if (hp < 55) {
+          state.smokeAcc += dt * (hp < 25 ? 24 : 13);
+          while (state.smokeAcc >= 1) {
+            state.smokeAcc -= 1;
+            var cos = Math.cos(bike.angle || 0);
+            var sin = Math.sin(bike.angle || 0);
+            var ex = bike.x + 8 * cos - (-10) * sin;
+            var ey = bike.y + 8 * sin + (-10) * cos;
+            pushParticle({
+              kind: 'cloud',
+              x: ex + randRange(-6, 6),
+              y: ey + randRange(-6, 6),
+              vx: (bike.vx || 0) * 0.15 + randRange(-25, 25),
+              vy: randRange(-95, -45),
+              size: randRange(7, 14),
+              grow: 18,
+              color: hp < 25 ? '#23272e' : '#58606d',
+              stroke: 'rgba(17, 19, 23, 0.35)',
+              gravity: -40,
+              drag: 0.96,
+              age: 0,
+              life: randRange(0.45, 0.85)
+            });
+          }
+        }
+        if (hp < 25) {
+          state.fireAcc += dt * 26;
+          while (state.fireAcc >= 1) {
+            state.fireAcc -= 1;
+            var fc = Math.cos(bike.angle || 0);
+            var fs = Math.sin(bike.angle || 0);
+            var fx = bike.x + 6 * fc - (-8) * fs;
+            var fy = bike.y + 6 * fs + (-8) * fc;
+            pushParticle({
+              kind: 'cloud',
+              x: fx + randRange(-8, 8),
+              y: fy + randRange(-6, 6),
+              vx: (bike.vx || 0) * 0.2 + randRange(-35, 35),
+              vy: randRange(-140, -70),
+              size: randRange(6, 12),
+              grow: -6,
+              color: Math.random() < 0.45 ? INK.yellowBright : INK.red,
+              stroke: INK.black,
+              gravity: -80,
+              drag: 0.95,
+              age: 0,
+              life: randRange(0.18, 0.36)
+            });
+          }
+        }
+      }
+
+      // 气罐嘶嘶喷气粒子
+      if (world.movables && world.movables.length) {
+        state.hissAcc += dt * 32;
+        var emitCount = Math.floor(state.hissAcc);
+        if (emitCount > 0) {
+          state.hissAcc -= emitCount;
+          for (var i = 0; i < world.movables.length; i++) {
+            var m = world.movables[i];
+            if (m.removed || m.exploded || !m.hissing) continue;
+            for (var c = 0; c < Math.min(2, emitCount); c++) {
+              var jetA = (m.angle || 0) + HALF_PI;
+              pushParticle({
+                kind: 'cloud',
+                x: m.x + Math.sin(m.angle || 0) * 18,
+                y: m.y - Math.cos(m.angle || 0) * 18,
+                vx: Math.cos(jetA) * randRange(90, 180) + randRange(-40, 40),
+                vy: Math.sin(jetA) * randRange(90, 180) - 50,
+                size: randRange(5, 10),
+                grow: 16,
+                color: Math.random() < 0.35 ? INK.yellowBright : '#f0f4f8',
+                stroke: 'rgba(17, 19, 23, 0.25)',
+                gravity: -60,
+                drag: 0.94,
+                age: 0,
+                life: randRange(0.18, 0.38)
+              });
+            }
+          }
+        }
+      }
+    }
+
+    function update(dt, world, events) {
+      var stepDt = clamp(dt || 0, 0, 0.08);
+      state.time += stepDt;
+
+      if (events && events.length) {
+        for (var e = 0; e < events.length; e++) {
+          emitEventFX(events[e], world, null);
+        }
+      }
+
+      if (state.xrayFlash > 0) state.xrayFlash = Math.max(0, state.xrayFlash - stepDt);
+      if (state.faceTimer > 0) {
+        state.faceTimer = Math.max(0, state.faceTimer - stepDt);
+        if (state.faceTimer === 0) state.faceMode = null;
+      }
+
+      // 震屏衰减
+      if (shake.timer > 0) {
+        shake.timer = Math.max(0, shake.timer - stepDt);
+        var sRatio = shake.duration > 0 ? (shake.timer / shake.duration) : 0;
+        var mag = shake.intensity * sRatio;
+        shake.ox = (Math.random() * 2 - 1) * mag;
+        shake.oy = (Math.random() * 2 - 1) * mag;
+        if (shake.timer === 0) {
+          shake.intensity = 0;
+          shake.ox = 0;
+          shake.oy = 0;
+        }
+      }
+
+      // 漫画冲击线衰减
+      if (impactLines.timer > 0) {
+        impactLines.timer = Math.max(0, impactLines.timer - stepDt);
+        if (impactLines.timer === 0) impactLines.alpha = 0;
+      }
+
+      // 屏幕微闪衰减
+      if (screenFlash.alpha > 0) {
+        screenFlash.alpha = Math.max(0, screenFlash.alpha - stepDt * 2.4);
+      }
+
+      updateCamera(stepDt, world);
+      updateContinuousEmitters(stepDt, world);
+
+      // 更新粒子
+      for (var i = particles.length - 1; i >= 0; i--) {
+        var p = particles[i];
+        p.age += stepDt;
+        if (p.age >= p.life) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.vy += (p.gravity || 0) * stepDt;
+        if (p.drag) {
+          var dFactor = Math.pow(p.drag, stepDt * 60);
+          p.vx *= dFactor;
+          p.vy *= dFactor;
+        }
+        p.x += p.vx * stepDt;
+        p.y += p.vy * stepDt;
+        if (p.omega) p.angle = (p.angle || 0) + p.omega * stepDt;
+        if (p.grow) p.size = Math.max(1, p.size + p.grow * stepDt);
+      }
+
+      // 更新冲击波圈
+      for (var s = shockwaves.length - 1; s >= 0; s--) {
+        var sw = shockwaves[s];
+        sw.age += stepDt;
+        if (sw.age >= sw.life) {
+          shockwaves.splice(s, 1);
+          continue;
+        }
+        var prog = sw.age / sw.life;
+        sw.r = lerp(8, sw.maxR, 1 - Math.pow(1 - prog, 2.5));
+      }
+
+      // 更新漫画星芒
+      for (var c = comicBursts.length - 1; c >= 0; c--) {
+        comicBursts[c].age += stepDt;
+        if (comicBursts[c].age >= comicBursts[c].life) {
+          comicBursts.splice(c, 1);
+        }
+      }
+
+      // 更新空中浮动得分文字
+      for (var f = floatingTexts.length - 1; f >= 0; f--) {
+        var ft = floatingTexts[f];
+        ft.age += stepDt;
+        if (ft.age >= ft.life) {
+          floatingTexts.splice(f, 1);
+          continue;
+        }
+        ft.x += ft.vx * stepDt;
+        ft.y += ft.vy * stepDt;
+        ft.vy *= Math.pow(0.92, stepDt * 60);
+      }
+
+      // 更新飞脱球鞋
+      for (var sh = flyingShoes.length - 1; sh >= 0; sh--) {
+        var shoe = flyingShoes[sh];
+        shoe.age += stepDt;
+        if (shoe.age >= shoe.life) {
+          flyingShoes.splice(sh, 1);
+          continue;
+        }
+        shoe.vy += 980 * stepDt;
+        shoe.x += shoe.vx * stepDt;
+        shoe.y += shoe.vy * stepDt;
+        shoe.angle += shoe.omega * stepDt;
+      }
+    }
+
+    // ---- 粒子 / 星芒 / 冲击波 / 浮动得分绘制 ----
+    function drawWorldVFX(c) {
+      // 1. 冲击波圈
+      for (var s = 0; s < shockwaves.length; s++) {
+        var sw = shockwaves[s];
+        var alpha = clamp(1 - sw.age / sw.life, 0, 1);
+        c.save();
+        c.globalAlpha = alpha * 0.88;
+        c.strokeStyle = sw.color;
+        c.lineWidth = Math.max(1.2, sw.lineWidth * alpha);
+        c.beginPath();
+        c.arc(sw.x, sw.y, sw.r, 0, TWO_PI);
+        c.stroke();
+        c.restore();
+      }
+
+      // 2. 漫画撞击星芒
+      for (var b = 0; b < comicBursts.length; b++) {
+        var cb = comicBursts[b];
+        var prog = cb.age / cb.life;
+        var sc = prog < 0.35 ? lerp(0.5, 1.15, prog / 0.35) : lerp(1.15, 0.85, (prog - 0.35) / 0.65);
+        var alphaB = clamp(1 - prog * prog, 0, 1);
+        c.save();
+        c.translate(cb.x, cb.y);
+        c.rotate(cb.angle);
+        c.scale(sc, sc);
+        c.globalAlpha = alphaB;
+
+        drawStarburstPolygon(c, cb.radius, cb.radius * 0.44, cb.spikes, cb.color, INK.black, 2.2);
+        drawStarburstPolygon(c, cb.radius * 0.56, cb.radius * 0.24, cb.spikes, cb.innerColor, null, 0);
+        c.restore();
+      }
+
+      // 3. 粒子（玻璃碎晶 / 木屑 / 火花 / 烟云）
+      for (var i = 0; i < particles.length; i++) {
+        var p = particles[i];
+        var t = p.age / p.life;
+        var alphaP = clamp(1 - t * t, 0, 1);
+        c.save();
+        c.globalAlpha = alphaP;
+        c.translate(p.x, p.y);
+        if (p.angle) c.rotate(p.angle);
+
+        if (p.kind === 'shard') {
+          var sSz = p.size;
+          c.beginPath();
+          c.moveTo(-sSz * 0.5, -sSz * 0.25);
+          c.lineTo(sSz * 0.55, -sSz * 0.1);
+          c.lineTo(sSz * 0.1, sSz * 0.48);
+          c.closePath();
+          c.fillStyle = p.color;
+          c.fill();
+          c.strokeStyle = p.stroke || INK.black;
+          c.lineWidth = 1.2;
+          c.stroke();
+        } else if (p.kind === 'splinter') {
+          c.fillStyle = p.color;
+          c.fillRect(-p.size * 0.5, -2.2, p.size, 4.4);
+          c.strokeStyle = p.stroke || INK.black;
+          c.lineWidth = 1.1;
+          c.strokeRect(-p.size * 0.5, -2.2, p.size, 4.4);
+        } else if (p.kind === 'spark') {
+          c.strokeStyle = p.color;
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.moveTo(-p.size, 0);
+          c.lineTo(p.size, 0);
+          c.stroke();
+        } else if (p.kind === 'cloud') {
+          c.beginPath();
+          c.arc(0, 0, p.size, 0, TWO_PI);
+          c.fillStyle = p.color;
+          c.fill();
+          if (p.stroke) {
+            c.strokeStyle = p.stroke;
+            c.lineWidth = 1.5;
+            c.stroke();
+          }
+        } else {
+          c.fillStyle = p.color;
+          c.fillRect(-p.size * 0.5, -p.size * 0.5, p.size, p.size);
+        }
+        c.restore();
+      }
+
+      // 4. 空中浮动得分数字（白/红/金/橙 + 粗黑工业描边）
+      for (var f = 0; f < floatingTexts.length; f++) {
+        var ft = floatingTexts[f];
+        var fp = ft.age / ft.life;
+        var fAlpha = fp < 0.7 ? 1 : clamp(1 - (fp - 0.7) / 0.3, 0, 1);
+        var popScale = fp < 0.16 ? lerp(0.55, 1.18, fp / 0.16) : lerp(1.18, 1.0, Math.min(1, (fp - 0.16) / 0.25));
+        var finalScale = ft.scale * popScale;
+
+        c.save();
+        c.translate(ft.x, ft.y);
+        c.scale(finalScale, finalScale);
+        c.globalAlpha = fAlpha;
+        c.font = '900 20px "Arial Black", "Microsoft YaHei", sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'round';
+        c.lineWidth = 5;
+        c.strokeStyle = ft.stroke;
+        c.strokeText(ft.text, 0, 0);
+        c.fillStyle = ft.color;
+        c.fillText(ft.text, 0, 0);
+        c.restore();
+      }
+    }
+
+    function drawStarburstPolygon(c, outerR, innerR, points, fill, stroke, lineW) {
+      c.beginPath();
+      for (var i = 0; i < points * 2; i++) {
+        var r = (i % 2 === 0) ? outerR : innerR;
+        var a = (i * Math.PI) / points;
+        var px = Math.cos(a) * r;
+        var py = Math.sin(a) * r;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      if (fill) {
+        c.fillStyle = fill;
+        c.fill();
+      }
+      if (stroke) {
+        c.strokeStyle = stroke;
+        c.lineWidth = lineW || 2;
+        c.stroke();
+      }
+    }
+
+    // ---- 屏幕边缘漫画冲击线（重击 / 爆炸 / 过载强弹）----
+    function drawComicImpactLines(c) {
+      if (impactLines.timer <= 0 || impactLines.alpha <= 0.01) return;
+      var ratio = impactLines.duration > 0 ? (impactLines.timer / impactLines.duration) : 0;
+      var alpha = impactLines.alpha * ratio;
+      var cx = logicalW * impactLines.focusX;
+      var cy = logicalH * impactLines.focusY;
+      var maxR = hypot(logicalW, logicalH) * 0.72;
+      var count = 26;
+
+      c.save();
+      c.strokeStyle = INK.black;
+      c.globalAlpha = alpha * 0.42;
+      for (var i = 0; i < count; i++) {
+        var a = (i * TWO_PI) / count + Math.sin(state.time * 24 + i) * 0.03;
+        var inner = maxR * (0.56 + ((i * 37) % 19) * 0.012);
+        c.lineWidth = (i % 3 === 0) ? 3.2 : 1.6;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        c.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // ---- 失控爱车屏幕边缘追踪提示 ----
+    function drawOffscreenBikeCue(c, world) {
+      if (!world || !world.rider || world.rider.seated || !world.bike || world.bike.exploded) return;
+      var sp = worldToScreen(world.bike.x, world.bike.y);
+      var pad = 28;
+      if (sp.x >= pad && sp.x <= logicalW - pad && sp.y >= pad && sp.y <= logicalH - pad) return;
+
+      var rc = getRiderCenter(world.rider);
+      var bikeSpd = hypot(world.bike.vx || 0, world.bike.vy || 0);
+      var dist = hypot(world.bike.x - rc.x, world.bike.y - rc.y);
+      if (dist > 1400 || bikeSpd < 45) return;
+
+      var ax = clamp(sp.x, pad, logicalW - pad);
+      var ay = clamp(sp.y, pad, logicalH - pad);
+      var ang = Math.atan2(sp.y - ay, sp.x - ax);
+
+      c.save();
+      c.translate(ax, ay);
+      c.fillStyle = INK.yellowBright;
+      c.strokeStyle = INK.black;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, 14, 0, TWO_PI);
+      c.fill();
+      c.stroke();
+
+      c.rotate(ang);
+      c.fillStyle = INK.red;
+      c.beginPath();
+      c.moveTo(19, 0);
+      c.lineTo(10, -6);
+      c.lineTo(10, 6);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      c.rotate(-ang);
+      c.fillStyle = INK.black;
+      c.font = 'bold 9px sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('车', 0, 0.5);
+      c.restore();
+    }
+
+    // ---- 兜底绘制（若 TCSprites 尚未加载）----
+    function drawFallbackMovable(c, obj) {
+      if (obj.removed || obj.exploded) return;
+      c.save();
+      c.translate(obj.x || 0, obj.y || 0);
+      c.rotate(obj.angle || 0);
+      if (obj.shape === 'circle') {
+        c.beginPath();
+        c.arc(0, 0, obj.r || 20, 0, TWO_PI);
+        c.fillStyle = '#757d87';
+        c.fill();
+        c.strokeStyle = INK.black;
+        c.lineWidth = 2;
+        c.stroke();
+      } else {
+        var w = obj.w || 36;
+        var h = obj.h || 36;
+        c.fillStyle = obj.explosive ? INK.red : INK.woodBase;
+        c.fillRect(-w * 0.5, -h * 0.5, w, h);
+        c.strokeStyle = INK.black;
+        c.lineWidth = 2;
+        c.strokeRect(-w * 0.5, -h * 0.5, w, h);
+      }
+      c.restore();
+    }
+
+    function drawFallbackBike(c, bike) {
+      c.save();
+      c.translate(bike.x || 0, bike.y || 0);
+      c.rotate(bike.angle || 0);
+      c.fillStyle = INK.yellow;
+      c.strokeStyle = INK.black;
+      c.lineWidth = 2.5;
+      c.fillRect(-34, -14, 68, 22);
+      c.strokeRect(-34, -14, 68, 22);
+      c.restore();
+    }
+
+    function drawFallbackRagdoll(c, rider) {
+      if (!rider || !rider.bones) return;
+      c.save();
+      c.strokeStyle = INK.black;
+      c.lineWidth = 4.5;
+      c.lineCap = 'round';
+      for (var i = 0; i < rider.bones.length; i++) {
+        var b = rider.bones[i];
+        c.beginPath();
+        c.moveTo(b.a.x, b.a.y);
+        c.lineTo(b.b.x, b.b.y);
+        c.stroke();
+      }
+      if (rider.nodes && rider.nodes.head) {
+        c.beginPath();
+        c.arc(rider.nodes.head.x, rider.nodes.head.y, 10, 0, TWO_PI);
+        c.fillStyle = INK.white;
+        c.fill();
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // ---- 坐标换算 ----
+    function worldToScreen(wx, wy) {
+      return {
+        x: (wx - camera.x) * camera.zoom + logicalW * 0.5 + shake.ox,
+        y: (wy - camera.y) * camera.zoom + logicalH * 0.5 + shake.oy
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - logicalW * 0.5 - shake.ox) / camera.zoom + camera.x,
+        y: (sy - logicalH * 0.5 - shake.oy) / camera.zoom + camera.y
+      };
+    }
+
+    function getRiderScreenPos(world) {
+      if (!world) return { x: logicalW * 0.5, y: logicalH * 0.5 };
+      var rc = world.rider ? getRiderCenter(world.rider) : null;
+      var wx = (world.rider && !world.rider.seated && rc)
+        ? rc.x
+        : (world.bike ? world.bike.x : 0);
+      var wy = (world.rider && !world.rider.seated && rc)
+        ? rc.y
+        : (world.bike ? world.bike.y - 24 : 0);
+      return worldToScreen(wx, wy);
+    }
+
+    // ---- 主绘制入口 ----
+    function render(world, uiState) {
+      if (!ctx || !world) return;
+      var sprites = global.TCSprites || null;
+      var map = world.map || {};
+      var themeName = (uiState && uiState.theme) || map.theme || map.id || 'rooftop';
+
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 1. 天空 + 蓝图底格 + 远景工业天际线剪影
+      drawBackgroundLayer(ctx, logicalW, logicalH, camera, themeName, state.time);
+
+      // 2. 世界空间相机变换
+      ctx.save();
+      ctx.translate(logicalW * 0.5 + shake.ox, logicalH * 0.5 + shake.oy);
+      ctx.scale(camera.zoom, camera.zoom);
+      ctx.translate(-camera.x, -camera.y);
+
+      // 2a. 地图背景装饰物
+      drawDecors(ctx, map.decors);
+
+      // 2b. 全部碰撞地形 solids（按 material 区分）
+      var solids = world.solids || [];
+      for (var i = 0; i < solids.length; i++) {
+        drawSolid(ctx, solids[i]);
+      }
+
+      // 2c. 旋转机关 rotors
+      var rotors = world.rotors || [];
+      for (var r = 0; r < rotors.length; r++) {
+        drawRotor(ctx, rotors[r]);
+      }
+
+      // 2d. 连锁可动物 movables（调用 TCSprites.drawMovable）
+      var movables = world.movables || [];
+      for (var m = 0; m < movables.length; m++) {
+        if (sprites && typeof sprites.drawMovable === 'function') {
+          sprites.drawMovable(ctx, movables[m]);
+        } else {
+          drawFallbackMovable(ctx, movables[m]);
+        }
+      }
+
+      // 2e. 摩托车与火柴人
+      var bike = world.bike;
+      var rider = world.rider;
+
+      if (bike) {
+        if (sprites && typeof sprites.drawMotorcycle === 'function') {
+          sprites.drawMotorcycle(ctx, bike);
+        } else {
+          drawFallbackBike(ctx, bike);
+        }
+      }
+
+      if (rider) {
+        if (rider.seated && bike) {
+          var timing = readChargeThresholds();
+          var cRatio = typeof bike.chargeRatio === 'number'
+            ? bike.chargeRatio
+            : clamp((bike.chargeTime || 0) / Math.max(0.01, timing.perfectMax), 0, 1);
+          var isOv = Boolean(bike.overloadWarn) || bike.chargeZone === 'warn' || bike.chargeZone === 'danger';
+          if (sprites && typeof sprites.drawSeatedRider === 'function') {
+            sprites.drawSeatedRider(ctx, bike, cRatio, isOv);
+          } else {
+            drawFallbackRagdoll(ctx, rider);
+          }
+        } else {
+          var rOpts = {
+            time: state.time,
+            tucking: Boolean(rider.tucking),
+            xrayFlash: state.xrayFlash > 0 ? clamp(state.xrayFlash / 0.25, 0, 1) : 0,
+            shoeLost: state.shoeLost,
+            faceMode: state.faceMode || undefined
+          };
+          if (sprites && typeof sprites.drawRagdoll === 'function') {
+            sprites.drawRagdoll(ctx, rider, rOpts);
+          } else {
+            drawFallbackRagdoll(ctx, rider);
+          }
+        }
+      }
+
+      // 飞脱球鞋
+      if (flyingShoes.length && sprites && typeof sprites.drawFlyingShoe === 'function') {
+        for (var fs = 0; fs < flyingShoes.length; fs++) {
+          sprites.drawFlyingShoe(ctx, flyingShoes[fs]);
+        }
+      }
+
+      // 2f. 世界空间粒子、星芒、冲击波与得分文字
+      drawWorldVFX(ctx);
+
+      // 2g. 骑行蓄力与过载弧形指示器（紧贴摩托旁）
+      if (rider && rider.seated && bike) {
+        drawChargeArcIndicator(ctx, bike, state.time);
+      }
+
+      ctx.restore();
+
+      // 3. 屏幕空间漫画冲击线 & 失控爱车方位指示 & 微闪层
+      drawComicImpactLines(ctx);
+      drawOffscreenBikeCue(ctx, world);
+
+      if (screenFlash.alpha > 0.01) {
+        ctx.fillStyle = screenFlash.color;
+        ctx.globalAlpha = screenFlash.alpha;
+        ctx.fillRect(0, 0, logicalW, logicalH);
+      }
+
+      ctx.restore();
+    }
+
+    function reset(world) {
+      particles.length = 0;
+      shockwaves.length = 0;
+      comicBursts.length = 0;
+      floatingTexts.length = 0;
+      flyingShoes.length = 0;
+      shake.intensity = 0;
+      shake.timer = 0;
+      shake.ox = 0;
+      shake.oy = 0;
+      impactLines.alpha = 0;
+      impactLines.timer = 0;
+      screenFlash.alpha = 0;
+      state.xrayFlash = 0;
+      state.shoeLost = false;
+      state.faceMode = null;
+      state.faceTimer = 0;
+      state.smokeAcc = 0;
+      state.fireAcc = 0;
+      state.hissAcc = 0;
+      camera.initialized = false;
+      if (world) {
+        updateCamera(0.016, world);
+      }
+    }
+
+    return {
+      camera: camera,
+      resize: resize,
+      reset: reset,
+      update: update,
+      render: render,
+      draw: render,
+      handleEvents: handleEvents,
+      emitEventFX: emitEventFX,
+      addFloatingText: addFloatingText,
+      spawnScorePopup: spawnScorePopup,
+      triggerShake: triggerShake,
+      triggerImpactLines: triggerImpactLines,
+      worldToScreen: worldToScreen,
+      screenToWorld: screenToWorld,
+      getRiderScreenPos: getRiderScreenPos,
+      getSize: function () {
+        return { width: logicalW, height: logicalH, dpr: dpr };
+      },
+      capturePolaroid: function (customCanvas, rx, ry, pOpts) {
+        var target = customCanvas || canvas;
+        var mergedOpts = pOpts ? Object.assign({ dpr: dpr }, pOpts) : { dpr: dpr };
+        return capturePolaroid(target, rx, ry, mergedOpts);
+      }
+    };
+  }
+
+  global.TCRenderer = {
+    THEMES: THEMES,
+    ZOOM_MIN: ZOOM_MIN,
+    ZOOM_MAX: ZOOM_MAX,
+    POLAROID_W: POLAROID_W,
+    POLAROID_H: POLAROID_H,
+    createRenderer: createRenderer,
+    capturePolaroid: capturePolaroid
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

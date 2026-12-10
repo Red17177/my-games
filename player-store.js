@@ -378,6 +378,33 @@
           return bio + (fl > 0 ? (' · ' + fl + '翻') : '');
         } }
       ]
+    },
+    {
+      id: 'thunder-crash',
+      title: '雷霆摔车王',
+      boardTitle: '工业受难与连锁惨案榜 · TOP 10',
+      metricLabel: '受难总分',
+      unit: '分',
+      coverImage: './games/thunder-crash/cover.svg',
+      playPath: './games/thunder-crash/index.html',
+      enabled: true,
+      description: '统计双键弹射物理喜剧最高受难总分、事故地图、称号与连击撞击战绩。',
+      columns: [
+        { label: '地图 / 称号', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          var meta = e.meta || {};
+          var mapName = safeStr(meta.mapName || meta.mapId, '高楼工地天台');
+          var title = safeStr(meta.title, '');
+          return title ? (mapName + ' · ' + title) : mapName;
+        } },
+        { label: '最高连击 / 撞击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          var meta = e.meta || {};
+          var combo = Math.max(1, Math.floor(safeNum(meta.maxCombo, 1)));
+          var hits = Math.max(0, Math.floor(safeNum(meta.hitCount, 0)));
+          return 'x' + combo + ' · ' + hits + ' 次';
+        } }
+      ]
     }
   ];
 

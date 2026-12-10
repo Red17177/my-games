@@ -1,0 +1,286 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 工业风暖灰水泥天空渐变 -->
+    <linearGradient id="skyInd" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ECEAE1" />
+      <stop offset="55%" stop-color="#DDDAD0" />
+      <stop offset="100%" stop-color="#C8C4B8" />
+    </linearGradient>
+
+    <!-- 爆炸闪光径向渐变 -->
+    <radialGradient id="blastGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF7C2" stop-opacity="0.95" />
+      <stop offset="38%" stop-color="#F5C518" stop-opacity="0.65" />
+      <stop offset="72%" stop-color="#E53935" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#E53935" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 亮黄摩托油箱渐变 -->
+    <linearGradient id="bikeYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE047" />
+      <stop offset="52%" stop-color="#F5C518" />
+      <stop offset="100%" stop-color="#C99700" />
+    </linearGradient>
+
+    <!-- 火焰尾焰渐变 -->
+    <linearGradient id="flameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF07A" />
+      <stop offset="45%" stop-color="#FF5A1F" />
+      <stop offset="100%" stop-color="#D91E18" />
+    </linearGradient>
+
+    <!-- 水泥建筑剪影渐变 -->
+    <linearGradient id="concreteDark" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#353B45" />
+      <stop offset="100%" stop-color="#15181E" />
+    </linearGradient>
+
+    <!-- 玻璃碎片反光渐变 -->
+    <linearGradient id="glassShard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#CBD7E3" stop-opacity="0.72" />
+    </linearGradient>
+
+    <!-- 警示斜纹图案 -->
+    <pattern id="hazardStripe" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="16" fill="#F5C518" />
+      <rect x="8" width="8" height="16" fill="#111317" />
+    </pattern>
+
+    <!-- 蓝图底纹网格 -->
+    <pattern id="bgGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#B7B3A6" stroke-width="0.9" stroke-opacity="0.45" />
+    </pattern>
+  </defs>
+
+  <!-- 1. 极简工业纸灰底与蓝图网格 -->
+  <rect width="640" height="360" fill="url(#skyInd)" />
+  <rect width="640" height="360" fill="url(#bgGrid)" />
+
+  <!-- 2. 远景工地塔吊与高楼剪影 -->
+  <g fill="#B9B5A8" opacity="0.72">
+    <rect x="46" y="138" width="66" height="222" />
+    <rect x="128" y="102" width="52" height="258" />
+    <rect x="208" y="156" width="82" height="204" />
+    <rect x="498" y="90" width="68" height="270" />
+    <rect x="576" y="128" width="64" height="232" />
+    <!-- 远景塔吊臂 -->
+    <rect x="330" y="64" width="12" height="260" />
+    <rect x="242" y="72" width="210" height="9" />
+    <line x1="336" y1="50" x2="256" y2="74" stroke="#B9B5A8" stroke-width="3" />
+    <line x1="336" y1="50" x2="438" y2="74" stroke="#B9B5A8" stroke-width="3" />
+    <line x1="418" y1="81" x2="418" y2="146" stroke="#A19D90" stroke-width="2" />
+  </g>
+
+  <!-- 3. 漫画径向冲击速度线（聚焦右侧玻璃撞击点 468,148） -->
+  <g stroke="#111317" stroke-linecap="round" opacity="0.22">
+    <line x1="468" y1="148" x2="640" y2="26" stroke-width="3.2" />
+    <line x1="468" y1="148" x2="640" y2="86" stroke-width="2.0" />
+    <line x1="468" y1="148" x2="640" y2="152" stroke-width="2.8" />
+    <line x1="468" y1="148" x2="640" y2="232" stroke-width="2.2" />
+    <line x1="468" y1="148" x2="612" y2="355" stroke-width="3.0" />
+    <line x1="468" y1="148" x2="540" y2="0" stroke-width="2.4" />
+    <line x1="468" y1="148" x2="442" y2="0" stroke-width="1.8" />
+    <line x1="468" y1="148" x2="346" y2="0" stroke-width="2.5" />
+    <line x1="468" y1="148" x2="236" y2="18" stroke-width="1.9" />
+    <line x1="468" y1="148" x2="120" y2="310" stroke-width="2.6" />
+    <line x1="468" y1="148" x2="262" y2="360" stroke-width="2.0" />
+  </g>
+
+  <!-- 4. 鲜红爆炸火花光晕与漫画锯齿冲击波 -->
+  <circle cx="486" cy="176" r="142" fill="url(#blastGlow)" />
+  <g transform="translate(490, 174)">
+    <polygon
+      points="0,-96 22,-44 78,-74 44,-22 104,-8 48,18 92,66 30,42 32,96 -6,48 -58,82 -34,28 -92,16 -40,-14 -76,-62 -20,-38"
+      fill="#E53935"
+      stroke="#111317"
+      stroke-width="3"
+      stroke-linejoin="miter"
+    />
+    <polygon
+      points="0,-64 14,-28 52,-48 28,-12 68,-4 30,12 58,42 18,26 18,62 -6,30 -38,52 -20,18 -60,8 -24,-10 -48,-40 -12,-24"
+      fill="#FFD426"
+    />
+  </g>
+
+  <!-- 5. 高楼工地水泥天台与亮黄警示斜坡 -->
+  <g>
+    <!-- 左侧水泥楼顶平台 -->
+    <polygon points="0,248 168,248 256,192 268,208 268,360 0,360" fill="url(#concreteDark)" stroke="#111317" stroke-width="3" />
+    <!-- 跳台顶面警示黄黑斜纹钢板 -->
+    <polygon points="154,248 256,184 265,198 165,260" fill="url(#hazardStripe)" stroke="#111317" stroke-width="2.5" />
+    <!-- 脚手架钢结构支撑 -->
+    <g stroke="#111317" stroke-width="3" stroke-linecap="round">
+      <line x1="176" y1="254" x2="176" y2="352" />
+      <line x1="226" y1="220" x2="226" y2="352" />
+      <line x1="176" y1="274" x2="226" y2="312" />
+      <line x1="226" y1="274" x2="176" y2="312" />
+      <line x1="28" y1="248" x2="28" y2="224" />
+      <line x1="94" y1="248" x2="94" y2="224" />
+      <line x1="18" y1="230" x2="108" y2="230" stroke="#F5C518" stroke-width="4" />
+    </g>
+    <!-- 轮胎起跳焦痕 -->
+    <path d="M 52,248 Q 130,246 250,188" fill="none" stroke="#111317" stroke-width="4" stroke-dasharray="14 7" opacity="0.65" />
+
+    <!-- 右下工地平台与滚动油桶承接台 -->
+    <polygon points="418,292 640,268 640,360 398,360" fill="#232830" stroke="#111317" stroke-width="3" />
+    <polygon points="418,292 640,268 640,280 416,304" fill="#F5C518" stroke="#111317" stroke-width="2" />
+  </g>
+
+  <!-- 6. 右侧正在被撞碎的工业玻璃幕墙与飞溅碎片 -->
+  <g>
+    <!-- 钢框玻璃门柱 -->
+    <rect x="498" y="42" width="12" height="236" fill="#232830" stroke="#111317" stroke-width="2.5" />
+    <!-- 残存顶部玻璃 -->
+    <polygon points="498,52 498,108 474,92 486,52" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <!-- 残存底部玻璃 -->
+    <polygon points="498,214 498,274 476,276 482,232" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <!-- 四散飞溅的尖锐玻璃碎片 -->
+    <polygon points="518,76 544,62 532,94" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <polygon points="534,116 572,106 548,136" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <polygon points="512,158 552,164 522,184" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <polygon points="558,176 592,168 574,198" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <polygon points="532,208 556,222 524,230" fill="url(#glassShard)" stroke="#111317" stroke-width="2" />
+    <polygon points="454,72 476,66 468,90" fill="url(#glassShard)" stroke="#111317" stroke-width="1.8" />
+    <polygon points="582,126 606,118 594,142" fill="url(#glassShard)" stroke="#111317" stroke-width="1.8" />
+  </g>
+
+  <!-- 7. 右下滚动翻飞的工业铁油桶 -->
+  <!-- 滚落亮黄油桶 -->
+  <g transform="translate(556, 250) rotate(26)">
+    <rect x="-22" y="-31" width="44" height="62" rx="3" fill="#F5C518" stroke="#111317" stroke-width="3" />
+    <rect x="-20" y="-10" width="40" height="20" fill="#111317" />
+    <rect x="-24" y="-15" width="48" height="5" fill="#4C535F" stroke="#111317" stroke-width="2" />
+    <rect x="-24" y="10" width="48" height="5" fill="#4C535F" stroke="#111317" stroke-width="2" />
+    <polygon points="0,-7 7,6 -7,6" fill="#E53935" />
+  </g>
+  <!-- 爆炸红色高危油桶（半空掀翻） -->
+  <g transform="translate(476, 266) rotate(-38)">
+    <rect x="-20" y="-28" width="40" height="56" rx="3" fill="#E53935" stroke="#111317" stroke-width="3" />
+    <rect x="-18" y="-9" width="36" height="18" fill="#FFD426" />
+    <rect x="-22" y="-14" width="44" height="4.5" fill="#232830" stroke="#111317" stroke-width="1.8" />
+    <rect x="-22" y="9.5" width="44" height="4.5" fill="#232830" stroke="#111317" stroke-width="1.8" />
+  </g>
+
+  <!-- 8. 斜下方半空翻跟头追来的冒火亮黄越野摩托车 -->
+  <!-- 摩托拖尾浓烟与烈焰 -->
+  <g opacity="0.88">
+    <circle cx="152" cy="288" r="18" fill="#2E333B" />
+    <circle cx="176" cy="272" r="22" fill="#454C57" />
+    <circle cx="204" cy="252" r="17" fill="#232830" />
+    <path d="M 192,258 C 176,232 214,224 226,204 C 242,226 266,220 278,244 C 254,258 232,278 192,258 Z" fill="url(#flameGrad)" stroke="#111317" stroke-width="2.5" />
+    <path d="M 212,248 C 210,234 228,232 238,220 C 244,234 256,234 258,246 C 244,252 228,258 212,248 Z" fill="#FFF38A" />
+  </g>
+
+  <!-- 凌空翻滚越野摩托主体 -->
+  <g transform="translate(278, 242) rotate(-32) scale(1.38)">
+    <!-- 旋转动态弧线 -->
+    <path d="M -54,-36 A 64,64 0 0 1 28,-54" fill="none" stroke="#111317" stroke-width="2.2" stroke-dasharray="10 6" opacity="0.55" />
+    <!-- 后避震红弹簧 -->
+    <line x1="-18" y1="-5" x2="-24" y2="20" stroke="#E53935" stroke-width="4" stroke-linecap="round" />
+    <!-- 后粗纹越野轮 -->
+    <g transform="translate(-34, 24)">
+      <circle r="17" fill="#181B21" stroke="#111317" stroke-width="3.2" stroke-dasharray="6 3" />
+      <circle r="15" fill="#23272F" stroke="#111317" stroke-width="2" />
+      <circle r="9.5" fill="#D6DCE4" stroke="#111317" stroke-width="1.8" />
+      <circle r="7.5" fill="#3B424D" />
+      <line x1="-7" y1="0" x2="7" y2="0" stroke="#D6DCE4" stroke-width="1.4" />
+      <line x1="0" y1="-7" x2="0" y2="7" stroke="#D6DCE4" stroke-width="1.4" />
+      <circle r="3" fill="#F5C518" stroke="#111317" stroke-width="1.3" />
+    </g>
+    <!-- 前粗纹越野轮 -->
+    <g transform="translate(34, 24)">
+      <circle r="17" fill="#181B21" stroke="#111317" stroke-width="3.2" stroke-dasharray="6 3" />
+      <circle r="15" fill="#23272F" stroke="#111317" stroke-width="2" />
+      <circle r="9.5" fill="#D6DCE4" stroke="#111317" stroke-width="1.8" />
+      <circle r="7.5" fill="#3B424D" />
+      <line x1="-5" y1="-5" x2="5" y2="5" stroke="#D6DCE4" stroke-width="1.4" />
+      <line x1="5" y1="-5" x2="-5" y2="5" stroke="#D6DCE4" stroke-width="1.4" />
+      <circle r="3" fill="#F5C518" stroke="#111317" stroke-width="1.3" />
+    </g>
+    <!-- 后摇臂与排气管 -->
+    <line x1="-10" y1="8" x2="-34" y2="24" stroke="#4C535F" stroke-width="5" stroke-linecap="round" />
+    <path d="M 6,6 Q -6,12 -18,-3 L -38,-11" fill="none" stroke="#9AA2AE" stroke-width="4" stroke-linecap="round" />
+    <!-- 引擎与车架 -->
+    <polygon points="-12,-4 10,-5 13,12 -10,13" fill="#232830" stroke="#111317" stroke-width="2" />
+    <path d="M -11,8 L 15,-16 L 11,10 Z" fill="none" stroke="#111317" stroke-width="4" stroke-linejoin="round" />
+    <!-- 倒置金色前叉 -->
+    <line x1="18" y1="-20" x2="34" y2="24" stroke="#111317" stroke-width="6" stroke-linecap="round" />
+    <line x1="18" y1="-20" x2="27" y2="4" stroke="#D4A008" stroke-width="3.8" stroke-linecap="round" />
+    <line x1="27" y1="4" x2="34" y2="24" stroke="#D6DCE4" stroke-width="2.8" stroke-linecap="round" />
+    <!-- 亮黄挡泥板与油箱 -->
+    <path d="M -18,-9 Q -33,-16 -45,-12 L -41,-7 Q -30,-9 -18,-5 Z" fill="#F5C518" stroke="#111317" stroke-width="2" />
+    <path d="M 18,-11 Q 33,-16 46,-9 L 42,-5 Q 31,-10 19,-6 Z" fill="#F5C518" stroke="#111317" stroke-width="2" />
+    <path d="M -5,-8 Q 4,-21 18,-18 L 22,-7 L 7,-1 L -5,-3 Z" fill="url(#bikeYellow)" stroke="#111317" stroke-width="2.2" />
+    <polygon points="2,-9 17,-11.5 18.5,-8.5 3.5,-6" fill="#111317" />
+    <rect x="10" y="-11.2" width="4.5" height="2.8" fill="#E53935" />
+    <!-- 座垫与车把 -->
+    <path d="M -25,-12 Q -13,-8 -2,-10 L -1,-5 Q -13,-3 -25,-7 Z" fill="#1F232A" stroke="#111317" stroke-width="2" />
+    <path d="M 17,-20 L 21,-27 L 16,-25" fill="none" stroke="#111317" stroke-width="3.4" stroke-linecap="round" />
+    <!-- 油箱窜出的小火苗 -->
+    <path d="M 4,-18 C 0,-30 12,-36 10,-46 C 20,-36 24,-24 14,-16 Z" fill="url(#flameGrad)" stroke="#111317" stroke-width="1.6" />
+  </g>
+
+  <!-- 9. 右侧凌空翻滚、四肢大张满脸惊恐的黑白火柴人 -->
+  <!-- 弹射轨迹虚线弧 -->
+  <path d="M 278,196 Q 348,118 418,136" fill="none" stroke="#111317" stroke-width="3" stroke-dasharray="10 8" opacity="0.52" />
+
+  <g transform="translate(426, 134) rotate(24)">
+    <!-- 远侧大张四肢 -->
+    <path d="M -4,18 L -34,42 L -56,28" fill="none" stroke="#252A32" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 4,-18 L -28,-38 L -46,-18" fill="none" stroke="#252A32" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- 脊柱躯干 -->
+    <path d="M -4,18 Q -10,0 4,-18" fill="none" stroke="#111317" stroke-width="9.5" stroke-linecap="round" />
+
+    <!-- 近侧大张四肢 -->
+    <path d="M -4,18 L 28,44 L 54,32" fill="none" stroke="#111317" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 4,-18 L 36,-32 L 58,-12" fill="none" stroke="#111317" stroke-width="7.4" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- 左脚球鞋（右脚鞋已飞掉！） -->
+    <g transform="translate(-56, 28) rotate(-26)">
+      <path d="M -6,-5 L 10,-4 Q 15,-2 14,4 L -6,5 Z" fill="#111317" stroke="#111317" stroke-width="2" />
+      <rect x="-6" y="2.5" width="20" height="3" fill="#FFFFFF" />
+    </g>
+
+    <!-- 经典大白头 + 极度惊恐表情 -->
+    <g transform="translate(14, -38) rotate(-18)">
+      <circle r="19" fill="#FFFFFF" stroke="#111317" stroke-width="4" />
+      <!-- 大小惊恐白眼圈与黑瞳孔 -->
+      <circle cx="-4" cy="-4" r="5.5" fill="#FFFFFF" stroke="#111317" stroke-width="2.5" />
+      <circle cx="8" cy="-3" r="4.3" fill="#FFFFFF" stroke="#111317" stroke-width="2.5" />
+      <circle cx="-3" cy="-3.5" r="2.1" fill="#111317" />
+      <circle cx="8.5" cy="-2.8" r="1.8" fill="#111317" />
+      <!-- 张大嘴惊恐惨叫 -->
+      <ellipse cx="3" cy="8" rx="6.2" ry="7.4" fill="#111317" />
+      <ellipse cx="3" cy="12" rx="3.4" ry="2.5" fill="#E53935" />
+      <!-- 飞溅惊恐汗滴 -->
+      <ellipse cx="-24" cy="-14" rx="3.2" ry="5.5" transform="rotate(-36 -24 -14)" fill="#FFFFFF" stroke="#111317" stroke-width="2" />
+      <ellipse cx="22" cy="-20" rx="2.8" ry="4.6" transform="rotate(28 22 -20)" fill="#FFFFFF" stroke="#111317" stroke-width="2" />
+    </g>
+  </g>
+
+  <!-- 飞掉的单只黑白球鞋（漫画定格喜剧点睛） -->
+  <g transform="translate(364, 72) rotate(-48)">
+    <path d="M -10,-6 L 6,-6 L 14,-1 Q 18,1 17,6 L -10,6 Z" fill="#111317" stroke="#111317" stroke-width="2.2" />
+    <rect x="-10" y="3.2" width="26.5" height="3.2" fill="#FFFFFF" />
+    <path d="M 2,-6 Q -6,-14 -14,-10" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+  </g>
+
+  <!-- 10. 爆炸火星与工业螺丝碎屑 -->
+  <g>
+    <polygon points="392,208 400,200 404,212" fill="#FFD426" stroke="#111317" stroke-width="1.5" />
+    <polygon points="564,66 576,62 570,76" fill="#E53935" stroke="#111317" stroke-width="1.5" />
+    <rect x="334" y="160" width="9" height="9" transform="rotate(32 338 164)" fill="#F5C518" stroke="#111317" stroke-width="1.8" />
+    <circle cx="592" cy="204" r="5" fill="#FFD426" stroke="#111317" stroke-width="1.8" />
+    <circle cx="436" cy="224" r="4.5" fill="#E53935" stroke="#111317" stroke-width="1.6" />
+  </g>
+
+  <!-- 11. 左上统一圆角深底金边标题牌（安全边距 translate(28, 22)） -->
+  <g transform="translate(28, 22)">
+    <rect width="262" height="62" rx="16" fill="#111317" fill-opacity="0.90" stroke="#FFD447" stroke-opacity="0.82" stroke-width="2.2" />
+    <rect x="14" y="12" width="5" height="38" rx="2.5" fill="#F5C518" />
+    <text x="28" y="35" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="900" letter-spacing="1.5" fill="#FFD447">雷霆摔车王</text>
+    <text x="28" y="52" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4" fill="#F4F3EE">双键蓄力弹射 · 物理连锁惨案</text>
+  </g>
+</svg>
