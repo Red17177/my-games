@@ -40,7 +40,7 @@
     },
     {
       id: 'naigua-run',
-      title: '奶蛙快跑（Naiwa Run!）',
+      title: '奔跑吧，奶蛙！（Naiwa Run!）',
       description: '带领奶黄家族开启甜点大暴走！单键波浪队列跳跃、凑齐 2~16 只推翻 5 级载具，喝魔法奶茶触发 5 种变身，招到彩蛋奔跑奶蛙还会一路魔性狂笑！',
       tags: ['横版跑酷', '队列玩法', '触屏适配'],
       path: './games/naigua-run/index.html',

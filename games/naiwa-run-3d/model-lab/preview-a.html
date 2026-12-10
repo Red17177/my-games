@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>奶蛙 3D 母版检视厅 · 候选人 A (candidate-a)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 38%, #f3f6fa 0%, #e4e9f0 58%, #d5dde7 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #243042;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    /* Top Floating Toolbar */
+    .toolbar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(31, 45, 68, 0.10), 0 2px 6px rgba(31, 45, 68, 0.05);
+      max-width: calc(100vw - 24px);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(36, 48, 66, 0.10);
+      background: rgba(248, 250, 252, 0.9);
+      color: #2c3a4f;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(36, 48, 66, 0.08);
+    }
+    .btn.active {
+      background: linear-gradient(135deg, #f8cf3e 0%, #f09e28 100%);
+      color: #241904;
+      border-color: rgba(217, 130, 18, 0.45);
+      box-shadow: 0 4px 14px rgba(240, 158, 40, 0.35);
+    }
+    .btn.frenzy.active {
+      background: linear-gradient(135deg, #ff7a18 0%, #ff3d2e 100%);
+      color: #ffffff;
+      border-color: rgba(220, 48, 32, 0.45);
+      box-shadow: 0 4px 16px rgba(255, 92, 34, 0.40);
+    }
+    .btn.skeleton-toggle.active {
+      background: linear-gradient(135deg, #2b8a6e 0%, #1f6f58 100%);
+      color: #ffffff;
+      border-color: rgba(31, 111, 88, 0.45);
+      box-shadow: 0 4px 14px rgba(43, 138, 110, 0.32);
+    }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(36, 48, 66, 0.12);
+      margin: 0 2px;
+    }
+
+    /* Bottom Telemetry & Controls Hint */
+    .hud-footer {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 7px 16px;
+      background: rgba(255, 255, 255, 0.74);
+      backdrop-filter: blur(8px);
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      font-size: 12px;
+      color: #4f5f76;
+      box-shadow: 0 4px 16px rgba(31, 45, 68, 0.06);
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: #243042;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f5b82e;
+      box-shadow: 0 0 8px rgba(245, 184, 46, 0.8);
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: #3a4a60;
+    }
+
+    /* Projected Anchor Labels Layer */
+    #anchor-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+    .anchor-tag {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(20, 32, 46, 0.82);
+      color: #aefce0;
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar" id="toolbar">
+    <button class="btn active" data-anim="idle">待机</button>
+    <button class="btn" data-anim="run_belly">捂肚跑</button>
+    <button class="btn frenzy" data-anim="run_frenzy">暴走大笑跑(含橙焰)</button>
+    <button class="btn" data-anim="jump">跳跃</button>
+    <button class="btn" data-anim="slide">滑铲</button>
+    <div class="divider"></div>
+    <button class="btn skeleton-toggle" id="btn-skeleton">显示挂点骨架</button>
+  </div>
+
+  <div id="canvas-container"></div>
+  <div id="anchor-labels"></div>
+
+  <div class="hud-footer">
+    <span class="badge"><span class="dot"></span>候选人 A · 哑光软泥母版</span>
+    <span>拖拽 360° 旋转 · 滚轮缩放</span>
+    <span class="mono" id="telemetry">H=1.95 | S=(1.00, 1.00, 1.00)</span>
+  </div>
+
+  <script src="../vendor/three.min.js"></script>
+  <script src="./candidate-a.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var container = document.getElementById('canvas-container');
+      var telemetryEl = document.getElementById('telemetry');
+      var anchorLabelsEl = document.getElementById('anchor-labels');
+      var btnSkeleton = document.getElementById('btn-skeleton');
+
+      // 1. Renderer Setup
+      var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (typeof THREE.SRGBColorSpace !== 'undefined' && 'outputColorSpace' in renderer) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+      } else if (typeof THREE.sRGBEncoding !== 'undefined') {
+        renderer.outputEncoding = THREE.sRGBEncoding;
+      }
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04;
+      container.appendChild(renderer.domElement);
+
+      // 2. Scene & Soft Snow-Grey Studio Backdrop
+      var scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xe3e8ef, 0.032);
+
+      var camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 60);
+
+      // 3. Soft Three-Point Studio Lighting
+      var hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0xcad3e0, 0.72);
+      hemiLight.position.set(0, 8, 0);
+      scene.add(hemiLight);
+
+      // Key Light (front-left-top)
+      var keyLight = new THREE.DirectionalLight(0xfffaf0, 0.92);
+      keyLight.position.set(-2.6, 4.8, -3.4);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 16;
+      var d = 2.4;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      // Cool Fill Light (front-right)
+      var fillLight = new THREE.DirectionalLight(0xdcebff, 0.42);
+      fillLight.position.set(3.4, 2.4, -2.2);
+      scene.add(fillLight);
+
+      // Warm Rim Light (back-top contour highlight)
+      var rimLight = new THREE.DirectionalLight(0xffe7b8, 0.58);
+      rimLight.position.set(1.2, 3.6, 3.8);
+      scene.add(rimLight);
+
+      // 4. Light-Grey Frosted Snow Pedestal ("浅灰雪地圆台")
+      function createSnowPedestal() {
+        var pedGroup = new THREE.Group();
+
+        var texCanvas = document.createElement('canvas');
+        texCanvas.width = 512;
+        texCanvas.height = 512;
+        var ctx = texCanvas.getContext('2d');
+        var grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
+        grad.addColorStop(0.0, '#f3f6fa');
+        grad.addColorStop(0.75, '#e5eaf1');
+        grad.addColorStop(1.0, '#d6dde7');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Subtle concentric studio ring
+        ctx.strokeStyle = 'rgba(160, 174, 192, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(256, 256, 210, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Forward direction chevron (-Z)
+        ctx.fillStyle = 'rgba(130, 146, 168, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(256, 26);
+        ctx.lineTo(244, 44);
+        ctx.lineTo(268, 44);
+        ctx.closePath();
+        ctx.fill();
+
+        for (var i = 0; i < 2400; i++) {
+          var sx = (Math.abs(Math.sin(i * 19.31) * 43758.54) % 1) * 512;
+          var sy = (Math.abs(Math.cos(i * 47.17) * 29183.12) % 1) * 512;
+          ctx.fillStyle = (i % 2 === 0) ? 'rgba(255,255,255,0.45)' : 'rgba(185,196,212,0.22)';
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+
+        var snowTex = new THREE.CanvasTexture(texCanvas);
+        if (typeof THREE.SRGBColorSpace !== 'undefined' && 'colorSpace' in snowTex) {
+          snowTex.colorSpace = THREE.SRGBColorSpace;
+        } else if (typeof THREE.sRGBEncoding !== 'undefined') {
+          snowTex.encoding = THREE.sRGBEncoding;
+        }
+
+        // Upper snow top slab (top surface strictly at y = 0.000)
+        var topGeo = new THREE.CylinderGeometry(1.58, 1.62, 0.14, 64);
+        var topMat = new THREE.MeshStandardMaterial({
+          map: snowTex,
+          roughness: 0.86,
+          metalness: 0.02
+        });
+        var topMesh = new THREE.Mesh(topGeo, topMat);
+        topMesh.position.y = -0.07;
+        topMesh.receiveShadow = true;
+        pedGroup.add(topMesh);
+
+        // Lower stone-grey plinth base
+        var baseGeo = new THREE.CylinderGeometry(1.66, 1.74, 0.16, 64);
+        var baseMat = new THREE.MeshStandardMaterial({
+          color: 0xcbd3df,
+          roughness: 0.82,
+          metalness: 0.04
+        });
+        var baseMesh = new THREE.Mesh(baseGeo, baseMat);
+        baseMesh.position.y = -0.22;
+        baseMesh.receiveShadow = true;
+        pedGroup.add(baseMesh);
+
+        // Soft ambient contact shadow disc right under Naiwa's feet
+        var shCanvas = document.createElement('canvas');
+        shCanvas.width = 256;
+        shCanvas.height = 256;
+        var sCtx = shCanvas.getContext('2d');
+        var sGrad = sCtx.createRadialGradient(128, 128, 12, 128, 128, 122);
+        sGrad.addColorStop(0.0, 'rgba(42, 54, 74, 0.28)');
+        sGrad.addColorStop(0.55, 'rgba(42, 54, 74, 0.11)');
+        sGrad.addColorStop(1.0, 'rgba(42, 54, 74, 0.0)');
+        sCtx.fillStyle = sGrad;
+        sCtx.fillRect(0, 0, 256, 256);
+
+        var shTex = new THREE.CanvasTexture(shCanvas);
+        var shPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.45, 1.45),
+          new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+        );
+        shPlane.rotation.x = -Math.PI * 0.5;
+        shPlane.position.y = 0.002;
+        pedGroup.add(shPlane);
+
+        return pedGroup;
+      }
+
+      scene.add(createSnowPedestal());
+
+      // 5. Instantiate Base Naiwa Rig
+      var naiwa = window.NaiwaModelCandidateA.createBaseNaiwa();
+      scene.add(naiwa.root);
+
+      // Compute exact visible standing height (excluding hidden FX group)
+      naiwa.root.updateMatrixWorld(true);
+      var measureBox = new THREE.Box3();
+      var tmpBox = new THREE.Box3();
+      naiwa.root.traverse(function (obj) {
+        if (!obj.isMesh) return;
+        var cur = obj;
+        while (cur) {
+          if (!cur.visible) return;
+          cur = cur.parent;
+        }
+        tmpBox.setFromObject(obj);
+        measureBox.union(tmpBox);
+      });
+      var measuredHeight = (measureBox.max.y - Math.max(0, measureBox.min.y)).toFixed(2);
+
+      // 6. Anchor Skeleton Visualizer Overlay (all 14 anchors)
+      var anchorNames = [
+        'head', 'face', 'neck', 'torso', 'belly', 'back',
+        'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'
+      ];
+      var anchorVisuals = [];
+      var showSkeleton = false;
+
+      var socketGeo = new THREE.SphereGeometry(0.026, 12, 10);
+      var socketMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        depthTest: false,
+        transparent: true,
+        opacity: 0.92
+      });
+
+      for (var i = 0; i < anchorNames.length; i++) {
+        var name = anchorNames[i];
+        var anchorGroup = naiwa.anchors[name];
+        if (!anchorGroup) continue;
+
+        var helperWrap = new THREE.Group();
+        helperWrap.visible = false;
+
+        var dotMesh = new THREE.Mesh(socketGeo, socketMat);
+        dotMesh.renderOrder = 999;
+        helperWrap.add(dotMesh);
+
+        var axes = new THREE.AxesHelper(0.11);
+        axes.renderOrder = 999;
+        helperWrap.add(axes);
+
+        anchorGroup.add(helperWrap);
+
+        var tag = document.createElement('div');
+        tag.className = 'anchor-tag';
+        tag.textContent = name;
+        anchorLabelsEl.appendChild(tag);
+
+        anchorVisuals.push({
+          name: name,
+          anchor: anchorGroup,
+          helper: helperWrap,
+          tag: tag
+        });
+      }
+
+      btnSkeleton.addEventListener('click', function () {
+        showSkeleton = !showSkeleton;
+        btnSkeleton.classList.toggle('active', showSkeleton);
+        anchorLabelsEl.style.display = showSkeleton ? 'block' : 'none';
+        for (var i = 0; i < anchorVisuals.length; i++) {
+          anchorVisuals[i].helper.visible = showSkeleton;
+        }
+      });
+
+      // 7. Animation Switching Toolbar
+      var currentAnim = 'idle';
+      var animButtons = document.querySelectorAll('.btn[data-anim]');
+      for (var b = 0; b < animButtons.length; b++) {
+        animButtons[b].addEventListener('click', function () {
+          currentAnim = this.getAttribute('data-anim');
+          for (var j = 0; j < animButtons.length; j++) {
+            animButtons[j].classList.toggle('active', animButtons[j] === this);
+          }
+        });
+      }
+
+      // 8. Smooth 360° Orbit + Wheel/Pinch Zoom Controls
+      // Front of Naiwa faces -Z, so azimuth = PI places camera right in front (-Z looking toward +Z)
+      var orbit = {
+        targetAzimuth: Math.PI - 0.36,
+        azimuth: Math.PI - 0.36,
+        targetPolar: 1.38,
+        polar: 1.38,
+        targetRadius: 4.15,
+        radius: 4.15,
+        targetY: 0.96,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0
+      };
+
+      container.addEventListener('pointerdown', function (e) {
+        orbit.isDragging = true;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+      });
+
+      container.addEventListener('pointermove', function (e) {
+        if (!orbit.isDragging) return;
+        var dx = e.clientX - orbit.lastX;
+        var dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+
+        orbit.targetAzimuth -= dx * 0.0085;
+        orbit.targetPolar = Math.max(0.22, Math.min(Math.PI * 0.49, orbit.targetPolar - dy * 0.0065));
+      });
+
+      container.addEventListener('pointerup', function (e) {
+        orbit.isDragging = false;
+        if (container.hasPointerCapture && container.hasPointerCapture(e.pointerId)) {
+          container.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      container.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        orbit.targetRadius = Math.max(1.85, Math.min(7.5, orbit.targetRadius + e.deltaY * 0.0028));
+      }, { passive: false });
+
+      container.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) {
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          orbit.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2) {
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          var dist = Math.hypot(dx, dy);
+          if (orbit.pinchDist > 0) {
+            var delta = orbit.pinchDist - dist;
+            orbit.targetRadius = Math.max(1.85, Math.min(7.5, orbit.targetRadius + delta * 0.01));
+          }
+          orbit.pinchDist = dist;
+        }
+      }, { passive: true });
+
+      container.addEventListener('dblclick', function () {
+        orbit.targetAzimuth = Math.PI - 0.36;
+        orbit.targetPolar = 1.38;
+        orbit.targetRadius = 4.15;
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // 9. Main Render Loop
+      var lastTime = performance.now();
+      var projVec = new THREE.Vector3();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        var dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+
+        // Update Naiwa procedural animation & volume-preserving spring
+        window.NaiwaModelCandidateA.updateNaiwaAnimation(naiwa, currentAnim, dt, 1.0);
+
+        // Smooth camera orbit interpolation
+        var camLerp = Math.min(1, dt * 12);
+        orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * camLerp;
+        orbit.polar += (orbit.targetPolar - orbit.polar) * camLerp;
+        orbit.radius += (orbit.targetRadius - orbit.radius) * camLerp;
+
+        var sinP = Math.sin(orbit.polar);
+        camera.position.set(
+          orbit.radius * sinP * Math.sin(orbit.azimuth),
+          orbit.targetY + orbit.radius * Math.cos(orbit.polar),
+          orbit.radius * sinP * Math.cos(orbit.azimuth)
+        );
+        camera.lookAt(0, orbit.targetY, 0);
+
+        // Project 3D anchor coordinates to screen labels when skeleton overlay is active
+        if (showSkeleton) {
+          var w = window.innerWidth;
+          var h = window.innerHeight;
+          for (var i = 0; i < anchorVisuals.length; i++) {
+            var av = anchorVisuals[i];
+            av.anchor.getWorldPosition(projVec);
+            projVec.project(camera);
+            if (projVec.z > 1) {
+              av.tag.style.display = 'none';
+            } else {
+              av.tag.style.display = 'block';
+              av.tag.style.left = ((projVec.x * 0.5 + 0.5) * w) + 'px';
+              av.tag.style.top = ((-projVec.y * 0.5 + 0.5) * h) + 'px';
+            }
+          }
+        }
+
+        // Update subtle telemetry HUD
+        var sy = (typeof naiwa.state.scaleY === 'number') ? naiwa.state.scaleY : (naiwa.state.springY || 1.0);
+        var sxz = 1 / Math.sqrt(sy);
+        telemetryEl.textContent =
+          'H=' + measuredHeight + ' | S=(' + sxz.toFixed(2) + ', ' + sy.toFixed(2) + ', ' + sxz.toFixed(2) + ')';
+
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

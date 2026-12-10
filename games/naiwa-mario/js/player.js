@@ -19,7 +19,7 @@
   var DASH_SPEED = 490;
   var DASH_UP_SPEED = 420;
   var DASH_DURATION = 0.24;
-  var DASH_COOLDOWN = 0.56;
+  var DASH_COOLDOWN = 2.0;
   var DASH_GRAVITY_SCALE = 0.42;
   var SLAM_WINDUP = 0.09;
   var SLAM_SPEED = 960;
@@ -70,6 +70,8 @@
     // 专属技能状态
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.dashBlockedFlash = 0;
+    this.dashReadyFlash = 0;
     this.dashDir = 1;
     this.airDashUsed = false;
     this.allowJumpCut = false;
@@ -128,6 +130,8 @@
 
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.dashBlockedFlash = 0;
+    this.dashReadyFlash = 0;
     this.airDashUsed = false;
     this.allowJumpCut = false;
     this.dashAfterimages = [];
@@ -161,6 +165,19 @@
 
   Player.prototype.isSlamming = function () {
     return this.slamState === 'diving';
+  };
+
+  Player.prototype.getDashCooldown = function () {
+    return this.dashCooldown;
+  };
+
+  Player.prototype.getDashCooldownMax = function () {
+    return DASH_COOLDOWN;
+  };
+
+  Player.prototype.getDashCooldownProgress = function () {
+    if (this.dashCooldown <= 0) return 1;
+    return clamp(1 - this.dashCooldown / DASH_COOLDOWN, 0, 1);
   };
 
   Player.prototype.getSlamCooldown = function () {
@@ -270,7 +287,14 @@
     }
 
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (this.dashBlockedFlash > 0) this.dashBlockedFlash = Math.max(0, this.dashBlockedFlash - dt);
+    if (this.dashReadyFlash > 0) this.dashReadyFlash = Math.max(0, this.dashReadyFlash - dt);
+    if (this.dashCooldown > 0 && this.dashTimer <= 0) {
+      this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      if (this.dashCooldown === 0) {
+        this.dashReadyFlash = 0.55;
+      }
+    }
     if (this.slamBlockedFlash > 0) this.slamBlockedFlash = Math.max(0, this.slamBlockedFlash - dt);
     if (this.slamReadyFlash > 0) this.slamReadyFlash = Math.max(0, this.slamReadyFlash - dt);
     if (this.slamCooldown > 0 && this.slamState === 'none') {
@@ -331,24 +355,33 @@
       }
     }
 
-    // 3. J / Shift 触发斜上方大肚冲撞（向前冲刺 + 向上初速度）
-    if (input.dashPressed && this.dashCooldown <= 0 && !this.airDashUsed && this.slamState === 'none') {
-      var dir = input.left ? -1 : input.right ? 1 : this.facing;
-      this.facing = dir;
-      this.dashDir = dir;
-      this.dashTimer = DASH_DURATION;
-      this.dashCooldown = DASH_COOLDOWN;
-      this.onGround = false;
-      this.standingPlatform = null;
-      this.coyoteTimer = 0;
-      this.jumpBufferTimer = 0;
-      this.airDashUsed = true;
-      this.allowJumpCut = false;
-      this.vx = dir * DASH_SPEED;
-      this.vy = -DASH_UP_SPEED;
-      this.triggerSquash(1.26, 0.82, dir * 34);
-      if (NM.Audio) NM.Audio.playDash();
-      if (cb.onDashStart) cb.onDashStart(this.x + this.w * 0.5, this.y + this.h * 0.55, dir);
+    // 3. J / Shift 触发斜上方大肚冲撞（向前冲刺 + 向上初速度，带独立 2.0 秒冷却时间）
+    if (input.dashPressed && this.slamState === 'none' && this.dashTimer <= 0) {
+      if (this.dashCooldown <= 0 && !this.airDashUsed) {
+        var dir = input.left ? -1 : input.right ? 1 : this.facing;
+        this.facing = dir;
+        this.dashDir = dir;
+        this.dashTimer = DASH_DURATION;
+        this.dashCooldown = DASH_COOLDOWN;
+        this.dashReadyFlash = 0;
+        this.dashBlockedFlash = 0;
+        this.onGround = false;
+        this.standingPlatform = null;
+        this.coyoteTimer = 0;
+        this.jumpBufferTimer = 0;
+        this.airDashUsed = true;
+        this.allowJumpCut = false;
+        this.vx = dir * DASH_SPEED;
+        this.vy = -DASH_UP_SPEED;
+        this.triggerSquash(1.26, 0.82, dir * 34);
+        if (NM.Audio) NM.Audio.playDash();
+        if (cb.onDashStart) cb.onDashStart(this.x + this.w * 0.5, this.y + this.h * 0.55, dir);
+      } else if (this.dashCooldown > 0) {
+        this.dashBlockedFlash = 0.28;
+        if (cb.onDashBlocked) {
+          cb.onDashBlocked(this.x + this.w * 0.5, this.y - 8, this.dashCooldown);
+        }
+      }
     }
 
     // 4. 移动与技能状态机
@@ -837,9 +870,18 @@
       this._drawShieldBubble(ctx, cx, footY - 28, timeSec);
     }
 
-    // 角色头顶简洁千斤坠冷却进度提示
-    if (!this.dead && !this.winLock && this.slamState === 'none' && (this.slamCooldown > 0 || this.slamReadyFlash > 0)) {
-      this._drawSlamCooldownBadge(ctx, cx, footY - 66, timeSec);
+    // 角色头顶简洁「撞 / 坠」冷却进度提示（双技能同时冷却时左右错开不重叠）
+    if (!this.dead && !this.winLock) {
+      var showDashCd = this.dashTimer <= 0 && (this.dashCooldown > 0 || this.dashReadyFlash > 0);
+      var showSlamCd = this.slamState === 'none' && (this.slamCooldown > 0 || this.slamReadyFlash > 0);
+      if (showDashCd && showSlamCd) {
+        this._drawDashCooldownBadge(ctx, cx - 29, footY - 66, timeSec);
+        this._drawSlamCooldownBadge(ctx, cx + 29, footY - 66, timeSec);
+      } else if (showDashCd) {
+        this._drawDashCooldownBadge(ctx, cx, footY - 66, timeSec);
+      } else if (showSlamCd) {
+        this._drawSlamCooldownBadge(ctx, cx, footY - 66, timeSec);
+      }
     }
   };
 
@@ -1613,22 +1655,23 @@
     ctx.restore();
   };
 
-  // 角色头顶千斤坠冷却进度微胶囊（冷却中显示进度弧+剩余秒数，转好时短暂闪烁提示）
-  Player.prototype._drawSlamCooldownBadge = function (ctx, cx, y, timeSec) {
+  // 通用头顶技能冷却微胶囊（冷却中显示环形进度+技能简称与剩余秒数，转好时短暂闪烁提示）
+  Player.prototype._drawSkillCooldownBadge = function (ctx, cx, y, timeSec, opts) {
     ctx.save();
 
-    if (this.slamCooldown > 0) {
-      var progress = this.getSlamCooldownProgress();
-      var shakeX = this.slamBlockedFlash > 0 ? Math.sin(timeSec * 58) * 2.4 : 0;
-      var bw = 46;
+    if (opts.cooldown > 0) {
+      var progress = opts.progress;
+      var blocked = opts.blockedFlash > 0;
+      var shakeX = blocked ? Math.sin(timeSec * 58) * 2.4 : 0;
+      var bw = 54;
       var bh = 16;
       var bx = cx - bw * 0.5 + shakeX;
       var by = y - bh * 0.5;
 
       traceRoundRect(ctx, bx, by, bw, bh, 8);
-      ctx.fillStyle = this.slamBlockedFlash > 0 ? 'rgba(92, 26, 20, 0.84)' : 'rgba(18, 30, 52, 0.72)';
+      ctx.fillStyle = blocked ? 'rgba(92, 26, 20, 0.84)' : 'rgba(18, 30, 52, 0.74)';
       ctx.fill();
-      ctx.strokeStyle = this.slamBlockedFlash > 0 ? 'rgba(255, 118, 92, 0.92)' : 'rgba(255, 176, 84, 0.55)';
+      ctx.strokeStyle = blocked ? 'rgba(255, 118, 92, 0.92)' : opts.borderColor;
       ctx.lineWidth = 1.1;
       ctx.stroke();
 
@@ -1644,22 +1687,22 @@
 
       ctx.beginPath();
       ctx.arc(rx, ry, rr, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * progress);
-      ctx.strokeStyle = this.slamBlockedFlash > 0 ? '#ff7b5c' : '#ff9f43';
+      ctx.strokeStyle = blocked ? '#ff7b5c' : opts.arcColor;
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // 右侧剩余冷却秒数
-      ctx.fillStyle = this.slamBlockedFlash > 0 ? '#ffd3c4' : '#fff7e6';
-      ctx.font = 'bold 9.5px "Segoe UI", "PingFang SC", sans-serif';
+      // 右侧技能名 + 剩余冷却秒数
+      ctx.fillStyle = blocked ? '#ffd3c4' : opts.textColor;
+      ctx.font = 'bold 9px "Segoe UI", "PingFang SC", sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(this.slamCooldown.toFixed(1) + 's', bx + 17, y + 0.5);
-    } else if (this.slamReadyFlash > 0) {
-      var alpha = clamp(this.slamReadyFlash / 0.55, 0, 1);
+      ctx.fillText(opts.shortName + ' ' + opts.cooldown.toFixed(1) + 's', bx + 16.5, y + 0.5);
+    } else if (opts.readyFlash > 0) {
+      var alpha = clamp(opts.readyFlash / 0.55, 0, 1);
       var lift = (1 - alpha) * 8;
       ctx.globalAlpha = alpha;
-      var rw = 44;
+      var rw = 46;
       var rh = 15;
       traceRoundRect(ctx, cx - rw * 0.5, y - lift - rh * 0.5, rw, rh, 7.5);
       ctx.fillStyle = 'rgba(22, 68, 48, 0.78)';
@@ -1672,10 +1715,38 @@
       ctx.font = 'bold 9px "Segoe UI", "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('坠 就绪', cx, y - lift + 0.5);
+      ctx.fillText(opts.shortName + ' 就绪', cx, y - lift + 0.5);
     }
 
     ctx.restore();
+  };
+
+  // 角色头顶千斤坠冷却进度微胶囊
+  Player.prototype._drawSlamCooldownBadge = function (ctx, cx, y, timeSec) {
+    this._drawSkillCooldownBadge(ctx, cx, y, timeSec, {
+      shortName: '坠',
+      cooldown: this.slamCooldown,
+      progress: this.getSlamCooldownProgress(),
+      blockedFlash: this.slamBlockedFlash,
+      readyFlash: this.slamReadyFlash,
+      borderColor: 'rgba(255, 176, 84, 0.58)',
+      arcColor: '#ff9f43',
+      textColor: '#fff7e6'
+    });
+  };
+
+  // 角色头顶斜上方冲撞冷却进度微胶囊（与千斤坠视觉一致）
+  Player.prototype._drawDashCooldownBadge = function (ctx, cx, y, timeSec) {
+    this._drawSkillCooldownBadge(ctx, cx, y, timeSec, {
+      shortName: '撞',
+      cooldown: this.dashCooldown,
+      progress: this.getDashCooldownProgress(),
+      blockedFlash: this.dashBlockedFlash,
+      readyFlash: this.dashReadyFlash,
+      borderColor: 'rgba(136, 201, 153, 0.68)',
+      arcColor: '#6ee7b7',
+      textColor: '#ecfdf5'
+    });
   };
 
   NM.Player = Player;

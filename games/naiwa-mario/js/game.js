@@ -8,6 +8,66 @@
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.05;
   var MIN_RENDER_INTERVAL_MS = 15.5;
+  var UNLOCK_STORAGE_KEY = 'naiwa_mario_unlocked_level_v1';
+  var COIN_PICKUP_UPWARD_EXTRA = 22;
+  var COIN_PICKUP_SIDE_EXTRA = 12;
+  var COIN_PICKUP_DOWN_EXTRA = 6;
+  var SCROLLABLE_UI_SELECTOR =
+    '#startModal, .poster-modal, .poster-bottom-dock, #levelPicker, .level-picker, .start-scroll-body, .modal-card, .modal-backdrop:not(.hidden)';
+
+  function isScrollableUiTarget(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return !!target.closest(SCROLLABLE_UI_SELECTOR);
+  }
+
+  function loadUnlockedLevel() {
+    var maxLv = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    try {
+      if (global.localStorage) {
+        var raw = global.localStorage.getItem(UNLOCK_STORAGE_KEY);
+        var parsed = parseInt(raw, 10);
+        if (isFinite(parsed) && parsed >= 1) {
+          return Math.max(1, Math.min(maxLv, parsed));
+        }
+      }
+    } catch (e) {}
+    return 1;
+  }
+
+  function saveUnlockedLevel(levelNum) {
+    var maxLv = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var safe = Math.max(1, Math.min(maxLv, Math.floor(levelNum) || 1));
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(UNLOCK_STORAGE_KEY, String(safe));
+      }
+    } catch (e) {}
+    return safe;
+  }
+
+  function unlockLaughAudio() {
+    if (global.NaiwaLaughAudio && typeof global.NaiwaLaughAudio.unlock === 'function') {
+      try {
+        global.NaiwaLaughAudio.unlock();
+      } catch (e) {}
+    }
+  }
+
+  function playLaughAudio() {
+    if (global.NaiwaLaughAudio && typeof global.NaiwaLaughAudio.play === 'function') {
+      try {
+        global.NaiwaLaughAudio.play();
+      } catch (e) {}
+    }
+  }
+
+  function stopLaughAudio() {
+    if (global.NaiwaLaughAudio && typeof global.NaiwaLaughAudio.stop === 'function') {
+      try {
+        global.NaiwaLaughAudio.stop();
+      } catch (e) {}
+    }
+  }
 
   function aabbOverlap(a, b) {
     return (
@@ -378,6 +438,7 @@
     var self = this;
 
     rootEl.addEventListener('contextmenu', function (e) {
+      if (isScrollableUiTarget(e.target)) return;
       e.preventDefault();
     });
 
@@ -390,12 +451,15 @@
       });
     });
 
-    // 1. 原生多指 Touch Events（基于 touch.identifier 独立追踪每根手指）
+    // 1. 原生多指 Touch Events（基于 touch.identifier 独立追踪每根手指；选关弹窗/可滚动列表内立刻放行）
     rootEl.addEventListener(
       'touchstart',
       function (e) {
+        if (isScrollableUiTarget(e.target)) return;
+        if (!self.touchEnabled || rootEl.classList.contains('hidden')) return;
         self.lastTouchTime = Date.now();
         if (NM.Audio) NM.Audio.ensure();
+        unlockLaughAudio();
         var handled = false;
         for (var i = 0; i < e.changedTouches.length; i++) {
           var t = e.changedTouches[i];
@@ -416,6 +480,8 @@
     rootEl.addEventListener(
       'touchmove',
       function (e) {
+        if (isScrollableUiTarget(e.target)) return;
+        if (!self.touchEnabled || rootEl.classList.contains('hidden')) return;
         self.lastTouchTime = Date.now();
         var changed = false;
         for (var i = 0; i < e.changedTouches.length; i++) {
@@ -450,6 +516,7 @@
     );
 
     var handleTouchEnd = function (e) {
+      if (isScrollableUiTarget(e.target)) return;
       self.lastTouchTime = Date.now();
       var changed = false;
       for (var i = 0; i < e.changedTouches.length; i++) {
@@ -570,12 +637,14 @@
     this.effects = new NM.Entities.EffectsSystem();
     this.pipeSpawner = NM.Entities.PipeSpawner ? new NM.Entities.PipeSpawner() : null;
 
+    this.unlockedLevel = loadUnlockedLevel();
     this.selectedLevel = 0;
     this.levelIndex = 0;
     this.level = null;
     this.player = null;
     this.enemies = [];
     this.powerups = [];
+    this._laughPlayedForClear = false;
 
     // 进度与状态
     this.state = 'menu'; // menu | playing | paused | respawning | clearing | stageClear | gameOver
@@ -599,13 +668,16 @@
     this._boundLoop = this._loop.bind(this);
 
     this._initTouch();
+    this._bindLaughAudioUnlock();
+    this._enableModalTouchScroll();
     this._bindUI();
+    this._renderLevelPicker();
     this._bindHotkeys();
     this._bindViewportResize();
     this._bindVisibilityPause();
 
     // 加载预览关卡作为开始菜单后的生动背景
-    this._loadLevel(0, true);
+    this._loadLevel(this.selectedLevel, true);
     this.state = 'menu';
     this._syncModals();
     this._scheduleResize();
@@ -665,8 +737,176 @@
 
       touchControls: $('touchControls'),
       touchSlamBtn: document.querySelector('#touchControls .t-slam'),
-      touchSlamSub: document.querySelector('#touchControls .t-slam .t-sub')
+      touchSlamSub: document.querySelector('#touchControls .t-slam .t-sub'),
+      touchDashBtn: document.querySelector('#touchControls .t-dash'),
+      touchDashSub: document.querySelector('#touchControls .t-dash .t-sub')
     };
+  };
+
+  NaiwaGame.prototype._bindLaughAudioUnlock = function () {
+    if (this._laughUnlockBound) return;
+    this._laughUnlockBound = true;
+    var done = false;
+    var onFirstGesture = function () {
+      if (done) return;
+      done = true;
+      unlockLaughAudio();
+    };
+    var events = ['pointerdown', 'touchstart', 'mousedown', 'click', 'keydown'];
+    for (var i = 0; i < events.length; i++) {
+      global.addEventListener(events[i], onFirstGesture, { once: true, capture: true, passive: true });
+    }
+  };
+
+  // 解封选关弹窗与滚动列表在移动端的原生触摸滑动（兼容全局 * { touch-action: none }）
+  NaiwaGame.prototype._enableModalTouchScroll = function () {
+    var startModal = this.dom.startModal;
+    var picker = this.dom.levelPicker;
+
+    if (startModal) {
+      startModal.style.touchAction = 'pan-y';
+      startModal.style.overflowY = 'auto';
+      startModal.style.webkitOverflowScrolling = 'touch';
+      startModal.style.overscrollBehavior = 'contain';
+
+      var dock = startModal.querySelector('.poster-bottom-dock');
+      if (dock) {
+        dock.style.touchAction = 'pan-x pan-y';
+      }
+      var scrollBody = startModal.querySelector('.start-scroll-body');
+      if (scrollBody) {
+        scrollBody.style.touchAction = 'pan-y';
+        scrollBody.style.overflowY = 'auto';
+        scrollBody.style.webkitOverflowScrolling = 'touch';
+      }
+      var topBar = startModal.querySelector('.poster-top-bar');
+      if (topBar) {
+        topBar.style.touchAction = 'pan-y';
+      }
+    }
+
+    if (picker) {
+      picker.style.touchAction = 'pan-x pan-y';
+      picker.style.webkitOverflowScrolling = 'touch';
+      picker.style.overscrollBehavior = 'contain';
+      var btns = picker.querySelectorAll('.level-btn');
+      btns.forEach(function (btn) {
+        btn.style.touchAction = 'pan-x pan-y';
+        var kids = btn.querySelectorAll('*');
+        kids.forEach(function (el) {
+          el.style.touchAction = 'pan-x pan-y';
+        });
+      });
+    }
+
+    var modalCards = document.querySelectorAll('.modal-card');
+    modalCards.forEach(function (card) {
+      card.style.touchAction = 'pan-y';
+      card.style.webkitOverflowScrolling = 'touch';
+    });
+  };
+
+  NaiwaGame.prototype.isLevelUnlocked = function (idx) {
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var num = (parseInt(idx, 10) || 0) + 1;
+    return num >= 1 && num <= total && num <= this.unlockedLevel;
+  };
+
+  NaiwaGame.prototype._unlockNextAfterClear = function (clearedIdx) {
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var clearedNum = Math.max(1, Math.min(total, (parseInt(clearedIdx, 10) || 0) + 1));
+    var nextUnlocked = Math.max(this.unlockedLevel, Math.min(total, clearedNum + 1));
+    if (nextUnlocked !== this.unlockedLevel) {
+      this.unlockedLevel = saveUnlockedLevel(nextUnlocked);
+    }
+    this._renderLevelPicker();
+  };
+
+  NaiwaGame.prototype._renderLevelPicker = function () {
+    if (!this.dom.levelPicker) return;
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var maxUnlockedIdx = Math.max(0, Math.min(total - 1, this.unlockedLevel - 1));
+    if (this.selectedLevel > maxUnlockedIdx) {
+      this.selectedLevel = maxUnlockedIdx;
+    }
+
+    var self = this;
+    var lvBtns = this.dom.levelPicker.querySelectorAll('.level-btn');
+    lvBtns.forEach(function (btn) {
+      var idx = parseInt(btn.getAttribute('data-level'), 10) || 0;
+      var levelNum = idx + 1;
+      var locked = levelNum > self.unlockedLevel;
+
+      var codeEl = btn.querySelector('.lv-code');
+      var nameEl = btn.querySelector('.lv-name');
+      if (codeEl && !btn.dataset.origCode) {
+        btn.dataset.origCode = codeEl.textContent.replace(/^🔒\s*/, '');
+      }
+      if (nameEl && !btn.dataset.origName) {
+        btn.dataset.origName = nameEl.textContent;
+      }
+
+      var hintEl = btn.querySelector('.lv-lock-hint');
+      if (locked) {
+        if (codeEl && btn.dataset.origCode) {
+          codeEl.textContent = '🔒 ' + btn.dataset.origCode;
+        }
+        if (nameEl && btn.dataset.origName) {
+          nameEl.textContent = btn.dataset.origName;
+        }
+        if (!hintEl) {
+          hintEl = document.createElement('span');
+          hintEl.className = 'lv-lock-hint';
+          btn.appendChild(hintEl);
+        }
+        hintEl.textContent = '通关上一关解锁';
+        hintEl.style.display = 'block';
+        hintEl.style.fontSize = '10px';
+        hintEl.style.fontWeight = '700';
+        hintEl.style.color = '#94a3b8';
+        hintEl.style.lineHeight = '1.15';
+        hintEl.style.marginTop = '1px';
+        hintEl.style.touchAction = 'pan-x pan-y';
+
+        btn.classList.add('locked');
+        btn.classList.remove('active');
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+        btn.title = '通关上一关解锁';
+        btn.style.opacity = '0.52';
+        btn.style.cursor = 'not-allowed';
+        btn.style.filter = 'grayscale(0.65)';
+        btn.style.background = 'rgba(51, 65, 85, 0.72)';
+        btn.style.borderColor = 'rgba(148, 163, 184, 0.45)';
+        btn.style.color = '#cbd5e1';
+        btn.style.flexDirection = 'column';
+        btn.style.gap = '1px';
+      } else {
+        if (codeEl && btn.dataset.origCode) {
+          codeEl.textContent = btn.dataset.origCode;
+        }
+        if (nameEl && btn.dataset.origName) {
+          nameEl.textContent = btn.dataset.origName;
+        }
+        if (hintEl) {
+          hintEl.style.display = 'none';
+        }
+        btn.classList.remove('locked');
+        btn.classList.toggle('active', idx === self.selectedLevel);
+        btn.disabled = false;
+        btn.setAttribute('aria-disabled', 'false');
+        btn.title = '';
+        btn.style.opacity = '';
+        btn.style.cursor = '';
+        btn.style.filter = '';
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.flexDirection = '';
+        btn.style.gap = '';
+      }
+      btn.style.touchAction = 'pan-x pan-y';
+    });
   };
 
   NaiwaGame.prototype._bindVisibilityPause = function () {
@@ -682,6 +922,7 @@
         self.accumulator = 0;
         self.lastRenderMs = 0;
         self.input.reset();
+        stopLaughAudio();
         if (NM.Audio && NM.Audio.suspend) NM.Audio.suspend();
       } else {
         self._pagePaused = false;
@@ -796,16 +1037,19 @@
   NaiwaGame.prototype._bindUI = function () {
     var self = this;
 
-    // 选关按钮
+    // 选关按钮（严格校验逐关解锁，禁止点击未解锁关卡）
     if (this.dom.levelPicker) {
       var lvBtns = this.dom.levelPicker.querySelectorAll('.level-btn');
       lvBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
-          lvBtns.forEach(function (b) {
-            b.classList.remove('active');
-          });
-          btn.classList.add('active');
-          self.selectedLevel = parseInt(btn.getAttribute('data-level'), 10) || 0;
+          unlockLaughAudio();
+          var targetIdx = parseInt(btn.getAttribute('data-level'), 10) || 0;
+          if (!self.isLevelUnlocked(targetIdx)) {
+            self._renderLevelPicker();
+            return;
+          }
+          self.selectedLevel = targetIdx;
+          self._renderLevelPicker();
           self._loadLevel(self.selectedLevel, true);
         });
       });
@@ -813,6 +1057,7 @@
 
     this.dom.btnStartGame.addEventListener('click', function () {
       if (NM.Audio) NM.Audio.ensure();
+      unlockLaughAudio();
       self.startNewRun(self.selectedLevel);
     });
 
@@ -910,26 +1155,50 @@
 
   // ==================== 流程与关卡管理 ====================
   NaiwaGame.prototype.openMenu = function () {
+    stopLaughAudio();
+    this._laughPlayedForClear = false;
     this.state = 'menu';
     this.input.reset();
+    this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
+    this._renderLevelPicker();
     this._loadLevel(this.selectedLevel, true);
     this._syncModals();
   };
 
   NaiwaGame.prototype.startNewRun = function (startLevelIdx) {
+    var safeIdx = Math.max(0, Math.min(NM.Levels.COUNT - 1, parseInt(startLevelIdx, 10) || 0));
+    if (!this.isLevelUnlocked(safeIdx)) {
+      this._showBanner('关卡未解锁', '请先按顺序通关上一关！', 1.6);
+      this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
+      this._renderLevelPicker();
+      return false;
+    }
+    stopLaughAudio();
+    this._laughPlayedForClear = false;
     this.score = 0;
     this.coins = 0;
     this.lives = 3;
     this.runElapsedSec = 0;
     this.allCleared = false;
-    this.startLevel(startLevelIdx || 0, false);
+    return this.startLevel(safeIdx, false);
   };
 
   NaiwaGame.prototype.startLevel = function (idx, keepBuffs) {
+    var safeIdx = Math.max(0, Math.min(NM.Levels.COUNT - 1, parseInt(idx, 10) || 0));
+    if (!this.isLevelUnlocked(safeIdx)) {
+      this._showBanner('关卡未解锁', '通关上一关后才能进入该关卡！', 1.6);
+      this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
+      this._renderLevelPicker();
+      return false;
+    }
+
+    stopLaughAudio();
+    this._laughPlayedForClear = false;
+
     var prevShield = keepBuffs && this.player ? this.player.hasShield : false;
     var prevBubble = keepBuffs && this.player ? this.player.hasBubble : false;
 
-    this._loadLevel(idx, false);
+    this._loadLevel(safeIdx, false);
     if (keepBuffs && this.player) {
       this.player.hasShield = prevShield;
       this.player.hasBubble = prevBubble;
@@ -939,10 +1208,14 @@
     this.input.reset();
     this._syncModals();
     this._updateHud();
+    this._syncTouchCooldownUi();
     this._showBanner('WORLD ' + this.level.code, this.level.name + ' · ' + this.level.subtitle, 2.2);
+    return true;
   };
 
   NaiwaGame.prototype.restartCurrentLevel = function () {
+    stopLaughAudio();
+    this._laughPlayedForClear = false;
     if (this.lives <= 0) {
       this.startNewRun(this.levelIndex);
       return;
@@ -982,6 +1255,7 @@
     this.respawnTimer = 0;
     this.clearTimer = 0;
     this._updateHud();
+    this._syncTouchCooldownUi();
   };
 
   NaiwaGame.prototype._respawnAfterDeath = function () {
@@ -1025,12 +1299,18 @@
     this.input.reset();
 
     if (allCleared) {
+      this._unlockNextAfterClear(this.levelIndex);
       this.dom.gameOverBadge.textContent = '★ ALL STAGES CLEAR ★';
       this.dom.gameOverTitle.textContent = '超级奶蛙大获全胜！';
       this.dom.gameOverSub.textContent = '你成功征服了从阳光草地到终极城堡的全部 ' + NM.Levels.COUNT + ' 大主题关卡！';
       this.dom.btnRetry.textContent = '从 1-1 再玩一次';
       if (NM.Audio) NM.Audio.playStageClear();
+      if (!this._laughPlayedForClear) {
+        this._laughPlayedForClear = true;
+        playLaughAudio();
+      }
     } else {
+      stopLaughAudio();
       this.dom.gameOverBadge.textContent = 'GAME OVER';
       this.dom.gameOverTitle.textContent = '奶蛙力竭啦';
       this.dom.gameOverSub.textContent = '拍拍圆肚皮，再来挑战一次吧！';
@@ -1052,6 +1332,7 @@
   };
 
   NaiwaGame.prototype._showStageClearModal = function () {
+    this._unlockNextAfterClear(this.levelIndex);
     if (this.levelIndex + 1 >= NM.Levels.COUNT) {
       this._triggerGameOver(true);
       return;
@@ -1059,6 +1340,10 @@
 
     this.state = 'stageClear';
     this.input.reset();
+    if (!this._laughPlayedForClear) {
+      this._laughPlayedForClear = true;
+      playLaughAudio();
+    }
     this.dom.clearTitle.textContent = this.level.code + ' ' + this.level.name + ' 通关！';
     this.dom.clearScore.textContent = padScore(this.score);
     this.dom.clearCoins.textContent = String(this.coins);
@@ -1221,23 +1506,62 @@
     }
   };
 
-  NaiwaGame.prototype._checkCoinsAndPowerups = function () {
+  NaiwaGame.prototype._checkCoinsAndPowerups = function (dt) {
+    var stepDt = dt || FIXED_DT;
     var p = this.player;
     var pcx = p.x + p.w * 0.5;
     var pcy = p.y + p.h * 0.5;
 
-    // 1. 收集悬浮金币
+    // 仅针对金币拾取：将拾取上边界相对角色头顶额外向上扩展 22px（绝不改动玩家受击与地形碰撞箱）
+    var pickLeft = p.x - COIN_PICKUP_SIDE_EXTRA;
+    var pickRight = p.x + p.w + COIN_PICKUP_SIDE_EXTRA;
+    var pickTop = p.y - COIN_PICKUP_UPWARD_EXTRA;
+    var pickBottom = p.y + p.h + COIN_PICKUP_DOWN_EXTRA;
+
+    // 1. 收集悬浮金币（带轻微向上吸附过渡）
     for (var i = 0; i < this.level.coins.length; i++) {
       var c = this.level.coins[i];
       if (c.collected) continue;
       var dx = pcx - c.x;
       var dy = pcy - c.y;
-      if (dx * dx + dy * dy <= 28 * 28) {
+      var distSq = dx * dx + dy * dy;
+
+      var inExpandedPickup =
+        c.x >= pickLeft &&
+        c.x <= pickRight &&
+        c.y >= pickTop &&
+        c.y <= pickBottom;
+
+      if (distSq <= 26 * 26) {
         c.collected = true;
+        c.attracting = false;
         this.coins += 1;
         this._addScore(50, c.x, c.y - 12, '+50', '#ffd53d');
         this.effects.spawnDust(c.x, c.y, 4);
         if (NM.Audio) NM.Audio.playCoin();
+        continue;
+      }
+
+      if (inExpandedPickup || c.attracting) {
+        c.attracting = true;
+        c.attractTime = (c.attractTime || 0) + stepDt;
+        var targetX = pcx;
+        var targetY = p.y + p.h * 0.36;
+        var adx = targetX - c.x;
+        var ady = targetY - c.y;
+        var adist = Math.sqrt(adx * adx + ady * ady) || 1;
+        var pullStep = 680 * stepDt;
+        if (adist <= pullStep + 22 || c.attractTime >= 0.085) {
+          c.collected = true;
+          c.attracting = false;
+          this.coins += 1;
+          this._addScore(50, c.x, c.y - 12, '+50', '#ffd53d');
+          this.effects.spawnDust(c.x, c.y, 4);
+          if (NM.Audio) NM.Audio.playCoin();
+        } else {
+          c.x += (adx / adist) * pullStep;
+          c.y += (ady / adist) * pullStep;
+        }
       }
     }
 
@@ -1367,6 +1691,11 @@
 
         this.effects.spawnBubbles(flag.x, p.y, 14);
         if (NM.Audio) NM.Audio.playStageClear();
+        this._unlockNextAfterClear(this.levelIndex);
+        if (!this._laughPlayedForClear) {
+          this._laughPlayedForClear = true;
+          playLaughAudio();
+        }
 
         this.state = 'clearing';
         this.clearTimer = 1.75;
@@ -1407,6 +1736,9 @@
           },
           onDashStart: function (x, y, dir) {
             self.effects.spawnDashBurst(x, y, dir);
+          },
+          onDashBlocked: function (x, y, cd) {
+            self.effects.spawnText(x, y - 10, '斜冲撞冷却 ' + cd.toFixed(1) + 's', '#88c999');
           },
           onDust: function (x, y, count) {
             self.effects.spawnDust(x, y, count);
@@ -1473,7 +1805,7 @@
         this.powerups[k].update(dt, this.level);
       }
 
-      this._checkCoinsAndPowerups();
+      this._checkCoinsAndPowerups(dt);
       this._checkEnemyCollisions();
       this._checkCheckpointAndGoal();
       this._updateCamera(dt);
@@ -1540,19 +1872,49 @@
   };
 
   NaiwaGame.prototype._syncTouchCooldownUi = function () {
-    if (!this.dom.touchSlamBtn || !this.player) return;
-    var cd = this.player.getSlamCooldown ? this.player.getSlamCooldown() : 0;
-    if (cd > 0) {
-      this.dom.touchSlamBtn.style.opacity = '0.58';
-      if (this.dom.touchSlamSub) {
-        this.dom.touchSlamSub.textContent = cd.toFixed(1) + 's';
+    if (!this.player) return;
+
+    var syncBtn = function (btn, subEl, cd, maxCd, defaultLabel, fillColor) {
+      if (!btn) return;
+      if (cd > 0) {
+        var progress = maxCd > 0 ? Math.max(0, Math.min(1, 1 - cd / maxCd)) : 0;
+        var pct = Math.round(progress * 100);
+        btn.style.opacity = '0.58';
+        btn.style.backgroundImage =
+          'conic-gradient(' + fillColor + ' ' + pct + '%, rgba(15, 23, 42, 0.56) ' + pct + '% 100%)';
+        if (subEl) {
+          subEl.textContent = cd.toFixed(1) + 's';
+        }
+      } else {
+        btn.style.opacity = '';
+        btn.style.backgroundImage = '';
+        if (subEl && subEl.textContent !== defaultLabel) {
+          subEl.textContent = defaultLabel;
+        }
       }
-    } else {
-      this.dom.touchSlamBtn.style.opacity = '';
-      if (this.dom.touchSlamSub && this.dom.touchSlamSub.textContent !== '千斤坠') {
-        this.dom.touchSlamSub.textContent = '千斤坠';
-      }
-    }
+    };
+
+    var slamCd = this.player.getSlamCooldown ? this.player.getSlamCooldown() : 0;
+    var slamMax = this.player.getSlamCooldownMax ? this.player.getSlamCooldownMax() : 2.2;
+    syncBtn(
+      this.dom.touchSlamBtn,
+      this.dom.touchSlamSub,
+      slamCd,
+      slamMax,
+      '千斤坠',
+      'rgba(255, 140, 43, 0.55)'
+    );
+
+    var dashCd = this.player.getDashCooldown ? this.player.getDashCooldown() : 0;
+    var dashMax = this.player.getDashCooldownMax ? this.player.getDashCooldownMax() : 2.0;
+    syncBtn(
+      this.dom.touchDashBtn,
+      this.dom.touchDashSub,
+      dashCd,
+      dashMax,
+      '斜冲撞',
+      'rgba(136, 201, 153, 0.55)'
+    );
   };
 
   NaiwaGame.prototype._loop = function (now) {

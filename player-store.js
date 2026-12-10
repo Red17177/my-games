@@ -161,7 +161,7 @@
     },
     {
       id: 'naigua-run',
-      title: '奶蛙快跑（Naigua Run!）',
+      title: '奔跑吧，奶蛙！（Naigua Run!）',
       boardTitle: '最远奔跑距离榜 · TOP 10',
       metricLabel: '最远距离',
       unit: 'm',

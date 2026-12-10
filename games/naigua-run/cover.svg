@@ -16,6 +16,11 @@
       <stop offset="50%" stop-color="#e9d5ff"/>
       <stop offset="100%" stop-color="#fbcfe8"/>
     </linearGradient>
+    <linearGradient id="coverTitleGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbe0"/>
+      <stop offset="45%" stop-color="#ffe156"/>
+      <stop offset="100%" stop-color="#f28c18"/>
+    </linearGradient>
   </defs>
 
   <!-- 甜品晴空与奶酪远山 -->
@@ -114,5 +119,11 @@
     <polygon points="-10,-52 -13,-63 -4,-57 0,-66 4,-57 13,-63 10,-52" fill="#ff8c2b" stroke="#6e4725" stroke-width="1.8"/>
     <rect x="-24" y="-90" width="56" height="20" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
     <text x="4" y="-76" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="11" font-weight="900" fill="#B45309">哈哈哈!</text>
+  </g>
+
+  <!-- 封面大字标题：奔跑吧，奶蛙！ -->
+  <g transform="translate(20, 48) rotate(-2)">
+    <text x="2" y="3" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, system-ui, sans-serif" font-size="28" font-weight="900" letter-spacing="1" fill="#7a3605" stroke="#7a3605" stroke-width="7" stroke-linejoin="round" paint-order="stroke fill" opacity="0.48">奔跑吧，奶蛙！</text>
+    <text x="0" y="0" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, system-ui, sans-serif" font-size="28" font-weight="900" letter-spacing="1" fill="url(#coverTitleGrad)" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke fill">奔跑吧，奶蛙！</text>
   </g>
 </svg>

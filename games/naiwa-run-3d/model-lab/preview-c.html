@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>奶蛙 3D 母版检视厅 · 候选人 C (preview-c)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 38%, #f3f6fa 0%, #e4e9f0 58%, #d5dde7 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #243042;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    /* Top Floating Toolbar */
+    .toolbar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(31, 45, 68, 0.10), 0 2px 6px rgba(31, 45, 68, 0.05);
+      max-width: calc(100vw - 24px);
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(36, 48, 66, 0.10);
+      background: rgba(248, 250, 252, 0.9);
+      color: #2c3a4f;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(36, 48, 66, 0.08);
+    }
+    .btn.active {
+      background: linear-gradient(135deg, #f8cf3e 0%, #f09e28 100%);
+      color: #241904;
+      border-color: rgba(217, 130, 18, 0.45);
+      box-shadow: 0 4px 14px rgba(240, 158, 40, 0.35);
+    }
+    .btn.frenzy.active {
+      background: linear-gradient(135deg, #ff7a18 0%, #ff3d2e 100%);
+      color: #ffffff;
+      border-color: rgba(220, 48, 32, 0.45);
+      box-shadow: 0 4px 16px rgba(255, 92, 34, 0.40);
+    }
+    .btn.skeleton-toggle.active {
+      background: linear-gradient(135deg, #2b8a6e 0%, #1f6f58 100%);
+      color: #ffffff;
+      border-color: rgba(31, 111, 88, 0.45);
+      box-shadow: 0 4px 14px rgba(43, 138, 110, 0.32);
+    }
+    .divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(36, 48, 66, 0.12);
+      margin: 0 2px;
+    }
+
+    /* Bottom Telemetry & Controls Hint */
+    .hud-footer {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 7px 16px;
+      background: rgba(255, 255, 255, 0.74);
+      backdrop-filter: blur(8px);
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      font-size: 12px;
+      color: #4f5f76;
+      box-shadow: 0 4px 16px rgba(31, 45, 68, 0.06);
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: #243042;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f5b82e;
+      box-shadow: 0 0 8px rgba(245, 184, 46, 0.8);
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: #3a4a60;
+    }
+
+    /* Projected Anchor Labels Layer */
+    #anchor-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: none;
+    }
+    .anchor-tag {
+      position: absolute;
+      transform: translate(-50%, -135%);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(20, 32, 46, 0.82);
+      color: #aefce0;
+      border: 1px solid rgba(110, 231, 183, 0.45);
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar" id="toolbar">
+    <button class="btn active" data-anim="idle">待机</button>
+    <button class="btn" data-anim="run_belly">捂肚跑</button>
+    <button class="btn frenzy" data-anim="run_frenzy">暴走大笑跑(含橙焰)</button>
+    <button class="btn" data-anim="jump">跳跃</button>
+    <button class="btn" data-anim="slide">滑铲</button>
+    <div class="divider"></div>
+    <button class="btn skeleton-toggle" id="btn-skeleton">显示挂点骨架</button>
+  </div>
+
+  <div id="canvas-container"></div>
+  <div id="anchor-labels"></div>
+
+  <div class="hud-footer">
+    <span class="badge"><span class="dot"></span>候选人 C · 哑光软泥母版</span>
+    <span>拖拽 360° 旋转 · 滚轮缩放</span>
+    <span class="mono" id="telemetry">H=1.95 | S=(1.00, 1.00, 1.00)</span>
+  </div>
+
+  <script src="../vendor/three.min.js"></script>
+  <script id="naiwa-model-candidate-c">
+    /**
+     * Naiwa Run 3D — Base Character Model Rig (Candidate C)
+     * Pure Three.js procedural sculpted pear-shaped matte-clay Naiwa ("奶蛙")
+     * Global export: window.NaiwaModelCandidateC = { createBaseNaiwa, updateNaiwaAnimation }
+     * Compatible with Three.js r128+ non-module <script> environment.
+     */
+    (function (global) {
+      'use strict';
+
+      var TWO_PI = Math.PI * 2;
+
+      function clamp(v, min, max) {
+        return v < min ? min : (v > max ? max : v);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        var t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function createCanvas(w, h) {
+        if (typeof document !== 'undefined' && document.createElement) {
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          return canvas;
+        }
+        return null;
+      }
+
+      /**
+       * Generates the main body diffuse texture:
+       * - Top crown & shoulders: bright creamy butter-yellow (#FCE35A -> #F7D043)
+       * - Lower belly & bottom: warm golden-apricot orange-yellow (#EA9626 -> #E3861F)
+       * - Front center belly (u = 0.50, facing -Z): large soft-edged milky cream oval (#F7F0E3)
+       */
+      function createBodyDiffuseTexture(texturesOut) {
+        var w = 1024;
+        var h = 1024;
+        var canvas = createCanvas(w, h);
+        if (!canvas) return null;
+        var ctx = canvas.getContext('2d');
+
+        // 1. Vertical base gradient (v=1 top of canvas y=0 -> v=0 bottom of canvas y=h)
+        var baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+        baseGrad.addColorStop(0.00, '#FCE35A'); // Crown top
+        baseGrad.addColorStop(0.18, '#FAD94D'); // Head / eye level
+        baseGrad.addColorStop(0.36, '#F7D043'); // Neck / shoulders
+        baseGrad.addColorStop(0.62, '#F4C239'); // Mid torso
+        baseGrad.addColorStop(0.78, '#F0AC2F'); // Lower belly transition
+        baseGrad.addColorStop(0.90, '#EA9626'); // Warm apricot-orange underbelly
+        baseGrad.addColorStop(1.00, '#E3861F'); // Bottom base
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 2. Subtle warm under-chin depth modulation
+        var chinShadow = ctx.createRadialGradient(w * 0.50, h * 0.25, 8, w * 0.50, h * 0.25, w * 0.14);
+        chinShadow.addColorStop(0.0, 'rgba(218, 138, 34, 0.22)');
+        chinShadow.addColorStop(1.0, 'rgba(218, 138, 34, 0.0)');
+        ctx.fillStyle = chinShadow;
+        ctx.fillRect(0, 0, w, h);
+
+        // 3. Iconic large milky-cream oval belly patch centered at u = 0.50 (facing -Z)
+        var cx = w * 0.50;
+        var cy = h * 0.665;
+        var rx = w * 0.205;
+        var ry = h * 0.245;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(rx, ry);
+
+        var bellyGrad = ctx.createRadialGradient(0, 0.03, 0.0, 0, 0.0, 1.0);
+        bellyGrad.addColorStop(0.00, 'rgba(247, 240, 227, 1.00)');
+        bellyGrad.addColorStop(0.66, 'rgba(245, 237, 222, 0.99)');
+        bellyGrad.addColorStop(0.82, 'rgba(244, 234, 216, 0.90)');
+        bellyGrad.addColorStop(0.92, 'rgba(243, 229, 204, 0.45)');
+        bellyGrad.addColorStop(1.00, 'rgba(243, 226, 196, 0.00)');
+
+        ctx.fillStyle = bellyGrad;
+        ctx.beginPath();
+        var steps = 64;
+        for (var i = 0; i <= steps; i++) {
+          var a = (i / steps) * TWO_PI;
+          var sx = Math.cos(a);
+          var sy = Math.sin(a);
+          var widthMod = 1.0 + 0.11 * sy - 0.04 * sy * sy;
+          var px = sx * widthMod;
+          var py = sy;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        var bellyUnderShade = ctx.createLinearGradient(0, -1, 0, 1);
+        bellyUnderShade.addColorStop(0.0, 'rgba(255, 252, 245, 0.16)');
+        bellyUnderShade.addColorStop(0.65, 'rgba(245, 235, 215, 0.0)');
+        bellyUnderShade.addColorStop(1.0, 'rgba(225, 185, 130, 0.22)');
+        ctx.fillStyle = bellyUnderShade;
+        ctx.fill();
+        ctx.restore();
+
+        // 4. Subtle matte-clay micro-speckle variation
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        for (var s = 0; s < 1400; s++) {
+          var nx = (Math.sin(s * 12.9898) * 43758.5453) % 1;
+          var ny = (Math.sin(s * 78.233) * 43758.5453) % 1;
+          nx = Math.abs(nx) * w;
+          ny = Math.abs(ny) * h;
+          ctx.fillRect(nx, ny, 2, 2);
+        }
+
+        var tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        texturesOut.push(tex);
+        return tex;
+      }
+
+      /**
+       * Generates a smooth vertical gradient texture for limbs (yellow -> warm orange -> deep olive-brown)
+       */
+      function createLimbGradientTexture(topHex, midHex, tipStart, tipHex, darkTipHex, texturesOut) {
+        var w = 128;
+        var h = 512;
+        var canvas = createCanvas(w, h);
+        if (!canvas) return null;
+        var ctx = canvas.getContext('2d');
+
+        var grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0.00, topHex);
+        grad.addColorStop(Math.max(0.05, tipStart - 0.16), midHex);
+        grad.addColorStop(tipStart, '#8C782E');
+        grad.addColorStop(Math.min(0.96, tipStart + 0.14), tipHex);
+        grad.addColorStop(1.00, darkTipHex);
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        var tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.needsUpdate = true;
+        texturesOut.push(tex);
+        return tex;
+      }
+
+      /**
+       * Generates micro-pore matte silicone / blind-box clay bump & roughness map
+       */
+      function createMatteClayMicroTexture(texturesOut) {
+        var size = 256;
+        var canvas = createCanvas(size, size);
+        if (!canvas) return null;
+        var ctx = canvas.getContext('2d');
+        var img = ctx.createImageData(size, size);
+        var data = img.data;
+
+        for (var y = 0; y < size; y++) {
+          for (var x = 0; x < size; x++) {
+            var idx = (y * size + x) * 4;
+            var n1 = Math.sin(x * 0.47 + y * 0.31) * Math.cos(x * 0.23 - y * 0.53);
+            var n2 = Math.sin((x * 1.7 + y * 2.3) * 0.65);
+            var val = Math.floor(198 + n1 * 12 + n2 * 8);
+            val = clamp(val, 175, 222);
+            data[idx] = val;
+            data[idx + 1] = val;
+            data[idx + 2] = val;
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        var tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(6, 6);
+        tex.needsUpdate = true;
+        texturesOut.push(tex);
+        return tex;
+      }
+
+      /**
+       * Builds the high-segment sculpted pear-shaped body geometry using LatheGeometry + 3D vertex sculpting.
+       * Feet rest at y = 0.0, body spans y = 0.33 .. 1.95, facing -Z.
+       */
+      function buildSculptedBodyGeometry(geometriesOut) {
+        var baseY = 0.33;
+        var topY = 1.95;
+        var height = topY - baseY;
+
+        var profileSamples = [
+          [0.000, 0.000],
+          [0.012, 0.135],
+          [0.032, 0.235],
+          [0.060, 0.315],
+          [0.100, 0.382],
+          [0.150, 0.428],
+          [0.205, 0.452],
+          [0.260, 0.460], // Wide chubby lower hip / belly equator
+          [0.320, 0.454],
+          [0.385, 0.440],
+          [0.450, 0.418],
+          [0.515, 0.390],
+          [0.580, 0.356], // Upper chest / shoulder transition
+          [0.640, 0.318],
+          [0.700, 0.280], // Smooth thick neck slope
+          [0.755, 0.252],
+          [0.805, 0.236], // Jaw / lower head
+          [0.855, 0.224], // Mid head / eye level
+          [0.900, 0.205],
+          [0.940, 0.174],
+          [0.972, 0.126],
+          [0.992, 0.064],
+          [1.000, 0.000]
+        ];
+
+        var numRings = 72;
+        var points = [];
+        for (var i = 0; i <= numRings; i++) {
+          var t = i / numRings;
+          var idx = 0;
+          while (idx < profileSamples.length - 2 && profileSamples[idx + 1][0] < t) {
+            idx++;
+          }
+          var p0 = profileSamples[Math.max(0, idx - 1)];
+          var p1 = profileSamples[idx];
+          var p2 = profileSamples[Math.min(profileSamples.length - 1, idx + 1)];
+          var p3 = profileSamples[Math.min(profileSamples.length - 1, idx + 2)];
+
+          var span = Math.max(1e-5, p2[0] - p1[0]);
+          var lt = clamp((t - p1[0]) / span, 0, 1);
+          var lt2 = lt * lt;
+          var lt3 = lt2 * lt;
+          var r = 0.5 * (
+            (2 * p1[1]) +
+            (-p0[1] + p2[1]) * lt +
+            (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * lt2 +
+            (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * lt3
+          );
+          r = Math.max(0, r);
+          if (i === 0 || i === numRings) r = 0;
+          points.push(new THREE.Vector2(r, baseY + t * height));
+        }
+
+        var geo = new THREE.LatheGeometry(points, 64);
+        var pos = geo.attributes.position;
+
+        for (var v = 0; v < pos.count; v++) {
+          var x = pos.getX(v);
+          var y = pos.getY(v);
+          var z = pos.getZ(v);
+          var rXZ = Math.sqrt(x * x + z * z);
+
+          if (rXZ > 1e-5) {
+            var frontness = -z / rXZ;
+            var frontMask = Math.pow(clamp(frontness, 0, 1), 1.35);
+            var backMask = Math.pow(clamp(-frontness, 0, 1), 1.4);
+            var sideMask = Math.abs(x / rXZ);
+
+            // 1. Signature forward-protruding round potbelly (peaks around y = 0.80)
+            var bellyDy = (y - 0.80) / 0.29;
+            var bellyBell = Math.exp(-bellyDy * bellyDy);
+            var lowerFullness = smoothstep(0.35, 0.62, y) * (1.0 - smoothstep(1.12, 1.45, y));
+            var bellyPush = (0.145 * bellyBell + 0.025 * lowerFullness) * frontMask;
+            z -= bellyPush;
+            x += (x >= 0 ? 1 : -1) * 0.032 * bellyBell * sideMask;
+
+            // 2. Upright-yet-soft back contour & cute lower buttocks curve
+            var upperBackDy = (y - 1.18) / 0.32;
+            var upperBackFlatten = 0.032 * Math.exp(-upperBackDy * upperBackDy) * backMask;
+            var buttDy = (y - 0.62) / 0.22;
+            var buttRound = 0.028 * Math.exp(-buttDy * buttDy) * backMask;
+            z -= upperBackFlatten;
+            z += buttRound;
+
+            // 3. Cute protruding upper lip / snout shelf & tucked chin crease
+            var snoutDy = (y - 1.635) / 0.055;
+            var snoutPush = 0.042 * Math.exp(-snoutDy * snoutDy) * Math.pow(clamp(frontness, 0, 1), 1.8);
+            var chinDy = (y - 1.565) / 0.048;
+            var chinTuck = 0.020 * Math.exp(-chinDy * chinDy) * Math.pow(clamp(frontness, 0, 1), 1.6);
+            z -= (snoutPush - chinTuck);
+
+            // 4. Subtle orbital eye-ridge mounds so green eye rings nestle naturally into the head
+            var eyeYDy = (y - 1.755) / 0.075;
+            var eyeOrbitMask = Math.exp(-eyeYDy * eyeYDy) * smoothstep(0.25, 0.85, frontness) * smoothstep(0.35, 0.85, sideMask);
+            x += (x >= 0 ? 1 : -1) * 0.022 * eyeOrbitMask;
+            z -= 0.018 * eyeOrbitMask;
+
+            // 5. Gentle hip flare where thighs emerge (y ~ 0.52)
+            var hipDy = (y - 0.52) / 0.14;
+            var hipFlare = 0.024 * Math.exp(-hipDy * hipDy) * sideMask;
+            x += (x >= 0 ? 1 : -1) * hipFlare;
+          }
+
+          pos.setXYZ(v, x, y, z);
+        }
+
+        geo.computeVertexNormals();
+        geometriesOut.push(geo);
+        return geo;
+      }
+
+      /**
+       * Builds a smooth organic limb segment along -Y from y=0 to y=-length with rounded hemispherical caps.
+       */
+      function buildOrganicLimbSegment(rTop, rBottom, length, geometriesOut) {
+        var pts = [];
+        var capTopSteps = 6;
+        var bodySteps = 14;
+        var capBotSteps = 6;
+
+        for (var i = 0; i <= capTopSteps; i++) {
+          var a = (i / capTopSteps) * (Math.PI * 0.5);
+          var r = Math.sin(a) * rTop;
+          var y = Math.cos(a) * rTop * 0.65;
+          pts.push(new THREE.Vector2(r, y));
+        }
+
+        for (var j = 1; j <= bodySteps; j++) {
+          var t = j / bodySteps;
+          var bulge = Math.sin(t * Math.PI) * 0.008;
+          var r = lerp(rTop, rBottom, t) + bulge;
+          var y = -t * length;
+          pts.push(new THREE.Vector2(r, y));
+        }
+
+        for (var k = 1; k <= capBotSteps; k++) {
+          var b = (k / capBotSteps) * (Math.PI * 0.5);
+          var r2 = Math.cos(b) * rBottom;
+          var y2 = -length - Math.sin(b) * rBottom * 0.65;
+          pts.push(new THREE.Vector2(Math.max(0, r2), y2));
+        }
+
+        var geo = new THREE.LatheGeometry(pts, 28);
+        geo.computeVertexNormals();
+        geometriesOut.push(geo);
+        return geo;
+      }
+
+      /**
+       * Builds a chubby frog hand with palm + 4 short curved fingers in deep olive-brown.
+       */
+      function buildFrogHand(sideSign, handMat, geometriesOut) {
+        var handGroup = new THREE.Group();
+
+        var palmGeo = new THREE.SphereGeometry(0.078, 22, 18);
+        palmGeo.scale(0.82, 1.05, 0.96);
+        geometriesOut.push(palmGeo);
+        var palm = new THREE.Mesh(palmGeo, handMat);
+        palm.position.set(0, -0.042, 0);
+        palm.castShadow = true;
+        palm.receiveShadow = true;
+        handGroup.add(palm);
+
+        var fingerSpecs = [
+          { x: -sideSign * 0.025, y: -0.055, z: -0.055, rx: -0.35, rz: -sideSign * 0.35, len: 0.048, rad: 0.017 },
+          { x: -sideSign * 0.012, y: -0.095, z: -0.032, rx: -0.18, rz: -sideSign * 0.22, len: 0.058, rad: 0.017 },
+          { x: 0.0,              y: -0.102, z:  0.002, rx:  0.02, rz: -sideSign * 0.25, len: 0.062, rad: 0.018 },
+          { x:  sideSign * 0.010, y: -0.094, z:  0.034, rx:  0.20, rz: -sideSign * 0.22, len: 0.054, rad: 0.016 }
+        ];
+
+        for (var i = 0; i < fingerSpecs.length; i++) {
+          var f = fingerSpecs[i];
+          var fGeo = buildOrganicLimbSegment(f.rad, f.rad * 0.72, f.len, geometriesOut);
+          var fMesh = new THREE.Mesh(fGeo, handMat);
+          fMesh.position.set(f.x, f.y, f.z);
+          fMesh.rotation.set(f.rx, 0, f.rz);
+          fMesh.castShadow = true;
+          handGroup.add(fMesh);
+        }
+
+        return handGroup;
+      }
+
+      /**
+       * Builds the flat-soled, 3-toed webbed duck-frog foot resting cleanly on local y = 0.
+       */
+      function buildWebbedFrogFoot(sideSign, footMat, geometriesOut) {
+        var footGroup = new THREE.Group();
+
+        var heelGeo = new THREE.SphereGeometry(0.088, 24, 18);
+        var pos = heelGeo.attributes.position;
+        for (var i = 0; i < pos.count; i++) {
+          var px = pos.getX(i) * 0.92;
+          var py = pos.getY(i) * 0.52 + 0.036;
+          var pz = pos.getZ(i) * 1.15 - 0.015;
+          if (py < 0.004) py = 0.002;
+          pos.setXYZ(i, px, py, pz);
+        }
+        heelGeo.computeVertexNormals();
+        geometriesOut.push(heelGeo);
+        var heelMesh = new THREE.Mesh(heelGeo, footMat);
+        heelMesh.castShadow = true;
+        heelMesh.receiveShadow = true;
+        footGroup.add(heelMesh);
+
+        var toeSpecs = [
+          { angleY:  sideSign * 0.40, length: 0.165, rBase: 0.024, rTip: 0.013, offsetX: -sideSign * 0.022 },
+          { angleY:  0.02 * sideSign, length: 0.195, rBase: 0.026, rTip: 0.014, offsetX:  0.0 },
+          { angleY: -sideSign * 0.38, length: 0.172, rBase: 0.024, rTip: 0.013, offsetX:  sideSign * 0.024 }
+        ];
+
+        for (var t = 0; t < toeSpecs.length; t++) {
+          var ts = toeSpecs[t];
+          var toeGeo = buildOrganicLimbSegment(ts.rBase, ts.rTip, ts.length, geometriesOut);
+          toeGeo.rotateX(Math.PI * 0.5);
+          var tPos = toeGeo.attributes.position;
+          for (var k = 0; k < tPos.count; k++) {
+            var tx = tPos.getX(k);
+            var ty = tPos.getY(k) * 0.58 + 0.014;
+            var tz = tPos.getZ(k);
+            if (ty < 0.002) ty = 0.002;
+            tPos.setXYZ(k, tx, ty, tz);
+          }
+          toeGeo.computeVertexNormals();
+
+          var toeMesh = new THREE.Mesh(toeGeo, footMat);
+          toeMesh.position.set(ts.offsetX, 0, -0.045);
+          toeMesh.rotation.y = ts.angleY;
+          toeMesh.castShadow = true;
+          toeMesh.receiveShadow = true;
+          footGroup.add(toeMesh);
+        }
+
+        var webShape = new THREE.Shape();
+        webShape.moveTo(-0.045, 0.03);
+        webShape.lineTo(-0.095, 0.175);
+        webShape.quadraticCurveTo(-0.045, 0.162, 0.0, 0.195);
+        webShape.quadraticCurveTo(0.045, 0.162, 0.095, 0.175);
+        webShape.lineTo(0.045, 0.03);
+        webShape.closePath();
+
+        var webGeo = new THREE.ExtrudeGeometry(webShape, {
+          depth: 0.009,
+          bevelEnabled: true,
+          bevelSegments: 2,
+          steps: 1,
+          bevelSize: 0.003,
+          bevelThickness: 0.002
+        });
+        webGeo.rotateX(-Math.PI * 0.5);
+        webGeo.computeVertexNormals();
+        geometriesOut.push(webGeo);
+
+        var webMesh = new THREE.Mesh(webGeo, footMat);
+        webMesh.position.set(0, 0.004, -0.02);
+        webMesh.castShadow = true;
+        webMesh.receiveShadow = true;
+        footGroup.add(webMesh);
+
+        return footGroup;
+      }
+
+      /**
+       * Builds one glossy green-rimmed frog eye with bright white catchlight & animated eyelid.
+       */
+      function buildFrogEye(sideSign, materials, geometriesOut) {
+        var eyeGroup = new THREE.Group();
+
+        var rimGeo = new THREE.TorusGeometry(0.056, 0.022, 18, 32);
+        rimGeo.scale(0.94, 1.08, 0.85);
+        geometriesOut.push(rimGeo);
+        var rimMesh = new THREE.Mesh(rimGeo, materials.eyeGreen);
+        rimMesh.castShadow = true;
+        eyeGroup.add(rimMesh);
+
+        var irisDiscGeo = new THREE.CircleGeometry(0.055, 28);
+        geometriesOut.push(irisDiscGeo);
+        var irisDisc = new THREE.Mesh(irisDiscGeo, materials.eyeGreen);
+        irisDisc.position.z = 0.003;
+        eyeGroup.add(irisDisc);
+
+        var pupilGeo = new THREE.SphereGeometry(0.043, 24, 18);
+        pupilGeo.scale(0.92, 1.06, 0.55);
+        geometriesOut.push(pupilGeo);
+        var pupilMesh = new THREE.Mesh(pupilGeo, materials.eyePupil);
+        pupilMesh.position.set(-sideSign * 0.003, 0.0, 0.008);
+        eyeGroup.add(pupilMesh);
+
+        var catchMainGeo = new THREE.SphereGeometry(0.0115, 12, 10);
+        catchMainGeo.scale(1.0, 1.0, 0.45);
+        geometriesOut.push(catchMainGeo);
+        var catchMain = new THREE.Mesh(catchMainGeo, materials.eyeHighlight);
+        catchMain.position.set(-0.014, 0.016, 0.030);
+        eyeGroup.add(catchMain);
+
+        var catchSubGeo = new THREE.SphereGeometry(0.0055, 10, 8);
+        catchSubGeo.scale(1.0, 1.0, 0.45);
+        geometriesOut.push(catchSubGeo);
+        var catchSub = new THREE.Mesh(catchSubGeo, materials.eyeHighlight);
+        catchSub.position.set(0.012, -0.013, 0.029);
+        eyeGroup.add(catchSub);
+
+        var lidPivot = new THREE.Group();
+        lidPivot.position.set(0, 0.002, 0.016);
+        var lidGeo = new THREE.SphereGeometry(0.068, 22, 14, 0, TWO_PI, 0, Math.PI * 0.55);
+        lidGeo.scale(0.96, 1.06, 0.52);
+        geometriesOut.push(lidGeo);
+        var lidMesh = new THREE.Mesh(lidGeo, materials.eyelidSkin);
+        lidMesh.rotation.x = Math.PI * 0.5;
+        lidPivot.add(lidMesh);
+        lidPivot.scale.set(1, 0.001, 1);
+        lidPivot.visible = false;
+        eyeGroup.add(lidPivot);
+
+        return {
+          group: eyeGroup,
+          lidPivot: lidPivot,
+          pupil: pupilMesh
+        };
+      }
+
+      /**
+       * Builds dual-mode mouth assembly:
+       * - normalGroup: cheeky deadpan-smile curve + subtle lower lip shadow
+       * - frenzyGroup: wide-open roaring laugh mouth (dark crimson cavity + white teeth + pink tongue)
+       */
+      function buildMouthSystem(materials, geometriesOut) {
+        var mouthRoot = new THREE.Group();
+
+        var normalGroup = new THREE.Group();
+        var smileCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.066,  0.008,  0.024),
+          new THREE.Vector3(-0.034, -0.004,  0.005),
+          new THREE.Vector3( 0.000, -0.007,  0.000),
+          new THREE.Vector3( 0.034, -0.004,  0.005),
+          new THREE.Vector3( 0.066,  0.008,  0.024)
+        ]);
+        var smileGeo = new THREE.TubeGeometry(smileCurve, 24, 0.0046, 8, false);
+        geometriesOut.push(smileGeo);
+        var smileMesh = new THREE.Mesh(smileGeo, materials.mouthLine);
+        normalGroup.add(smileMesh);
+
+        var chinCreaseCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.032, -0.022, 0.016),
+          new THREE.Vector3( 0.000, -0.026, 0.009),
+          new THREE.Vector3( 0.032, -0.022, 0.016)
+        ]);
+        var chinCreaseGeo = new THREE.TubeGeometry(chinCreaseCurve, 16, 0.0028, 6, false);
+        geometriesOut.push(chinCreaseGeo);
+        var chinCrease = new THREE.Mesh(chinCreaseGeo, materials.chinCrease);
+        normalGroup.add(chinCrease);
+        mouthRoot.add(normalGroup);
+
+        var frenzyGroup = new THREE.Group();
+        frenzyGroup.visible = false;
+
+        var outerRimGeo = new THREE.TorusGeometry(0.072, 0.015, 16, 32);
+        outerRimGeo.scale(1.18, 0.96, 0.85);
+        geometriesOut.push(outerRimGeo);
+        var outerRim = new THREE.Mesh(outerRimGeo, materials.frenzyLip);
+        outerRim.position.set(0, -0.012, 0.010);
+        frenzyGroup.add(outerRim);
+
+        var cavityGeo = new THREE.SphereGeometry(0.072, 24, 18);
+        cavityGeo.scale(1.14, 0.92, 0.55);
+        geometriesOut.push(cavityGeo);
+        var cavityMesh = new THREE.Mesh(cavityGeo, materials.mouthCavity);
+        cavityMesh.position.set(0, -0.012, 0.018);
+        frenzyGroup.add(cavityMesh);
+
+        var upperTeethGeo = new THREE.TorusGeometry(0.056, 0.011, 12, 24, Math.PI * 0.82);
+        upperTeethGeo.scale(1.15, 0.72, 0.75);
+        geometriesOut.push(upperTeethGeo);
+        var upperTeeth = new THREE.Mesh(upperTeethGeo, materials.teethWhite);
+        upperTeeth.position.set(0, 0.006, 0.003);
+        upperTeeth.rotation.z = Math.PI * 0.09;
+        frenzyGroup.add(upperTeeth);
+
+        var lowerTeethGeo = new THREE.TorusGeometry(0.054, 0.010, 12, 24, Math.PI * 0.80);
+        lowerTeethGeo.scale(1.12, 0.68, 0.75);
+        geometriesOut.push(lowerTeethGeo);
+        var lowerTeeth = new THREE.Mesh(lowerTeethGeo, materials.teethWhite);
+        lowerTeeth.position.set(0, -0.032, 0.005);
+        lowerTeeth.rotation.z = Math.PI + Math.PI * 0.10;
+        frenzyGroup.add(lowerTeeth);
+
+        var tongueGeo = new THREE.SphereGeometry(0.044, 20, 14);
+        tongueGeo.scale(1.05, 0.58, 0.72);
+        geometriesOut.push(tongueGeo);
+        var tongueMesh = new THREE.Mesh(tongueGeo, materials.tonguePink);
+        tongueMesh.position.set(0, -0.036, 0.004);
+        tongueMesh.rotation.x = 0.25;
+        frenzyGroup.add(tongueMesh);
+
+        mouthRoot.add(frenzyGroup);
+
+        return {
+          root: mouthRoot,
+          normalGroup: normalGroup,
+          frenzyGroup: frenzyGroup,
+          tongue: tongueMesh
+        };
+      }
+
+      /**
+       * Builds the blazing orange-yellow ground friction flame ribbon trail for run_frenzy.
+       */
+      function buildFrenzyFlameSystem(materials, geometriesOut) {
+        var group = new THREE.Group();
+        group.visible = false;
+
+        var ribbons = [];
+        var laneOffsets = [-0.20, 0.20];
+
+        for (var side = 0; side < 2; side++) {
+          var xOff = laneOffsets[side];
+          var layers = [
+            { width: 0.24, length: 2.35, y: 0.010, mat: materials.flameOuter, phaseOff: side * 1.7 },
+            { width: 0.13, length: 1.75, y: 0.015, mat: materials.flameInner, phaseOff: side * 1.7 + 0.6 }
+          ];
+
+          for (var l = 0; l < layers.length; l++) {
+            var cfg = layers[l];
+            var segsZ = 28;
+            var geo = new THREE.PlaneGeometry(cfg.width, cfg.length, 2, segsZ);
+            geo.rotateX(-Math.PI * 0.5);
+            geo.translate(0, 0, cfg.length * 0.5 - 0.15);
+
+            var pos = geo.attributes.position;
+            var baseX = new Float32Array(pos.count);
+            var baseZ = new Float32Array(pos.count);
+            for (var i = 0; i < pos.count; i++) {
+              var vz = pos.getZ(i);
+              var frac = clamp((vz + 0.15) / cfg.length, 0, 1);
+              var taper = Math.sin(Math.min(1, frac * 4.5) * Math.PI * 0.5) * Math.pow(1.0 - frac, 0.85);
+              var vx = pos.getX(i) * taper;
+              pos.setX(i, vx);
+              baseX[i] = vx;
+              baseZ[i] = vz;
+            }
+            geo.computeVertexNormals();
+            geometriesOut.push(geo);
+
+            var mesh = new THREE.Mesh(geo, cfg.mat);
+            mesh.position.set(xOff, cfg.y, 0);
+            mesh.renderOrder = 4;
+            group.add(mesh);
+
+            ribbons.push({
+              mesh: mesh,
+              geo: geo,
+              baseX: baseX,
+              baseZ: baseZ,
+              length: cfg.length,
+              phaseOff: cfg.phaseOff
+            });
+          }
+        }
+
+        var sparkCount = 24;
+        var sparkGeo = new THREE.SphereGeometry(0.022, 8, 6);
+        geometriesOut.push(sparkGeo);
+        var sparks = [];
+        for (var s = 0; s < sparkCount; s++) {
+          var spMesh = new THREE.Mesh(sparkGeo, s % 2 === 0 ? materials.flameInner : materials.flameOuter);
+          spMesh.visible = false;
+          spMesh.position.set(0, 0.05, 0);
+          group.add(spMesh);
+          sparks.push({
+            mesh: spMesh,
+            lane: s % 2 === 0 ? -0.20 : 0.20,
+            seed: (s / sparkCount) * TWO_PI,
+            speed: 0.8 + (s % 5) * 0.22
+          });
+        }
+
+        return {
+          group: group,
+          ribbons: ribbons,
+          sparks: sparks,
+          intensity: 0
+        };
+      }
+
+      /**
+       * Creates the complete Base Naiwa character rig.
+       */
+      function createBaseNaiwa(options) {
+        var opts = options || {};
+        var geometries = [];
+        var materials = [];
+        var textures = [];
+
+        var bodyDiffuseTex = createBodyDiffuseTexture(textures);
+        var armGradTex = createLimbGradientTexture('#F7D246', '#F4BE37', 0.62, '#4A4125', '#362F1A', textures);
+        var legGradTex = createLimbGradientTexture('#F2B834', '#EB9A27', 0.56, '#4D4428', '#38311B', textures);
+        var clayMicroTex = createMatteClayMicroTexture(textures);
+
+        var bodyMat = new THREE.MeshStandardMaterial({
+          map: bodyDiffuseTex,
+          bumpMap: clayMicroTex,
+          bumpScale: 0.0032,
+          roughnessMap: clayMicroTex,
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        materials.push(bodyMat);
+
+        var armMat = new THREE.MeshStandardMaterial({
+          map: armGradTex,
+          bumpMap: clayMicroTex,
+          bumpScale: 0.0028,
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        materials.push(armMat);
+
+        var handMat = new THREE.MeshStandardMaterial({
+          color: 0x3D351E,
+          bumpMap: clayMicroTex,
+          bumpScale: 0.0028,
+          roughness: 0.76,
+          metalness: 0.02
+        });
+        materials.push(handMat);
+
+        var legMat = new THREE.MeshStandardMaterial({
+          map: legGradTex,
+          bumpMap: clayMicroTex,
+          bumpScale: 0.0028,
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        materials.push(legMat);
+
+        var footMat = new THREE.MeshStandardMaterial({
+          color: 0x453C22,
+          bumpMap: clayMicroTex,
+          bumpScale: 0.0030,
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        materials.push(footMat);
+
+        var eyeGreenMat = new THREE.MeshStandardMaterial({
+          color: 0x62B152,
+          roughness: 0.58,
+          metalness: 0.02
+        });
+        materials.push(eyeGreenMat);
+
+        var eyePupilMat = THREE.MeshPhysicalMaterial
+          ? new THREE.MeshPhysicalMaterial({
+              color: 0x090C10,
+              roughness: 0.06,
+              metalness: 0.04,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.04
+            })
+          : new THREE.MeshStandardMaterial({
+              color: 0x090C10,
+              roughness: 0.08,
+              metalness: 0.05
+            });
+        materials.push(eyePupilMat);
+
+        var eyeHighlightMat = new THREE.MeshBasicMaterial({
+          color: 0xFFFFFF
+        });
+        materials.push(eyeHighlightMat);
+
+        var eyelidMat = new THREE.MeshStandardMaterial({
+          color: 0xFAD94D,
+          roughness: 0.78,
+          metalness: 0.02
+        });
+        materials.push(eyelidMat);
+
+        var mouthLineMat = new THREE.MeshStandardMaterial({
+          color: 0x4A3E1D,
+          roughness: 0.72,
+          metalness: 0.0
+        });
+        materials.push(mouthLineMat);
+
+        var chinCreaseMat = new THREE.MeshStandardMaterial({
+          color: 0xC99828,
+          roughness: 0.80,
+          metalness: 0.0
+        });
+        materials.push(chinCreaseMat);
+
+        var frenzyLipMat = new THREE.MeshStandardMaterial({
+          color: 0xE69532,
+          roughness: 0.65,
+          metalness: 0.0
+        });
+        materials.push(frenzyLipMat);
+
+        var mouthCavityMat = new THREE.MeshStandardMaterial({
+          color: 0x73101C,
+          roughness: 0.28,
+          metalness: 0.0
+        });
+        materials.push(mouthCavityMat);
+
+        var teethWhiteMat = new THREE.MeshStandardMaterial({
+          color: 0xFFFDF7,
+          roughness: 0.24,
+          metalness: 0.0
+        });
+        materials.push(teethWhiteMat);
+
+        var tonguePinkMat = new THREE.MeshStandardMaterial({
+          color: 0xF36880,
+          roughness: 0.32,
+          metalness: 0.0
+        });
+        materials.push(tonguePinkMat);
+
+        var flameOuterMat = new THREE.MeshBasicMaterial({
+          color: 0xFF6A00,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        materials.push(flameOuterMat);
+
+        var flameInnerMat = new THREE.MeshBasicMaterial({
+          color: 0xFFE14D,
+          transparent: true,
+          opacity: 0.90,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        materials.push(flameInnerMat);
+
+        var matBundle = {
+          eyeGreen: eyeGreenMat,
+          eyePupil: eyePupilMat,
+          eyeHighlight: eyeHighlightMat,
+          eyelidSkin: eyelidMat,
+          mouthLine: mouthLineMat,
+          chinCrease: chinCreaseMat,
+          frenzyLip: frenzyLipMat,
+          mouthCavity: mouthCavityMat,
+          teethWhite: teethWhiteMat,
+          tonguePink: tonguePinkMat,
+          flameOuter: flameOuterMat,
+          flameInner: flameInnerMat
+        };
+
+        var root = new THREE.Group();
+        root.name = 'NaiwaRoot';
+
+        var rigGroup = new THREE.Group();
+        rigGroup.name = 'NaiwaRigMotion';
+        root.add(rigGroup);
+
+        var squashPivotY = 0.36;
+        var squashGroup = new THREE.Group();
+        squashGroup.name = 'NaiwaSquashGroup';
+        squashGroup.position.set(0, squashPivotY, 0);
+        rigGroup.add(squashGroup);
+
+        var bodyContainer = new THREE.Group();
+        bodyContainer.position.set(0, -squashPivotY, 0);
+        squashGroup.add(bodyContainer);
+
+        var bodyGeo = buildSculptedBodyGeometry(geometries);
+        var bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+        bodyMesh.name = 'NaiwaBody';
+        bodyMesh.castShadow = true;
+        bodyMesh.receiveShadow = true;
+        bodyContainer.add(bodyMesh);
+
+        // 14 Bone/Socket Anchors
+        var anchors = {
+          head: new THREE.Group(),
+          face: new THREE.Group(),
+          neck: new THREE.Group(),
+          torso: new THREE.Group(),
+          belly: new THREE.Group(),
+          back: new THREE.Group(),
+          armL: new THREE.Group(),
+          armR: new THREE.Group(),
+          handL: new THREE.Group(),
+          handR: new THREE.Group(),
+          legL: new THREE.Group(),
+          legR: new THREE.Group(),
+          footL: new THREE.Group(),
+          footR: new THREE.Group()
+        };
+
+        anchors.torso.name = 'anchor_torso';
+        anchors.torso.position.set(0, 0.94, 0);
+        bodyContainer.add(anchors.torso);
+
+        anchors.belly.name = 'anchor_belly';
+        anchors.belly.position.set(0, 0.82, -0.575);
+        bodyContainer.add(anchors.belly);
+
+        anchors.back.name = 'anchor_back';
+        anchors.back.position.set(0, 1.02, 0.425);
+        bodyContainer.add(anchors.back);
+
+        anchors.neck.name = 'anchor_neck';
+        anchors.neck.position.set(0, 1.48, -0.02);
+        bodyContainer.add(anchors.neck);
+
+        anchors.head.name = 'anchor_head';
+        anchors.head.position.set(0, 1.84, -0.03);
+        bodyContainer.add(anchors.head);
+
+        anchors.face.name = 'anchor_face';
+        anchors.face.position.set(0, -0.11, -0.215);
+        anchors.head.add(anchors.face);
+
+        var eyeL = buildFrogEye(-1, matBundle, geometries);
+        eyeL.group.position.set(-0.158, 1.755, -0.172);
+        eyeL.group.rotation.set(-0.06, 0.38, 0.04);
+        bodyContainer.add(eyeL.group);
+
+        var eyeR = buildFrogEye(1, matBundle, geometries);
+        eyeR.group.position.set(0.158, 1.755, -0.172);
+        eyeR.group.rotation.set(-0.06, -0.38, -0.04);
+        bodyContainer.add(eyeR.group);
+
+        var mouth = buildMouthSystem(matBundle, geometries);
+        mouth.root.position.set(0, 1.628, -0.244);
+        mouth.root.rotation.x = 0.08;
+        bodyContainer.add(mouth.root);
+
+        function createArmAssembly(sideSign, armAnchor, handAnchor) {
+          var shoulder = new THREE.Group();
+          shoulder.name = sideSign < 0 ? 'ShoulderL' : 'ShoulderR';
+          shoulder.position.set(sideSign * 0.355, 1.32, -0.015);
+          shoulder.rotation.set(-0.06, 0, sideSign * 0.20);
+          bodyContainer.add(shoulder);
+
+          armAnchor.name = sideSign < 0 ? 'anchor_armL' : 'anchor_armR';
+          armAnchor.position.set(0, 0, 0);
+          shoulder.add(armAnchor);
+
+          var upperLen = 0.235;
+          var upperGeo = buildOrganicLimbSegment(0.112, 0.092, upperLen, geometries);
+          var upperMesh = new THREE.Mesh(upperGeo, armMat);
+          upperMesh.castShadow = true;
+          upperMesh.receiveShadow = true;
+          shoulder.add(upperMesh);
+
+          var elbow = new THREE.Group();
+          elbow.name = sideSign < 0 ? 'ElbowL' : 'ElbowR';
+          elbow.position.set(0, -upperLen, 0);
+          elbow.rotation.set(-0.16, 0, -sideSign * 0.14);
+          shoulder.add(elbow);
+
+          var foreLen = 0.215;
+          var foreGeo = buildOrganicLimbSegment(0.092, 0.076, foreLen, geometries);
+          var foreMesh = new THREE.Mesh(foreGeo, armMat);
+          foreMesh.castShadow = true;
+          foreMesh.receiveShadow = true;
+          elbow.add(foreMesh);
+
+          var wrist = new THREE.Group();
+          wrist.name = sideSign < 0 ? 'WristL' : 'WristR';
+          wrist.position.set(0, -foreLen, 0);
+          elbow.add(wrist);
+
+          var handMesh = buildFrogHand(sideSign, handMat, geometries);
+          wrist.add(handMesh);
+
+          handAnchor.name = sideSign < 0 ? 'anchor_handL' : 'anchor_handR';
+          handAnchor.position.set(0, -0.055, -0.015);
+          wrist.add(handAnchor);
+
+          return {
+            shoulder: shoulder,
+            elbow: elbow,
+            wrist: wrist,
+            upperMesh: upperMesh,
+            foreMesh: foreMesh,
+            handMesh: handMesh
+          };
+        }
+
+        var armRigL = createArmAssembly(-1, anchors.armL, anchors.handL);
+        var armRigR = createArmAssembly(1, anchors.armR, anchors.handR);
+
+        function createLegAssembly(sideSign, legAnchor, footAnchor) {
+          var hip = new THREE.Group();
+          hip.name = sideSign < 0 ? 'HipL' : 'HipR';
+          hip.position.set(sideSign * 0.205, 0.455, 0.01);
+          rigGroup.add(hip);
+
+          legAnchor.name = sideSign < 0 ? 'anchor_legL' : 'anchor_legR';
+          legAnchor.position.set(0, 0, 0);
+          hip.add(legAnchor);
+
+          var thighLen = 0.20;
+          var thighGeo = buildOrganicLimbSegment(0.118, 0.088, thighLen, geometries);
+          var thighMesh = new THREE.Mesh(thighGeo, legMat);
+          thighMesh.castShadow = true;
+          thighMesh.receiveShadow = true;
+          hip.add(thighMesh);
+
+          var knee = new THREE.Group();
+          knee.name = sideSign < 0 ? 'KneeL' : 'KneeR';
+          knee.position.set(0, -thighLen, 0);
+          hip.add(knee);
+
+          var calfLen = 0.19;
+          var calfGeo = buildOrganicLimbSegment(0.086, 0.064, calfLen, geometries);
+          var calfMesh = new THREE.Mesh(calfGeo, legMat);
+          calfMesh.castShadow = true;
+          calfMesh.receiveShadow = true;
+          knee.add(calfMesh);
+
+          var ankle = new THREE.Group();
+          ankle.name = sideSign < 0 ? 'AnkleL' : 'AnkleR';
+          ankle.position.set(0, -calfLen, 0);
+          ankle.rotation.y = -sideSign * 0.14;
+          knee.add(ankle);
+
+          var footMesh = buildWebbedFrogFoot(sideSign, footMat, geometries);
+          footMesh.position.set(0, -0.065, -0.01);
+          ankle.add(footMesh);
+
+          footAnchor.name = sideSign < 0 ? 'anchor_footL' : 'anchor_footR';
+          footAnchor.position.set(0, -0.045, -0.03);
+          ankle.add(footAnchor);
+
+          return {
+            hip: hip,
+            knee: knee,
+            ankle: ankle,
+            thighMesh: thighMesh,
+            calfMesh: calfMesh,
+            footMesh: footMesh
+          };
+        }
+
+        var legRigL = createLegAssembly(-1, anchors.legL, anchors.footL);
+        var legRigR = createLegAssembly(1, anchors.legR, anchors.footR);
+
+        var frenzyFlames = buildFrenzyFlameSystem(matBundle, geometries);
+        root.add(frenzyFlames.group);
+
+        var state = {
+          time: 0,
+          phase: 0,
+          prevSin: 0,
+          lastAnim: 'idle',
+          expression: 'normal',
+          scaleY: 1.0,
+          scaleVel: 0.0,
+          targetScaleY: 1.0,
+          stiffness: 210.0,
+          damping: 14.5,
+          blinkTimer: 2.2,
+          blinkProgress: -1
+        };
+
+        function setExpression(mode) {
+          var normalized = (mode === 'frenzy' || mode === 'laugh' || mode === 'open') ? 'frenzy' : 'normal';
+          state.expression = normalized;
+          mouth.normalGroup.visible = (normalized === 'normal');
+          mouth.frenzyGroup.visible = (normalized === 'frenzy');
+        }
+
+        if (opts.expression) {
+          setExpression(opts.expression);
+        }
+
+        var meshes = {
+          body: bodyMesh,
+          eyeL: eyeL.group,
+          eyeR: eyeR.group,
+          mouth: mouth.root,
+          upperArmL: armRigL.upperMesh,
+          foreArmL: armRigL.foreMesh,
+          handL: armRigL.handMesh,
+          upperArmR: armRigR.upperMesh,
+          foreArmR: armRigR.foreMesh,
+          handR: armRigR.handMesh,
+          thighL: legRigL.thighMesh,
+          calfL: legRigL.calfMesh,
+          footL: legRigL.footMesh,
+          thighR: legRigR.thighMesh,
+          calfR: legRigR.calfMesh,
+          footR: legRigR.footMesh,
+          frenzyFlames: frenzyFlames.group
+        };
+
+        var internalParts = {
+          rigGroup: rigGroup,
+          squashGroup: squashGroup,
+          squashPivotY: squashPivotY,
+          eyeL: eyeL,
+          eyeR: eyeR,
+          mouth: mouth,
+          armL: armRigL,
+          armR: armRigR,
+          legL: legRigL,
+          legR: legRigR,
+          frenzyFlames: frenzyFlames
+        };
+
+        function dispose() {
+          for (var i = 0; i < geometries.length; i++) {
+            if (geometries[i] && geometries[i].dispose) geometries[i].dispose();
+          }
+          for (var j = 0; j < materials.length; j++) {
+            if (materials[j] && materials[j].dispose) materials[j].dispose();
+          }
+          for (var k = 0; k < textures.length; k++) {
+            if (textures[k] && textures[k].dispose) textures[k].dispose();
+          }
+          geometries.length = 0;
+          materials.length = 0;
+          textures.length = 0;
+        }
+
+        return {
+          root: root,
+          bodyMesh: bodyMesh,
+          meshes: meshes,
+          anchors: anchors,
+          state: state,
+          setExpression: setExpression,
+          dispose: dispose,
+          _parts: internalParts
+        };
+      }
+
+      function stepSquashSpring(rig, dt) {
+        var s = rig.state;
+        var parts = rig._parts;
+        var subSteps = 2;
+        var subDt = dt / subSteps;
+
+        for (var i = 0; i < subSteps; i++) {
+          var force = s.stiffness * (s.targetScaleY - s.scaleY) - s.damping * s.scaleVel;
+          s.scaleVel += force * subDt;
+          s.scaleY += s.scaleVel * subDt;
+          s.scaleY = clamp(s.scaleY, 0.62, 1.38);
+        }
+
+        var sy = s.scaleY;
+        var sxz = 1.0 / Math.sqrt(sy);
+        parts.squashGroup.scale.set(sxz, sy, sxz);
+      }
+
+      function updateBlinking(rig, dt, anim) {
+        var s = rig.state;
+        var parts = rig._parts;
+
+        if (s.blinkProgress >= 0) {
+          s.blinkProgress += dt * 7.5;
+          if (s.blinkProgress >= 1.0) {
+            s.blinkProgress = -1;
+            parts.eyeL.lidPivot.visible = false;
+            parts.eyeR.lidPivot.visible = false;
+            parts.eyeL.lidPivot.scale.y = 0.001;
+            parts.eyeR.lidPivot.scale.y = 0.001;
+          } else {
+            var lidClose = Math.sin(s.blinkProgress * Math.PI);
+            parts.eyeL.lidPivot.visible = true;
+            parts.eyeR.lidPivot.visible = true;
+            parts.eyeL.lidPivot.scale.y = Math.max(0.001, lidClose);
+            parts.eyeR.lidPivot.scale.y = Math.max(0.001, lidClose);
+          }
+        } else {
+          s.blinkTimer -= dt;
+          if (s.blinkTimer <= 0) {
+            s.blinkProgress = 0;
+            s.blinkTimer = (anim === 'run_frenzy') ? (3.2 + Math.random() * 2.5) : (2.4 + Math.random() * 2.2);
+          }
+        }
+      }
+
+      function updateFrenzyFlames(rig, dt, active) {
+        var flames = rig._parts.frenzyFlames;
+        var targetInt = active ? 1.0 : 0.0;
+        flames.intensity = lerp(flames.intensity, targetInt, clamp(dt * 12, 0, 1));
+
+        if (flames.intensity < 0.01) {
+          flames.group.visible = false;
+          return;
+        }
+
+        flames.group.visible = true;
+        var t = rig.state.time;
+        var inten = flames.intensity;
+
+        for (var r = 0; r < flames.ribbons.length; r++) {
+          var rb = flames.ribbons[r];
+          rb.mesh.scale.set(0.75 + 0.25 * inten, 1.0, inten);
+          var pos = rb.geo.attributes.position;
+          for (var i = 0; i < pos.count; i++) {
+            var bz = rb.baseZ[i];
+            var frac = clamp((bz + 0.15) / rb.length, 0, 1);
+            var flicker = Math.sin(t * 28.0 - frac * 11.0 + rb.phaseOff) * 0.038 * frac;
+            var lift = Math.abs(Math.sin(t * 22.0 - frac * 9.0 + rb.phaseOff)) * 0.045 * frac;
+            pos.setX(i, rb.baseX[i] * (1.0 + 0.22 * Math.sin(t * 34.0 - frac * 8.0)) + flicker);
+            pos.setY(i, lift);
+          }
+          pos.needsUpdate = true;
+        }
+
+        for (var s = 0; s < flames.sparks.length; s++) {
+          var sp = flames.sparks[s];
+          var cycle = (t * sp.speed + sp.seed) % 1.0;
+          var zPos = -0.10 + cycle * 2.15 * inten;
+          var yPos = 0.02 + Math.sin(cycle * Math.PI) * (0.14 + (s % 3) * 0.06) * inten;
+          var xWobble = Math.sin(t * 16.0 + sp.seed * 3.0) * 0.08 * cycle;
+          var sc = (1.0 - cycle) * inten * (0.8 + 0.4 * Math.sin(t * 30 + s));
+          sp.mesh.visible = inten > 0.05;
+          sp.mesh.position.set(sp.lane + xWobble, yPos, zPos);
+          sp.mesh.scale.setScalar(Math.max(0.001, sc));
+        }
+      }
+
+      function updateNaiwaAnimation(rig, animName, dt, speedFactor) {
+        if (!rig || !rig._parts || !rig.state) return;
+
+        var safeDt = clamp((typeof dt === 'number' && isFinite(dt)) ? dt : 0.016, 0.0001, 0.08);
+        var speed = (typeof speedFactor === 'number' && isFinite(speedFactor)) ? Math.max(0.1, speedFactor) : 1.0;
+
+        var anim = animName || 'idle';
+        if (anim === 'run') anim = 'run_belly';
+        else if (anim === 'frenzy') anim = 'run_frenzy';
+        else if (anim === 'crouch' || anim === 'roll') anim = 'slide';
+
+        var s = rig.state;
+        var p = rig._parts;
+        var animChanged = (s.lastAnim !== anim);
+
+        if (animChanged) {
+          s.lastAnim = anim;
+          if (anim === 'jump') {
+            s.phase = 0;
+            s.scaleVel += 4.4;
+          } else if (anim === 'slide') {
+            s.scaleVel -= 3.2;
+          } else if (anim === 'run_belly' || anim === 'run_frenzy') {
+            s.scaleVel -= 2.4;
+          }
+          rig.setExpression(anim === 'run_frenzy' ? 'frenzy' : 'normal');
+        }
+
+        s.time += safeDt;
+        var t = s.time;
+        var blend = clamp(safeDt * 14.0, 0, 1);
+
+        var rigPosY = 0;
+        var rigRotX = 0;
+        var rigRotY = 0;
+        var rigRotZ = 0;
+
+        var shRotL = [0, 0, -0.20];
+        var shRotR = [0, 0,  0.20];
+        var elRotL = [-0.14, 0,  0.14];
+        var elRotR = [-0.14, 0, -0.14];
+        var wrRotL = [0, 0, 0];
+        var wrRotR = [0, 0, 0];
+
+        var hipRotL = [0, 0, 0];
+        var hipRotR = [0, 0, 0];
+        var kneeRotL = [0, 0, 0];
+        var kneeRotR = [0, 0, 0];
+        var ankleRotL = [0, 0.14, 0];
+        var ankleRotR = [0, -0.14, 0];
+
+        if (anim === 'idle') {
+          s.stiffness = 160.0;
+          s.damping = 14.0;
+          s.targetScaleY = 1.0 + 0.026 * Math.sin(t * 2.5);
+
+          rigPosY = 0.004 * Math.sin(t * 2.5);
+          rigRotX = -0.02 + 0.015 * Math.sin(t * 2.5 - 0.6);
+          rigRotY = 0.055 * Math.sin(t * 1.05);
+          rigRotZ = 0.032 * Math.sin(t * 1.45);
+
+          var armBreath = 0.04 * Math.sin(t * 2.5 - 0.4);
+          shRotL = [-0.05 + armBreath, 0, -0.21 - armBreath * 0.6];
+          shRotR = [-0.05 + armBreath, 0,  0.21 + armBreath * 0.6];
+          elRotL = [-0.16 - armBreath * 0.5, 0,  0.14];
+          elRotR = [-0.16 - armBreath * 0.5, 0, -0.14];
+
+        } else if (anim === 'run_belly') {
+          s.stiffness = 230.0;
+          s.damping = 14.5;
+
+          var freq = 11.5 * speed;
+          s.phase += safeDt * freq;
+          var ph = s.phase;
+          var sinP = Math.sin(ph);
+          var cosP = Math.cos(ph);
+
+          if ((s.prevSin < 0 && sinP >= 0) || (s.prevSin > 0 && sinP <= 0)) {
+            s.scaleVel -= 3.5 * clamp(speed, 0.7, 1.5);
+          }
+          s.prevSin = sinP;
+
+          var bounce = Math.abs(sinP);
+          s.targetScaleY = 0.94 + 0.11 * bounce;
+
+          rigPosY = 0.075 * bounce;
+          rigRotX = -0.15 - 0.035 * cosP;
+          rigRotY = 0.11 * sinP;
+          rigRotZ = 0.085 * sinP;
+
+          // "捂肚子跑": Elbows tucked, both olive-brown hands cupped over the front round white belly
+          var bellyJiggle = 0.07 * bounce;
+          shRotL = [-0.56 - bellyJiggle, -0.28, -0.24];
+          shRotR = [-0.56 - bellyJiggle,  0.28,  0.24];
+          elRotL = [-1.28 - 0.08 * sinP,  0.52, -0.12];
+          elRotR = [-1.28 + 0.08 * sinP, -0.52,  0.12];
+          wrRotL = [0.15,  0.25, -0.15];
+          wrRotR = [0.15, -0.25,  0.15];
+
+          var strideL = sinP;
+          var strideR = -sinP;
+          var liftL = Math.max(0, -cosP);
+          var liftR = Math.max(0, cosP);
+
+          hipRotL = [-0.74 * strideL - 0.12 * liftL, 0, -0.05];
+          hipRotR = [-0.74 * strideR - 0.12 * liftR, 0,  0.05];
+          kneeRotL = [0.12 + 1.05 * liftL, 0, 0];
+          kneeRotR = [0.12 + 1.05 * liftR, 0, 0];
+          ankleRotL = [0.22 * strideL - 0.35 * liftL, 0.14, 0];
+          ankleRotR = [0.22 * strideR - 0.35 * liftR, -0.14, 0];
+
+        } else if (anim === 'run_frenzy') {
+          s.stiffness = 260.0;
+          s.damping = 14.0;
+
+          var fFreq = 14.5 * speed;
+          s.phase += safeDt * fFreq;
+          var fPh = s.phase;
+          var fSin = Math.sin(fPh);
+          var fCos = Math.cos(fPh);
+
+          if ((s.prevSin < 0 && fSin >= 0) || (s.prevSin > 0 && fSin <= 0)) {
+            s.scaleVel -= 5.0 * clamp(speed, 0.7, 1.5);
+          }
+          s.prevSin = fSin;
+
+          var fBounce = Math.abs(fSin);
+          s.targetScaleY = 0.90 + 0.17 * fBounce;
+
+          rigPosY = 0.145 * fBounce;
+          rigRotX = -0.25 - 0.05 * Math.cos(fPh * 2.0);
+          rigRotY = 0.22 * fSin;
+          rigRotZ = 0.12 * fSin;
+
+          // Wide-open arms sweeping cross-chest
+          var swingL = fSin;
+          var swingR = -fSin;
+          var forwardSweepL = Math.max(0, swingL);
+          var backOpenL = Math.max(0, -swingL);
+          var forwardSweepR = Math.max(0, swingR);
+          var backOpenR = Math.max(0, -swingR);
+
+          shRotL = [
+            -1.05 * forwardSweepL + 0.85 * backOpenL,
+            -0.45 * forwardSweepL + 0.35 * backOpenL,
+             0.52 * forwardSweepL - 0.95 * backOpenL
+          ];
+          shRotR = [
+            -1.05 * forwardSweepR + 0.85 * backOpenR,
+             0.45 * forwardSweepR - 0.35 * backOpenR,
+            -0.52 * forwardSweepR + 0.95 * backOpenR
+          ];
+
+          elRotL = [-1.35 * forwardSweepL - 0.35 * backOpenL,  0.48 * forwardSweepL, 0.10];
+          elRotR = [-1.35 * forwardSweepR - 0.35 * backOpenR, -0.48 * forwardSweepR, -0.10];
+
+          var fLiftL = Math.max(0, -fCos);
+          var fLiftR = Math.max(0, fCos);
+
+          hipRotL = [-1.02 * swingL - 0.22 * fLiftL, 0, -0.07];
+          hipRotR = [-1.02 * swingR - 0.22 * fLiftR, 0,  0.07];
+          kneeRotL = [0.15 + 1.42 * fLiftL, 0, 0];
+          kneeRotR = [0.15 + 1.42 * fLiftR, 0, 0];
+          ankleRotL = [0.35 * swingL - 0.45 * fLiftL, 0.16, 0];
+          ankleRotR = [0.35 * swingR - 0.45 * fLiftR, -0.16, 0];
+
+          p.mouth.tongue.position.y = -0.036 + 0.008 * Math.sin(t * 28.0);
+
+        } else if (anim === 'jump') {
+          s.stiffness = 190.0;
+          s.damping = 13.5;
+
+          var jumpCycle = (t * 0.85) % 1.0;
+          var arc = Math.sin(jumpCycle * Math.PI);
+          var rising = jumpCycle < 0.35;
+
+          if (rising) {
+            s.targetScaleY = 1.18 - 0.24 * (jumpCycle / 0.35);
+          } else if (jumpCycle < 0.82) {
+            s.targetScaleY = 0.90;
+          } else {
+            s.targetScaleY = 0.82;
+          }
+
+          rigPosY = 0.62 * Math.pow(arc, 0.82);
+          rigRotX = rising ? 0.12 : (-0.14 * smoothstep(0.35, 0.95, jumpCycle));
+          rigRotY = 0;
+          rigRotZ = 0.03 * Math.sin(jumpCycle * TWO_PI);
+
+          var tuck = Math.sin(jumpCycle * Math.PI);
+          shRotL = [-0.45 - 0.35 * tuck, -0.25, -0.58 + 0.28 * tuck];
+          shRotR = [-0.45 - 0.35 * tuck,  0.25,  0.58 - 0.28 * tuck];
+          elRotL = [-0.75 - 0.45 * tuck,  0.35,  0.12];
+          elRotR = [-0.75 - 0.45 * tuck, -0.35, -0.12];
+
+          hipRotL = [-0.62 * tuck, 0, -0.10 * tuck];
+          hipRotR = [-0.62 * tuck, 0,  0.10 * tuck];
+          kneeRotL = [1.18 * tuck, 0, 0];
+          kneeRotR = [1.18 * tuck, 0, 0];
+          ankleRotL = [0.35 * tuck, 0.18, 0];
+          ankleRotR = [0.35 * tuck, -0.18, 0];
+
+        } else if (anim === 'slide') {
+          s.stiffness = 220.0;
+          s.damping = 16.0;
+
+          s.targetScaleY = 0.72;
+
+          var microSlide = Math.sin(t * 16.0) * 0.012;
+          rigPosY = -0.16 + microSlide;
+          rigRotX = -0.88 + 0.02 * Math.cos(t * 12.0);
+          rigRotY = 0.04 * Math.sin(t * 6.0);
+          rigRotZ = 0.05 * Math.sin(t * 8.0);
+
+          shRotL = [-0.85, -0.38, -0.12];
+          shRotR = [-0.85,  0.38,  0.12];
+          elRotL = [-1.42,  0.55, -0.10];
+          elRotR = [-1.42, -0.55,  0.10];
+
+          hipRotL = [-0.48, 0, -0.12];
+          hipRotR = [-0.36, 0,  0.12];
+          kneeRotL = [1.35, 0, 0];
+          kneeRotR = [1.25, 0, 0];
+          ankleRotL = [0.42, 0.16, 0];
+          ankleRotR = [0.42, -0.16, 0];
+        }
+
+        p.rigGroup.position.y = lerp(p.rigGroup.position.y, rigPosY, blend);
+        p.rigGroup.rotation.x = lerp(p.rigGroup.rotation.x, rigRotX, blend);
+        p.rigGroup.rotation.y = lerp(p.rigGroup.rotation.y, rigRotY, blend);
+        p.rigGroup.rotation.z = lerp(p.rigGroup.rotation.z, rigRotZ, blend);
+
+        p.armL.shoulder.rotation.x = lerp(p.armL.shoulder.rotation.x, shRotL[0], blend);
+        p.armL.shoulder.rotation.y = lerp(p.armL.shoulder.rotation.y, shRotL[1], blend);
+        p.armL.shoulder.rotation.z = lerp(p.armL.shoulder.rotation.z, shRotL[2], blend);
+        p.armR.shoulder.rotation.x = lerp(p.armR.shoulder.rotation.x, shRotR[0], blend);
+        p.armR.shoulder.rotation.y = lerp(p.armR.shoulder.rotation.y, shRotR[1], blend);
+        p.armR.shoulder.rotation.z = lerp(p.armR.shoulder.rotation.z, shRotR[2], blend);
+
+        p.armL.elbow.rotation.x = lerp(p.armL.elbow.rotation.x, elRotL[0], blend);
+        p.armL.elbow.rotation.y = lerp(p.armL.elbow.rotation.y, elRotL[1], blend);
+        p.armL.elbow.rotation.z = lerp(p.armL.elbow.rotation.z, elRotL[2], blend);
+        p.armR.elbow.rotation.x = lerp(p.armR.elbow.rotation.x, elRotR[0], blend);
+        p.armR.elbow.rotation.y = lerp(p.armR.elbow.rotation.y, elRotR[1], blend);
+        p.armR.elbow.rotation.z = lerp(p.armR.elbow.rotation.z, elRotR[2], blend);
+
+        p.armL.wrist.rotation.set(
+          lerp(p.armL.wrist.rotation.x, wrRotL[0], blend),
+          lerp(p.armL.wrist.rotation.y, wrRotL[1], blend),
+          lerp(p.armL.wrist.rotation.z, wrRotL[2], blend)
+        );
+        p.armR.wrist.rotation.set(
+          lerp(p.armR.wrist.rotation.x, wrRotR[0], blend),
+          lerp(p.armR.wrist.rotation.y, wrRotR[1], blend),
+          lerp(p.armR.wrist.rotation.z, wrRotR[2], blend)
+        );
+
+        p.legL.hip.rotation.set(
+          lerp(p.legL.hip.rotation.x, hipRotL[0], blend),
+          lerp(p.legL.hip.rotation.y, hipRotL[1], blend),
+          lerp(p.legL.hip.rotation.z, hipRotL[2], blend)
+        );
+        p.legR.hip.rotation.set(
+          lerp(p.legR.hip.rotation.x, hipRotR[0], blend),
+          lerp(p.legR.hip.rotation.y, hipRotR[1], blend),
+          lerp(p.legR.hip.rotation.z, hipRotR[2], blend)
+        );
+
+        p.legL.knee.rotation.x = lerp(p.legL.knee.rotation.x, kneeRotL[0], blend);
+        p.legR.knee.rotation.x = lerp(p.legR.knee.rotation.x, kneeRotR[0], blend);
+
+        p.legL.ankle.rotation.set(
+          lerp(p.legL.ankle.rotation.x, ankleRotL[0], blend),
+          lerp(p.legL.ankle.rotation.y, ankleRotL[1], blend),
+          lerp(p.legL.ankle.rotation.z, ankleRotL[2], blend)
+        );
+        p.legR.ankle.rotation.set(
+          lerp(p.legR.ankle.rotation.x, ankleRotR[0], blend),
+          lerp(p.legR.ankle.rotation.y, ankleRotR[1], blend),
+          lerp(p.legR.ankle.rotation.z, ankleRotR[2], blend)
+        );
+
+        stepSquashSpring(rig, safeDt);
+        updateBlinking(rig, safeDt, anim);
+        updateFrenzyFlames(rig, safeDt, anim === 'run_frenzy');
+      }
+
+      var api = {
+        createBaseNaiwa: createBaseNaiwa,
+        updateNaiwaAnimation: updateNaiwaAnimation
+      };
+      global.NaiwaModelCandidateC = api;
+      if (!global.NaiwaModelCandidateA) {
+        global.NaiwaModelCandidateA = api;
+      }
+    })(typeof window !== 'undefined' ? window : globalThis);
+  </script>
+
+  <script id="naiwa-showroom-candidate-c">
+    (function () {
+      'use strict';
+
+      var container = document.getElementById('canvas-container');
+      var telemetryEl = document.getElementById('telemetry');
+      var anchorLabelsEl = document.getElementById('anchor-labels');
+      var btnSkeleton = document.getElementById('btn-skeleton');
+
+      // 1. Renderer Setup
+      var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04;
+      container.appendChild(renderer.domElement);
+
+      // 2. Scene & Soft Snow-Grey Studio Backdrop
+      var scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xe3e8ef, 0.032);
+
+      var camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 60);
+
+      // 3. Soft Three-Point Studio Lighting
+      var hemiLight = new THREE.HemisphereLight(0xf6f9ff, 0xcad3e0, 0.72);
+      hemiLight.position.set(0, 8, 0);
+      scene.add(hemiLight);
+
+      var keyLight = new THREE.DirectionalLight(0xfffaf0, 0.92);
+      keyLight.position.set(-2.6, 4.8, -3.4);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 16;
+      var d = 2.4;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      var fillLight = new THREE.DirectionalLight(0xdcebff, 0.42);
+      fillLight.position.set(3.4, 2.4, -2.2);
+      scene.add(fillLight);
+
+      var rimLight = new THREE.DirectionalLight(0xffe7b8, 0.58);
+      rimLight.position.set(1.2, 3.6, 3.8);
+      scene.add(rimLight);
+
+      // 4. Light-Grey Frosted Snow Pedestal ("浅灰雪地圆台")
+      function createSnowPedestal() {
+        var pedGroup = new THREE.Group();
+
+        var texCanvas = document.createElement('canvas');
+        texCanvas.width = 512;
+        texCanvas.height = 512;
+        var ctx = texCanvas.getContext('2d');
+        var grad = ctx.createRadialGradient(256, 256, 20, 256, 256, 256);
+        grad.addColorStop(0.0, '#f3f6fa');
+        grad.addColorStop(0.75, '#e5eaf1');
+        grad.addColorStop(1.0, '#d6dde7');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 512);
+
+        ctx.strokeStyle = 'rgba(160, 174, 192, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(256, 256, 210, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(130, 146, 168, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(256, 26);
+        ctx.lineTo(244, 44);
+        ctx.lineTo(268, 44);
+        ctx.closePath();
+        ctx.fill();
+
+        for (var i = 0; i < 2400; i++) {
+          var sx = (Math.abs(Math.sin(i * 19.31) * 43758.54) % 1) * 512;
+          var sy = (Math.abs(Math.cos(i * 47.17) * 29183.12) % 1) * 512;
+          ctx.fillStyle = (i % 2 === 0) ? 'rgba(255,255,255,0.45)' : 'rgba(185,196,212,0.22)';
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+
+        var snowTex = new THREE.CanvasTexture(texCanvas);
+        snowTex.encoding = THREE.sRGBEncoding;
+
+        var topGeo = new THREE.CylinderGeometry(1.58, 1.62, 0.14, 64);
+        var topMat = new THREE.MeshStandardMaterial({
+          map: snowTex,
+          roughness: 0.86,
+          metalness: 0.02
+        });
+        var topMesh = new THREE.Mesh(topGeo, topMat);
+        topMesh.position.y = -0.07;
+        topMesh.receiveShadow = true;
+        pedGroup.add(topMesh);
+
+        var baseGeo = new THREE.CylinderGeometry(1.66, 1.74, 0.16, 64);
+        var baseMat = new THREE.MeshStandardMaterial({
+          color: 0xcbd3df,
+          roughness: 0.82,
+          metalness: 0.04
+        });
+        var baseMesh = new THREE.Mesh(baseGeo, baseMat);
+        baseMesh.position.y = -0.22;
+        baseMesh.receiveShadow = true;
+        pedGroup.add(baseMesh);
+
+        var shCanvas = document.createElement('canvas');
+        shCanvas.width = 256;
+        shCanvas.height = 256;
+        var sCtx = shCanvas.getContext('2d');
+        var sGrad = sCtx.createRadialGradient(128, 128, 12, 128, 128, 122);
+        sGrad.addColorStop(0.0, 'rgba(42, 54, 74, 0.28)');
+        sGrad.addColorStop(0.55, 'rgba(42, 54, 74, 0.11)');
+        sGrad.addColorStop(1.0, 'rgba(42, 54, 74, 0.0)');
+        sCtx.fillStyle = sGrad;
+        sCtx.fillRect(0, 0, 256, 256);
+
+        var shTex = new THREE.CanvasTexture(shCanvas);
+        var shPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.45, 1.45),
+          new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false })
+        );
+        shPlane.rotation.x = -Math.PI * 0.5;
+        shPlane.position.y = 0.002;
+        pedGroup.add(shPlane);
+
+        return pedGroup;
+      }
+
+      scene.add(createSnowPedestal());
+
+      // 5. Instantiate Candidate C Base Naiwa Rig
+      var naiwa = window.NaiwaModelCandidateC.createBaseNaiwa();
+      scene.add(naiwa.root);
+
+      var initBox = new THREE.Box3().setFromObject(naiwa.root);
+      var measuredHeight = (initBox.max.y - initBox.min.y).toFixed(2);
+
+      // 6. Anchor Skeleton Visualizer Overlay (all 14 anchors)
+      var anchorNames = [
+        'head', 'face', 'neck', 'torso', 'belly', 'back',
+        'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'
+      ];
+      var anchorVisuals = [];
+      var showSkeleton = false;
+
+      var socketGeo = new THREE.SphereGeometry(0.026, 12, 10);
+      var socketMat = new THREE.MeshBasicMaterial({
+        color: 0x10b981,
+        depthTest: false,
+        transparent: true,
+        opacity: 0.92
+      });
+
+      for (var i = 0; i < anchorNames.length; i++) {
+        var name = anchorNames[i];
+        var anchorGroup = naiwa.anchors[name];
+        if (!anchorGroup) continue;
+
+        var helperWrap = new THREE.Group();
+        helperWrap.visible = false;
+
+        var dotMesh = new THREE.Mesh(socketGeo, socketMat);
+        dotMesh.renderOrder = 999;
+        helperWrap.add(dotMesh);
+
+        var axes = new THREE.AxesHelper(0.11);
+        axes.renderOrder = 999;
+        helperWrap.add(axes);
+
+        anchorGroup.add(helperWrap);
+
+        var tag = document.createElement('div');
+        tag.className = 'anchor-tag';
+        tag.textContent = name;
+        anchorLabelsEl.appendChild(tag);
+
+        anchorVisuals.push({
+          name: name,
+          anchor: anchorGroup,
+          helper: helperWrap,
+          tag: tag
+        });
+      }
+
+      btnSkeleton.addEventListener('click', function () {
+        showSkeleton = !showSkeleton;
+        btnSkeleton.classList.toggle('active', showSkeleton);
+        anchorLabelsEl.style.display = showSkeleton ? 'block' : 'none';
+        for (var i = 0; i < anchorVisuals.length; i++) {
+          anchorVisuals[i].helper.visible = showSkeleton;
+        }
+      });
+
+      // 7. Animation Switching Toolbar
+      var currentAnim = 'idle';
+      var animButtons = document.querySelectorAll('.btn[data-anim]');
+      for (var b = 0; b < animButtons.length; b++) {
+        animButtons[b].addEventListener('click', function () {
+          currentAnim = this.getAttribute('data-anim');
+          for (var j = 0; j < animButtons.length; j++) {
+            animButtons[j].classList.toggle('active', animButtons[j] === this);
+          }
+        });
+      }
+
+      // 8. Smooth 360° Orbit + Wheel/Pinch Zoom Controls
+      var orbit = {
+        targetAzimuth: Math.PI - 0.36,
+        azimuth: Math.PI - 0.36,
+        targetPolar: 1.38,
+        polar: 1.38,
+        targetRadius: 4.15,
+        radius: 4.15,
+        targetY: 0.96,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0
+      };
+
+      container.addEventListener('pointerdown', function (e) {
+        orbit.isDragging = true;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        container.setPointerCapture(e.pointerId);
+      });
+
+      container.addEventListener('pointermove', function (e) {
+        if (!orbit.isDragging) return;
+        var dx = e.clientX - orbit.lastX;
+        var dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+
+        orbit.targetAzimuth -= dx * 0.0085;
+        orbit.targetPolar = Math.max(0.22, Math.min(Math.PI * 0.49, orbit.targetPolar - dy * 0.0065));
+      });
+
+      container.addEventListener('pointerup', function (e) {
+        orbit.isDragging = false;
+        if (container.hasPointerCapture && container.hasPointerCapture(e.pointerId)) {
+          container.releasePointerCapture(e.pointerId);
+        }
+      });
+
+      container.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        orbit.targetRadius = Math.max(1.85, Math.min(7.5, orbit.targetRadius + e.deltaY * 0.0028));
+      }, { passive: false });
+
+      container.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 2) {
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          orbit.pinchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      container.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 2) {
+          var dx = e.touches[0].clientX - e.touches[1].clientX;
+          var dy = e.touches[0].clientY - e.touches[1].clientY;
+          var dist = Math.hypot(dx, dy);
+          if (orbit.pinchDist > 0) {
+            var delta = orbit.pinchDist - dist;
+            orbit.targetRadius = Math.max(1.85, Math.min(7.5, orbit.targetRadius + delta * 0.01));
+          }
+          orbit.pinchDist = dist;
+        }
+      }, { passive: true });
+
+      container.addEventListener('dblclick', function () {
+        orbit.targetAzimuth = Math.PI - 0.36;
+        orbit.targetPolar = 1.38;
+        orbit.targetRadius = 4.15;
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // 9. Main Render Loop
+      var lastTime = performance.now();
+      var projVec = new THREE.Vector3();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        var dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+
+        window.NaiwaModelCandidateC.updateNaiwaAnimation(naiwa, currentAnim, dt, 1.0);
+
+        var camLerp = Math.min(1, dt * 12);
+        orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * camLerp;
+        orbit.polar += (orbit.targetPolar - orbit.polar) * camLerp;
+        orbit.radius += (orbit.targetRadius - orbit.radius) * camLerp;
+
+        var sinP = Math.sin(orbit.polar);
+        camera.position.set(
+          orbit.radius * sinP * Math.sin(orbit.azimuth),
+          orbit.targetY + orbit.radius * Math.cos(orbit.polar),
+          orbit.radius * sinP * Math.cos(orbit.azimuth)
+        );
+        camera.lookAt(0, orbit.targetY, 0);
+
+        if (showSkeleton) {
+          var w = window.innerWidth;
+          var h = window.innerHeight;
+          for (var i = 0; i < anchorVisuals.length; i++) {
+            var av = anchorVisuals[i];
+            av.anchor.getWorldPosition(projVec);
+            projVec.project(camera);
+            if (projVec.z > 1) {
+              av.tag.style.display = 'none';
+            } else {
+              av.tag.style.display = 'block';
+              av.tag.style.left = ((projVec.x * 0.5 + 0.5) * w) + 'px';
+              av.tag.style.top = ((-projVec.y * 0.5 + 0.5) * h) + 'px';
+            }
+          }
+        }
+
+        var sy = naiwa.state.scaleY;
+        var sxz = 1 / Math.sqrt(sy);
+        telemetryEl.textContent =
+          'H=' + measuredHeight + ' | S=(' + sxz.toFixed(2) + ', ' + sy.toFixed(2) + ', ' + sxz.toFixed(2) + ')';
+
+        renderer.render(scene, camera);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

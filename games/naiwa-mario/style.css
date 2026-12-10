@@ -516,6 +516,46 @@ body.touch-enabled .controls-hint {
   box-shadow: 0 3px 0 var(--naiwa-brown);
 }
 
+/* 未解锁关卡样式 */
+.level-btn.locked,
+.level-btn[data-locked="true"],
+.level-card.locked,
+.level-card[data-locked="true"] {
+  position: relative;
+  opacity: 0.48;
+  filter: grayscale(0.88);
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #94a3b8;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.level-btn.locked::after,
+.level-btn[data-locked="true"]::after,
+.level-card.locked::after,
+.level-card[data-locked="true"]::after {
+  content: '🔒';
+  font-size: 11px;
+  line-height: 1;
+  margin-left: 2px;
+  opacity: 0.92;
+}
+
+.level-btn.locked:hover,
+.level-btn[data-locked="true"]:hover,
+.level-btn.locked:active,
+.level-btn[data-locked="true"]:active,
+.level-card.locked:hover,
+.level-card[data-locked="true"]:hover,
+.level-card.locked:active,
+.level-card[data-locked="true"]:active {
+  transform: none;
+  border-color: rgba(148, 163, 184, 0.42);
+  background: rgba(148, 163, 184, 0.22);
+  box-shadow: none;
+}
+
 .lv-code {
   font-family: var(--font-mono);
   font-size: 13px;
@@ -806,6 +846,8 @@ body.touch-enabled .controls-hint {
   bottom: 0;
   width: 68px;
   height: 68px;
+  position: relative;
+  overflow: hidden;
   color: #ebfff1;
   background: rgba(136, 201, 153, 0.42);
   border: 2.5px solid rgba(173, 232, 190, 0.8);
@@ -816,6 +858,47 @@ body.touch-enabled .controls-hint {
 
 .t-dash .t-main {
   font-size: 21px;
+  position: relative;
+  z-index: 2;
+}
+
+.t-dash .t-sub {
+  position: relative;
+  z-index: 2;
+}
+
+/* 撞 / 坠 按钮冷却遮罩与倒计时统一样式 */
+.t-dash.is-cooldown,
+.t-dash[data-cooldown="true"],
+.t-slam.is-cooldown,
+.t-slam[data-cooldown="true"] {
+  opacity: 0.58;
+  filter: grayscale(0.45);
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.36),
+    inset 0 0 0 999px rgba(15, 23, 42, 0.42);
+}
+
+.t-dash.is-cooldown .t-sub,
+.t-dash[data-cooldown="true"] .t-sub,
+.t-slam.is-cooldown .t-sub,
+.t-slam[data-cooldown="true"] .t-sub {
+  display: inline-block !important;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  color: #fef08a;
+  opacity: 1;
+}
+
+.t-dash .t-cd-mask,
+.t-slam .t-cd-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(9, 18, 34, 0.56);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .t-dash.active,
@@ -835,6 +918,7 @@ body.touch-enabled .controls-hint {
   bottom: 80px;
   width: 64px;
   height: 64px;
+  overflow: hidden;
   color: #fff6ed;
   background: rgba(255, 140, 43, 0.42);
   border: 2.5px solid rgba(255, 186, 120, 0.8);
@@ -845,6 +929,13 @@ body.touch-enabled .controls-hint {
 
 .t-slam .t-main {
   font-size: 20px;
+  position: relative;
+  z-index: 2;
+}
+
+.t-slam .t-sub {
+  position: relative;
+  z-index: 2;
 }
 
 .t-slam.active,
@@ -1439,13 +1530,27 @@ body.touch-enabled .controls-hint {
 .poster-bottom-dock .stage-grid,
 .poster-bottom-dock .stage-list {
   width: 100%;
+  max-height: min(34dvh, 210px);
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  overflow-y: auto;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y pan-x;
+  overscroll-behavior: contain;
   gap: 7px;
   margin: 0;
   padding: 2px 2px 4px;
-  justify-content: safe center;
+  justify-content: center;
+}
+
+.poster-bottom-dock .level-picker *,
+.poster-bottom-dock .weapon-picker-grid *,
+.poster-bottom-dock .weapon-grid *,
+.poster-bottom-dock .mode-grid *,
+.poster-bottom-dock .stage-grid *,
+.poster-bottom-dock .stage-list * {
+  touch-action: pan-y pan-x;
 }
 
 .poster-bottom-dock .level-picker > *,
@@ -1454,8 +1559,8 @@ body.touch-enabled .controls-hint {
 .poster-bottom-dock .mode-grid > *,
 .poster-bottom-dock .stage-grid > *,
 .poster-bottom-dock .stage-list > * {
-  flex: 0 0 auto;
-  min-width: 104px;
+  flex: 1 1 104px;
+  min-width: 96px;
   padding: 7px 10px;
 }
 
@@ -1495,14 +1600,759 @@ body.touch-enabled .controls-hint {
 @media (max-width: 700px) {
   .poster-top-bar { padding: 6px 10px; }
   .poster-bottom-dock { padding: 8px 10px; gap: 6px; }
+  .poster-bottom-dock .level-picker,
+  .poster-bottom-dock .weapon-picker-grid,
+  .poster-bottom-dock .weapon-grid,
+  .poster-bottom-dock .mode-grid,
+  .poster-bottom-dock .stage-grid,
+  .poster-bottom-dock .stage-list {
+    max-height: min(32dvh, 172px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
   .poster-bottom-dock .level-picker > *,
   .poster-bottom-dock .weapon-picker-grid > *,
   .poster-bottom-dock .weapon-grid > *,
   .poster-bottom-dock .mode-grid > *,
   .poster-bottom-dock .stage-grid > *,
   .poster-bottom-dock .stage-list > * {
-    min-width: 92px;
+    flex: 1 1 calc(33.333% - 7px);
+    min-width: 86px;
     padding: 5px 8px;
     font-size: 11px;
+  }
+}
+
+/* 手机竖屏 / 矮横屏选关滑动兜底，解除父级 overflow / touch-action 锁死 */
+.modal-backdrop.poster-modal {
+  overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+
+.poster-bottom-dock {
+  max-height: 62dvh;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .modal-backdrop.poster-modal {
+    padding: max(4px, env(safe-area-inset-top)) 10px max(6px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  .poster-stage-window {
+    min-height: 10vh;
+  }
+
+  .poster-bottom-dock {
+    max-height: 72dvh;
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .poster-bottom-dock .level-picker {
+    max-height: min(36dvh, 132px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ==================== 第 7 关 Boss 血条与无敌狂笑 HUD ==================== */
+.boss-hud {
+  width: 100%;
+  flex-shrink: 0;
+  padding: 5px 14px 6px;
+  background: linear-gradient(90deg, rgba(30, 14, 42, 0.94) 0%, rgba(56, 18, 48, 0.94) 50%, rgba(30, 14, 42, 0.94) 100%);
+  border-bottom: 2px solid rgba(251, 113, 133, 0.58);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  z-index: 19;
+}
+
+.boss-hud-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.boss-hp-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.boss-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.boss-title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.boss-crown {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.boss-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffe4e6;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-phase-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fff7ed;
+  background: linear-gradient(90deg, #dc2626, #f97316);
+  border: 1px solid #fecaca;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.boss-hp-text {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fda4af;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.boss-hp-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(9, 12, 24, 0.78);
+  border: 1.5px solid rgba(251, 113, 133, 0.55);
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e11d48 0%, #f43f5e 55%, #fb923c 100%);
+  transition: width 0.14s ease-out;
+}
+
+.boss-hud.enraged .boss-hp-fill,
+.boss-hp-fill.enraged {
+  background: linear-gradient(90deg, #991b1b 0%, #ef4444 45%, #facc15 100%);
+}
+
+.invincible-bar {
+  flex: 0 0 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: rgba(120, 53, 15, 0.52);
+  border: 1.5px solid rgba(250, 204, 21, 0.72);
+}
+
+.invincible-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.invincible-label {
+  font-weight: 900;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.invincible-timer {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.invincible-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(9, 12, 24, 0.75);
+  overflow: hidden;
+}
+
+.invincible-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #facc15 0%, #fde047 50%, #4ade80 100%);
+  transition: width 0.1s linear;
+}
+
+/* 移动端竖屏 & 矮横屏 Boss HUD 紧凑适配，避免挤压跳跃视野 */
+@media (max-width: 768px) {
+  .boss-hud {
+    padding: 3px 10px 4px;
+  }
+
+  .boss-hud-inner {
+    gap: 8px;
+  }
+
+  .boss-name {
+    font-size: 11.5px;
+  }
+
+  .boss-phase-tag {
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  .boss-hp-text {
+    font-size: 10.5px;
+  }
+
+  .boss-hp-track {
+    height: 7px;
+  }
+
+  .invincible-bar {
+    flex: 0 0 132px;
+    padding: 3px 6px;
+  }
+
+  .invincible-head {
+    font-size: 10px;
+  }
+
+  .invincible-timer {
+    font-size: 10px;
+  }
+
+  .invincible-track {
+    height: 5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .boss-hud {
+    padding: 2px 10px 3px;
+  }
+
+  .boss-hud-inner {
+    gap: 8px;
+  }
+
+  .boss-hp-block {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .boss-title-row {
+    flex-shrink: 0;
+    gap: 5px;
+  }
+
+  .boss-name {
+    font-size: 11px;
+  }
+
+  .boss-hp-track {
+    flex: 1 1 auto;
+    height: 7px;
+  }
+
+  .invincible-bar {
+    flex: 0 0 148px;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 7px;
+  }
+
+  .invincible-head {
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .invincible-track {
+    flex: 1 1 auto;
+    min-width: 36px;
+    height: 5px;
+  }
+}
+
+/* ==================== 移动端选关滑动修复 + 未解锁关卡样式 ==================== */
+.modal-backdrop.poster-modal {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.poster-bottom-dock {
+  max-height: min(64dvh, 460px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.poster-bottom-dock .level-picker,
+.level-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-height: min(32dvh, 210px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 2px 4px 6px;
+}
+
+.poster-bottom-dock .level-picker > *,
+.level-picker > *,
+.poster-bottom-dock .level-picker *,
+.level-picker * {
+  min-width: 0;
+  touch-action: pan-y;
+}
+
+.poster-bottom-dock .level-picker::-webkit-scrollbar,
+.level-picker::-webkit-scrollbar {
+  width: 6px;
+}
+
+.poster-bottom-dock .level-picker::-webkit-scrollbar-thumb,
+.level-picker::-webkit-scrollbar-thumb {
+  background: rgba(255, 213, 61, 0.42);
+  border-radius: 999px;
+}
+
+/* 未解锁关卡（兼容 .level-btn / .level-card 及 [data-locked="true"]） */
+.level-btn.locked,
+.level-card.locked,
+.level-btn[data-locked="true"],
+.level-card[data-locked="true"],
+.level-btn:disabled,
+.level-card:disabled {
+  position: relative;
+  filter: grayscale(1);
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: rgba(148, 163, 184, 0.24);
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  box-shadow: none;
+}
+
+.level-btn.locked::after,
+.level-card.locked::after,
+.level-btn[data-locked="true"]::after,
+.level-card[data-locked="true"]::after {
+  content: '🔒';
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.level-btn.locked:hover,
+.level-card.locked:hover,
+.level-btn[data-locked="true"]:hover,
+.level-card[data-locked="true"]:hover,
+.level-btn.locked:active,
+.level-card.locked:active,
+.level-btn[data-locked="true"]:active,
+.level-card[data-locked="true"]:active {
+  transform: none;
+  border-color: rgba(148, 163, 184, 0.45);
+  box-shadow: none;
+}
+
+/* ==================== 触控按钮冷却遮罩与倒计时（撞 Dash 与 坠 Slam 统一风格） ==================== */
+.t-dash,
+.t-slam {
+  overflow: hidden;
+}
+
+.t-dash::before,
+.t-slam::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(10, 18, 34, 0.56);
+  transform-origin: bottom center;
+  transform: scaleY(var(--cd-ratio, 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  z-index: 1;
+}
+
+.t-dash > *,
+.t-slam > * {
+  position: relative;
+  z-index: 2;
+}
+
+.t-dash.is-cooldown,
+.t-dash.cooldown,
+.t-dash[data-cooldown="true"],
+.t-slam.is-cooldown,
+.t-slam.cooldown,
+.t-slam[data-cooldown="true"] {
+  opacity: 0.58;
+  filter: saturate(0.45);
+  border-color: rgba(203, 213, 225, 0.55);
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.28),
+    inset 0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+.t-dash.is-cooldown::before,
+.t-dash.cooldown::before,
+.t-dash[data-cooldown="true"]::before,
+.t-slam.is-cooldown::before,
+.t-slam.cooldown::before,
+.t-slam[data-cooldown="true"]::before {
+  opacity: 1;
+  transform: scaleY(var(--cd-ratio, 1));
+}
+
+.t-dash.is-cooldown .t-sub,
+.t-dash.cooldown .t-sub,
+.t-dash[data-cooldown="true"] .t-sub,
+.t-slam.is-cooldown .t-sub,
+.t-slam.cooldown .t-sub,
+.t-slam[data-cooldown="true"] .t-sub,
+.t-dash .t-cd,
+.t-slam .t-cd {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  color: #fde68a;
+  letter-spacing: 0;
+  opacity: 1;
+}
+
+/* ==================== 第 7 关 Boss 血条与无敌狂笑 HUD ==================== */
+.boss-hud {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 5px 14px 6px;
+  background: linear-gradient(180deg, rgba(24, 14, 38, 0.94) 0%, rgba(16, 22, 44, 0.9) 100%);
+  border-bottom: 2px solid rgba(244, 63, 94, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.34);
+  z-index: 19;
+}
+
+.boss-hud-inner {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.boss-hp-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.boss-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.boss-title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.boss-crown {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.boss-name {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.boss-phase-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fff5f5;
+  background: linear-gradient(90deg, #dc2626, #f97316);
+  border: 1px solid rgba(254, 215, 170, 0.8);
+  white-space: nowrap;
+  animation: bossPhasePulse 0.95s ease-in-out infinite alternate;
+}
+
+@keyframes bossPhasePulse {
+  from { opacity: 0.84; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.03); }
+}
+
+.boss-hp-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 900;
+  color: #fecdd3;
+  white-space: nowrap;
+}
+
+.boss-hp-track {
+  position: relative;
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(9, 13, 26, 0.85);
+  border: 1.5px solid rgba(251, 113, 133, 0.52);
+  overflow: hidden;
+}
+
+.boss-hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e11d48 0%, #f97316 68%, #facc15 100%);
+  transition: width 0.16s ease-out;
+}
+
+.boss-hud.phase-2 .boss-hp-fill,
+.boss-hp-fill.phase-2,
+.boss-hp-fill.enraged {
+  background: linear-gradient(90deg, #9333ea 0%, #e11d48 55%, #fb923c 100%);
+}
+
+.invincible-bar {
+  flex: 0 0 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px 9px 4px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1.5px solid rgba(250, 204, 21, 0.65);
+}
+
+.invincible-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.invincible-label {
+  font-weight: 900;
+  color: #fde047;
+  white-space: nowrap;
+}
+
+.invincible-timer {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.invincible-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  overflow: hidden;
+}
+
+.invincible-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8 0%, #4ade80 35%, #facc15 70%, #f472b6 100%);
+  transition: width 0.08s linear;
+}
+
+/* 移动端竖屏：紧凑 Boss HUD + 选关可滑动高度 */
+@media (orientation: portrait) and (max-width: 768px) {
+  .poster-bottom-dock {
+    max-height: 58dvh;
+  }
+
+  .poster-bottom-dock .level-picker,
+  .level-picker {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: 30dvh;
+    gap: 6px;
+  }
+
+  .boss-hud {
+    padding: 4px 10px 5px;
+  }
+
+  .boss-hud-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .boss-name {
+    font-size: 12px;
+  }
+
+  .boss-hp-track {
+    height: 9px;
+  }
+
+  .invincible-bar {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 8px;
+  }
+
+  .invincible-head {
+    flex-shrink: 0;
+  }
+
+  .invincible-track {
+    flex: 1;
+    height: 6px;
+  }
+}
+
+/* 移动端横屏（矮屏）：超紧凑单行 Boss HUD + 选关明确 max-height 可纵向滑动 */
+@media (orientation: landscape) and (max-height: 540px) {
+  .poster-stage-window {
+    min-height: 10vh;
+  }
+
+  .poster-bottom-dock {
+    max-height: 64dvh;
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .poster-bottom-dock .level-picker,
+  .level-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-height: min(32dvh, 118px);
+    gap: 5px;
+  }
+
+  .boss-hud {
+    padding: 2px 10px 3px;
+  }
+
+  .boss-hud-inner {
+    gap: 10px;
+  }
+
+  .boss-title-row {
+    font-size: 10.5px;
+  }
+
+  .boss-name {
+    font-size: 11px;
+  }
+
+  .boss-phase-tag {
+    font-size: 9.5px;
+    padding: 0 5px;
+  }
+
+  .boss-hp-text {
+    font-size: 10.5px;
+  }
+
+  .boss-hp-track {
+    height: 7px;
+  }
+
+  .invincible-bar {
+    flex: 0 0 164px;
+    padding: 2px 7px;
+    gap: 2px;
+  }
+
+  .invincible-head {
+    font-size: 10px;
+  }
+
+  .invincible-timer {
+    font-size: 10px;
+  }
+
+  .invincible-track {
+    height: 5px;
+  }
+
+  /* 横屏矮屏下保留冷却倒计时显示，确保撞/坠冷却秒数可见 */
+  .t-dash.is-cooldown .t-sub,
+  .t-dash.cooldown .t-sub,
+  .t-dash[data-cooldown="true"] .t-sub,
+  .t-slam.is-cooldown .t-sub,
+  .t-slam.cooldown .t-sub,
+  .t-slam[data-cooldown="true"] .t-sub {
+    display: block;
+    font-size: 10px;
   }
 }

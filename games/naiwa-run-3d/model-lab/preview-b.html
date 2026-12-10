@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 奶蛙母版检视厅 · 候选人 B (preview-b)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(ellipse at 50% 34%, #f8fafd 0%, #eaEFF6 52%, #d4dde9 100%);
+      color: #243042;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #stage.dragging {
+      cursor: grabbing;
+    }
+
+    /* 顶部悬浮动画切换栏 */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 8px 12px;
+      max-width: calc(100vw - 24px);
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(27, 42, 66, 0.10), 0 2px 6px rgba(27, 42, 66, 0.05);
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1px solid rgba(36, 48, 66, 0.10);
+      background: rgba(246, 249, 253, 0.92);
+      color: #2c3a4f;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 9px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.16s ease, background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+
+    .nav-btn:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(27, 42, 66, 0.09);
+    }
+
+    .nav-btn:active {
+      transform: translateY(0);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(135deg, #fde068 0%, #f1a627 100%);
+      color: #2a1c03;
+      border-color: rgba(212, 130, 18, 0.45);
+      box-shadow: 0 5px 15px rgba(241, 166, 39, 0.36);
+    }
+
+    .nav-btn.frenzy.active {
+      background: linear-gradient(135deg, #ff841f 0%, #f43b24 100%);
+      color: #ffffff;
+      border-color: rgba(220, 46, 24, 0.50);
+      box-shadow: 0 5px 18px rgba(244, 59, 36, 0.42);
+    }
+
+    .nav-btn.skeleton.active {
+      background: linear-gradient(135deg, #279976 0%, #197458 100%);
+      color: #ffffff;
+      border-color: rgba(25, 116, 88, 0.50);
+      box-shadow: 0 5px 15px rgba(39, 153, 118, 0.35);
+    }
+
+    .bar-divider {
+      width: 1px;
+      height: 20px;
+      background: rgba(36, 48, 66, 0.14);
+      margin: 0 2px;
+    }
+
+    /* 右下角快速视角切换 */
+    .view-bar {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 25;
+      display: flex;
+      gap: 6px;
+      padding: 6px 8px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(27, 42, 66, 0.08);
+    }
+
+    .mini-btn {
+      appearance: none;
+      border: 1px solid rgba(36, 48, 66, 0.10);
+      background: rgba(248, 250, 252, 0.9);
+      color: #3a4a60;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: #ffffff;
+      color: #172130;
+    }
+
+    /* 左下角精简状态 HUD */
+    .hud-pill {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(27, 42, 66, 0.08);
+      font-size: 12px;
+      color: #4b5c74;
+    }
+
+    .hud-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: #212e40;
+    }
+
+    .hud-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f2b42c;
+      box-shadow: 0 0 0 3px rgba(242, 180, 44, 0.24);
+    }
+
+    .hud-dot.frenzy {
+      background: #ff4f24;
+      box-shadow: 0 0 0 3px rgba(255, 79, 36, 0.28);
+    }
+
+    .hud-sep {
+      width: 1px;
+      height: 12px;
+      background: rgba(36, 48, 66, 0.15);
+    }
+
+    .hud-mono {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #35465d;
+    }
+
+    /* 3D 挂点投影标签层 */
+    #anchor-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      overflow: hidden;
+      display: none;
+    }
+
+    #anchor-labels.visible {
+      display: block;
+    }
+
+    .anchor-tag {
+      position: absolute;
+      transform: translate(-50%, -130%);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #ffffff;
+      background: rgba(20, 32, 48, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+      white-space: nowrap;
+      letter-spacing: 0.2px;
+    }
+
+    /* 报错提示兜底 */
+    #error-banner {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: none;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(190, 32, 32, 0.92);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    @media (max-width: 760px) {
+      .top-bar {
+        top: 10px;
+        border-radius: 18px;
+        padding: 7px 9px;
+        gap: 6px;
+      }
+      .nav-btn {
+        font-size: 12px;
+        padding: 7px 11px;
+      }
+      .hud-pill {
+        left: 10px;
+        bottom: 10px;
+        padding: 6px 11px;
+        font-size: 11px;
+      }
+      .hud-hide-sm {
+        display: none;
+      }
+      .view-bar {
+        right: 10px;
+        bottom: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="anchor-labels"></div>
+  <div id="error-banner"></div>
+
+  <!-- 顶部动作与骨架切换栏 -->
+  <div class="top-bar" role="toolbar" aria-label="奶蛙动作预览控制栏">
+    <button class="nav-btn active" data-anim="idle">待机</button>
+    <button class="nav-btn" data-anim="run_belly">捂肚跑</button>
+    <button class="nav-btn frenzy" data-anim="run_frenzy">暴走大笑跑(含橙焰)</button>
+    <button class="nav-btn" data-anim="jump">跳跃</button>
+    <button class="nav-btn" data-anim="slide">滑铲</button>
+    <span class="bar-divider" aria-hidden="true"></span>
+    <button class="nav-btn skeleton" id="btn-skeleton">显示挂点骨架</button>
+  </div>
+
+  <!-- 左下角实时物理与操作提示 -->
+  <div class="hud-pill">
+    <span class="hud-tag">
+      <span class="hud-dot" id="hud-dot"></span>
+      <span>候选人 B · Q弹软泥母版</span>
+    </span>
+    <span class="hud-sep hud-hide-sm"></span>
+    <span class="hud-mono hud-hide-sm" id="hud-scale">sY: 1.00 | sXZ: 1.00</span>
+    <span class="hud-sep hud-hide-sm"></span>
+    <span class="hud-hide-sm">左键拖拽 360° · 滚轮缩放</span>
+  </div>
+
+  <!-- 右下角快捷三视图视角 -->
+  <div class="view-bar" aria-label="快速视角切换">
+    <button class="mini-btn" data-view="hero">3/4 正面</button>
+    <button class="mini-btn" data-view="front">正面</button>
+    <button class="mini-btn" data-view="side">侧面</button>
+    <button class="mini-btn" data-view="back">背面</button>
+  </div>
+
+  <script src="../vendor/three.min.js"></script>
+  <script src="./candidate-a.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var stageEl = document.getElementById('stage');
+      var labelLayer = document.getElementById('anchor-labels');
+      var errorEl = document.getElementById('error-banner');
+      var hudDot = document.getElementById('hud-dot');
+      var hudScale = document.getElementById('hud-scale');
+      var skeletonBtn = document.getElementById('btn-skeleton');
+
+      function showError(msg) {
+        errorEl.textContent = msg;
+        errorEl.style.display = 'block';
+      }
+
+      if (typeof THREE === 'undefined') {
+        showError('未加载到 ../vendor/three.min.js');
+        return;
+      }
+
+      var ModelAPI = window.NaiwaModelCandidateA || window.NaiwaModelCandidateB;
+      if (!ModelAPI || typeof ModelAPI.createBaseNaiwa !== 'function') {
+        showError('未检测到 window.NaiwaModelCandidateA.createBaseNaiwa()');
+        return;
+      }
+
+      function setTextureSRGB(tex) {
+        if (!tex) return;
+        if (THREE.SRGBColorSpace !== undefined && 'colorSpace' in tex) {
+          tex.colorSpace = THREE.SRGBColorSpace;
+        } else if (THREE.sRGBEncoding !== undefined) {
+          tex.encoding = THREE.sRGBEncoding;
+        }
+      }
+
+      // =====================================================================
+      // 1. 场景、相机与渲染器初始化（兼容 Three.js r128）
+      // =====================================================================
+      var scene = new THREE.Scene();
+
+      var camera = new THREE.PerspectiveCamera(
+        36,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        80
+      );
+
+      var renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (THREE.ACESFilmicToneMapping !== undefined) {
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.06;
+      }
+      if (THREE.SRGBColorSpace !== undefined && 'outputColorSpace' in renderer) {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+      } else if (THREE.sRGBEncoding !== undefined) {
+        renderer.outputEncoding = THREE.sRGBEncoding;
+      }
+      stageEl.appendChild(renderer.domElement);
+
+      // =====================================================================
+      // 2. 柔和三点光影（盲盒摄影棚暖柔主光 + 冷蓝补光 + 轮廓背光 + 暴走焰反光）
+      // =====================================================================
+      var hemiLight = new THREE.HemisphereLight(0xf6faff, 0xd8cfc2, 0.80);
+      hemiLight.position.set(0, 8, 0);
+      scene.add(hemiLight);
+
+      // 主光（位于奶蛙正右前方上方，照亮奶白大肚皮与高光大眼，投射柔和地面阴影）
+      var keyLight = new THREE.DirectionalLight(0xfff9ee, 1.08);
+      keyLight.position.set(2.8, 5.4, -3.6);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 0.8;
+      keyLight.shadow.camera.far = 16;
+      var sCam = 2.6;
+      keyLight.shadow.camera.left = -sCam;
+      keyLight.shadow.camera.right = sCam;
+      keyLight.shadow.camera.top = sCam;
+      keyLight.shadow.camera.bottom = -sCam;
+      keyLight.shadow.bias = -0.00045;
+      keyLight.shadow.radius = 4;
+      scene.add(keyLight);
+
+      // 柔和冷调补光（前左方，消除生硬暗面，保留哑光软泥层次）
+      var fillLight = new THREE.DirectionalLight(0xdbe9ff, 0.48);
+      fillLight.position.set(-3.8, 2.7, -2.1);
+      scene.add(fillLight);
+
+      // 轮廓背光（后上方暖光，勾勒梨形肩背与头顶软泥边缘）
+      var rimLight = new THREE.DirectionalLight(0xfff0cf, 0.65);
+      rimLight.position.set(-1.1, 3.8, 4.2);
+      scene.add(rimLight);
+
+      // 暴走态专属脚底暖橙反光（仅 run_frenzy 动态点亮，让雪地圆台映出炽热火光）
+      var frenzyLight = new THREE.PointLight(0xff7b1a, 0, 4.5, 1.8);
+      frenzyLight.position.set(0, 0.28, 0.22);
+      scene.add(frenzyLight);
+
+      // =====================================================================
+      // 3. 浅灰雪地圆台与地面柔影
+      // =====================================================================
+      function createSnowTopTexture() {
+        var size = 512;
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+
+        // 浅灰雪地中心柔亮 -> 边缘略收深
+        var grad = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.04, size * 0.5, size * 0.5, size * 0.5);
+        grad.addColorStop(0.00, '#f3f6fa');
+        grad.addColorStop(0.60, '#e8edf3');
+        grad.addColorStop(0.88, '#dce3ec');
+        grad.addColorStop(1.00, '#cfd8e4');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        // 柔和雪粉微粒
+        var seed = 2026;
+        function rand() {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        }
+        for (var i = 0; i < 4200; i++) {
+          var x = rand() * size;
+          var y = rand() * size;
+          var r = 0.6 + rand() * 1.4;
+          ctx.fillStyle = rand() > 0.45 ? 'rgba(255,255,255,0.42)' : 'rgba(175,188,206,0.16)';
+          ctx.fillRect(x, y, r, r);
+        }
+
+        // 极淡同心标尺细环（便于观察模型占地比例）
+        ctx.strokeStyle = 'rgba(148, 166, 188, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(size * 0.5, size * 0.5, size * 0.26, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(148, 166, 188, 0.16)';
+        ctx.beginPath();
+        ctx.arc(size * 0.5, size * 0.5, size * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 轻柔前进方向小三角标（位于圆台 -Z 方向）
+        ctx.fillStyle = 'rgba(130, 148, 172, 0.38)';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.5, size * 0.048);
+        ctx.lineTo(size * 0.478, size * 0.088);
+        ctx.lineTo(size * 0.522, size * 0.088);
+        ctx.closePath();
+        ctx.fill();
+
+        var tex = new THREE.CanvasTexture(canvas);
+        setTextureSRGB(tex);
+        tex.anisotropy = 4;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createSoftShadowTexture() {
+        var size = 256;
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        var g = ctx.createRadialGradient(size / 2, size / 2, size * 0.06, size / 2, size / 2, size * 0.5);
+        g.addColorStop(0.0, 'rgba(32, 46, 68, 0.24)');
+        g.addColorStop(0.45, 'rgba(38, 54, 78, 0.13)');
+        g.addColorStop(0.80, 'rgba(48, 64, 88, 0.04)');
+        g.addColorStop(1.0, 'rgba(48, 64, 88, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+        var tex = new THREE.CanvasTexture(canvas);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      var pedestalGroup = new THREE.Group();
+      scene.add(pedestalGroup);
+
+      // 主圆台（顶面严格处于 y = 0.000，与奶蛙脚底零误差贴合）
+      var snowTex = createSnowTopTexture();
+      var snowTopMat = new THREE.MeshStandardMaterial({
+        map: snowTex,
+        roughness: 0.88,
+        metalness: 0.02
+      });
+      var snowSideMat = new THREE.MeshStandardMaterial({
+        color: 0xd6dee8,
+        roughness: 0.84,
+        metalness: 0.03
+      });
+
+      var topDiskGeo = new THREE.CylinderGeometry(2.18, 2.24, 0.14, 72);
+      var topDisk = new THREE.Mesh(topDiskGeo, [snowSideMat, snowTopMat, snowSideMat]);
+      topDisk.position.y = -0.07;
+      topDisk.receiveShadow = true;
+      pedestalGroup.add(topDisk);
+
+      // 圆台柔和雪坡底座
+      var baseSkirtGeo = new THREE.CylinderGeometry(2.24, 2.48, 0.16, 72);
+      var baseSkirtMat = new THREE.MeshStandardMaterial({
+        color: 0xc8d2df,
+        roughness: 0.88,
+        metalness: 0.02
+      });
+      var baseSkirt = new THREE.Mesh(baseSkirtGeo, baseSkirtMat);
+      baseSkirt.position.y = -0.22;
+      baseSkirt.receiveShadow = true;
+      pedestalGroup.add(baseSkirt);
+
+      // 圆台四周柔和环境接地柔影
+      var pedestalShadowGeo = new THREE.PlaneGeometry(6.8, 6.8);
+      pedestalShadowGeo.rotateX(-Math.PI * 0.5);
+      var pedestalShadowMat = new THREE.MeshBasicMaterial({
+        map: createSoftShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.85
+      });
+      var pedestalShadow = new THREE.Mesh(pedestalShadowGeo, pedestalShadowMat);
+      pedestalShadow.position.y = -0.298;
+      pedestalGroup.add(pedestalShadow);
+
+      // 奶蛙脚下环境接触柔影（跳跃时动态缩小淡出，贴地时增强体积 grounded 感）
+      var contactShadowGeo = new THREE.PlaneGeometry(1.55, 1.55);
+      contactShadowGeo.rotateX(-Math.PI * 0.5);
+      var contactShadowMat = new THREE.MeshBasicMaterial({
+        map: createSoftShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.92
+      });
+      var contactShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+      contactShadow.position.set(0, 0.002, -0.03);
+      scene.add(contactShadow);
+
+      // 几颗极轻盈的空中雪尘点缀（不遮挡主体）
+      var snowDustCount = 55;
+      var dustPositions = new Float32Array(snowDustCount * 3);
+      for (var d = 0; d < snowDustCount; d++) {
+        var ang = Math.random() * Math.PI * 2;
+        var rad = 1.6 + Math.random() * 3.8;
+        dustPositions[d * 3] = Math.cos(ang) * rad;
+        dustPositions[d * 3 + 1] = 0.25 + Math.random() * 3.2;
+        dustPositions[d * 3 + 2] = Math.sin(ang) * rad;
+      }
+      var dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+      var dustMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.045,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      var snowDust = new THREE.Points(dustGeo, dustMat);
+      scene.add(snowDust);
+
+      // =====================================================================
+      // 4. 创建候选人 B 奶蛙实例
+      // =====================================================================
+      var rig = ModelAPI.createBaseNaiwa({ THREE: THREE });
+      scene.add(rig.root);
+
+      // =====================================================================
+      // 5. 骨骼挂点可视化系统（14 个挂点球 + 局部轴 + 骨架连线 + 浮窗标签）
+      // =====================================================================
+      var ANCHOR_ORDER = [
+        'head', 'face', 'neck', 'torso', 'belly', 'back',
+        'armL', 'armR', 'handL', 'handR',
+        'legL', 'legR', 'footL', 'footR'
+      ];
+
+      var ANCHOR_COLORS = {
+        head: 0xff5252,
+        face: 0xff7043,
+        neck: 0xffb300,
+        torso: 0x00bfa5,
+        belly: 0x26c6da,
+        back: 0x7e57c2,
+        armL: 0x42a5f5,
+        handL: 0x1e88e5,
+        armR: 0x66bb6a,
+        handR: 0x2e7d32,
+        legL: 0xab47bc,
+        footL: 0x8e24aa,
+        legR: 0xec407a,
+        footR: 0xc2185b
+      };
+
+      var BONE_LINKS = [
+        ['head', 'neck'],
+        ['head', 'face'],
+        ['neck', 'torso'],
+        ['torso', 'belly'],
+        ['torso', 'back'],
+        ['torso', 'armL'],
+        ['armL', 'handL'],
+        ['torso', 'armR'],
+        ['armR', 'handR'],
+        ['torso', 'legL'],
+        ['legL', 'footL'],
+        ['torso', 'legR'],
+        ['legR', 'footR']
+      ];
+
+      var skeletonVisible = false;
+      var anchorWidgets = [];
+      var markerGeo = new THREE.SphereGeometry(0.036, 14, 12);
+
+      for (var ai = 0; ai < ANCHOR_ORDER.length; ai++) {
+        var key = ANCHOR_ORDER[ai];
+        var anchorObj = rig.anchors && rig.anchors[key];
+        if (!anchorObj) continue;
+
+        var holder = new THREE.Group();
+        holder.visible = false;
+
+        var mat = new THREE.MeshBasicMaterial({
+          color: ANCHOR_COLORS[key] || 0x00e5ff,
+          depthTest: false,
+          transparent: true,
+          opacity: 0.95
+        });
+        var dot = new THREE.Mesh(markerGeo, mat);
+        dot.renderOrder = 999;
+        holder.add(dot);
+
+        var axes = new THREE.AxesHelper(0.13);
+        if (axes.material) {
+          axes.material.depthTest = false;
+          axes.material.transparent = true;
+          axes.material.opacity = 0.85;
+        }
+        axes.renderOrder = 998;
+        holder.add(axes);
+
+        anchorObj.add(holder);
+
+        var tagEl = document.createElement('div');
+        tagEl.className = 'anchor-tag';
+        tagEl.textContent = key;
+        tagEl.style.borderLeft = '3px solid #' + (ANCHOR_COLORS[key] || 0x00e5ff).toString(16).padStart(6, '0');
+        labelLayer.appendChild(tagEl);
+
+        anchorWidgets.push({
+          key: key,
+          anchor: anchorObj,
+          holder: holder,
+          tagEl: tagEl,
+          worldPos: new THREE.Vector3(),
+          projPos: new THREE.Vector3()
+        });
+      }
+
+      // 动态更新的骨架连线
+      var linePositions = new Float32Array(BONE_LINKS.length * 2 * 3);
+      var lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
+      var lineMat = new THREE.LineBasicMaterial({
+        color: 0x18a97e,
+        depthTest: false,
+        transparent: true,
+        opacity: 0.88
+      });
+      var boneLines = new THREE.LineSegments(lineGeo, lineMat);
+      boneLines.renderOrder = 997;
+      boneLines.visible = false;
+      scene.add(boneLines);
+
+      function setSkeletonVisible(flag) {
+        skeletonVisible = !!flag;
+        skeletonBtn.classList.toggle('active', skeletonVisible);
+        labelLayer.classList.toggle('visible', skeletonVisible);
+        boneLines.visible = skeletonVisible;
+        for (var i = 0; i < anchorWidgets.length; i++) {
+          anchorWidgets[i].holder.visible = skeletonVisible;
+        }
+      }
+
+      var anchorLookup = {};
+      for (var al = 0; al < anchorWidgets.length; al++) {
+        anchorLookup[anchorWidgets[al].key] = anchorWidgets[al];
+      }
+
+      function updateSkeletonOverlay() {
+        if (!skeletonVisible) return;
+        rig.root.updateMatrixWorld(true);
+
+        var w = window.innerWidth;
+        var h = window.innerHeight;
+
+        for (var i = 0; i < anchorWidgets.length; i++) {
+          var item = anchorWidgets[i];
+          item.anchor.getWorldPosition(item.worldPos);
+          item.projPos.copy(item.worldPos).project(camera);
+
+          if (item.projPos.z >= -1 && item.projPos.z <= 1) {
+            var sx = (item.projPos.x * 0.5 + 0.5) * w;
+            var sy = (-item.projPos.y * 0.5 + 0.5) * h;
+            item.tagEl.style.display = 'block';
+            item.tagEl.style.left = sx.toFixed(1) + 'px';
+            item.tagEl.style.top = sy.toFixed(1) + 'px';
+          } else {
+            item.tagEl.style.display = 'none';
+          }
+        }
+
+        var posAttr = boneLines.geometry.attributes.position;
+        var arr = posAttr.array;
+        for (var k = 0; k < BONE_LINKS.length; k++) {
+          var a = anchorLookup[BONE_LINKS[k][0]];
+          var b = anchorLookup[BONE_LINKS[k][1]];
+          if (!a || !b) continue;
+          var base = k * 6;
+          arr[base] = a.worldPos.x;
+          arr[base + 1] = a.worldPos.y;
+          arr[base + 2] = a.worldPos.z;
+          arr[base + 3] = b.worldPos.x;
+          arr[base + 4] = b.worldPos.y;
+          arr[base + 5] = b.worldPos.z;
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      // =====================================================================
+      // 6. 360° 阻尼轨道相机控制（鼠标拖拽 + 滚轮缩放 + 触屏单指旋转/双指缩放）
+      // =====================================================================
+      // 约定：azimuth = 0 位于 -Z 正前方（直视奶蛙面孔与白肚皮）
+      var orbit = {
+        azimuth: 0.34,
+        elevation: 0.16,
+        distance: 3.85,
+        targetAzimuth: 0.34,
+        targetElevation: 0.16,
+        targetDistance: 3.85,
+        targetY: 0.96,
+        minDist: 1.85,
+        maxDist: 7.50,
+        minEl: -0.18,
+        maxEl: 1.28
+      };
+
+      function setCameraPreset(preset) {
+        if (preset === 'hero') {
+          orbit.targetAzimuth = 0.34;
+          orbit.targetElevation = 0.16;
+          orbit.targetDistance = 3.85;
+        } else if (preset === 'front') {
+          orbit.targetAzimuth = 0.0;
+          orbit.targetElevation = 0.08;
+          orbit.targetDistance = 3.75;
+        } else if (preset === 'side') {
+          orbit.targetAzimuth = Math.PI * 0.5;
+          orbit.targetElevation = 0.08;
+          orbit.targetDistance = 3.75;
+        } else if (preset === 'back') {
+          orbit.targetAzimuth = Math.PI;
+          orbit.targetElevation = 0.12;
+          orbit.targetDistance = 3.75;
+        }
+      }
+
+      function updateCamera(dt) {
+        var k = 1 - Math.exp(-Math.min(dt, 0.05) * 12);
+        orbit.azimuth += (orbit.targetAzimuth - orbit.azimuth) * k;
+        orbit.elevation += (orbit.targetElevation - orbit.elevation) * k;
+        orbit.distance += (orbit.targetDistance - orbit.distance) * k;
+
+        var cosEl = Math.cos(orbit.elevation);
+        var x = orbit.distance * Math.sin(orbit.azimuth) * cosEl;
+        var y = orbit.targetY + orbit.distance * Math.sin(orbit.elevation);
+        var z = -orbit.distance * Math.cos(orbit.azimuth) * cosEl;
+
+        camera.position.set(x, Math.max(0.18, y), z);
+        camera.lookAt(0, orbit.targetY, 0);
+      }
+
+      var isPointerDown = false;
+      var lastX = 0;
+      var lastY = 0;
+      var activePointers = {};
+      var lastPinchDist = 0;
+
+      function getPinchDistance() {
+        var ids = Object.keys(activePointers);
+        if (ids.length < 2) return 0;
+        var p1 = activePointers[ids[0]];
+        var p2 = activePointers[ids[1]];
+        var dx = p1.x - p2.x;
+        var dy = p1.y - p2.y;
+        return Math.sqrt(dx * dx + dy * dy);
+      }
+
+      stageEl.addEventListener('pointerdown', function (e) {
+        activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        stageEl.setPointerCapture(e.pointerId);
+        var count = Object.keys(activePointers).length;
+        if (count === 1) {
+          isPointerDown = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          stageEl.classList.add('dragging');
+        } else if (count === 2) {
+          lastPinchDist = getPinchDistance();
+        }
+      });
+
+      stageEl.addEventListener('pointermove', function (e) {
+        if (!activePointers[e.pointerId]) return;
+        activePointers[e.pointerId].x = e.clientX;
+        activePointers[e.pointerId].y = e.clientY;
+
+        var count = Object.keys(activePointers).length;
+        if (count >= 2) {
+          var dist = getPinchDistance();
+          if (lastPinchDist > 0 && dist > 0) {
+            var ratio = lastPinchDist / dist;
+            orbit.targetDistance = Math.min(orbit.maxDist, Math.max(orbit.minDist, orbit.targetDistance * ratio));
+          }
+          lastPinchDist = dist;
+          return;
+        }
+
+        if (!isPointerDown) return;
+        var dx = e.clientX - lastX;
+        var dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        orbit.targetAzimuth += dx * 0.0085;
+        orbit.targetElevation = Math.min(orbit.maxEl, Math.max(orbit.minEl, orbit.targetElevation + dy * 0.0068));
+      });
+
+      function onPointerEnd(e) {
+        delete activePointers[e.pointerId];
+        var ids = Object.keys(activePointers);
+        if (ids.length === 1) {
+          var rem = activePointers[ids[0]];
+          lastX = rem.x;
+          lastY = rem.y;
+          lastPinchDist = 0;
+        } else if (ids.length === 0) {
+          isPointerDown = false;
+          lastPinchDist = 0;
+          stageEl.classList.remove('dragging');
+        }
+      }
+
+      stageEl.addEventListener('pointerup', onPointerEnd);
+      stageEl.addEventListener('pointercancel', onPointerEnd);
+
+      stageEl.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        var factor = e.deltaY > 0 ? 1.08 : 0.925;
+        orbit.targetDistance = Math.min(orbit.maxDist, Math.max(orbit.minDist, orbit.targetDistance * factor));
+      }, { passive: false });
+
+      stageEl.addEventListener('dblclick', function () {
+        setCameraPreset('hero');
+      });
+
+      // =====================================================================
+      // 7. 按钮交互与快捷键
+      // =====================================================================
+      var currentAnim = 'idle';
+      var animButtons = document.querySelectorAll('[data-anim]');
+
+      function selectAnim(animName) {
+        currentAnim = animName;
+        for (var i = 0; i < animButtons.length; i++) {
+          animButtons[i].classList.toggle('active', animButtons[i].getAttribute('data-anim') === animName);
+        }
+        hudDot.classList.toggle('frenzy', animName === 'run_frenzy');
+      }
+
+      for (var bi = 0; bi < animButtons.length; bi++) {
+        animButtons[bi].addEventListener('click', function () {
+          selectAnim(this.getAttribute('data-anim'));
+        });
+      }
+
+      skeletonBtn.addEventListener('click', function () {
+        setSkeletonVisible(!skeletonVisible);
+      });
+
+      var viewButtons = document.querySelectorAll('[data-view]');
+      for (var vi = 0; vi < viewButtons.length; vi++) {
+        viewButtons[vi].addEventListener('click', function () {
+          setCameraPreset(this.getAttribute('data-view'));
+        });
+      }
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === '1') selectAnim('idle');
+        else if (e.key === '2') selectAnim('run_belly');
+        else if (e.key === '3') selectAnim('run_frenzy');
+        else if (e.key === '4') selectAnim('jump');
+        else if (e.key === '5') selectAnim('slide');
+        else if (e.key === 's' || e.key === 'S') setSkeletonVisible(!skeletonVisible);
+        else if (e.key === 'r' || e.key === 'R') setCameraPreset('hero');
+      });
+
+      window.addEventListener('resize', function () {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =====================================================================
+      // 8. 主循环渲染
+      // =====================================================================
+      var prevTime = performance.now();
+      var hudTimer = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        var dt = Math.min((now - prevTime) / 1000, 0.05);
+        prevTime = now;
+
+        // 驱动奶蛙 5 套动画 + 眨眼 + 体积守恒弹簧
+        ModelAPI.updateNaiwaAnimation(rig, currentAnim, dt, 1.0);
+
+        // 暴走火焰地面暖光联动
+        var flameAmt = (rig.state && rig.state.frenzyFlameOpacity) || 0;
+        frenzyLight.intensity = flameAmt * (2.2 + 0.55 * Math.sin(now * 0.025));
+
+        // 接触柔影随跳跃高度动态缩放淡出
+        var jumpY = (rig.state && rig.state._bones && rig.state._bones.locomotionGroup)
+          ? rig.state._bones.locomotionGroup.position.y
+          : 0;
+        var shadowScale = Math.max(0.55, 1.0 - jumpY * 0.42);
+        contactShadow.scale.set(shadowScale, shadowScale, 1);
+        contactShadowMat.opacity = Math.max(0.28, 0.92 - jumpY * 0.65);
+
+        // 轻柔飘浮雪尘
+        snowDust.rotation.y += dt * 0.035;
+
+        // 更新轨道相机
+        updateCamera(dt);
+
+        // 更新挂点骨架投影标签与连线
+        updateSkeletonOverlay();
+
+        // 低频刷新 HUD 体积守恒读数（防止每帧 DOM 抖动）
+        hudTimer += dt;
+        if (hudTimer >= 0.08 && rig.state) {
+          hudTimer = 0;
+          var sy = rig.state.springY || 1.0;
+          var sxz = 1.0 / Math.sqrt(Math.max(0.01, sy));
+          hudScale.textContent = 'sY: ' + sy.toFixed(2) + ' | sXZ: ' + sxz.toFixed(2);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      updateCamera(0.016);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

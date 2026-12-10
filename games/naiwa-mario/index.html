@@ -52,6 +52,35 @@
       </div>
     </header>
 
+    <!-- 第 7 关 Boss 血条与无敌狂笑 HUD（默认隐藏，进入 Boss 战由脚本显隐） -->
+    <section id="bossHud" class="boss-hud hidden" aria-label="Boss 血条与无敌狂笑状态">
+      <div class="boss-hud-inner">
+        <div class="boss-hp-block">
+          <div class="boss-title-row">
+            <span class="boss-title-left">
+              <span class="boss-crown" aria-hidden="true">👑</span>
+              <strong id="bossName" class="boss-name">暗黑铁甲奶魔王</strong>
+              <span id="bossPhaseTag" class="boss-phase-tag hidden">🔥 二阶段·狂暴</span>
+            </span>
+            <span id="bossHpText" class="boss-hp-text">100%</span>
+          </div>
+          <div class="boss-hp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div id="bossHpFill" class="boss-hp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <div id="invincibleBar" class="invincible-bar hidden" aria-label="无敌狂笑倒计时">
+          <div class="invincible-head">
+            <span class="invincible-label">😂 无敌狂笑</span>
+            <strong id="invincibleTimer" class="invincible-timer">0.0s</strong>
+          </div>
+          <div class="invincible-track">
+            <div id="invincibleFill" class="invincible-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 主游戏舞台 -->
     <main class="stage-wrap">
       <div class="canvas-frame" id="canvasFrame">
@@ -207,9 +236,11 @@
   <!-- 按顺序加载普通脚本（纯相对路径，严禁 ES Module） -->
   <script src="../../player-store.js?v=202612v5"></script>
   <script src="js/audio.js"></script>
+  <script src="js/laugh-audio.js"></script>
   <script src="js/levels.js"></script>
   <script src="js/player.js"></script>
   <script src="js/entities.js"></script>
+  <script src="js/boss.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
