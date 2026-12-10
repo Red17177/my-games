@@ -1331,6 +1331,8 @@
     var comicBursts = [];
     var floatingTexts = [];
     var flyingShoes = [];
+    var riderTrail = [];
+    var HIGH_SPEED_TRAIL_THRESHOLD = 520;
     var hitFeedItems = [];
     var hitFeedEl = null;
     var lastFeedKey = '';
@@ -1681,16 +1683,17 @@
 
     function spawnComicBurst(x, y, radius, color, innerColor, spikes) {
       if (comicBursts.length > 16) comicBursts.shift();
+      // 半径缩小 40%（乘以 0.6）、持续时间缩至 0.22s，改为轻量空心冲击圆环 + 放射细火星短线
       comicBursts.push({
         x: x,
         y: y,
-        radius: radius || 32,
+        radius: (radius || 32) * 0.6,
         color: color || INK.yellowBright,
         innerColor: innerColor || INK.white,
-        spikes: spikes || 10,
+        spikes: clamp(spikes || 10, 8, 14),
         angle: randRange(0, TWO_PI),
         age: 0,
-        life: 0.24
+        life: 0.22
       });
     }
 
@@ -1769,48 +1772,92 @@
         x: x,
         y: y,
         r: 14,
-        maxR: rad * 1.12,
+        maxR: rad * 1.05,
         color: INK.redBright,
-        lineWidth: 8,
+        lineWidth: 6.5,
         age: 0,
-        life: 0.42
+        life: 0.36
       });
       pushShockwave({
         x: x,
         y: y,
-        r: 8,
-        maxR: rad * 0.78,
+        r: 10,
+        maxR: rad * 0.72,
         color: INK.yellowBright,
-        lineWidth: 5,
+        lineWidth: 4.0,
         age: 0,
-        life: 0.30
+        life: 0.24
       });
-      spawnComicBurst(x, y, Math.min(96, rad * 0.36), INK.redBright, INK.yellowBright, 14);
+      // 轻量空心冲击环 + 细利火星短线（已在 spawnComicBurst 内缩减 40% 半径与 0.22s 时长）
+      spawnComicBurst(x, y, Math.min(92, rad * 0.36), INK.redBright, INK.yellowBright, 14);
 
-      for (var i = 0; i < 28; i++) {
-        var a = randRange(0, TWO_PI);
-        var sp = randRange(45, 360);
-        var isFire = i < 16;
+      // 爆炸烟云改为半透明扩散圈：中心迅速镂空，绝不盖成一团不透明死黄
+      for (var rIdx = 0; rIdx < 3; rIdx++) {
         pushParticle({
-          kind: 'cloud',
-          x: x + randRange(-18, 18),
-          y: y + randRange(-18, 18),
-          vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp - randRange(40, 140),
-          size: isFire ? randRange(16, 36) : randRange(18, 38),
-          grow: isFire ? 26 : 38,
-          color: isFire
-            ? (i % 3 === 0 ? INK.yellowBright : (i % 2 === 0 ? INK.orange : INK.red))
-            : (i % 2 === 0 ? '#2b3038' : '#4f5662'),
-          stroke: INK.black,
-          gravity: isFire ? -90 : -140,
+          kind: 'smoke_ring',
+          x: x + randRange(-8, 8),
+          y: y + randRange(-8, 8),
+          vx: randRange(-24, 24),
+          vy: randRange(-38, -14),
+          size: 16 + rIdx * 10,
+          grow: 220 + rIdx * 75,
+          lineWidth: 16 - rIdx * 3.5,
+          color: rIdx === 0 ? 'rgba(255, 138, 42, 0.36)' : (rIdx === 1 ? 'rgba(76, 84, 96, 0.34)' : 'rgba(42, 47, 56, 0.26)'),
+          stroke: rIdx === 0 ? 'rgba(229, 57, 53, 0.32)' : 'rgba(20, 24, 30, 0.22)',
+          gravity: -40,
           drag: 0.94,
           age: 0,
-          life: isFire ? randRange(0.32, 0.62) : randRange(0.65, 1.25)
+          life: 0.34 + rIdx * 0.12
         });
       }
 
-      for (var j = 0; j < 14; j++) {
+      // 外围半透明轻烟圈（从中心外扩，保留核心透明透出被炸飞的人影）
+      for (var i = 0; i < 12; i++) {
+        var a = (i * TWO_PI) / 12 + randRange(-0.22, 0.22);
+        var sp = randRange(150, 340);
+        var isWarm = i % 3 === 0;
+        pushParticle({
+          kind: 'cloud',
+          hollow: true,
+          x: x + Math.cos(a) * randRange(24, 42),
+          y: y + Math.sin(a) * randRange(24, 42),
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - randRange(30, 95),
+          size: randRange(12, 20),
+          grow: 46,
+          lineWidth: isWarm ? 6.5 : 8.5,
+          alphaScale: isWarm ? 0.36 : 0.32,
+          color: isWarm ? INK.orange : (i % 2 === 0 ? '#3a414c' : '#656e7c'),
+          stroke: null,
+          gravity: -95,
+          drag: 0.93,
+          age: 0,
+          life: isWarm ? randRange(0.24, 0.42) : randRange(0.45, 0.78)
+        });
+      }
+
+      // 锐利向外放射爆炸火星短线
+      for (var k = 0; k < 14; k++) {
+        var sa = randRange(0, TWO_PI);
+        var ssp = randRange(240, 620);
+        pushParticle({
+          kind: 'spark',
+          x: x + Math.cos(sa) * 14,
+          y: y + Math.sin(sa) * 14,
+          vx: Math.cos(sa) * ssp,
+          vy: Math.sin(sa) * ssp - 80,
+          size: randRange(7, 14),
+          angle: sa,
+          omega: 0,
+          color: k % 3 === 0 ? INK.yellowBright : (k % 2 === 0 ? INK.redBright : INK.orange),
+          gravity: 540,
+          drag: 0.96,
+          age: 0,
+          life: randRange(0.18, 0.34)
+        });
+      }
+
+      for (var j = 0; j < 12; j++) {
         var fa = randRange(0, TWO_PI);
         var fsp = randRange(180, 560);
         pushParticle({
@@ -1819,20 +1866,20 @@
           y: y,
           vx: Math.cos(fa) * fsp,
           vy: Math.sin(fa) * fsp - 160,
-          size: randRange(6, 13),
+          size: randRange(6, 12),
           angle: randRange(0, TWO_PI),
           omega: randRange(-18, 18),
           color: j % 2 === 0 ? INK.black : INK.orange,
           stroke: INK.black,
           gravity: 1020,
           age: 0,
-          life: randRange(0.55, 1.15)
+          life: randRange(0.50, 1.05)
         });
       }
 
       triggerShake(18, 0.42);
       triggerImpactLines(0.92, 0.34, x, y);
-      screenFlash.alpha = 0.36;
+      screenFlash.alpha = 0.28;
       screenFlash.color = '#fff4cc';
     }
 
@@ -1848,7 +1895,7 @@
         vy: (foot.vy || 0) * 0.5 - randRange(240, 380),
         angle: randRange(0, TWO_PI),
         omega: randRange(-16, 16),
-        color: INK.black,
+        color: INK.redBright,
         soleColor: INK.white,
         age: 0,
         life: 3.5
@@ -2452,17 +2499,155 @@
         shoe.y += shoe.vy * stepDt;
         shoe.angle += shoe.omega * stepDt;
       }
+
+      // 更新高速轰飞漫画速度拖影轨迹（速度 > 520 px/s 时记录）
+      for (var tr = riderTrail.length - 1; tr >= 0; tr--) {
+        riderTrail[tr].age += stepDt;
+        if (riderTrail[tr].age >= riderTrail[tr].life) {
+          riderTrail.splice(tr, 1);
+        }
+      }
+      if (world && world.rider && !world.rider.seated) {
+        var trc = getRiderCenter(world.rider);
+        var tSpeed = trc.speed || hypot(trc.vx || 0, trc.vy || 0);
+        if (tSpeed > HIGH_SPEED_TRAIL_THRESHOLD) {
+          var lastPt = riderTrail.length ? riderTrail[riderTrail.length - 1] : null;
+          var distSq = lastPt
+            ? ((trc.x - lastPt.x) * (trc.x - lastPt.x) + (trc.y - lastPt.y) * (trc.y - lastPt.y))
+            : 999999;
+          if (!lastPt || distSq >= 144 || lastPt.age >= 0.018) {
+            riderTrail.push({
+              x: trc.x,
+              y: trc.y,
+              vx: trc.vx || 0,
+              vy: trc.vy || 0,
+              speed: tSpeed,
+              age: 0,
+              life: 0.24
+            });
+            if (riderTrail.length > 14) {
+              riderTrail.shift();
+            }
+          }
+        }
+      } else if (riderTrail.length) {
+        riderTrail.length = 0;
+      }
     }
 
-    // ---- 粒子 / 星芒 / 冲击波 / 浮动得分绘制 ----
-    function drawWorldVFX(c, cleanMode) {
+    // ---- 高能轰飞极简淡灰/淡红漫画速度拖影（画在火柴人底层，cleanMode 拍立得跳过）----
+    function drawRiderSpeedTrail(c, world, cleanMode) {
+      if (cleanMode || !world || !world.rider || world.rider.seated) return;
+      var rc = getRiderCenter(world.rider);
+      var curSpeed = rc.speed || hypot(rc.vx || 0, rc.vy || 0);
+      if (riderTrail.length < 2 && curSpeed <= HIGH_SPEED_TRAIL_THRESHOLD) return;
+
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+
+      var isBlastHot = curSpeed > 720 || state.faceMode === 'charred';
+      var offsets = [-11, 0, 11];
+      var widths = [2.0, 2.7, 1.8];
+      var colors = isBlastHot
+        ? ['rgba(229, 57, 53, 0.36)', 'rgba(92, 100, 112, 0.30)', 'rgba(229, 57, 53, 0.28)']
+        : ['rgba(229, 57, 53, 0.28)', 'rgba(92, 100, 112, 0.30)', 'rgba(116, 124, 136, 0.24)'];
+
+      // 若轨迹点 >= 2，沿飞行弧线绘制 3 道平滑漫画速度线
+      if (riderTrail.length >= 2) {
+        var pts = riderTrail.slice();
+        if (curSpeed > HIGH_SPEED_TRAIL_THRESHOLD) {
+          var tailLast = pts[pts.length - 1];
+          if (hypot(rc.x - tailLast.x, rc.y - tailLast.y) > 4) {
+            pts.push({
+              x: rc.x,
+              y: rc.y,
+              vx: rc.vx || 0,
+              vy: rc.vy || 0,
+              speed: curSpeed,
+              age: 0,
+              life: 0.24
+            });
+          }
+        }
+
+        // 将每条线末尾收在人物质心后方一小段，避免压住火柴人本体
+        var nPts = pts.length;
+        for (var l = 0; l < 3; l++) {
+          var off = offsets[l];
+          c.strokeStyle = colors[l];
+          for (var i = 1; i < nPts; i++) {
+            var p0 = pts[i - 1];
+            var p1 = pts[i];
+            var dx = p1.x - p0.x;
+            var dy = p1.y - p0.y;
+            var segLen = hypot(dx, dy);
+            if (segLen < 1.5) continue;
+
+            var ux = dx / segLen;
+            var uy = dy / segLen;
+            var nx = -uy;
+            var ny = ux;
+
+            var endX = p1.x;
+            var endY = p1.y;
+            if (i === nPts - 1 && segLen > 12) {
+              endX = p1.x - ux * 12;
+              endY = p1.y - uy * 12;
+            }
+
+            var fade0 = clamp(1 - p0.age / p0.life, 0, 1);
+            var fade1 = clamp(1 - p1.age / p1.life, 0, 1);
+            var ratio = i / (nPts - 1);
+            var segAlpha = Math.min(fade0, fade1) * (0.25 + 0.75 * ratio);
+            if (segAlpha <= 0.02) continue;
+
+            c.globalAlpha = segAlpha;
+            c.lineWidth = Math.max(0.8, widths[l] * (0.45 + 0.55 * ratio));
+            c.beginPath();
+            c.moveTo(p0.x + nx * off, p0.y + ny * off);
+            c.lineTo(endX + nx * off, endY + ny * off);
+            c.stroke();
+          }
+        }
+      } else if (curSpeed > HIGH_SPEED_TRAIL_THRESHOLD) {
+        // 首帧刚被轰飞时立即沿速度反方向拉出 3 道极简漫画速度拖线
+        var invS = 1 / Math.max(1, curSpeed);
+        var vxU = (rc.vx || 0) * invS;
+        var vyU = (rc.vy || 0) * invS;
+        var pnx = -vyU;
+        var pny = vxU;
+        var baseLen = clamp((curSpeed - HIGH_SPEED_TRAIL_THRESHOLD) * 0.14 + 40, 40, 102);
+
+        for (var k = 0; k < 3; k++) {
+          var kOff = offsets[k];
+          var kLen = baseLen * (k === 1 ? 1.0 : 0.78);
+          var sx = rc.x - vxU * 14 + pnx * kOff;
+          var sy = rc.y - vyU * 14 + pny * kOff;
+          var ex = sx - vxU * kLen;
+          var ey = sy - vyU * kLen;
+          c.globalAlpha = 0.85;
+          c.strokeStyle = colors[k];
+          c.lineWidth = widths[k];
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.lineTo(ex, ey);
+          c.stroke();
+        }
+      }
+
+      c.restore();
+    }
+
+    // ---- 底层世界空间撞击特效（挪到火柴人图层之前绘制，绝不挡人）----
+    function drawWorldVFXUnder(c, cleanMode) {
       if (!cleanMode) {
-        // 1. 冲击波圈
+        // 1. 冲击波圈（纯空心环）
         for (var s = 0; s < shockwaves.length; s++) {
           var sw = shockwaves[s];
           var alpha = clamp(1 - sw.age / sw.life, 0, 1);
           c.save();
-          c.globalAlpha = alpha * 0.88;
+          c.globalAlpha = alpha * 0.85;
           c.strokeStyle = sw.color;
           c.lineWidth = Math.max(1.2, sw.lineWidth * alpha);
           c.beginPath();
@@ -2471,41 +2656,93 @@
           c.restore();
         }
 
-        // 2. 漫画撞击星芒
+        // 2. 轻量空心冲击圆环 + 向外放射细利火星短线（砍掉不透明黄白星芒团，中心完全留白透明）
         for (var b = 0; b < comicBursts.length; b++) {
           var cb = comicBursts[b];
-          var prog = cb.age / cb.life;
-          var sc = prog < 0.35 ? lerp(0.5, 1.15, prog / 0.35) : lerp(1.15, 0.85, (prog - 0.35) / 0.65);
+          var prog = clamp(cb.age / cb.life, 0, 1);
+          var easeOut = 1 - Math.pow(1 - prog, 2.2);
           var alphaB = clamp(1 - prog * prog, 0, 1);
+          var ringR = lerp(cb.radius * 0.42, cb.radius * 1.18, easeOut);
+          var rayStart = ringR * 0.86;
+          var rayEnd = ringR * lerp(1.28, 1.62, easeOut);
+
           c.save();
           c.translate(cb.x, cb.y);
           c.rotate(cb.angle);
-          c.scale(sc, sc);
-          c.globalAlpha = alphaB;
+          c.lineCap = 'round';
 
-          drawStarburstPolygon(c, cb.radius, cb.radius * 0.44, cb.spikes, cb.color, INK.black, 2.2);
-          drawStarburstPolygon(c, cb.radius * 0.56, cb.radius * 0.24, cb.spikes, cb.innerColor, null, 0);
+          // 外层锐利空心冲击圆环（中心完全透明）
+          c.globalAlpha = alphaB * 0.88;
+          c.strokeStyle = cb.color;
+          c.lineWidth = Math.max(1.4, (3.2 * (1 - prog * 0.55)));
+          c.beginPath();
+          c.arc(0, 0, ringR, 0, TWO_PI);
+          c.stroke();
+
+          // 内侧极细炭黑轮廓强调线（提升浅底辨识度，依然完全空心）
+          if (prog < 0.72) {
+            c.globalAlpha = alphaB * 0.45;
+            c.strokeStyle = INK.black;
+            c.lineWidth = 1.1;
+            c.beginPath();
+            c.arc(0, 0, Math.max(2, ringR - 2.2), 0, TWO_PI);
+            c.stroke();
+          }
+
+          // 向外放射细利火星短线（不侵占圆环内部）
+          var rays = cb.spikes || 10;
+          for (var ri = 0; ri < rays; ri++) {
+            var ra = (ri * TWO_PI) / rays;
+            var isMain = (ri % 2 === 0);
+            var r0 = rayStart + (isMain ? 0 : 2.5);
+            var r1 = isMain ? rayEnd : lerp(rayStart, rayEnd, 0.68);
+            var cosA = Math.cos(ra);
+            var sinA = Math.sin(ra);
+
+            c.globalAlpha = alphaB * (isMain ? 0.92 : 0.72);
+            c.strokeStyle = isMain ? cb.color : cb.innerColor;
+            c.lineWidth = isMain ? 2.1 : 1.4;
+            c.beginPath();
+            c.moveTo(cosA * r0, sinA * r0);
+            c.lineTo(cosA * r1, sinA * r1);
+            c.stroke();
+          }
           c.restore();
         }
       }
 
-      // 3. 粒子（拍立得纯净模式下仅保留少量火花/碎片，跳过烟云团）
+      // 3. 粒子（拍立得纯净模式下仅保留少量火花/碎片，跳过烟云与烟环）
       var cleanSparkCount = 0;
       for (var i = 0; i < particles.length; i++) {
         var p = particles[i];
         if (cleanMode) {
-          if (p.kind === 'cloud') continue;
+          if (p.kind === 'cloud' || p.kind === 'smoke_ring') continue;
           if (cleanSparkCount >= 14) continue;
           cleanSparkCount++;
         }
-        var t = p.age / p.life;
-        var alphaP = clamp(1 - t * t, 0, 1);
+        var t = clamp(p.age / p.life, 0, 1);
+        var alphaP = clamp((1 - t * t) * (typeof p.alphaScale === 'number' ? p.alphaScale : 1), 0, 1);
         c.save();
         c.globalAlpha = alphaP;
         c.translate(p.x, p.y);
         if (p.angle) c.rotate(p.angle);
 
-        if (p.kind === 'shard') {
+        if (p.kind === 'smoke_ring') {
+          // 爆炸半透明扩散烟圈：中心完全镂空透出人影，圈壁随扩散迅速变薄淡出
+          var ringW = Math.max(1.8, (p.lineWidth || 12) * (1 - t * 0.78));
+          c.strokeStyle = p.color;
+          c.lineWidth = ringW;
+          c.beginPath();
+          c.arc(0, 0, p.size, 0, TWO_PI);
+          c.stroke();
+          if (p.stroke && t < 0.75) {
+            c.strokeStyle = p.stroke;
+            c.lineWidth = 1.4;
+            c.beginPath();
+            c.arc(0, 0, p.size + ringW * 0.42, 0, TWO_PI);
+            c.stroke();
+          }
+        } else if (p.kind === 'shard') {
           var sSz = p.size;
           c.beginPath();
           c.moveTo(-sSz * 0.5, -sSz * 0.25);
@@ -2525,20 +2762,31 @@
           c.strokeRect(-p.size * 0.5, -2.2, p.size, 4.4);
         } else if (p.kind === 'spark') {
           c.strokeStyle = p.color;
-          c.lineWidth = 2.4;
+          c.lineWidth = 2.0;
+          c.lineCap = 'round';
           c.beginPath();
           c.moveTo(-p.size, 0);
           c.lineTo(p.size, 0);
           c.stroke();
         } else if (p.kind === 'cloud') {
-          c.beginPath();
-          c.arc(0, 0, p.size, 0, TWO_PI);
-          c.fillStyle = p.color;
-          c.fill();
-          if (p.stroke) {
-            c.strokeStyle = p.stroke;
-            c.lineWidth = 1.5;
+          if (p.hollow) {
+            // 镂空半透明烟圈（不铺实心黄块）
+            c.strokeStyle = p.color;
+            c.lineWidth = Math.max(1.5, (p.lineWidth || 6) * (1 - t * 0.7));
+            c.beginPath();
+            c.arc(0, 0, p.size, 0, TWO_PI);
             c.stroke();
+          } else {
+            c.globalAlpha = alphaP * 0.62;
+            c.beginPath();
+            c.arc(0, 0, p.size, 0, TWO_PI);
+            c.fillStyle = p.color;
+            c.fill();
+            if (p.stroke) {
+              c.strokeStyle = p.stroke;
+              c.lineWidth = 1.3;
+              c.stroke();
+            }
           }
         } else {
           c.fillStyle = p.color;
@@ -2546,8 +2794,10 @@
         }
         c.restore();
       }
+    }
 
-      // 4. 空中浮动得分数字（拍立得抓拍期间严格跳过；仅绘制小号纯数字，绝不画中文词条）
+    // ---- 空中浮动得分数字（仅保留小号纯数字，斜上方偏移远离火柴人，cleanMode 跳过）----
+    function drawWorldFloatingTexts(c, cleanMode) {
       if (cleanMode || state.hideFloatingTexts) {
         return;
       }
@@ -2576,28 +2826,6 @@
       }
     }
 
-    function drawStarburstPolygon(c, outerR, innerR, points, fill, stroke, lineW) {
-      c.beginPath();
-      for (var i = 0; i < points * 2; i++) {
-        var r = (i % 2 === 0) ? outerR : innerR;
-        var a = (i * Math.PI) / points;
-        var px = Math.cos(a) * r;
-        var py = Math.sin(a) * r;
-        if (i === 0) c.moveTo(px, py);
-        else c.lineTo(px, py);
-      }
-      c.closePath();
-      if (fill) {
-        c.fillStyle = fill;
-        c.fill();
-      }
-      if (stroke) {
-        c.strokeStyle = stroke;
-        c.lineWidth = lineW || 2;
-        c.stroke();
-      }
-    }
-
     // ---- 屏幕边缘漫画冲击线（重击 / 爆炸 / 过载强弹）----
     function drawComicImpactLines(c) {
       if (impactLines.timer <= 0 || impactLines.alpha <= 0.01) return;
@@ -2623,7 +2851,7 @@
       c.restore();
     }
 
-    // ---- 慢动作轻量工业风暗角 + 漫画速度线（零 shadowBlur）----
+    // ---- 慢动作轻量工业风暗角 + 漫画速度线（零离屏高开销模糊）----
     function drawSlowMoOverlay(c, world, ratio) {
       if (ratio <= 0.01) return;
       var r = clamp(ratio, 0, 1);
@@ -2862,7 +3090,7 @@
         }
       }
 
-      // 2e. 摩托车与火柴人
+      // 2e. 摩托车
       var bike = world.bike;
       var rider = world.rider;
 
@@ -2874,6 +3102,11 @@
         }
       }
 
+      // 2f. 撞击火花、空心冲击环、爆炸半透明扩散烟圈与高速轰飞漫画拖尾（全部挪至火柴人图层之前，绝不挡人）
+      drawWorldVFXUnder(targetCtx, cleanMode);
+      drawRiderSpeedTrail(targetCtx, world, cleanMode);
+
+      // 2g. 火柴人主体（永远压在撞击特效与拖尾之上）
       if (rider) {
         if (rider.seated && bike) {
           var timing = readChargeThresholds();
@@ -2902,17 +3135,17 @@
         }
       }
 
-      // 飞脱球鞋
+      // 飞脱运动鞋
       if (flyingShoes.length && sprites && typeof sprites.drawFlyingShoe === 'function') {
         for (var fs = 0; fs < flyingShoes.length; fs++) {
           sprites.drawFlyingShoe(targetCtx, flyingShoes[fs]);
         }
       }
 
-      // 2f. 世界空间粒子、星芒、冲击波与得分文字（cleanMode 下跳过飘字与星芒，仅保留少量火花）
-      drawWorldVFX(targetCtx, cleanMode);
+      // 2h. 世界空间斜上方小号纯数字得分（拍立得纯净模式下跳过）
+      drawWorldFloatingTexts(targetCtx, cleanMode);
 
-      // 2g. 骑行蓄力与过载弧形指示器（拍立得纯净模式下跳过）
+      // 2i. 骑行蓄力与过载弧形指示器（拍立得纯净模式下跳过）
       if (!cleanMode && rider && rider.seated && bike) {
         drawChargeArcIndicator(targetCtx, bike, state.time);
       }
@@ -2984,6 +3217,7 @@
       comicBursts.length = 0;
       floatingTexts.length = 0;
       flyingShoes.length = 0;
+      riderTrail.length = 0;
       clearHitFeed();
       shake.intensity = 0;
       shake.timer = 0;

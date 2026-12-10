@@ -66,10 +66,11 @@
     // 世界物理常数
     WORLD: {
       GRAVITY: GRAVITY,
-      AIR_DRAG: 0.04,
-      DEFAULT_RESTITUTION: 0.34,
-      DEFAULT_FRICTION: 0.72,
-      SOLVER_ITERATIONS: 6,
+      AIR_DRAG: 0.032,
+      DEFAULT_RESTITUTION: 0.38,
+      DEFAULT_FRICTION: 0.66,
+      SUBSTEPS: 2,
+      SOLVER_ITERATIONS: 8,
       CAMERA_LEAD_X: 165,
       CAMERA_SMOOTH: 6.5,
       HITSTOP_HEAVY: 0.048,
@@ -122,11 +123,26 @@
       IMPACT_DAMAGE_MIN_SPEED: 145,
       IMPACT_DAMAGE_FACTOR: 0.088,
       FIRE_BURN_DPS: 4.8,
-      EXPLOSION_RADIUS: 225,
-      EXPLOSION_IMPULSE: 980,
+      EXPLOSION_RADIUS: 420,
+      EXPLOSION_IMPULSE: 1450,
       FOLLOWUP_HIT_RADIUS: 42,
       FOLLOWUP_MIN_REL_SPEED: 130,
-      FOLLOWUP_COOLDOWN: 0.65
+      FOLLOWUP_COOLDOWN: 0.65,
+      DETACHED_CHASSIS_FRICTION_MULT: 0.42,
+      DETACHED_SLOPE_FRICTION_MULT: 0.28,
+      DETACHED_CORNER_BOUNCE: 0.34,
+      DETACHED_ROLL_DRAG: 0.28
+    },
+
+    // 爆炸远距轰飞参数（直接 Verlet 速度注入 + 向上掀飞 + 高速翻滚）
+    EXPLOSION: {
+      RADIUS: 420,
+      RADIAL_MIN: 900,
+      RADIAL_MAX: 1450,
+      LIFT_MIN: 550,
+      LIFT_MAX: 850,
+      SPIN_MIN: 18,
+      SPIN_MAX: 30
     },
 
     // 2 秒黄金蓄力与 2.50s 过载强弹参数（全部对齐顶层单一数据源）
@@ -163,7 +179,7 @@
       SUSPENSION_COMPRESS_MAX: 12
     },
 
-    // 火柴人布娃娃物理参数（已彻底移除抱团/瘫软物理切换；限制低速抽搐次数与冷却）
+    // 火柴人布娃娃物理参数（防压扁真实半径 + 夸张中高速弹跳 + 强撞击全身扩散）
     RAGDOLL: {
       TWITCH_IMPULSE: 310,
       TWITCH_SPIN: 11.5,
@@ -172,10 +188,27 @@
       SETTLE_SPEED_THRESHOLD: 24,
       SETTLE_WAIT_TIME: 1.65,
       MAX_RAGDOLL_TIME: 18.0,
-      HEAD_RADIUS: 10,
+      HEAD_RADIUS: 11,
+      NECK_RADIUS: 6,
+      HIP_RADIUS: 6,
+      TORSO_RADIUS: 6,
       JOINT_RADIUS: 5,
-      BOUNCE: 0.24,
-      FRICTION: 0.56
+      SUBSTEPS: 2,
+      CONSTRAINT_ITERATIONS: 8,
+      BOUNCE: 0.62,
+      BOUNCE_MIN: 0.58,
+      BOUNCE_MAX: 0.68,
+      LOW_SPEED_THRESHOLD: 45,
+      FRICTION: 0.26,
+      FRICTION_LOW_SPEED: 0.62,
+      AIR_DAMPING: 0.9994,
+      AIR_DAMPING_LOW_SPEED: 0.992,
+      KNOCKBACK_MULT_MIN: 2.0,
+      KNOCKBACK_MULT_MAX: 2.6,
+      KNOCKBACK_SPREAD_RATIO: 0.65,
+      KNOCKBACK_POP_MIN: 200,
+      KNOCKBACK_POP_MAX: 380,
+      KNOCKBACK_COOLDOWN: 0.14
     },
 
     // 计分与连击系统

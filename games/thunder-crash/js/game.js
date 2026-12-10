@@ -10,14 +10,19 @@
   var GAME_ID = 'thunder-crash';
   var RIDER_CENTER_PROP = 'com';
 
+  var HITSTOP_DURATION = 0.06;
+  var HITSTOP_COOLDOWN = 0.45;
   var SLOWMO_SCALE = 0.24;
-  var SLOWMO_DURATION = 0.52;
-  var SLOWMO_COOLDOWN = 1.4;
-  var SETTLE_WAIT_SEC = 6.0;
-  var SETTLE_OOB_SEC = 0.9;
-  var MAX_RAGDOLL_SEC = 22.0;
+  var SLOWMO_DURATION = 0.55;
+  var SLOWMO_COOLDOWN = 1.25;
+  var SETTLE_WAIT_SEC = 7.0;
+  var SETTLE_COUNTDOWN_SHOW_SEC = 1.5;
+  var SETTLE_RIDER_SPEED_THRESHOLD = 28;
+  var SETTLE_BIKE_SPEED_THRESHOLD = 26;
+  var SETTLE_BIKE_OMEGA_THRESHOLD = 0.9;
   var END_ROUND_LOCK_SEC = 0.9;
   var END_ROUND_KEY_MIN_SEC = 1.2;
+  var RIDER_CORE_NODES = ['head', 'neck', 'hip', 'elbowL', 'elbowR', 'kneeL', 'kneeR'];
 
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.05;
@@ -202,9 +207,15 @@
     // 局内计分与状态机
     var run = null;
 
-    // 慢动作与镜头抖动
+    // 顿帧、慢动作、爆炸镜头拉远与抖动
+    var hitStopTimer = 0;
+    var hitStopCooldown = 0;
+    var pendingSlowMoDuration = 0;
     var slowMoTimer = 0;
     var slowMoCooldown = 0;
+    var blastCameraTimer = 0;
+    var camZoomMult = 1.0;
+    var lastAppliedCamZoomMult = 1.0;
     var shakeIntensity = 0;
     var simTime = 0;
 
@@ -220,6 +231,8 @@
       comboClass: '',
       comboBarPct: -1,
       touchPhase: '',
+      leftLabel: '',
+      endRoundLocked: false,
       leftPressed: false,
       rightPressed: false,
       chargeState: '',
@@ -609,11 +622,29 @@
       }
     }
 
-    function triggerSlowMo(reason) {
-      if (slowMoCooldown > 0 && reason !== 'mutual_explosion') {
+    function triggerSlowMo(reason, withHitStop) {
+      var isExplosion = reason === 'mutual_explosion' || reason === 'explosion' || reason === 'explosion_hit';
+      var wantHitStop = Boolean(withHitStop) ||
+        isExplosion ||
+        reason === 'bike_followup' ||
+        reason === 'chain_heavy';
+
+      if (slowMoCooldown > 0 && !isExplosion) {
         return false;
       }
-      slowMoTimer = SLOWMO_DURATION;
+
+      if (wantHitStop && (isExplosion || hitStopCooldown <= 0)) {
+        hitStopTimer = Math.max(hitStopTimer, HITSTOP_DURATION);
+        hitStopCooldown = HITSTOP_COOLDOWN;
+        pendingSlowMoDuration = Math.max(pendingSlowMoDuration, SLOWMO_DURATION);
+        slowMoCooldown = SLOWMO_COOLDOWN;
+        if (run) {
+          run.settleTimer = 0;
+        }
+        return true;
+      }
+
+      slowMoTimer = Math.max(slowMoTimer, SLOWMO_DURATION);
       slowMoCooldown = SLOWMO_COOLDOWN;
       if (renderer && typeof renderer.triggerSlowMo === 'function') {
         try {
@@ -949,8 +980,14 @@
           // 检查骑手是否在爆炸波及范围内
           var rCenter = getRiderCenter(world ? world.rider : null);
           var blastDist = rCenter ? hypot(rCenter.x - ev.x, rCenter.y - ev.y) : 9999;
-          var blastRadius = (Number(ev.radius) || 240) * 1.18;
+          var blastRadius = (Number(ev.radius) || 420) * 1.18;
           var hitRider = blastDist <= blastRadius;
+
+          if (hitRider) {
+            blastCameraTimer = Math.max(blastCameraTimer, 3.0);
+          } else if (blastDist <= blastRadius * 1.8) {
+            blastCameraTimer = Math.max(blastCameraTimer, 2.0);
+          }
 
           if (run.scoringActive) {
             if (hitRider) {
@@ -965,7 +1002,7 @@
                 duration: 1.5
               });
               pushHitFeedEntry('爆炸·人车同归 +' + mutualPts, 'explosion');
-              triggerSlowMo('mutual_explosion');
+              triggerSlowMo('mutual_explosion', true);
               schedulePeakPolaroid(mutualPts + 2500, ev.x, ev.y, '人车同归大爆炸', true);
             } else {
               bumpCombo(scCfg);
@@ -977,10 +1014,12 @@
               });
               pushHitFeedEntry('剧烈爆炸 +' + expPts, 'explosion');
               if (blastDist <= blastRadius * 1.8) {
-                triggerSlowMo('explosion');
+                triggerSlowMo('explosion', true);
               }
               schedulePeakPolaroid(expPts, ev.x, ev.y, '连环爆破现场', false);
             }
+          } else if (hitRider) {
+            triggerSlowMo('explosion', true);
           }
           continue;
         }
@@ -1056,9 +1095,13 @@
           var totalGain = gained + critBonus;
           addShake(clamp(speed / 48, 3, 15));
 
-          // 高冲击重撞、头/脊柱重击或尖锐物重击触发慢动作（真实时间倒计时）
-          if (isHeavyImpact || (isHeadOrSpine && speed >= 260) || (isSharp && speed >= 170) || totalGain >= 1500) {
-            triggerSlowMo('heavy_hit');
+          // 爆炸直击、高额连环撞击、头/脊柱重击或尖锐物重击触发 0.06s 顿帧 + 0.55s 慢动作
+          if (ev.material === 'explosion') {
+            blastCameraTimer = Math.max(blastCameraTimer, 3.0);
+            triggerSlowMo('explosion_hit', true);
+          } else if (isHeavyImpact || (isHeadOrSpine && speed >= 260) || (isSharp && speed >= 170) || totalGain >= 1500) {
+            var heavyComboHitStop = totalGain >= 1500 || (isHeavyImpact && run.combo >= 2) || (isSharp && speed >= 210);
+            triggerSlowMo('heavy_hit', heavyComboHitStop);
           }
 
           schedulePeakPolaroid(
@@ -1273,8 +1316,14 @@
       run = createFreshRunStats();
       popups = [];
       pendingPolaroid = null;
+      hitStopTimer = 0;
+      hitStopCooldown = 0;
+      pendingSlowMoDuration = 0;
       slowMoTimer = 0;
       slowMoCooldown = 0;
+      blastCameraTimer = 0;
+      camZoomMult = 1.0;
+      lastAppliedCamZoomMult = 1.0;
       shakeIntensity = 0;
       accumulator = 0;
       simTime = 0;
@@ -1475,6 +1524,8 @@
       hudCache.comboClass = '';
       hudCache.comboBarPct = -1;
       hudCache.touchPhase = '';
+      hudCache.leftLabel = '';
+      hudCache.endRoundLocked = false;
       hudCache.leftPressed = false;
       hudCache.rightPressed = false;
       hudCache.chargeState = '';
@@ -1534,21 +1585,25 @@
         if (dom.hudComboBar) dom.hudComboBar.style.width = barPct + '%';
       }
 
-      // 3. 底部双触屏钮骑车 / 跳车双态同步（跳车后左键为「结束本轮」，前 0.9s 半透明锁定）
+      // 3. 底部双触屏钮骑车 / 跳车双态同步（跳车后左键为「结束本轮」，前 0.9s 半透明锁定；静止满 1.5s 动态显示清爽倒计时）
       var seated = world && world.rider ? Boolean(world.rider.seated) : (phase === 'ride');
       var tPhase = seated ? 'ride' : 'ragdoll';
       var endRoundLocked = !seated && run.postEjectTime < END_ROUND_LOCK_SEC;
+      var lMain = seated
+        ? ((dom.btnTouchLeft && dom.btnTouchLeft.getAttribute('data-ride-label')) || '油门')
+        : '结束本轮';
+      if (!seated && phase === 'ragdoll' && run.settleTimer >= SETTLE_COUNTDOWN_SHOW_SEC) {
+        var remainSec = Math.max(1, Math.ceil(SETTLE_WAIT_SEC - run.settleTimer));
+        lMain = '结束本轮 (' + remainSec + 's)';
+      }
+
       if (force || tPhase !== hudCache.touchPhase) {
         hudCache.touchPhase = tPhase;
         if (dom.touchControls) dom.touchControls.setAttribute('data-phase', tPhase);
         if (dom.btnTouchLeft) {
-          var lMain = seated
-            ? (dom.btnTouchLeft.getAttribute('data-ride-label') || '油门')
-            : '结束本轮';
           var lSub = seated
             ? (dom.btnTouchLeft.getAttribute('data-ride-sub') || 'D / →')
             : 'D / → · 结束';
-          if (dom.touchLeftLabel && lMain) dom.touchLeftLabel.textContent = lMain;
           if (dom.touchLeftSub && lSub) dom.touchLeftSub.textContent = lSub;
         }
         if (dom.btnTouchRight) {
@@ -1557,6 +1612,11 @@
           if (dom.touchRightLabel && rMain) dom.touchRightLabel.textContent = rMain;
           if (dom.touchRightSub && rSub) dom.touchRightSub.textContent = rSub;
         }
+      }
+
+      if (force || lMain !== hudCache.leftLabel) {
+        hudCache.leftLabel = lMain;
+        if (dom.touchLeftLabel && lMain) dom.touchLeftLabel.textContent = lMain;
       }
 
       // 4. 按钮按压态 & 蓄力条实时反馈
@@ -1733,52 +1793,95 @@
       run.endRoundKeyDown = keyHeld;
     }
 
-    function checkAutoSettle(realDt) {
+    function getRiderCoreMaxSpeed(rider) {
+      if (!rider) return 0;
+      var maxSpd = 0;
+      var rCenter = getRiderCenter(rider);
+      if (rCenter) {
+        var comSpd = typeof rCenter.speed === 'number'
+          ? rCenter.speed
+          : hypot(rCenter.vx || 0, rCenter.vy || 0);
+        if (comSpd > maxSpd) maxSpd = comSpd;
+      }
+      var nodes = rider.nodes;
+      if (nodes && typeof nodes === 'object') {
+        for (var i = 0; i < RIDER_CORE_NODES.length; i++) {
+          var nd = nodes[RIDER_CORE_NODES[i]];
+          if (!nd) continue;
+          var nSpd = hypot(nd.vx || 0, nd.vy || 0);
+          if (nSpd > maxSpd) maxSpd = nSpd;
+        }
+      } else if (Array.isArray(rider.nodeList)) {
+        for (var j = 0; j < rider.nodeList.length; j++) {
+          var item = rider.nodeList[j];
+          if (!item) continue;
+          var iSpd = hypot(item.vx || 0, item.vy || 0);
+          if (iSpd > maxSpd) maxSpd = iSpd;
+        }
+      }
+      return maxSpd;
+    }
+
+    function checkAutoSettle(realDt, frameScoreGain) {
       if (!run || !world || !world.rider || world.rider.seated || phase !== 'ragdoll') return;
 
       run.postEjectTime += realDt;
       updateRagdollEndRoundTrigger(realDt);
       if (run.settled || phase === 'result') return;
 
+      // 顿帧或存在未完成慢动作衔接时不累加静止计时，防止瞬间误判
+      if (hitStopTimer > 0) {
+        run.settleTimer = 0;
+        return;
+      }
+
       var rider = world.rider;
       var bike = world.bike;
-      var rCenter = getRiderCenter(rider);
-      var riderSpeed = rCenter ? rCenter.speed : 0;
-      var bikeSpeed = bike ? hypot(bike.vx, bike.vy) : 0;
-      var bikeOmega = bike ? Math.abs(bike.omega || 0) : 0;
-      var bikeStill = !bike || bike.exploded || (bikeSpeed < 48 && bikeOmega < 1.2);
+      var motion = typeof world.getMotionState === 'function' ? world.getMotionState() : null;
 
+      // 条件 1：人不动（布娃娃所有核心节点最大速度 < 28 px/s）
+      var riderMaxCoreSpeed = getRiderCoreMaxSpeed(rider);
+      var riderStill = riderMaxCoreSpeed < SETTLE_RIDER_SPEED_THRESHOLD;
+
+      // 条件 2：车不动（速度与角速度均低于低速阈值，或已爆炸且残骸静止/彻底掉出地图界外）
+      var bikeStill = true;
       var anyHissing = false;
-      if (world.movables) {
-        for (var i = 0; i < world.movables.length; i++) {
-          if (world.movables[i].hissing && !world.movables[i].exploded) {
-            anyHissing = true;
-            break;
+      if (motion) {
+        bikeStill = !motion.bikeActive;
+        anyHissing = Boolean(motion.hasHissingExplosive);
+      } else {
+        var bounds = world.bounds || { width: 3200, height: 1200 };
+        var bikeSpeed = bike ? hypot(bike.vx || 0, bike.vy || 0) : 0;
+        var bikeOmega = bike ? Math.abs(bike.omega || 0) : 0;
+        var bikeInBounds = Boolean(
+          bike &&
+          bike.y <= bounds.height + 260 &&
+          bike.x >= -180 &&
+          bike.x <= bounds.width + 260
+        );
+        bikeStill = !bikeInBounds || (bikeSpeed <= SETTLE_BIKE_SPEED_THRESHOLD && bikeOmega <= SETTLE_BIKE_OMEGA_THRESHOLD);
+        if (world.movables) {
+          for (var i = 0; i < world.movables.length; i++) {
+            if (world.movables[i].hissing && !world.movables[i].exploded) {
+              anyHissing = true;
+              break;
+            }
           }
         }
       }
 
-      if (rider.outOfBounds) {
-        run.settleTimer += realDt;
-        if (run.settleTimer >= SETTLE_OOB_SEC) {
-          settleRun();
-        }
-        return;
-      }
+      // 条件 3：分数不加（本帧未新增任何受难分数）
+      var noScoreGain = !(frameScoreGain > 0);
 
-      var basicallyStill = riderSpeed < 26 && bikeStill && !anyHissing;
-      if (basicallyStill) {
+      // 严格三条件同时满足才用真实时间 rawDt 累加 settleTimer；任意一项打破立刻归零！
+      if (riderStill && bikeStill && noScoreGain && !anyHissing) {
         run.settleTimer += realDt;
         if (run.settleTimer >= SETTLE_WAIT_SEC) {
           settleRun();
           return;
         }
       } else {
-        run.settleTimer = Math.max(0, run.settleTimer - realDt * 2.2);
-      }
-
-      if (run.postEjectTime >= MAX_RAGDOLL_SEC) {
-        settleRun();
+        run.settleTimer = 0;
       }
     }
 
@@ -1916,13 +2019,53 @@
       };
     }
 
+    function updateBlastCameraZoom(realDt) {
+      var targetMult = 1.0;
+      if (world && world.rider && !world.rider.seated && phase === 'ragdoll') {
+        var rc = getRiderCenter(world.rider);
+        var rSpeed = rc ? (rc.speed || hypot(rc.vx || 0, rc.vy || 0)) : 0;
+        var rVy = rc ? (rc.vy || 0) : 0;
+        var speedPull = rSpeed > 480 ? clamp((rSpeed - 480) / 920, 0, 0.24) : 0;
+        var blastPull = blastCameraTimer > 0 ? clamp(blastCameraTimer / 2.2, 0.25, 1) * 0.20 : 0;
+        var airtimePull = (rVy < -240 && rSpeed > 520) ? 0.05 : 0;
+        // 爆炸慢动作期间抵消渲染器慢镜微拉近，确保完整展示飞跃抛物线与撞击落点
+        var slowMoCounter = (blastCameraTimer > 0 && (slowMoTimer > 0 || hitStopTimer > 0)) ? 0.11 : 0;
+        var totalPull = Math.max(speedPull, blastPull) + airtimePull + slowMoCounter;
+        targetMult = clamp(1.0 - totalPull, 0.64, 1.0);
+      }
+
+      var stepDt = clamp(realDt || 0, 0, 0.08);
+      if (stepDt > 0) {
+        var rate = targetMult < camZoomMult ? 5.2 : 2.4;
+        var alpha = 1 - Math.exp(-rate * stepDt);
+        camZoomMult += (targetMult - camZoomMult) * alpha;
+        if (Math.abs(targetMult - camZoomMult) < 0.001) {
+          camZoomMult = targetMult;
+        }
+      }
+    }
+
     function renderFrame(simDt, realDt, frameEvents) {
       if (!world) return;
+      updateBlastCameraZoom(realDt);
       var renderState = buildRenderState(simDt, realDt, frameEvents);
       if (renderer) {
         try {
+          var cam = renderer.camera;
+          if (cam && cam.initialized && lastAppliedCamZoomMult > 0.01 && lastAppliedCamZoomMult !== 1.0) {
+            cam.zoom = cam.zoom / lastAppliedCamZoomMult;
+            lastAppliedCamZoomMult = 1.0;
+          }
           if (typeof renderer.update === 'function') {
             renderer.update(simDt, world, renderState);
+          }
+          if (cam && cam.initialized && camZoomMult < 0.999) {
+            var baseZoom = cam.zoom;
+            var adjustedZoom = clamp(baseZoom * camZoomMult, 0.36, 1.15);
+            lastAppliedCamZoomMult = baseZoom > 0.01 ? (adjustedZoom / baseZoom) : 1.0;
+            cam.zoom = adjustedZoom;
+          } else {
+            lastAppliedCamZoomMult = 1.0;
           }
           if (typeof renderer.render === 'function') {
             renderer.render(world, renderState);
@@ -1951,45 +2094,76 @@
       lastFrameMs = ts;
       var unscaledRealDt = clamp(rawDt, 0, MAX_FRAME_DT);
 
-      // 慢动作与冷却严格按未缩放真实时间 rawDt 倒计时，防止卡死或拖沓
-      if (slowMoTimer > 0) {
+      // 顿帧(0.06s)、慢动作(0.55s @ 0.24x)、爆炸镜头计时与冷却严格按未缩放真实时间 rawDt 倒计时
+      var inHitStop = false;
+      if (hitStopTimer > 0) {
+        hitStopTimer = Math.max(0, hitStopTimer - unscaledRealDt);
+        if (hitStopTimer > 0) {
+          inHitStop = true;
+        } else if (pendingSlowMoDuration > 0) {
+          slowMoTimer = Math.max(slowMoTimer, pendingSlowMoDuration);
+          pendingSlowMoDuration = 0;
+          if (renderer && typeof renderer.triggerSlowMo === 'function') {
+            try {
+              renderer.triggerSlowMo(slowMoTimer, SLOWMO_SCALE);
+            } catch (_errSm) {
+              // noop
+            }
+          }
+        }
+      } else if (slowMoTimer > 0) {
         slowMoTimer = Math.max(0, slowMoTimer - unscaledRealDt);
+      }
+      if (hitStopCooldown > 0) {
+        hitStopCooldown = Math.max(0, hitStopCooldown - unscaledRealDt);
       }
       if (slowMoCooldown > 0) {
         slowMoCooldown = Math.max(0, slowMoCooldown - unscaledRealDt);
+      }
+      if (blastCameraTimer > 0) {
+        blastCameraTimer = Math.max(0, blastCameraTimer - unscaledRealDt);
       }
       if (shakeIntensity > 0) {
         shakeIntensity = Math.max(0, shakeIntensity - unscaledRealDt * 34);
       }
 
-      var timeScale = slowMoTimer > 0 ? SLOWMO_SCALE : 1.0;
+      var timeScale = inHitStop ? 0 : (slowMoTimer > 0 ? SLOWMO_SCALE : 1.0);
       var simDt = 0;
       var frameEvents = [];
+      var scoreBeforeFrame = run ? run.score : 0;
 
       if ((phase === 'ride' || phase === 'ragdoll') && world) {
-        var scaledDt = unscaledRealDt * timeScale;
-        accumulator += scaledDt;
         var seatedNow = Boolean(world.rider && world.rider.seated);
         var rawInput = getActiveInput();
         var input = seatedNow ? rawInput : { throttle: false, charge: rawInput.charge };
-        var steps = 0;
 
-        while (accumulator >= FIXED_DT && steps < MAX_SIM_STEPS) {
-          var stepEvents = world.step(FIXED_DT, input);
-          simTime += FIXED_DT;
-          simDt += FIXED_DT;
-          decayRunTimers(FIXED_DT);
-          if (stepEvents && stepEvents.length) {
-            handlePhysicsEvents(stepEvents);
-            for (var e = 0; e < stepEvents.length; e++) {
-              frameEvents.push(stepEvents[e]);
+        if (!inHitStop) {
+          var scaledDt = unscaledRealDt * timeScale;
+          accumulator += scaledDt;
+          var steps = 0;
+
+          while (accumulator >= FIXED_DT && steps < MAX_SIM_STEPS) {
+            var stepEvents = world.step(FIXED_DT, input);
+            simTime += FIXED_DT;
+            simDt += FIXED_DT;
+            decayRunTimers(FIXED_DT);
+            if (stepEvents && stepEvents.length) {
+              handlePhysicsEvents(stepEvents);
+              for (var e = 0; e < stepEvents.length; e++) {
+                frameEvents.push(stepEvents[e]);
+              }
+            }
+            accumulator -= FIXED_DT;
+            steps++;
+            // 本步刚触发顿帧时立刻定格在撞击/爆炸帧，后续步长顺延到顿帧结束
+            if (hitStopTimer > 0) {
+              accumulator = 0;
+              break;
             }
           }
-          accumulator -= FIXED_DT;
-          steps++;
-        }
-        if (steps >= MAX_SIM_STEPS && accumulator > FIXED_DT * 2) {
-          accumulator = 0;
+          if (steps >= MAX_SIM_STEPS && accumulator > FIXED_DT * 2) {
+            accumulator = 0;
+          }
         }
 
         // 若因某种原因离开车座未触发 eject 事件，兜底切换状态
@@ -1998,8 +2172,9 @@
           run.scoringActive = true;
         }
 
+        var frameScoreGain = run ? (run.score - scoreBeforeFrame) : 0;
         updateAudioRideLoops(input);
-        checkAutoSettle(unscaledRealDt);
+        checkAutoSettle(unscaledRealDt, frameScoreGain);
       }
 
       stepPopups(unscaledRealDt);
@@ -2729,7 +2904,10 @@
         chainBonus: run ? run.chainBonus : 0,
         bikeBonus: run ? run.bikeBonus : 0,
         specialBonus: run ? run.specialBonus : 0,
+        hitStopActive: hitStopTimer > 0,
         slowMoActive: slowMoTimer > 0,
+        settleTimer: run ? run.settleTimer : 0,
+        settleWaitSec: SETTLE_WAIT_SEC,
         seated: world && world.rider ? world.rider.seated : true,
         input: getActiveInput(),
         leftPointerCount: inputState.leftPointers.size,

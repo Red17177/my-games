@@ -804,32 +804,183 @@
 
   // =========================================================
   // 2. 精致火柴人骑行姿态：drawSeatedRider(ctx, bike, chargeRatio, overload)
+  //    双层轮廓描边（+3px 纯白底边 + 炭黑骨架线）+ 亮红黄运动鞋 + 高对比关节圆点
   // =========================================================
-  function drawStickSneaker(ctx, ankleX, ankleY, kneeX, kneeY, colorBody, soleColor) {
+  function drawOutlinedSegment(ctx, ax, ay, bx, by, lineWidth, strokeColor) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = lineWidth + 3;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+  }
+
+  function drawOutlinedTwoBoneLimb(ctx, a, mid, b, lineWidth, strokeColor) {
+    var ux = a.x - mid.x;
+    var uy = a.y - mid.y;
+    var vx = b.x - mid.x;
+    var vy = b.y - mid.y;
+    var uLen = Math.sqrt(ux * ux + uy * uy) || 1;
+    var vLen = Math.sqrt(vx * vx + vy * vy) || 1;
+    var cosBend = (ux * vx + uy * vy) / (uLen * vLen);
+
+    // 肢段极度折叠重合（夹角过小）时分两段描白边，防止大腿小腿糊成一团
+    if (cosBend > 0.72) {
+      drawOutlinedSegment(ctx, a.x, a.y, mid.x, mid.y, lineWidth, strokeColor);
+      drawOutlinedSegment(ctx, mid.x, mid.y, b.x, b.y, lineWidth, strokeColor);
+      return;
+    }
+
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = lineWidth + 3;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(mid.x, mid.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(mid.x, mid.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+
+  function drawOutlinedQuad(ctx, x1, y1, cx, cy, x2, y2, lineWidth, strokeColor) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = lineWidth + 3;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.stroke();
+
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.stroke();
+  }
+
+  function drawJointDot(ctx, x, y, radius, fillColor, strokeColor) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TWO_PI);
+    ctx.fillStyle = fillColor || PALETTE.white;
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = strokeColor || PALETTE.ink;
+    ctx.stroke();
+  }
+
+  function drawHandCap(ctx, x, y, radius, fillColor) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius + 1.3, 0, TWO_PI);
+    ctx.fillStyle = PALETTE.white;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TWO_PI);
+    ctx.fillStyle = fillColor || PALETTE.ink;
+    ctx.fill();
+  }
+
+  function drawBareFoot(ctx, ankleX, ankleY, kneeX, kneeY, colorBody) {
+    var dx = ankleX - kneeX;
+    var dy = ankleY - kneeY;
+    var footAngle = Math.atan2(dy, dx) - Math.PI * 0.44;
+    ctx.save();
+    ctx.translate(ankleX, ankleY);
+    ctx.rotate(footAngle);
+
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = 5.6;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, 0);
+    ctx.lineTo(5.2, 0.2);
+    ctx.stroke();
+
+    ctx.strokeStyle = colorBody || PALETTE.ink;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, 0);
+    ctx.lineTo(5.2, 0.2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStickSneaker(ctx, ankleX, ankleY, kneeX, kneeY, colorBody, soleColor, accentColor) {
     var dx = ankleX - kneeX;
     var dy = ankleY - kneeY;
     var shinAngle = Math.atan2(dy, dx);
     // 脚尖沿小腿垂直向前伸出
     var footAngle = shinAngle - Math.PI * 0.44;
+    var bodyFill = colorBody || PALETTE.redBright;
+    var stripeFill = accentColor || PALETTE.yellowBright;
+    var soleFill = soleColor || PALETTE.white;
+
     ctx.save();
     ctx.translate(ankleX, ankleY);
     ctx.rotate(footAngle);
 
-    ctx.fillStyle = colorBody;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 1.5;
+    // 1. 纯白外分离描边（防鞋与腿/背景糊在一起）
     ctx.beginPath();
-    ctx.moveTo(-3.5, -2.5);
-    ctx.lineTo(7.5, -2.2);
-    ctx.quadraticCurveTo(10.5, -1, 10, 2.2);
-    ctx.lineTo(-3.5, 2.6);
+    ctx.moveTo(-4.0, -3.0);
+    ctx.lineTo(7.8, -2.6);
+    ctx.quadraticCurveTo(11.4, -1.2, 10.8, 2.5);
+    ctx.lineTo(-4.0, 2.9);
     ctx.closePath();
-    ctx.fill();
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = 3.8;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // 亮白橡胶鞋底
-    ctx.fillStyle = soleColor || PALETTE.white;
-    ctx.fillRect(-3.2, 1.3, 12.8, 1.8);
+    // 2. 醒明亮红/明黄运动鞋鞋身
+    ctx.fillStyle = bodyFill;
+    ctx.fill();
+
+    // 3. 侧面明黄/亮红速度条纹与白鞋头
+    ctx.fillStyle = stripeFill;
+    ctx.beginPath();
+    ctx.moveTo(-1.2, 1.1);
+    ctx.lineTo(2.4, -1.7);
+    ctx.lineTo(4.7, -1.6);
+    ctx.lineTo(1.2, 1.1);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = soleFill;
+    ctx.beginPath();
+    ctx.arc(8.5, 0.7, 2.1, -Math.PI * 0.52, Math.PI * 0.52);
+    ctx.fill();
+
+    // 4. 亮白橡胶鞋底 + 炭黑轮廓描边
+    ctx.fillStyle = soleFill;
+    ctx.fillRect(-3.6, 1.3, 13.8, 1.8);
+
+    ctx.beginPath();
+    ctx.moveTo(-4.0, -3.0);
+    ctx.lineTo(7.8, -2.6);
+    ctx.quadraticCurveTo(11.4, -1.2, 10.8, 2.5);
+    ctx.lineTo(-4.0, 2.9);
+    ctx.closePath();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -844,35 +995,35 @@
       // 爆炸黑煤球头：惨白圆大眼 + 锯齿惨叫嘴
       ctx.fillStyle = PALETTE.white;
       ctx.beginPath();
-      ctx.arc(3.5, -1.8, 2.9, 0, TWO_PI);
-      ctx.arc(7.6, -1.5, 2.3, 0, TWO_PI);
+      ctx.arc(3.5, -1.8, 3.0, 0, TWO_PI);
+      ctx.arc(7.6, -1.5, 2.4, 0, TWO_PI);
       ctx.fill();
       ctx.fillStyle = PALETTE.ink;
       ctx.beginPath();
-      ctx.arc(4.2, -1.7, 1.1, 0, TWO_PI);
-      ctx.arc(8.0, -1.5, 0.9, 0, TWO_PI);
+      ctx.arc(4.2, -1.7, 1.15, 0, TWO_PI);
+      ctx.arc(8.0, -1.5, 0.95, 0, TWO_PI);
       ctx.fill();
       ctx.strokeStyle = PALETTE.white;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(1.2, 3.8);
-      ctx.lineTo(3.2, 2.4);
-      ctx.lineTo(5.2, 4.2);
-      ctx.lineTo(7.4, 2.6);
+      ctx.lineTo(3.2, 2.3);
+      ctx.lineTo(5.2, 4.3);
+      ctx.lineTo(7.4, 2.5);
       ctx.stroke();
       return;
     }
 
     if (mode === 'dizzy') {
       // 眩晕蚊香眼 + 吐舌头歪嘴
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.45;
       var spin = t * 7;
       var eyeCenters = [{ x: 2.2, y: -1.8 }, { x: 6.8, y: -1.6 }];
       for (var e = 0; e < eyeCenters.length; e++) {
         var ec = eyeCenters[e];
         ctx.beginPath();
         for (var a = 0; a < Math.PI * 3.2; a += 0.45) {
-          var rr = a * 0.25;
+          var rr = a * 0.26;
           var sx = ec.x + Math.cos(a + spin) * rr;
           var sy = ec.y + Math.sin(a + spin) * rr;
           if (a === 0) ctx.moveTo(sx, sy);
@@ -885,38 +1036,38 @@
       ctx.moveTo(1.4, 3.2);
       ctx.quadraticCurveTo(4.5, 2.0, 7.6, 3.4);
       ctx.stroke();
-      ctx.fillStyle = PALETTE.red;
+      ctx.fillStyle = PALETTE.redBright;
       ctx.beginPath();
-      ctx.arc(5.4, 4.3, 1.9, 0, Math.PI);
+      ctx.arc(5.4, 4.3, 2.0, 0, Math.PI);
       ctx.fill();
       return;
     }
 
     if (mode === 'grit') {
       // 咬牙龇牙 + 紧闭 > < 眼
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(0.8, -3.2);
-      ctx.lineTo(3.4, -1.7);
-      ctx.lineTo(0.8, -0.3);
+      ctx.lineTo(3.5, -1.7);
+      ctx.lineTo(0.8, -0.2);
       ctx.moveTo(8.0, -3.0);
-      ctx.lineTo(5.4, -1.6);
-      ctx.lineTo(8.0, -0.2);
+      ctx.lineTo(5.3, -1.6);
+      ctx.lineTo(8.0, -0.1);
       ctx.stroke();
 
       // 咬牙白齿格
       ctx.fillStyle = PALETTE.white;
       ctx.strokeStyle = PALETTE.ink;
-      ctx.lineWidth = 1.3;
-      ctx.fillRect(1.5, 1.8, 6.2, 3.3);
-      ctx.strokeRect(1.5, 1.8, 6.2, 3.3);
+      ctx.lineWidth = 1.35;
+      ctx.fillRect(1.5, 1.8, 6.2, 3.4);
+      ctx.strokeRect(1.5, 1.8, 6.2, 3.4);
       ctx.beginPath();
       ctx.moveTo(3.6, 1.8);
-      ctx.lineTo(3.6, 5.1);
+      ctx.lineTo(3.6, 5.2);
       ctx.moveTo(5.6, 1.8);
-      ctx.lineTo(5.6, 5.1);
-      ctx.moveTo(1.5, 3.45);
-      ctx.lineTo(7.7, 3.45);
+      ctx.lineTo(5.6, 5.2);
+      ctx.moveTo(1.5, 3.5);
+      ctx.lineTo(7.7, 3.5);
       ctx.stroke();
       return;
     }
@@ -924,30 +1075,30 @@
     if (mode === 'panic') {
       // 惊恐张大嘴 + 大小惊恐眼
       ctx.fillStyle = PALETTE.white;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(2.6, -2.0, 2.5, 0, TWO_PI);
+      ctx.arc(2.6, -2.0, 2.6, 0, TWO_PI);
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(7.1, -2.0, 1.9, 0, TWO_PI);
+      ctx.arc(7.1, -2.0, 2.0, 0, TWO_PI);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = PALETTE.ink;
       ctx.beginPath();
-      ctx.arc(3.0, -1.8, 0.95, 0, TWO_PI);
-      ctx.arc(7.3, -1.8, 0.85, 0, TWO_PI);
+      ctx.arc(3.0, -1.8, 1.0, 0, TWO_PI);
+      ctx.arc(7.3, -1.8, 0.9, 0, TWO_PI);
       ctx.fill();
 
       // 大张嘴惊叫
       ctx.fillStyle = PALETTE.ink;
       ctx.beginPath();
-      ctx.ellipse(4.8, 3.4, 2.7, 3.1, 0, 0, TWO_PI);
+      ctx.ellipse(4.8, 3.4, 2.8, 3.2, 0, 0, TWO_PI);
       ctx.fill();
-      ctx.fillStyle = PALETTE.red;
+      ctx.fillStyle = PALETTE.redBright;
       ctx.beginPath();
-      ctx.arc(4.8, 5.2, 1.3, Math.PI, TWO_PI);
+      ctx.arc(4.8, 5.2, 1.4, Math.PI, TWO_PI);
       ctx.fill();
       return;
     }
@@ -963,8 +1114,8 @@
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(3.4, -1.2, 1.3, 0, TWO_PI);
-      ctx.arc(7.2, -1.2, 1.2, 0, TWO_PI);
+      ctx.arc(3.4, -1.2, 1.35, 0, TWO_PI);
+      ctx.arc(7.2, -1.2, 1.25, 0, TWO_PI);
       ctx.fill();
 
       ctx.fillStyle = PALETTE.white;
@@ -976,8 +1127,8 @@
 
     // 默认骑行专注/兴奋表情
     ctx.beginPath();
-    ctx.arc(3.5, -1.8, 1.35, 0, TWO_PI);
-    ctx.arc(7.3, -1.7, 1.25, 0, TWO_PI);
+    ctx.arc(3.5, -1.8, 1.4, 0, TWO_PI);
+    ctx.arc(7.3, -1.7, 1.3, 0, TWO_PI);
     ctx.fill();
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -995,7 +1146,8 @@
     if (!ctx || !bike) return;
 
     var c = clamp(Number(chargeRatio) || 0, 0, 1);
-    var isOverload = Boolean(overload) || bike.chargeZone === 'overload_warn' || bike.chargeZone === 'overload_eject';
+    var ovFlag = (overload && typeof overload === 'object') ? Boolean(overload.overload) : Boolean(overload);
+    var isOverload = ovFlag || bike.chargeZone === 'overload_warn' || bike.chargeZone === 'overload_eject';
     var isPerfect = !isOverload && (bike.chargeZone === 'perfect' || c >= 0.6);
     var t = getNowSec();
 
@@ -1008,24 +1160,16 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 1. 远侧腿（深灰炭黑，区分层次）
-    ctx.strokeStyle = PALETTE.inkSoft;
-    ctx.lineWidth = 4.6;
-    ctx.beginPath();
-    ctx.moveTo(j.hip.x, j.hip.y);
-    ctx.lineTo(j.kneeL.x, j.kneeL.y);
-    ctx.lineTo(j.footL.x, j.footL.y);
-    ctx.stroke();
-    drawStickSneaker(ctx, j.footL.x, j.footL.y, j.kneeL.x, j.kneeL.y, PALETTE.inkSoft, '#d5d8de');
+    // 1. 远侧腿（双层白底+炭黑 + 关节圆点 + 醒目亮红黄运动鞋）
+    drawOutlinedTwoBoneLimb(ctx, j.hip, j.kneeL, j.footL, 4.6, PALETTE.inkSoft);
+    drawJointDot(ctx, j.kneeL.x, j.kneeL.y, 1.9, PALETTE.white, PALETTE.ink);
+    drawStickSneaker(ctx, j.footL.x, j.footL.y, j.kneeL.x, j.kneeL.y, PALETTE.red, '#f2f4f7', PALETTE.yellow);
 
     // 2. 远侧手臂（紧握远侧把套）
-    ctx.strokeStyle = PALETTE.inkSoft;
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.moveTo(j.neck.x + 1, j.neck.y + 1.5);
-    ctx.lineTo(j.elbowL.x, j.elbowL.y);
-    ctx.lineTo(j.handL.x, j.handL.y);
-    ctx.stroke();
+    var shoulderL = { x: j.neck.x + 1, y: j.neck.y + 1.5 };
+    drawOutlinedTwoBoneLimb(ctx, shoulderL, j.elbowL, j.handL, 4.2, PALETTE.inkSoft);
+    drawJointDot(ctx, j.elbowL.x, j.elbowL.y, 1.8, PALETTE.white, PALETTE.ink);
+    drawHandCap(ctx, j.handL.x, j.handL.y, 2.5, PALETTE.inkSoft);
 
     // 3. 蓄力气场速度弧（黄金区亮黄 / 过载警示红）
     if (c > 0.08) {
@@ -1039,32 +1183,36 @@
       ctx.restore();
     }
 
-    // 4. 脊背躯干（带自然弯弓弧度：蓄力压低时背部弓起蓄势）
+    // 4. 脊背躯干（带自然弯弓弧度：+3px 纯白底边防与车架/四肢糊成一团）
     var backCtrlX = (j.hip.x + j.neck.x) * 0.5 - (3.2 + 5.8 * c);
     var backCtrlY = (j.hip.y + j.neck.y) * 0.5 - (1.8 + 4.5 * c);
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 6.2;
-    ctx.beginPath();
-    ctx.moveTo(j.hip.x, j.hip.y);
-    ctx.quadraticCurveTo(backCtrlX, backCtrlY, j.neck.x, j.neck.y);
-    ctx.stroke();
+    drawOutlinedQuad(ctx, j.hip.x, j.hip.y, backCtrlX, backCtrlY, j.neck.x, j.neck.y, 6.2, PALETTE.ink);
+    // 骨盆高对比明黄关节圆点
+    drawJointDot(ctx, j.hip.x, j.hip.y, 3.2, PALETTE.yellowBright, PALETTE.ink);
 
-    // 5. 近侧腿（纯黑粗线 + 经典黑白球鞋）
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 5.0;
-    ctx.beginPath();
-    ctx.moveTo(j.hip.x, j.hip.y);
-    ctx.lineTo(j.kneeR.x, j.kneeR.y);
-    ctx.lineTo(j.footR.x, j.footR.y);
-    ctx.stroke();
-    drawStickSneaker(ctx, j.footR.x, j.footR.y, j.kneeR.x, j.kneeR.y, PALETTE.ink, PALETTE.white);
+    // 5. 近侧腿（+3px 纯白底边 + 纯黑粗线 + 关节圆点 + 亮红明黄运动鞋）
+    drawOutlinedTwoBoneLimb(ctx, j.hip, j.kneeR, j.footR, 5.0, PALETTE.ink);
+    drawJointDot(ctx, j.kneeR.x, j.kneeR.y, 2.1, PALETTE.white, PALETTE.ink);
+    drawStickSneaker(ctx, j.footR.x, j.footR.y, j.kneeR.x, j.kneeR.y, PALETTE.redBright, PALETTE.white, PALETTE.yellowBright);
 
-    // 6. 经典大白头（朝向随脊柱角度自然微倾）
+    // 6. 近侧手臂（在大白头之前绘制，确保头部永远位于最顶层）
+    var shoulderR = { x: j.neck.x - 1, y: j.neck.y + 2.5 };
+    drawOutlinedTwoBoneLimb(ctx, shoulderR, j.elbowR, j.handR, 4.6, PALETTE.ink);
+    drawJointDot(ctx, j.elbowR.x, j.elbowR.y, 2.0, PALETTE.white, PALETTE.ink);
+    drawHandCap(ctx, j.handR.x, j.handR.y, 2.8, PALETTE.ink);
+
+    // 7. 经典大白头（永远最后绘制在最顶层，不被任何肢体遮住）
     var headAngle = Math.atan2(j.head.y - j.neck.y, j.head.x - j.neck.x) + Math.PI * 0.5;
     headAngle = clamp(headAngle, -0.45, 0.72);
     ctx.save();
     ctx.translate(j.head.x, j.head.y);
     ctx.rotate(headAngle);
+
+    // 外层纯白隔离圈
+    ctx.beginPath();
+    ctx.arc(0, 0, RIDER_LIMBS.HEAD_R + 2.0, 0, TWO_PI);
+    ctx.fillStyle = PALETTE.white;
+    ctx.fill();
 
     ctx.beginPath();
     ctx.arc(0, 0, RIDER_LIMBS.HEAD_R, 0, TWO_PI);
@@ -1077,21 +1225,6 @@
     var faceMode = isOverload ? 'panic' : (c > 0.08 ? 'charge' : (bike.throttleActive ? 'throttle' : 'normal'));
     drawStickFace(ctx, faceMode, t);
     ctx.restore();
-
-    // 7. 近侧手臂（画在躯干外侧，手掌紧握油门把套）
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 4.6;
-    ctx.beginPath();
-    ctx.moveTo(j.neck.x - 1, j.neck.y + 2.5);
-    ctx.lineTo(j.elbowR.x, j.elbowR.y);
-    ctx.lineTo(j.handR.x, j.handR.y);
-    ctx.stroke();
-
-    // 紧抓车把的手掌小圆点
-    ctx.beginPath();
-    ctx.arc(j.handR.x, j.handR.y, 2.9, 0, TWO_PI);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fill();
 
     // 8. 过载状态：头顶高频冒汗 + 醒目红色感叹号警告
     if (isOverload) {
@@ -1152,37 +1285,66 @@
 
   function drawFlyingShoe(ctx, shoe) {
     if (!ctx || !shoe) return;
+    var bodyColor = (shoe.color && shoe.color !== PALETTE.ink && shoe.color !== '#111317')
+      ? shoe.color
+      : PALETTE.redBright;
+    var soleColor = shoe.soleColor || PALETTE.white;
+
     ctx.save();
     ctx.translate(shoe.x || 0, shoe.y || 0);
     ctx.rotate(shoe.angle || 0);
 
-    // 翻滚球鞋本体
-    ctx.fillStyle = PALETTE.ink;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 1.5;
+    // 外层纯白分离描边
     ctx.beginPath();
     ctx.moveTo(-6, -3.5);
     ctx.lineTo(2, -3.5);
     ctx.lineTo(7, -1);
-    ctx.quadraticCurveTo(9.5, 0.5, 9, 3.2);
+    ctx.quadraticCurveTo(9.8, 0.5, 9.2, 3.2);
     ctx.lineTo(-6, 3.2);
     ctx.closePath();
-    ctx.fill();
+    ctx.strokeStyle = PALETTE.white;
+    ctx.lineWidth = 3.6;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // 白鞋底 + 白鞋头
-    ctx.fillStyle = PALETTE.white;
-    ctx.fillRect(-5.8, 1.8, 14.5, 2.0);
-    ctx.beginPath();
-    ctx.arc(7.2, 1.0, 2.0, -Math.PI * 0.5, Math.PI * 0.5);
+    // 翻滚亮红运动鞋本体 + 明黄条纹
+    ctx.fillStyle = bodyColor;
     ctx.fill();
 
-    // 飘扬鞋带
+    ctx.fillStyle = PALETTE.yellowBright;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, 1.4);
+    ctx.lineTo(1.8, -2.1);
+    ctx.lineTo(4.0, -1.8);
+    ctx.lineTo(0.8, 1.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 白鞋底 + 白鞋头
+    ctx.fillStyle = soleColor;
+    ctx.fillRect(-5.8, 1.8, 14.8, 2.0);
+    ctx.beginPath();
+    ctx.arc(7.3, 1.0, 2.0, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.fill();
+
+    // 炭黑外轮廓
+    ctx.beginPath();
+    ctx.moveTo(-6, -3.5);
+    ctx.lineTo(2, -3.5);
+    ctx.lineTo(7, -1);
+    ctx.quadraticCurveTo(9.8, 0.5, 9.2, 3.2);
+    ctx.lineTo(-6, 3.2);
+    ctx.closePath();
+    ctx.strokeStyle = PALETTE.ink;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // 飘扬白鞋带
     ctx.strokeStyle = PALETTE.white;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(1, -3);
-    ctx.quadraticCurveTo(-3, -7, -8, -5);
+    ctx.quadraticCurveTo(-3, -7.2, -8.5, -5.2);
     ctx.stroke();
 
     ctx.restore();
@@ -1215,7 +1377,7 @@
     var alpha = clamp(intensity, 0, 1);
     ctx.save();
 
-    // 漫画高反差暗底剪影（无 阴影模糊，纯硬边粗描边叠加）
+    // 漫画高反差暗底剪影（纯硬边粗描边叠加）
     ctx.globalAlpha = 0.88 * alpha;
     ctx.strokeStyle = PALETTE.inkDeep;
     ctx.lineCap = 'round';
@@ -1314,9 +1476,12 @@
 
   function resolveRagdollFaceMode(ragdoll, opts) {
     var o = opts || {};
-    if (o.expression) return o.expression;
-    if (o.charred || o.burned || o.exploded || (ragdoll && (ragdoll.charred || ragdoll.burned))) {
+    var explicit = o.expression || o.faceMode;
+    if (explicit === 'charred' || o.charred || o.burned || o.exploded || (ragdoll && (ragdoll.charred || ragdoll.burned))) {
       return 'charred';
+    }
+    if (explicit === 'dizzy' || explicit === 'panic' || explicit === 'grit') {
+      return explicit;
     }
     var pain = typeof o.pain === 'number'
       ? o.pain
@@ -1325,7 +1490,7 @@
     var normPain = pain > 1.5 ? pain / 100 : pain;
 
     if (o.dizzy || normPain >= 0.72) return 'dizzy';
-    if (o.tucking || (ragdoll && ragdoll.tucking) || normPain >= 0.35) return 'grit';
+    if (explicit === 'pain' || o.tucking || (ragdoll && ragdoll.tucking) || normPain >= 0.35) return 'grit';
     return 'panic';
   }
 
@@ -1348,7 +1513,7 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // 抱团翻滚动态线
+    // 抱团翻滚动态线（在身体底层）
     if (isTucking && n.hip) {
       ctx.save();
       ctx.strokeStyle = PALETTE.yellow;
@@ -1364,65 +1529,68 @@
       ctx.restore();
     }
 
-    // 1. 远侧四肢（深灰炭黑）
+    // 1. 远侧四肢（每段先画 +3px 纯白底边再画深炭黑，扭成麻花也有清晰白缝分界）
     var farStroke = isCharred ? '#16181c' : PALETTE.inkSoft;
-    ctx.strokeStyle = farStroke;
     if (n.kneeL && n.footL) {
-      ctx.lineWidth = 4.8;
-      ctx.beginPath();
-      ctx.moveTo(n.hip.x, n.hip.y);
-      ctx.lineTo(n.kneeL.x, n.kneeL.y);
-      ctx.lineTo(n.footL.x, n.footL.y);
-      ctx.stroke();
+      drawOutlinedTwoBoneLimb(ctx, n.hip, n.kneeL, n.footL, 4.8, farStroke);
+      drawJointDot(ctx, n.kneeL.x, n.kneeL.y, 2.0, PALETTE.white, PALETTE.ink);
       if (shoeLost !== 'L' && shoeLost !== 'both') {
-        drawStickSneaker(ctx, n.footL.x, n.footL.y, n.kneeL.x, n.kneeL.y, farStroke, '#d5d8de');
+        drawStickSneaker(ctx, n.footL.x, n.footL.y, n.kneeL.x, n.kneeL.y, PALETTE.red, '#f2f4f7', PALETTE.yellow);
+      } else {
+        drawBareFoot(ctx, n.footL.x, n.footL.y, n.kneeL.x, n.kneeL.y, farStroke);
       }
     }
     if (n.elbowL && n.handL) {
-      ctx.lineWidth = 4.3;
-      ctx.beginPath();
-      ctx.moveTo(n.neck.x, n.neck.y);
-      ctx.lineTo(n.elbowL.x, n.elbowL.y);
-      ctx.lineTo(n.handL.x, n.handL.y);
-      ctx.stroke();
+      drawOutlinedTwoBoneLimb(ctx, n.neck, n.elbowL, n.handL, 4.3, farStroke);
+      drawJointDot(ctx, n.elbowL.x, n.elbowL.y, 1.9, PALETTE.white, PALETTE.ink);
+      drawHandCap(ctx, n.handL.x, n.handL.y, 2.5, farStroke);
     }
 
-    // 2. 躯干脊柱（醒目粗黑线）
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 6.2;
-    ctx.beginPath();
-    ctx.moveTo(n.hip.x, n.hip.y);
-    ctx.lineTo(n.neck.x, n.neck.y);
-    ctx.stroke();
+    // 2. 躯干脊柱（+3px 纯白底边 + 粗炭黑线 + 骨盆明黄高对比圆点）
+    drawOutlinedSegment(ctx, n.hip.x, n.hip.y, n.neck.x, n.neck.y, 6.2, PALETTE.ink);
+    drawJointDot(ctx, n.hip.x, n.hip.y, 3.4, PALETTE.yellowBright, PALETTE.ink);
+    drawJointDot(ctx, n.neck.x, n.neck.y, 2.0, PALETTE.white, PALETTE.ink);
 
-    // 3. 近侧四肢（纯黑）
+    // 3. 近侧四肢（+3px 纯白底边 + 纯黑骨架 + 关节圆点 + 亮红明黄运动鞋）
     if (n.kneeR && n.footR) {
-      ctx.lineWidth = 5.1;
-      ctx.beginPath();
-      ctx.moveTo(n.hip.x, n.hip.y);
-      ctx.lineTo(n.kneeR.x, n.kneeR.y);
-      ctx.lineTo(n.footR.x, n.footR.y);
-      ctx.stroke();
-      // shoeLost === true 默认飞掉右脚球鞋，露出光脚喜剧感
+      drawOutlinedTwoBoneLimb(ctx, n.hip, n.kneeR, n.footR, 5.1, PALETTE.ink);
+      drawJointDot(ctx, n.kneeR.x, n.kneeR.y, 2.2, PALETTE.white, PALETTE.ink);
+      // shoeLost === true 默认飞掉右脚运动鞋，露出光脚喜剧感
       if (!shoeLost || shoeLost === 'L') {
-        drawStickSneaker(ctx, n.footR.x, n.footR.y, n.kneeR.x, n.kneeR.y, PALETTE.ink, PALETTE.white);
+        drawStickSneaker(ctx, n.footR.x, n.footR.y, n.kneeR.x, n.kneeR.y, PALETTE.redBright, PALETTE.white, PALETTE.yellowBright);
+      } else {
+        drawBareFoot(ctx, n.footR.x, n.footR.y, n.kneeR.x, n.kneeR.y, PALETTE.ink);
       }
     }
     if (n.elbowR && n.handR) {
-      ctx.lineWidth = 4.6;
-      ctx.beginPath();
-      ctx.moveTo(n.neck.x, n.neck.y);
-      ctx.lineTo(n.elbowR.x, n.elbowR.y);
-      ctx.lineTo(n.handR.x, n.handR.y);
-      ctx.stroke();
+      drawOutlinedTwoBoneLimb(ctx, n.neck, n.elbowR, n.handR, 4.6, PALETTE.ink);
+      drawJointDot(ctx, n.elbowR.x, n.elbowR.y, 2.0, PALETTE.white, PALETTE.ink);
+      drawHandCap(ctx, n.handR.x, n.handR.y, 2.7, PALETTE.ink);
     }
 
-    // 4. 经典大白头（爆炸变黑煤球头）
-    var headR = Math.max(9.8, (n.head.r || 9) + 1.2);
+    // 4. 经典大白头（永远最后绘制在最顶层，不被任何四肢遮住）
+    var headR = Math.max(10.0, (n.head.r || 9) + 1.3);
     var headAngle = Math.atan2(n.head.y - n.neck.y, n.head.x - n.neck.x) + Math.PI * 0.5;
     ctx.save();
     ctx.translate(n.head.x, n.head.y);
     ctx.rotate(headAngle);
+
+    // 外层纯白隔离圈（即使变成黑煤球头或被手臂交叉掠过，也清晰凸出）
+    ctx.beginPath();
+    ctx.arc(0, 0, headR + 2.2, 0, TWO_PI);
+    ctx.fillStyle = PALETTE.white;
+    ctx.fill();
+
+    // 焦黑煤球头的凌乱炸毛卷曲感（先画白衬底再画黑炸毛）
+    if (isCharred) {
+      ctx.fillStyle = PALETTE.white;
+      for (var tuftW = 0; tuftW < 6; tuftW++) {
+        var taW = (tuftW * TWO_PI) / 6 + 0.3;
+        ctx.beginPath();
+        ctx.arc(Math.cos(taW) * (headR - 0.3), Math.sin(taW) * (headR - 0.3), 4.2, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
 
     ctx.beginPath();
     ctx.arc(0, 0, headR, 0, TWO_PI);
@@ -1432,7 +1600,6 @@
     ctx.strokeStyle = PALETTE.ink;
     ctx.stroke();
 
-    // 焦黑煤球头的凌乱炸毛卷曲感
     if (isCharred) {
       ctx.fillStyle = '#16181d';
       for (var tuft = 0; tuft < 6; tuft++) {

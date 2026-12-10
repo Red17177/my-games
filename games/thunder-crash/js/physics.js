@@ -24,17 +24,17 @@
   ];
 
   var NODE_SPECS = {
-    head:   { r: 9.0, mass: 1.6 },
+    head:   { r: 11.0, mass: 1.6 },
     neck:   { r: 6.0, mass: 1.4 },
-    hip:    { r: 8.0, mass: 2.4 },
+    hip:    { r: 6.0, mass: 2.4 },
     elbowL: { r: 5.0, mass: 0.7 },
     handL:  { r: 5.0, mass: 0.5 },
     elbowR: { r: 5.0, mass: 0.7 },
     handR:  { r: 5.0, mass: 0.5 },
-    kneeL:  { r: 5.5, mass: 0.9 },
-    footL:  { r: 5.5, mass: 0.7 },
-    kneeR:  { r: 5.5, mass: 0.9 },
-    footR:  { r: 5.5, mass: 0.7 }
+    kneeL:  { r: 5.0, mass: 0.9 },
+    footL:  { r: 5.0, mass: 0.7 },
+    kneeR:  { r: 5.0, mass: 0.9 },
+    footR:  { r: 5.0, mass: 0.7 }
   };
 
   var CHARGE_FALLBACK = {
@@ -68,7 +68,12 @@
     CHARGE_PITCH_TORQUE_GROUND: 6250000,
     CHARGE_PITCH_TORQUE_AIR: 980000,
     BIKE_PITCH_DAMP_GROUND: 20.0,
+    BIKE_PITCH_DAMP_DETACHED: 5.5,
     BIKE_PITCH_DAMP_AIR: 0.65,
+    BIKE_DETACHED_CHASSIS_FRIC_MULT: 0.42,
+    BIKE_DETACHED_SLOPE_FRIC_MULT: 0.28,
+    BIKE_DETACHED_CORNER_BOUNCE: 0.34,
+    BIKE_DETACHED_ROLL_DRAG: 0.28,
     FLIP_ANGLE_DEG: 78,
     FLIP_ANGLE_RAD: 78 * DEG_TO_RAD,
 
@@ -84,8 +89,23 @@
     RIDER_MASS: 62,
     BIKE_HIT_GRACE_TIME: 0.28,
 
-    // Ragdoll post-eject controls (strictly zero air steering, no tuck/limp toggle)
-    RAGDOLL_ITERS: 12,
+    // Ragdoll anti-pancake, lively restitution & exaggerated knockback
+    RAGDOLL_SUBSTEPS: 2,
+    RAGDOLL_ITERS: 8,
+    RAGDOLL_BOUNCE_MIN: 0.58,
+    RAGDOLL_BOUNCE_MAX: 0.68,
+    RAGDOLL_LOW_SPEED: 45,
+    RAGDOLL_FRIC_HIGH: 0.26,
+    RAGDOLL_FRIC_LOW: 0.62,
+    RAGDOLL_AIR_DAMP_HIGH: 0.9994,
+    RAGDOLL_AIR_DAMP_LOW: 0.992,
+    RAGDOLL_KNOCK_MULT_MIN: 2.0,
+    RAGDOLL_KNOCK_MULT_MAX: 2.6,
+    RAGDOLL_KNOCK_SPREAD: 0.65,
+    RAGDOLL_KNOCK_POP_MIN: 200,
+    RAGDOLL_KNOCK_POP_MAX: 380,
+    RAGDOLL_KNOCK_COOLDOWN: 0.14,
+    RAGDOLL_MAX_NODE_SPEED: 2200,
     TWITCH_MAX_SPEED: 90,
     TWITCH_COOLDOWN: 1.5,
     TWITCH_MAX_USES: 4,
@@ -93,14 +113,20 @@
     MIN_RAGDOLL_HIT_SPEED: 145,
     MIN_RAGDOLL_SHARP_SPEED: 95,
 
-    // Breakables & Explosives
+    // Breakables & Explosives (420px blast radius + massive Verlet velocity injection)
     CYLINDER_FUSE: 0.7,
     EXPLOSIVE_BARREL_FUSE: 0.35,
     CHAIN_FUSE: 0.18,
-    BIKE_EXPLOSION_RADIUS: 270,
-    BIKE_EXPLOSION_POWER: 1240,
-    CYLINDER_EXPLOSION_RADIUS: 250,
-    CYLINDER_EXPLOSION_POWER: 1180
+    BIKE_EXPLOSION_RADIUS: 420,
+    BIKE_EXPLOSION_POWER: 1450,
+    CYLINDER_EXPLOSION_RADIUS: 420,
+    CYLINDER_EXPLOSION_POWER: 1380,
+    EXPLOSION_RADIAL_MIN: 900,
+    EXPLOSION_RADIAL_MAX: 1450,
+    EXPLOSION_LIFT_MIN: 550,
+    EXPLOSION_LIFT_MAX: 850,
+    EXPLOSION_SPIN_MIN: 18,
+    EXPLOSION_SPIN_MAX: 30
   };
 
   function clamp(v, min, max) {
@@ -188,6 +214,63 @@
     return {
       cooldown: Math.max(1.5, cd),
       maxUses: Math.min(4, maxUses)
+    };
+  }
+
+  function getRagdollConfig() {
+    var cfg = (global && global.TCConfig && global.TCConfig.RAGDOLL) ? global.TCConfig.RAGDOLL : null;
+    function pickNum(key, fallback) {
+      return (cfg && typeof cfg[key] === 'number' && isFinite(cfg[key])) ? cfg[key] : fallback;
+    }
+    return {
+      substeps: Math.max(2, Math.round(pickNum('SUBSTEPS', CONSTANTS.RAGDOLL_SUBSTEPS))),
+      iters: clamp(Math.round(pickNum('CONSTRAINT_ITERATIONS', CONSTANTS.RAGDOLL_ITERS)), 7, 10),
+      bounceMin: pickNum('BOUNCE_MIN', CONSTANTS.RAGDOLL_BOUNCE_MIN),
+      bounceMax: pickNum('BOUNCE_MAX', CONSTANTS.RAGDOLL_BOUNCE_MAX),
+      lowSpeed: pickNum('LOW_SPEED_THRESHOLD', CONSTANTS.RAGDOLL_LOW_SPEED),
+      fricHigh: pickNum('FRICTION', CONSTANTS.RAGDOLL_FRIC_HIGH),
+      fricLow: pickNum('FRICTION_LOW_SPEED', CONSTANTS.RAGDOLL_FRIC_LOW),
+      airDampHigh: pickNum('AIR_DAMPING', CONSTANTS.RAGDOLL_AIR_DAMP_HIGH),
+      airDampLow: pickNum('AIR_DAMPING_LOW_SPEED', CONSTANTS.RAGDOLL_AIR_DAMP_LOW),
+      knockMultMin: pickNum('KNOCKBACK_MULT_MIN', CONSTANTS.RAGDOLL_KNOCK_MULT_MIN),
+      knockMultMax: pickNum('KNOCKBACK_MULT_MAX', CONSTANTS.RAGDOLL_KNOCK_MULT_MAX),
+      knockSpread: pickNum('KNOCKBACK_SPREAD_RATIO', CONSTANTS.RAGDOLL_KNOCK_SPREAD),
+      knockPopMin: pickNum('KNOCKBACK_POP_MIN', CONSTANTS.RAGDOLL_KNOCK_POP_MIN),
+      knockPopMax: pickNum('KNOCKBACK_POP_MAX', CONSTANTS.RAGDOLL_KNOCK_POP_MAX),
+      knockCooldown: pickNum('KNOCKBACK_COOLDOWN', CONSTANTS.RAGDOLL_KNOCK_COOLDOWN),
+      settleSpeed: pickNum('SETTLE_SPEED_THRESHOLD', 24)
+    };
+  }
+
+  function getExplosionConfig() {
+    var root = (global && global.TCConfig) ? global.TCConfig : null;
+    var exp = (root && root.EXPLOSION) ? root.EXPLOSION : null;
+    var bike = (root && root.BIKE) ? root.BIKE : null;
+    function pickNum(obj, key, fallback) {
+      return (obj && typeof obj[key] === 'number' && isFinite(obj[key])) ? obj[key] : fallback;
+    }
+    var radius = pickNum(exp, 'RADIUS', pickNum(bike, 'EXPLOSION_RADIUS', CONSTANTS.BIKE_EXPLOSION_RADIUS));
+    return {
+      radius: Math.max(420, radius),
+      radialMin: pickNum(exp, 'RADIAL_MIN', CONSTANTS.EXPLOSION_RADIAL_MIN),
+      radialMax: pickNum(exp, 'RADIAL_MAX', CONSTANTS.EXPLOSION_RADIAL_MAX),
+      liftMin: pickNum(exp, 'LIFT_MIN', CONSTANTS.EXPLOSION_LIFT_MIN),
+      liftMax: pickNum(exp, 'LIFT_MAX', CONSTANTS.EXPLOSION_LIFT_MAX),
+      spinMin: pickNum(exp, 'SPIN_MIN', CONSTANTS.EXPLOSION_SPIN_MIN),
+      spinMax: pickNum(exp, 'SPIN_MAX', CONSTANTS.EXPLOSION_SPIN_MAX)
+    };
+  }
+
+  function getBikeDetachedConfig() {
+    var bike = (global && global.TCConfig && global.TCConfig.BIKE) ? global.TCConfig.BIKE : null;
+    function pickNum(key, fallback) {
+      return (bike && typeof bike[key] === 'number' && isFinite(bike[key])) ? bike[key] : fallback;
+    }
+    return {
+      chassisFricMult: pickNum('DETACHED_CHASSIS_FRICTION_MULT', CONSTANTS.BIKE_DETACHED_CHASSIS_FRIC_MULT),
+      slopeFricMult: pickNum('DETACHED_SLOPE_FRICTION_MULT', CONSTANTS.BIKE_DETACHED_SLOPE_FRIC_MULT),
+      cornerBounce: pickNum('DETACHED_CORNER_BOUNCE', CONSTANTS.BIKE_DETACHED_CORNER_BOUNCE),
+      rollDrag: pickNum('DETACHED_ROLL_DRAG', CONSTANTS.BIKE_DETACHED_ROLL_DRAG)
     };
   }
 
@@ -519,8 +602,8 @@
       w = r * 2;
       h = r * 2;
       mass = mass || 120;
-      friction = 0.25;
-      bounce = 0.25;
+      friction = 0.15;
+      bounce = 0.34;
     } else if (kind === 'barrel') {
       if (r && (!w || !h)) {
         shape = 'circle';
@@ -533,24 +616,24 @@
         r = hypot(w, h) * 0.5;
       }
       mass = mass || 45;
-      friction = 0.32;
-      bounce = 0.34;
+      friction = 0.18;
+      bounce = 0.42;
     } else if (kind === 'minecart') {
       shape = 'obb';
       w = w || 56;
       h = h || 34;
       r = hypot(w, h) * 0.5;
       mass = mass || 90;
-      friction = 0.04;
-      bounce = 0.24;
+      friction = 0.025;
+      bounce = 0.34;
     } else if (kind === 'trolley') {
       shape = 'obb';
       w = w || 44;
       h = h || 34;
       r = hypot(w, h) * 0.5;
       mass = mass || 24;
-      friction = 0.03;
-      bounce = 0.36;
+      friction = 0.02;
+      bounce = 0.40;
     } else if (kind === 'cylinder') {
       if (r && (!w || !h)) {
         shape = 'circle';
@@ -563,8 +646,8 @@
         r = hypot(w, h) * 0.5;
       }
       mass = mass || 35;
-      friction = 0.28;
-      bounce = 0.40;
+      friction = 0.20;
+      bounce = 0.45;
       explosive = raw.explosive !== false;
       fuseDuration = CONSTANTS.CYLINDER_FUSE;
     } else if (kind === 'pallet_swing') {
@@ -679,6 +762,8 @@
       _hitCooldowns: {},
       _bikeHitRiderCd: 0,
       _movableHitRiderCd: {},
+      _knockbackCd: {},
+      _terrainBounceCd: 0,
       _bikeDamageCd: 0,
       _lastSubDt: CONSTANTS.MAX_SUBSTEP_DT
     };
@@ -704,6 +789,8 @@
       world._hitCooldowns = {};
       world._bikeHitRiderCd = 0;
       world._movableHitRiderCd = {};
+      world._knockbackCd = {};
+      world._terrainBounceCd = 0;
       world._bikeDamageCd = 0;
       world._lastSubDt = CONSTANTS.MAX_SUBSTEP_DT;
 
@@ -842,6 +929,8 @@
           y: pt.y,
           oldX: pt.x,
           oldY: pt.y,
+          ox: pt.x,
+          oy: pt.y,
           vx: 0,
           vy: 0,
           r: spec.r,
@@ -933,20 +1022,24 @@
     }
 
     function triggerExplosion(ex, ey, radius, power, source, sourceObj) {
+      var expCfg = getExplosionConfig();
+      var effRadius = Math.max(radius || 0, expCfg.radius);
+      var effPower = Math.max(power || 0, expCfg.radialMax);
+
       pushEvent({
         type: 'explosion',
         source: source || 'explosion',
         x: ex,
         y: ey,
-        radius: radius,
-        power: power
+        radius: effRadius,
+        power: effPower
       });
 
       // If rider is still seated and caught in blast, force eject first
       if (world.rider.seated) {
         var distBike = hypot(world.bike.x - ex, world.bike.y - ey);
-        if (distBike < radius * 1.1) {
-          ejectRiderInternal('explosion', { powerMult: 0.45, noRecoil: source === 'bike' });
+        if (distBike < effRadius * 1.05) {
+          ejectRiderInternal('explosion', { powerMult: 0.35, noRecoil: source === 'bike' });
         }
       }
 
@@ -954,40 +1047,74 @@
       for (var i = 0; i < world.solids.length; i++) {
         var s = world.solids[i];
         if (!s.breakable || s.broken) continue;
-        var hit = circleVsOBB(ex, ey, radius, s);
+        var hit = circleVsOBB(ex, ey, effRadius, s);
         if (hit) {
           var distS = hypot(hit.contactX - ex, hit.contactY - ey);
-          var falloffS = clamp(1 - distS / radius, 0.15, 1);
-          damageBreakableSolid(s, power * 0.4 * falloffS, 'explosion', hit.contactX, hit.contactY);
+          var falloffS = clamp(1 - distS / effRadius, 0.2, 1);
+          damageBreakableSolid(s, effPower * 0.48 * falloffS, 'explosion', hit.contactX, hit.contactY);
         }
       }
 
-      // 2. Blast ragdoll nodes
+      // 2. Blast ragdoll nodes via direct Verlet velocity injection (oldX/oldY & ox/oy)
       if (!world.rider.seated) {
         var nodes = world.rider.nodeList;
         var subDt = world._lastSubDt || CONSTANTS.MAX_SUBSTEP_DT;
+        var comX = world.rider.com.x;
+        var comY = world.rider.com.y;
         var maxForce = 0;
         var bestNode = null;
+        var spinDir = (comX - ex) >= 0 ? 1 : -1;
+
         for (var n = 0; n < nodes.length; n++) {
           var node = nodes[n];
           var dx = node.x - ex;
           var dy = node.y - ey;
           var dist = hypot(dx, dy);
-          if (dist < radius) {
-            var falloff = clamp(1 - dist / radius, 0.12, 1);
-            var nx = dist > 1e-4 ? dx / dist : 0;
-            var ny = dist > 1e-4 ? dy / dist : -1;
-            var dv = power * falloff * 0.85;
-            var dvx = nx * dv;
-            var dvy = (ny - 0.32) * dv;
-            node.oldX -= dvx * subDt;
-            node.oldY -= dvy * subDt;
-            if (dv > maxForce) {
-              maxForce = dv;
+          if (dist < effRadius) {
+            var t = clamp(1 - dist / effRadius, 0, 1);
+            var falloff = Math.pow(t, 0.55);
+            var nx = dist > 1e-4 ? dx / dist : (spinDir * 0.45);
+            var ny = dist > 1e-4 ? dy / dist : -0.89;
+
+            // Radial blast 900~1450 px/s + mandatory upward launch -550~-850 px/s + comical high-speed spin
+            var radialSpd = expCfg.radialMin + (expCfg.radialMax - expCfg.radialMin) * falloff;
+            var liftSpd = -(expCfg.liftMin + (expCfg.liftMax - expCfg.liftMin) * falloff);
+            var spinOmega = spinDir * (expCfg.spinMin + (expCfg.spinMax - expCfg.spinMin) * falloff);
+            var spinVx = clamp(-spinOmega * (node.y - comY), -650, 650);
+            var spinVy = clamp( spinOmega * (node.x - comX), -650, 650);
+
+            var baseDvx = nx * radialSpd;
+            var baseDvy = ny > 0
+              ? liftSpd
+              : Math.max(-1650, ny * radialSpd + liftSpd);
+
+            var curVxExp = (node.x - node.oldX) / subDt;
+            var curVyExp = (node.y - node.oldY) / subDt;
+            var newVxExp = curVxExp + baseDvx + spinVx;
+            var newVyExp = Math.min(curVyExp + baseDvy, liftSpd) + spinVy;
+            var totalSpdExp = hypot(newVxExp, newVyExp);
+            if (totalSpdExp > CONSTANTS.RAGDOLL_MAX_NODE_SPEED) {
+              var expCap = CONSTANTS.RAGDOLL_MAX_NODE_SPEED / totalSpdExp;
+              newVxExp *= expCap;
+              newVyExp *= expCap;
+            }
+
+            node.oldX = node.x - newVxExp * subDt;
+            node.oldY = node.y - newVyExp * subDt;
+            node.ox = node.oldX;
+            node.oy = node.oldY;
+            node.vx = newVxExp;
+            node.vy = newVyExp;
+
+            var nodeForce = hypot(baseDvx, baseDvy);
+            if (nodeForce > maxForce) {
+              maxForce = nodeForce;
               bestNode = node;
             }
           }
         }
+        updateRiderCOM();
+
         var expLimits = getScoringLimits();
         if (bestNode && maxForce >= expLimits.minHitSpeed && (world._hitCooldowns[bestNode.name] || 0) <= 0) {
           world._hitCooldowns[bestNode.name] = expLimits.partCooldown;
@@ -1009,21 +1136,24 @@
         }
       }
 
-      // 3. Blast movables & chain-ignite nearby explosives
+      // 3. Blast nearby movables (barrels, crates, minecarts, trolleys, boulders) & chain-ignite explosives
       for (var k = 0; k < world.movables.length; k++) {
         var m = world.movables[k];
         if (m.removed || m === sourceObj) continue;
         var mdx = m.x - ex;
         var mdy = m.y - ey;
         var mdist = hypot(mdx, mdy);
-        if (mdist < radius + m.r) {
-          var mfall = clamp(1 - mdist / (radius + m.r), 0.15, 1);
-          var mnx = mdist > 1e-4 ? mdx / mdist : 0;
-          var mny = mdist > 1e-4 ? mdy / mdist : -1;
-          var impulse = power * mfall * 36;
-          m.vx += (mnx * impulse) * m.invMass;
-          m.vy += ((mny - 0.35) * impulse) * m.invMass;
-          m.omega += (mnx >= 0 ? 1 : -1) * mfall * 10;
+        if (mdist < effRadius + m.r) {
+          var mt = clamp(1 - mdist / (effRadius + m.r), 0, 1);
+          var mfall = 0.2 + 0.8 * Math.pow(mt, 0.6);
+          var mnx = mdist > 1e-4 ? mdx / mdist : (k % 2 === 0 ? 0.5 : -0.5);
+          var mny = mdist > 1e-4 ? mdy / mdist : -0.86;
+          var massFactor = clamp(Math.sqrt(50 / m.mass), 0.55, 1.35);
+          var mRadial = (560 + 620 * mfall) * massFactor;
+          var mLift = -(360 + 320 * mfall) * massFactor;
+          m.vx += mnx * mRadial;
+          m.vy += mny > 0 ? mLift : Math.max(-1350, mny * mRadial + mLift);
+          m.omega += (mnx >= 0 ? 1 : -1) * (10 + 14 * mfall);
           if (m.explosive && !m.exploded) {
             igniteMovable(m, CONSTANTS.CHAIN_FUSE);
           }
@@ -1033,22 +1163,23 @@
       // 4. Blast bike
       var bike = world.bike;
       if (sourceObj === bike) {
-        bike.vx += (Math.random() - 0.5) * 180;
-        bike.vy -= 440;
-        bike.omega += (bike.vx >= 0 ? 1 : -1) * 9.5;
+        bike.vx += (Math.random() - 0.5) * 260;
+        bike.vy -= 560;
+        bike.omega += (bike.vx >= 0 ? 1 : -1) * 12.0;
       } else {
         var bdx = bike.x - ex;
         var bdy = bike.y - ey;
         var bdist = hypot(bdx, bdy);
-        if (bdist < radius + 45) {
-          var bfall = clamp(1 - bdist / (radius + 45), 0.15, 1);
+        if (bdist < effRadius + 55) {
+          var bt = clamp(1 - bdist / (effRadius + 55), 0, 1);
+          var bfall = 0.2 + 0.8 * Math.pow(bt, 0.6);
           var bnx = bdist > 1e-4 ? bdx / bdist : 0;
           var bny = bdist > 1e-4 ? bdy / bdist : -1;
-          var bdv = power * bfall * 0.52;
+          var bdv = effPower * bfall * 0.62;
           bike.vx += bnx * bdv;
-          bike.vy += (bny - 0.3) * bdv;
-          bike.omega += (bnx >= 0 ? 1 : -1) * bfall * 7.5;
-          damageBike(bfall * 65, bike.x, bike.y, false);
+          bike.vy += (bny > 0 ? -360 * bfall : Math.max(-1050, bny * bdv - 360 * bfall));
+          bike.omega += (bnx >= 0 ? 1 : -1) * bfall * 10.5;
+          damageBike(bfall * 75, bike.x, bike.y, false);
         }
       }
     }
@@ -1200,6 +1331,8 @@
 
         node.oldX = node.x - vx * subDt;
         node.oldY = node.y - vy * subDt;
+        node.ox = node.oldX;
+        node.oy = node.oldY;
         node.vx = vx;
         node.vy = vy;
       }
@@ -1289,6 +1422,8 @@
         var vy = bike.vy + bike.omega * (pt.x - bike.x);
         node.oldX = pt.x - vx * subDt;
         node.oldY = pt.y - vy * subDt;
+        node.ox = node.oldX;
+        node.oy = node.oldY;
         node.vx = vx;
         node.vy = vy;
       }
@@ -1538,6 +1673,7 @@
           else bike.wheelAngleF += spinDelta;
 
           var surfFric = bestSolid ? bestSolid.friction : 0.45;
+          var detachedCfg = getBikeDetachedConfig();
           if (rider.seated && input.throttle) {
             var driveShare = wd.isRear ? 0.85 : 0.25;
             if (vRelT < CONSTANTS.BIKE_MAX_SPEED) {
@@ -1547,7 +1683,11 @@
               bike.vy += ty * driveF * bike.invMass * subDt;
             }
           } else {
-            var rollDrag = -vRelT * (rider.seated ? 0.55 : 0.9) * surfFric;
+            var isSlopeOrStep = Math.abs(bestHit.nx) > 0.18 && bestHit.ny < -0.1;
+            var dragMult = rider.seated
+              ? 0.55
+              : (isSlopeOrStep ? detachedCfg.rollDrag * 0.65 : detachedCfg.rollDrag);
+            var rollDrag = -vRelT * dragMult * surfFric;
             bike.vx += tx * rollDrag * subDt;
             bike.vy += ty * rollDrag * subDt;
           }
@@ -1640,12 +1780,12 @@
         }
       }
 
-      // Enhanced angular & air damping
+      // Enhanced angular & air damping (detached bike keeps tumbling down slopes/stairs)
       var pitchDampRate = anyGrounded
-        ? CONSTANTS.BIKE_PITCH_DAMP_GROUND
+        ? (rider.seated ? CONSTANTS.BIKE_PITCH_DAMP_GROUND : CONSTANTS.BIKE_PITCH_DAMP_DETACHED)
         : CONSTANTS.BIKE_PITCH_DAMP_AIR;
       bike.omega *= Math.exp(-pitchDampRate * subDt);
-      bike.vx *= Math.pow(0.96, subDt);
+      bike.vx *= Math.pow(rider.seated ? 0.96 : 0.985, subDt);
       bike.vy *= Math.pow(0.99, subDt);
 
       // Integrate bike pose
@@ -1654,6 +1794,7 @@
       bike.angle = normalizeAngle(bike.angle + bike.omega * subDt);
 
       // Chassis body collisions (3 circles along hull)
+      var detachedBikeCfg = getBikeDetachedConfig();
       var c2 = Math.cos(bike.angle);
       var s2 = Math.sin(bike.angle);
       var hullPts = [
@@ -1697,7 +1838,13 @@
           if (cvn < 0) {
             var rcn = crx * chit.ny - cry * chit.nx;
             var den = bike.invMass + rcn * rcn * bike.invInertia;
-            var jImp = -(1 + Math.min(sol.bounce, 0.75)) * cvn / den;
+            var isCornerOrSlope = Math.abs(chit.nx) > 0.22 && chit.ny < -0.08;
+            var hullBounce = Math.min(sol.bounce, 0.75);
+            if (!rider.seated) {
+              hullBounce = Math.max(hullBounce, isCornerOrSlope ? detachedBikeCfg.cornerBounce : 0.26);
+              if (impactSpeed < 22) hullBounce = 0;
+            }
+            var jImp = -(1 + hullBounce) * cvn / den;
             bike.vx += chit.nx * jImp * bike.invMass;
             bike.vy += chit.ny * jImp * bike.invMass;
             bike.omega += rcn * jImp * bike.invInertia;
@@ -1707,7 +1854,11 @@
             var vt = cvx * ftx + cvy * fty;
             var rct = crx * fty - cry * ftx;
             var denT = bike.invMass + rct * rct * bike.invInertia;
-            var jt = clamp(-vt / denT, -jImp * sol.friction, jImp * sol.friction);
+            var hullFric = sol.friction;
+            if (!rider.seated) {
+              hullFric *= isCornerOrSlope ? detachedBikeCfg.slopeFricMult : detachedBikeCfg.chassisFricMult;
+            }
+            var jt = clamp(-vt / denT, -jImp * hullFric, jImp * hullFric);
             bike.vx += ftx * jt * bike.invMass;
             bike.vy += fty * jt * bike.invMass;
             bike.omega += rct * jt * bike.invInertia;
@@ -1812,8 +1963,14 @@
       if (vn < 0) {
         var rcn = rx * hit.ny - ry * hit.nx;
         var denom = m.invMass + rcn * rcn * m.invInertia;
+        var isRollingKind = m.kind === 'barrel' || m.kind === 'minecart' || m.kind === 'trolley' || m.kind === 'boulder' || m.kind === 'cylinder';
+        var isSlopeOrStep = Math.abs(hit.nx) > 0.18 && hit.ny < -0.08;
         var e = Math.max(m.bounce, surfBounce);
-        if (impactSpd < 45) e = 0;
+        if (isRollingKind && isSlopeOrStep && impactSpd >= 20) {
+          e = Math.max(e, 0.34);
+        } else if (impactSpd < (isRollingKind ? 28 : 45)) {
+          e = 0;
+        }
         var jn = -(1 + e) * vn / denom;
 
         m.vx += hit.nx * jn * m.invMass;
@@ -1827,7 +1984,9 @@
         var denomT = m.invMass + rct * rct * m.invInertia;
         var mu = Math.min(m.friction, surfFric);
         if (m.kind === 'minecart' || m.kind === 'trolley') {
-          mu = m.friction;
+          mu = isSlopeOrStep ? m.friction * 0.55 : m.friction;
+        } else if (isRollingKind && isSlopeOrStep) {
+          mu *= 0.48;
         }
         var jt = clamp(-vt / denomT, -jn * mu, jn * mu);
         m.vx += tx * jt * m.invMass;
@@ -2106,7 +2265,12 @@
       var dx = b.x - a.x;
       var dy = b.y - a.y;
       var dist = hypot(dx, dy);
-      if (dist < 1e-6) return;
+      if (dist < 1e-6) {
+        if (maxOnly) return;
+        dx = 0;
+        dy = -1;
+        dist = 1e-4;
+      }
       if (minOnly && dist >= targetLen) return;
       if (maxOnly && dist <= targetLen) return;
 
@@ -2122,10 +2286,103 @@
       b.y -= oy * b.invMass;
     }
 
+    function solveRagdollConstraintsOnce(rider, nodes) {
+      for (var b = 0; b < rider.bones.length; b++) {
+        var bone = rider.bones[b];
+        solveDistanceConstraint(bone.a, bone.b, bone.restLen, 0.98, false, false);
+      }
+
+      // Anti-collapse structural constraints (head-hip, neck-elbow, hip-knee + silhouette guards)
+      solveDistanceConstraint(nodes.head, nodes.hip, 36, 0.78, true, false);
+      solveDistanceConstraint(nodes.neck, nodes.elbowL, 15, 0.85, true, false);
+      solveDistanceConstraint(nodes.neck, nodes.elbowR, 15, 0.85, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.kneeL, 17, 0.85, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.kneeR, 17, 0.85, true, false);
+      solveDistanceConstraint(nodes.head, nodes.elbowL, 18, 0.38, true, false);
+      solveDistanceConstraint(nodes.head, nodes.elbowR, 18, 0.38, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.elbowL, 18, 0.35, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.elbowR, 18, 0.35, true, false);
+      solveDistanceConstraint(nodes.neck, nodes.kneeL, 26, 0.42, true, false);
+      solveDistanceConstraint(nodes.neck, nodes.kneeR, 26, 0.42, true, false);
+      solveDistanceConstraint(nodes.head, nodes.kneeL, 42, 0.32, true, false);
+      solveDistanceConstraint(nodes.head, nodes.kneeR, 42, 0.32, true, false);
+      solveDistanceConstraint(nodes.elbowL, nodes.elbowR, 12, 0.16, true, false);
+      solveDistanceConstraint(nodes.kneeL, nodes.kneeR, 10, 0.18, true, false);
+      solveDistanceConstraint(nodes.handL, nodes.handR, 12, 0.08, true, false);
+      solveDistanceConstraint(nodes.footL, nodes.footR, 12, 0.08, true, false);
+    }
+
+    function setNodeVerletVelocity(nd, vx, vy, subDt) {
+      var spd = hypot(vx, vy);
+      if (spd > CONSTANTS.RAGDOLL_MAX_NODE_SPEED) {
+        var scale = CONSTANTS.RAGDOLL_MAX_NODE_SPEED / spd;
+        vx *= scale;
+        vy *= scale;
+      }
+      nd.oldX = nd.x - vx * subDt;
+      nd.oldY = nd.y - vy * subDt;
+      nd.ox = nd.oldX;
+      nd.oy = nd.oldY;
+      nd.vx = vx;
+      nd.vy = vy;
+    }
+
+    function applyTorsoSpreadKnockback(hitNode, momDvx, momDvy, fallbackVx, fallbackVy, impactSpd, sourceKey, ragCfg, subDt) {
+      // Gate exaggerated 2.0x~2.6x impulse + torso spread per source to prevent multi-node stacking blowups
+      if ((world._knockbackCd[sourceKey] || 0) > 0) {
+        setNodeVerletVelocity(hitNode, fallbackVx, fallbackVy, subDt);
+        return false;
+      }
+      world._knockbackCd[sourceKey] = ragCfg.knockCooldown;
+
+      var rider = world.rider;
+      var list = rider.nodeList;
+      var t = clamp((impactSpd - 30) / 420, 0, 1);
+      var mult = ragCfg.knockMultMin + (ragCfg.knockMultMax - ragCfg.knockMultMin) * t;
+      var popUp = -(ragCfg.knockPopMin + (ragCfg.knockPopMax - ragCfg.knockPopMin) * t);
+
+      var kDvx = momDvx * mult;
+      var kDvy = momDvy * mult + popUp;
+      var kMag = hypot(kDvx, kDvy);
+      if (kMag > 1350) {
+        var kCap = 1350 / kMag;
+        kDvx *= kCap;
+        kDvy *= kCap;
+      }
+
+      // 100% exaggerated momentum + upward pop on directly hit node
+      var curVx = (hitNode.x - hitNode.oldX) / subDt;
+      var curVy = (hitNode.y - hitNode.oldY) / subDt;
+      var hitNewVx = curVx + kDvx;
+      var hitNewVy = Math.min(curVy + kDvy, popUp * 0.85);
+      setNodeVerletVelocity(hitNode, hitNewVx, hitNewVy, subDt);
+
+      // 65% spread across the rest of the body + comedic flip torque
+      var spread = ragCfg.knockSpread;
+      var comX = rider.com.x;
+      var comY = rider.com.y;
+      var spinDir = kDvx >= 0 ? 1 : -1;
+      var spinOmega = spinDir * (8.5 + 10.5 * t);
+
+      for (var i = 0; i < list.length; i++) {
+        var other = list[i];
+        if (other === hitNode) continue;
+        var ovx = (other.x - other.oldX) / subDt;
+        var ovy = (other.y - other.oldY) / subDt;
+        var svx = clamp(-spinOmega * (other.y - comY), -320, 320);
+        var svy = clamp( spinOmega * (other.x - comX), -320, 320);
+        var nextVx = ovx + kDvx * spread + svx;
+        var nextVy = Math.min(ovy + kDvy * spread, popUp * spread) + svy;
+        setNodeVerletVelocity(other, nextVx, nextVy, subDt);
+      }
+      return true;
+    }
+
     function stepRagdoll(subDt, input, rotorBladesAll) {
       var rider = world.rider;
       var nodes = rider.nodes;
       var list = rider.nodeList;
+      var ragCfg = getRagdollConfig();
 
       // Tuck/limp physical toggle completely removed to prevent in-place key-spam scoring
       rider.tucking = false;
@@ -2135,34 +2392,34 @@
 
       var prevDt = world._lastSubDt || subDt;
       var dtRatio = prevDt > 1e-6 ? clamp(subDt / prevDt, 0.2, 2.5) : 1;
-      var airDamp = 0.9988;
+      var lowSpdThresh = ragCfg.lowSpeed;
 
-      // 1. Time-corrected Verlet integration (gravity only)
+      // 1. Time-corrected Verlet integration (lively air flow at mid/high speed, normal damping at low speed)
       for (var i = 0; i < list.length; i++) {
         var n = list[i];
+        var rawVx = (n.x - n.oldX) / prevDt;
+        var rawVy = (n.y - n.oldY) / prevDt;
+        var nodeSpd = hypot(rawVx, rawVy);
+        var airDamp = nodeSpd < lowSpdThresh ? ragCfg.airDampLow : ragCfg.airDampHigh;
         var vxStep = (n.x - n.oldX) * dtRatio * airDamp;
         var vyStep = (n.y - n.oldY) * dtRatio * airDamp;
         n.oldX = n.x;
         n.oldY = n.y;
+        n.ox = n.oldX;
+        n.oy = n.oldY;
         n.x += vxStep;
         n.y += vyStep + world.gravity * subDt * subDt;
       }
 
-      // 2. Fixed rest-length constraint solver iterations (no constraint scaling)
-      for (var iter = 0; iter < CONSTANTS.RAGDOLL_ITERS; iter++) {
-        for (var b = 0; b < rider.bones.length; b++) {
-          var bone = rider.bones[b];
-          solveDistanceConstraint(bone.a, bone.b, bone.restLen, 0.98, false, false);
-        }
-
-        solveDistanceConstraint(nodes.head, nodes.hip, 32, 0.55, true, false);
-        solveDistanceConstraint(nodes.handL, nodes.handR, 10, 0.04, true, false);
-        solveDistanceConstraint(nodes.footL, nodes.footR, 10, 0.04, true, false);
+      // 2. Pre-collision skeleton + anti-collapse solver passes
+      var totalIters = ragCfg.iters;
+      var postIters = 3;
+      var preIters = Math.max(4, totalIters - postIters);
+      for (var iter = 0; iter < preIters; iter++) {
+        solveRagdollConstraintsOnce(rider, nodes);
       }
 
       // 3. Collisions for each ragdoll node
-      var ragBounce = 0.24;
-      var ragFric = 0.56;
       var limits = getScoringLimits();
       var bike = world.bike;
       var canBikeHitRider = (world.time - rider.ejectTime) >= CONSTANTS.BIKE_HIT_GRACE_TIME;
@@ -2173,7 +2430,7 @@
         var curVx = (nd.x - nd.oldX) / subDt;
         var curVy = (nd.y - nd.oldY) / subDt;
 
-        // 3a. vs Solids
+        // 3a. vs Solids (radius push-out + lively 0.58~0.68 mid/high-speed restitution)
         for (var si = 0; si < world.solids.length; si++) {
           var s = world.solids[si];
           if (s.broken) continue;
@@ -2188,8 +2445,7 @@
               emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.material === 'glass' || s.sharp, s.material, 'solid', hit.nx, hit.ny);
               curVx *= 0.85;
               curVy *= 0.85;
-              nd.oldX = nd.x - curVx * subDt;
-              nd.oldY = nd.y - curVy * subDt;
+              setNodeVerletVelocity(nd, curVx, curVy, subDt);
               continue;
             }
           }
@@ -2199,25 +2455,63 @@
 
           if (vn < 0) {
             emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
-            var e = Math.max(ragBounce, s.bounce > 0.65 ? s.bounce : ragBounce);
-            if (impactSpd < 45) e = 0;
+
+            var e = 0;
+            if (impactSpd >= lowSpdThresh) {
+              var spdT = clamp((impactSpd - lowSpdThresh) / 420, 0, 1);
+              var livelyBounce = ragCfg.bounceMin + (ragCfg.bounceMax - ragCfg.bounceMin) * spdT;
+              e = s.bounce > 0.72 ? Math.max(livelyBounce, s.bounce) : livelyBounce;
+            }
 
             var tx = -hit.ny;
             var ty = hit.nx;
             var vt = curVx * tx + curVy * ty;
-            var fric = clamp(ragFric * (s.friction * 1.4), 0.04, 0.85);
+            var totalSpd = hypot(curVx, curVy);
+            var baseFric = totalSpd < lowSpdThresh ? ragCfg.fricLow : ragCfg.fricHigh;
+            var fric = clamp(baseFric * (0.65 + s.friction * 0.9), 0.04, 0.86);
             if (s.sharp) fric = Math.min(0.92, fric + 0.25);
 
             var newVn = -vn * e;
             var newVt = vt * (1 - fric);
             curVx = hit.nx * newVn + tx * newVt;
             curVy = hit.ny * newVn + ty * newVt;
-            nd.oldX = nd.x - curVx * subDt;
-            nd.oldY = nd.y - curVy * subDt;
+            setNodeVerletVelocity(nd, curVx, curVy, subDt);
+
+            // Coupled whole-body elastic rebound on mid/high-speed terrain hits so multi-node constraints don't absorb the bounce
+            if (e > 0 && impactSpd >= lowSpdThresh && world._terrainBounceCd <= 0) {
+              var comVn = rider.com.vx * hit.nx + rider.com.vy * hit.ny;
+              if (comVn < -lowSpdThresh) {
+                world._terrainBounceCd = 0.09;
+                var comXNow = rider.com.x;
+                var comYNow = rider.com.y;
+                var lever = (nd.x - comXNow) * hit.ny - (nd.y - comYNow) * hit.nx;
+                var tumbleOmega = clamp(lever * (-comVn) * 0.00055, -10, 10);
+                for (var bi2 = 0; bi2 < list.length; bi2++) {
+                  var bnd = list[bi2];
+                  if (bnd === nd) continue;
+                  var bvx = (bnd.x - bnd.oldX) / subDt;
+                  var bvy = (bnd.y - bnd.oldY) / subDt;
+                  var bvn2 = bvx * hit.nx + bvy * hit.ny;
+                  if (bvn2 < 0) {
+                    var bvt2 = bvx * tx + bvy * ty;
+                    var rebVn = -bvn2 * e;
+                    var rebVt = bvt2 * (1 - fric * 0.25);
+                    var rvx2 = hit.nx * rebVn + tx * rebVt + clamp(-tumbleOmega * (bnd.y - comYNow), -220, 220);
+                    var rvy2 = hit.ny * rebVn + ty * rebVt + clamp( tumbleOmega * (bnd.x - comXNow), -220, 220);
+                    setNodeVerletVelocity(bnd, rvx2, rvy2, subDt);
+                  }
+                }
+              }
+            }
+          } else {
+            nd.oldX += hit.nx * hit.penetration;
+            nd.oldY += hit.ny * hit.penetration;
+            nd.ox = nd.oldX;
+            nd.oy = nd.oldY;
           }
         }
 
-        // 3b. vs Rotors
+        // 3b. vs Rotors (2.0x~2.6x exaggerated knockback + torso spread + upward pop)
         for (var ri = 0; ri < rotorBladesAll.length; ri++) {
           var rb = rotorBladesAll[ri];
           var rhit = circleVsOBB(nd.x, nd.y, nd.r, rb);
@@ -2236,20 +2530,28 @@
           if (rvn < 0) {
             var rImpact = -rvn;
             emitRagdollHit(nd, rhit.contactX, rhit.contactY, rImpact, rot.sharp, 'metal', 'rotor', rhit.nx, rhit.ny);
-            var re = Math.max(ragBounce, 0.55);
+            var re = Math.max(ragCfg.bounceMax, 0.65);
             var rtx = -rhit.ny;
             var rty = rhit.nx;
             var rvt = rvx * rtx + rvy * rty;
-            var nVn = -rvn * re;
-            var nVt = rvt * 0.72;
-            curVx = rSurfX + rhit.nx * nVn + rtx * nVt;
-            curVy = rSurfY + rhit.ny * nVn + rty * nVt;
-            nd.oldX = nd.x - curVx * subDt;
-            nd.oldY = nd.y - curVy * subDt;
+            var targetVx = rSurfX + rhit.nx * (-rvn * re) + rtx * (rvt * 0.78);
+            var targetVy = rSurfY + rhit.ny * (-rvn * re) + rty * (rvt * 0.78);
+            var rMomDvx = rhit.nx * (-rvn) + rSurfX * 0.18;
+            var rMomDvy = rhit.ny * (-rvn) + rSurfY * 0.12;
+
+            if (rImpact >= 35) {
+              applyTorsoSpreadKnockback(nd, rMomDvx, rMomDvy, targetVx, targetVy, rImpact, 'rotor_' + rot.id, ragCfg, subDt);
+              curVx = nd.vx;
+              curVy = nd.vy;
+            } else {
+              curVx = targetVx;
+              curVy = targetVy;
+              setNodeVerletVelocity(nd, curVx, curVy, subDt);
+            }
           }
         }
 
-        // 3c. vs Movables (two-way momentum + movable_hit_rider)
+        // 3c. vs Movables (2.0x~2.6x exaggerated momentum + 100%/65% torso spread + upward pop)
         for (var mi = 0; mi < world.movables.length; mi++) {
           var m = world.movables[mi];
           if (m.removed) continue;
@@ -2258,7 +2560,7 @@
             : circleVsOBB(nd.x, nd.y, nd.r, m);
           if (!mhit) continue;
 
-          var nodeEffMass = nd.mass * 5.6;
+          var nodeEffMass = nd.mass * 5.2;
           var invNode = 1 / nodeEffMass;
           var invTotal = invNode + m.invMass;
           var sep = mhit.penetration / invTotal;
@@ -2281,20 +2583,33 @@
             var mImpact = -mvn;
             var rmN = rmx * mhit.ny - rmy * mhit.nx;
             var mDenom = invTotal + rmN * rmN * m.invInertia;
-            var me = Math.max(ragBounce, m.bounce);
+            var me = Math.max(ragCfg.bounceMin, m.bounce);
             var mj = -(1 + me) * mvn / mDenom;
+            var mjMom = -mvn / mDenom;
 
-            curVx += mhit.nx * mj * invNode;
-            curVy += mhit.ny * mj * invNode;
-            nd.oldX = nd.x - curVx * subDt;
-            nd.oldY = nd.y - curVy * subDt;
+            var mMomDvx = mhit.nx * mjMom * invNode + vmx * 0.18;
+            var mMomDvy = mhit.ny * mjMom * invNode + vmy * 0.12;
+            var mFallbackVx = curVx + mhit.nx * mj * invNode;
+            var mFallbackVy = curVy + mhit.ny * mj * invNode;
 
             m.vx -= mhit.nx * mj * m.invMass;
             m.vy -= mhit.ny * mj * m.invMass;
             m.omega -= rmN * mj * m.invInertia;
             syncMovableTrig(m);
 
-            if (m.explosive && mImpact > 175) {
+            var movSpeed = hypot(vmx, vmy);
+            if (mImpact >= 35 || movSpeed >= 60) {
+              var effImpact = Math.max(mImpact, movSpeed);
+              applyTorsoSpreadKnockback(nd, mMomDvx, mMomDvy, mFallbackVx, mFallbackVy, effImpact, 'mov_' + m.id, ragCfg, subDt);
+              curVx = nd.vx;
+              curVy = nd.vy;
+            } else {
+              curVx = mFallbackVx;
+              curVy = mFallbackVy;
+              setNodeVerletVelocity(nd, curVx, curVy, subDt);
+            }
+
+            if (m.explosive && mImpact > 160) {
               igniteMovable(m);
             }
 
@@ -2317,7 +2632,7 @@
           }
         }
 
-        // 3d. vs Detached Bike ("爱车补刀" bike_hit_rider)
+        // 3d. vs Detached Bike ("爱车补刀" 2.0x~2.6x exaggerated launch + torso spread)
         if (bikeOBB) {
           var bhit = circleVsOBB(nd.x, nd.y, nd.r, bikeOBB);
           if (bhit) {
@@ -2336,20 +2651,33 @@
 
             if (bvn < 0) {
               var bImpact = -bvn;
-              var nMass = nd.mass * 5.6;
+              var nMass = nd.mass * 5.2;
               var nInv = 1 / nMass;
               var rbN = rbx * bhit.ny - rby * bhit.nx;
               var bDenom = nInv + bike.invMass + rbN * rbN * bike.invInertia;
-              var bj = -(1 + Math.max(ragBounce, 0.48)) * bvn / bDenom;
+              var bj = -(1 + Math.max(ragCfg.bounceMin, 0.58)) * bvn / bDenom;
+              var bjMom = -bvn / bDenom;
 
-              curVx += bhit.nx * bj * nInv;
-              curVy += bhit.ny * bj * nInv;
-              nd.oldX = nd.x - curVx * subDt;
-              nd.oldY = nd.y - curVy * subDt;
+              var bMomDvx = bhit.nx * bjMom * nInv + vbx * 0.18;
+              var bMomDvy = bhit.ny * bjMom * nInv + vby * 0.12;
+              var bFallbackVx = curVx + bhit.nx * bj * nInv;
+              var bFallbackVy = curVy + bhit.ny * bj * nInv;
 
               bike.vx -= bhit.nx * bj * bike.invMass;
               bike.vy -= bhit.ny * bj * bike.invMass;
               bike.omega -= rbN * bj * bike.invInertia;
+
+              var bikeSpdNow = hypot(vbx, vby);
+              if (bImpact >= 35 || bikeSpdNow >= 60) {
+                var effBikeImpact = Math.max(bImpact, bikeSpdNow);
+                applyTorsoSpreadKnockback(nd, bMomDvx, bMomDvy, bFallbackVx, bFallbackVy, effBikeImpact, 'bike_hull', ragCfg, subDt);
+                curVx = nd.vx;
+                curVy = nd.vy;
+              } else {
+                curVx = bFallbackVx;
+                curVy = bFallbackVy;
+                setNodeVerletVelocity(nd, curVx, curVy, subDt);
+              }
 
               if (bImpact >= limits.minHitSpeed) {
                 emitRagdollHit(nd, bhit.contactX, bhit.contactY, bImpact, false, 'metal', 'bike', bhit.nx, bhit.ny);
@@ -2369,22 +2697,55 @@
             }
           }
         }
+      }
 
-        if (nd.x < -140) {
-          nd.x = -140;
-          if (curVx < 0) nd.oldX = nd.x + curVx * 0.35 * subDt;
-        } else if (nd.x > world.bounds.width + 260) {
-          nd.x = world.bounds.width + 260;
-          if (curVx > 0) nd.oldX = nd.x + curVx * 0.35 * subDt;
-        }
-        if (nd.y > world.bounds.height + 700) {
-          nd.y = world.bounds.height + 700;
-          nd.oldY = nd.y;
-          nd.oldX = nd.x - curVx * 0.8 * subDt;
-        }
+      // 4. Post-collision anti-pancake skeleton projection + surface radius push-out
+      // Preserves post-bounce velocity while guaranteeing crisp human proportions & zero ground flattening
+      for (var pIter = 0; pIter < postIters; pIter++) {
+        solveRagdollConstraintsOnce(rider, nodes);
 
-        nd.vx = (nd.x - nd.oldX) / subDt;
-        nd.vy = (nd.y - nd.oldY) / subDt;
+        for (var pk = 0; pk < list.length; pk++) {
+          var pnd = list[pk];
+          for (var psi = 0; psi < world.solids.length; psi++) {
+            var ps = world.solids[psi];
+            if (ps.broken) continue;
+            var phit = circleVsOBB(pnd.x, pnd.y, pnd.r, ps);
+            if (!phit) continue;
+            var pushX = phit.nx * phit.penetration;
+            var pushY = phit.ny * phit.penetration;
+            pnd.x += pushX;
+            pnd.y += pushY;
+            pnd.oldX += pushX;
+            pnd.oldY += pushY;
+            pnd.ox = pnd.oldX;
+            pnd.oy = pnd.oldY;
+          }
+        }
+      }
+
+      // 5. World boundary clamping & velocity sync
+      for (var f = 0; f < list.length; f++) {
+        var fnd = list[f];
+        var fVx = (fnd.x - fnd.oldX) / subDt;
+        var fVy = (fnd.y - fnd.oldY) / subDt;
+        if (fnd.x < -140) {
+          fnd.x = -140;
+          if (fVx < 0) fVx = -fVx * 0.45;
+          setNodeVerletVelocity(fnd, fVx, fVy, subDt);
+        } else if (fnd.x > world.bounds.width + 260) {
+          fnd.x = world.bounds.width + 260;
+          if (fVx > 0) fVx = -fVx * 0.45;
+          setNodeVerletVelocity(fnd, fVx, fVy, subDt);
+        }
+        if (fnd.y > world.bounds.height + 700) {
+          fnd.y = world.bounds.height + 700;
+          setNodeVerletVelocity(fnd, fVx * 0.8, 0, subDt);
+        } else {
+          fnd.ox = fnd.oldX;
+          fnd.oy = fnd.oldY;
+          fnd.vx = fVx;
+          fnd.vy = fVy;
+        }
       }
 
       updateRiderCOM();
@@ -2401,6 +2762,9 @@
       if (world._bikeDamageCd > 0) {
         world._bikeDamageCd = Math.max(0, world._bikeDamageCd - subDt);
       }
+      if (world._terrainBounceCd > 0) {
+        world._terrainBounceCd = Math.max(0, world._terrainBounceCd - subDt);
+      }
       var hk = Object.keys(world._hitCooldowns);
       for (var i = 0; i < hk.length; i++) {
         var key = hk[i];
@@ -2412,6 +2776,12 @@
         var mkey = mk[j];
         world._movableHitRiderCd[mkey] -= subDt;
         if (world._movableHitRiderCd[mkey] <= 0) delete world._movableHitRiderCd[mkey];
+      }
+      var kk = Object.keys(world._knockbackCd);
+      for (var k = 0; k < kk.length; k++) {
+        var kkey = kk[k];
+        world._knockbackCd[kkey] -= subDt;
+        if (world._knockbackCd[kkey] <= 0) delete world._knockbackCd[kkey];
       }
     }
 
@@ -2428,7 +2798,9 @@
         tryDyingTwitch();
       }
 
-      var steps = Math.max(1, Math.ceil(clampedDt / CONSTANTS.MAX_SUBSTEP_DT));
+      var ragCfg = getRagdollConfig();
+      var minSteps = Math.max(2, ragCfg.substeps);
+      var steps = Math.max(minSteps, Math.ceil(clampedDt / CONSTANTS.MAX_SUBSTEP_DT));
       var subDt = clampedDt / steps;
 
       for (var s = 0; s < steps; s++) {
@@ -2495,6 +2867,40 @@
       return world.rider.com.speed;
     };
 
+    world.getMotionState = function () {
+      var riderSpeed = world.rider ? (world.rider.com.speed || 0) : 0;
+      var bike = world.bike;
+      var bikeSpeed = bike ? hypot(bike.vx || 0, bike.vy || 0) : 0;
+      var bikeAngSpeed = bike ? Math.abs(bike.omega || 0) * 36 : 0;
+      var bikeInBounds = Boolean(
+        bike &&
+        bike.y <= world.bounds.height + 260 &&
+        bike.x >= -180 &&
+        bike.x <= world.bounds.width + 260
+      );
+      var bikeActive = Boolean(
+        bikeInBounds &&
+        (bikeSpeed > 26 || bikeAngSpeed > 32)
+      );
+      var hasHissingExplosive = false;
+      for (var i = 0; i < world.movables.length; i++) {
+        if (world.movables[i].hissing && !world.movables[i].exploded) {
+          hasHissingExplosive = true;
+          break;
+        }
+      }
+      return {
+        riderSpeed: riderSpeed,
+        bikeSpeed: bikeSpeed,
+        bikeActive: bikeActive,
+        bikeAngularSpeed: bikeAngSpeed,
+        bikeExploded: Boolean(bike && bike.exploded),
+        riderSeated: Boolean(world.rider && world.rider.seated),
+        riderOutOfBounds: Boolean(world.rider && world.rider.outOfBounds),
+        hasHissingExplosive: hasHissingExplosive
+      };
+    };
+
     world.isSettled = function (speedThreshold, minPostEjectSec) {
       if (world.rider.seated) return false;
       var minT = typeof minPostEjectSec === 'number' ? minPostEjectSec : 1.0;
@@ -2527,13 +2933,17 @@
     world.getSnapshot = function () {
       var twitchLim = getTwitchLimits();
       var rem = typeof world.rider.twitchRemaining === 'number' ? world.rider.twitchRemaining : twitchLim.maxUses;
+      var motion = world.getMotionState();
       return {
         time: world.time,
         seated: world.rider.seated,
+        motion: motion,
         bike: {
           x: world.bike.x,
           y: world.bike.y,
           angle: world.bike.angle,
+          speed: motion.bikeSpeed,
+          active: motion.bikeActive,
           hp: world.bike.hp,
           durability: world.bike.durability,
           compF: world.bike.compF,
