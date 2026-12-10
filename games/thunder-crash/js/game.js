@@ -178,14 +178,23 @@
     var isHidden = false;
     var initialized = false;
 
-    // 严格 2 键输入源（键盘 / 鼠标 / 触屏多指独立追踪）
+    // 移动端横屏状态（支持原生 orientation.lock + CSS 90° 虚拟横屏双保险）
+    var virtualLandscape = false;
+    var nativeLandscapeLocked = false;
+    var tipDismissed = false;
+    var resizeTimer1 = 0;
+    var resizeTimer2 = 0;
+
+    // 严格 2 键输入源（键盘 / PC 鼠标 / 触屏多指独立 Set 追踪）
     var inputState = {
       key1Key: false,
       key1Mouse: false,
       key2Key: false,
       key2Mouse: false,
-      leftPointers: {},
-      rightPointers: {}
+      leftPointers: new Set(),
+      rightPointers: new Set(),
+      mouseLeftPointers: new Set(),
+      mouseRightPointers: new Set()
     };
 
     // 局内计分与状态机
@@ -301,18 +310,28 @@
       };
     }
 
-    // -------------------- 输入汇总 --------------------
-    function hasAnyKey(mapObj) {
-      var keys = Object.keys(mapObj);
-      return keys.length > 0;
+    // -------------------- 安全音频唤醒 --------------------
+    function safeUnlockAudio() {
+      try {
+        var audio = getAudio();
+        if (audio && typeof audio.unlock === 'function') {
+          var res = audio.unlock();
+          if (res && typeof res.catch === 'function') {
+            res.catch(function () { /* 忽略移动端手势限制 */ });
+          }
+        }
+      } catch (_err) {
+        // 绝不因音频上下文限制抛错中断按键逻辑
+      }
     }
 
+    // -------------------- 输入汇总 --------------------
     function getActiveInput() {
       if (phase !== 'ride' && phase !== 'ragdoll') {
         return { throttle: false, charge: false };
       }
-      var key1 = inputState.key1Key || inputState.key1Mouse || hasAnyKey(inputState.leftPointers);
-      var key2 = inputState.key2Key || inputState.key2Mouse || hasAnyKey(inputState.rightPointers);
+      var key1 = inputState.key1Key || inputState.key1Mouse || inputState.mouseLeftPointers.size > 0 || inputState.leftPointers.size > 0;
+      var key2 = inputState.key2Key || inputState.key2Mouse || inputState.mouseRightPointers.size > 0 || inputState.rightPointers.size > 0;
       return {
         throttle: Boolean(key1),
         charge: Boolean(key2)
@@ -324,8 +343,14 @@
       inputState.key1Mouse = false;
       inputState.key2Key = false;
       inputState.key2Mouse = false;
-      inputState.leftPointers = {};
-      inputState.rightPointers = {};
+      inputState.leftPointers.clear();
+      inputState.rightPointers.clear();
+      inputState.mouseLeftPointers.clear();
+      inputState.mouseRightPointers.clear();
+      if (dom.btnTouchLeft) dom.btnTouchLeft.classList.remove('is-pressed');
+      if (dom.btnTouchRight) dom.btnTouchRight.classList.remove('is-pressed');
+      hudCache.leftPressed = false;
+      hudCache.rightPressed = false;
     }
 
     // -------------------- 渲染器适配层 --------------------
@@ -339,7 +364,9 @@
       }
 
       try {
-        if (typeof R.create === 'function') {
+        if (typeof R.createRenderer === 'function') {
+          renderer = R.createRenderer(canvas, { skipInitialResize: true });
+        } else if (typeof R.create === 'function') {
           renderer = R.create(canvas, getConfig());
         } else if (typeof R === 'function') {
           renderer = new R(canvas, getConfig());
@@ -354,39 +381,86 @@
       }
     }
 
+    function getStageCssSize() {
+      var vw = Math.max(1, Math.round(global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960));
+      var vh = Math.max(1, Math.round(global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540));
+
+      // 优先读取未受 transform 旋转影响的真实布局宽高 clientWidth / clientHeight
+      var host = dom.appShell || canvas;
+      var cw = host && host.clientWidth ? Math.round(host.clientWidth) : 0;
+      var ch = host && host.clientHeight ? Math.round(host.clientHeight) : 0;
+
+      if (cw >= 120 && ch >= 120) {
+        return { width: cw, height: ch };
+      }
+      if (virtualLandscape) {
+        return { width: Math.max(vw, vh), height: Math.min(vw, vh) };
+      }
+      return { width: vw, height: vh };
+    }
+
     function resizeCanvas() {
       if (!canvas) return;
       var cfg = getConfig();
       var maxDpr = isMobileDevice()
-        ? (cfg && cfg.CANVAS ? cfg.CANVAS.MAX_DPR_MOBILE : 1.5)
-        : (cfg && cfg.CANVAS ? cfg.CANVAS.MAX_DPR_DESKTOP : 2);
+        ? Math.min(2, (cfg && cfg.CANVAS && cfg.CANVAS.MAX_DPR_MOBILE) ? cfg.CANVAS.MAX_DPR_MOBILE : 1.5)
+        : Math.min(2, (cfg && cfg.CANVAS && cfg.CANVAS.MAX_DPR_DESKTOP) ? cfg.CANVAS.MAX_DPR_DESKTOP : 2);
       var dpr = clamp(global.devicePixelRatio || 1, 1, maxDpr);
-      var rect = canvas.getBoundingClientRect();
-      var cssW = Math.max(320, Math.round(rect.width || global.innerWidth || 960));
-      var cssH = Math.max(240, Math.round(rect.height || global.innerHeight || 540));
+      var size = getStageCssSize();
+      var cssW = Math.max(240, size.width);
+      var cssH = Math.max(200, size.height);
 
       if (renderer && typeof renderer.resize === 'function') {
         try {
           renderer.resize(cssW, cssH, dpr);
+          if (world) {
+            renderFrame(0, 0, []);
+          }
           return;
         } catch (_err) {
           // 降级到默认尺寸适配
         }
       }
 
-      var targetW = Math.round(cssW * dpr);
-      var targetH = Math.round(cssH * dpr);
+      var targetW = Math.max(1, Math.round(cssW * dpr));
+      var targetH = Math.max(1, Math.round(cssH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
+      if (world) {
+        renderFrame(0, 0, []);
+      }
+    }
+
+    function scheduleResizePass() {
+      resizeCanvas();
+      updateOrientationUI();
+      if (resizeTimer1) {
+        global.clearTimeout(resizeTimer1);
+        resizeTimer1 = 0;
+      }
+      if (resizeTimer2) {
+        global.clearTimeout(resizeTimer2);
+        resizeTimer2 = 0;
+      }
+      resizeTimer1 = global.setTimeout(function () {
+        resizeTimer1 = 0;
+        resizeCanvas();
+        updateOrientationUI();
+      }, 120);
+      resizeTimer2 = global.setTimeout(function () {
+        resizeTimer2 = 0;
+        resizeCanvas();
+        updateOrientationUI();
+      }, 350);
     }
 
     function notifyRendererMapReset() {
       if (!renderer) return;
       try {
         if (typeof renderer.reset === 'function') {
-          renderer.reset(currentMap, world);
+          renderer.reset(world);
         } else if (typeof renderer.setMap === 'function') {
           renderer.setMap(currentMap, world);
         }
@@ -419,7 +493,13 @@
           return true;
         }
         if (typeof renderer.addFloatingText === 'function') {
-          renderer.addFloatingText(popup.text, popup.x, popup.y, popup.color);
+          renderer.addFloatingText(
+            popup.x,
+            popup.y,
+            popup.text,
+            popup.kind || popup.color,
+            { scale: popup.scale, life: popup.life }
+          );
           return true;
         }
       } catch (_err) {
@@ -435,7 +515,9 @@
       }
       if (!renderer) return;
       try {
-        if (typeof renderer.addShake === 'function') {
+        if (typeof renderer.triggerShake === 'function') {
+          renderer.triggerShake(val, 0.22);
+        } else if (typeof renderer.addShake === 'function') {
           renderer.addShake(val);
         } else if (typeof renderer.shake === 'function') {
           renderer.shake(val);
@@ -563,28 +645,19 @@
       var dataUrl = '';
       if (renderer && typeof renderer.capturePolaroid === 'function') {
         try {
-          var fn = renderer.capturePolaroid;
-          var res = null;
-          if (fn.length === 0) {
-            res = fn.call(renderer);
-          } else if (fn.length === 1) {
-            res = fn.call(renderer, {
-              x: focusX,
-              y: focusY,
-              world: world,
-              canvas: canvas,
-              caption: caption,
-              score: gain
-            });
-            if (!extractDataUrl(res)) {
-              res = fn.call(renderer, canvas);
-            }
-          } else {
-            res = fn.call(renderer, world, focusX, focusY, caption);
-            if (!extractDataUrl(res)) {
-              res = fn.call(renderer, focusX, focusY, caption);
+          var sx = canvas ? canvas.clientWidth * 0.5 : 480;
+          var sy = canvas ? canvas.clientHeight * 0.5 : 270;
+          if (typeof renderer.worldToScreen === 'function' && typeof focusX === 'number' && typeof focusY === 'number') {
+            var sp = renderer.worldToScreen(focusX, focusY);
+            if (sp && isFinite(sp.x) && isFinite(sp.y)) {
+              sx = sp.x;
+              sy = sp.y;
             }
           }
+          var res = renderer.capturePolaroid(canvas, sx, sy, {
+            caption: caption || 'THUNDER CRASH // 事故高能瞬间',
+            scoreText: gain ? ('+' + formatInt(gain)) : ''
+          });
           dataUrl = extractDataUrl(res);
         } catch (_err) {
           dataUrl = '';
@@ -1154,10 +1227,14 @@
         records.lastMapId = currentMapId;
         saveRecords(records);
       }
+      safeUnlockAudio();
       var audio = getAudio();
-      if (audio) {
-        if (typeof audio.unlock === 'function') audio.unlock();
-        if (typeof audio.stopAllLoops === 'function') audio.stopAllLoops();
+      if (audio && typeof audio.stopAllLoops === 'function') {
+        try {
+          audio.stopAllLoops();
+        } catch (_errAudio) {
+          // noop
+        }
       }
 
       clearAllInputs();
@@ -1169,6 +1246,8 @@
       if (dom.hud) dom.hud.classList.remove('hidden');
       if (dom.touchControls) dom.touchControls.classList.remove('hidden');
 
+      updateOrientationUI();
+      resizeCanvas();
       updateHudAndTouch(true);
       ensureLoopRunning();
     }
@@ -1815,6 +1894,202 @@
       }
     }
 
+    // -------------------- 横屏双保险与竖屏提示条 --------------------
+    function isPhysicalPortrait() {
+      var vw = global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960;
+      var vh = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540;
+      return vh > vw;
+    }
+
+    function isCompactViewport() {
+      var vw = global.innerWidth || 960;
+      var vh = global.innerHeight || 540;
+      return isMobileDevice() || Math.min(vw, vh) <= 540;
+    }
+
+    function syncTouchDeviceClass(forceTouch) {
+      var hasTouch = Boolean(forceTouch) || isMobileDevice() ||
+        ('ontouchstart' in global) ||
+        (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0);
+      if (hasTouch) {
+        if (document.documentElement) document.documentElement.classList.add('is-touch-device');
+        if (dom.appShell) dom.appShell.classList.add('is-touch-device');
+      }
+    }
+
+    function updateOrientationUI() {
+      var portrait = isPhysicalPortrait();
+
+      // 若设备已真实旋转为横屏，自动退出 CSS 90° 虚拟横屏避免双重旋转
+      if (!portrait && virtualLandscape) {
+        virtualLandscape = false;
+        if (dom.appShell) dom.appShell.classList.remove('is-virtual-landscape');
+      }
+
+      var showTip = !tipDismissed && !virtualLandscape && portrait && isCompactViewport();
+      if (dom.landscapeTipBar) {
+        dom.landscapeTipBar.classList.toggle('hidden', !showTip);
+      }
+      if (dom.appShell) {
+        dom.appShell.classList.toggle('tip-dismissed', !showTip);
+      }
+
+      var active = Boolean(virtualLandscape || nativeLandscapeLocked);
+      var btnLabel = virtualLandscape ? '还原' : '横屏';
+      if (dom.btnHudLandscape) {
+        dom.btnHudLandscape.classList.toggle('is-active', active);
+        dom.btnHudLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      if (dom.hudLandscapeText) {
+        dom.hudLandscapeText.textContent = btnLabel;
+      }
+      if (dom.btnStartLandscape) {
+        dom.btnStartLandscape.classList.toggle('is-active', active);
+        dom.btnStartLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+        dom.btnStartLandscape.textContent = virtualLandscape ? '退出横屏' : '横屏';
+      }
+    }
+
+    function applyVirtualLandscape(enable) {
+      virtualLandscape = Boolean(enable);
+      if (dom.appShell) {
+        dom.appShell.classList.toggle('is-virtual-landscape', virtualLandscape);
+      }
+      if (virtualLandscape) {
+        tipDismissed = true;
+      }
+      updateOrientationUI();
+      scheduleResizePass();
+    }
+
+    function tryExitNativeLandscape() {
+      try {
+        if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+          global.screen.orientation.unlock();
+        }
+      } catch (_err1) {
+        // noop
+      }
+      try {
+        var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (fsEl) {
+          var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+          if (typeof exitFn === 'function') {
+            var p = exitFn.call(document);
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          }
+        }
+      } catch (_err2) {
+        // noop
+      }
+    }
+
+    function toggleLandscapeMode() {
+      clearAllInputs();
+      safeUnlockAudio();
+
+      if (virtualLandscape) {
+        nativeLandscapeLocked = false;
+        tryExitNativeLandscape();
+        applyVirtualLandscape(false);
+        return;
+      }
+
+      if (nativeLandscapeLocked) {
+        nativeLandscapeLocked = false;
+        tryExitNativeLandscape();
+        updateOrientationUI();
+        scheduleResizePass();
+        return;
+      }
+
+      // 已经处于真实横屏时，仅尝试进入全屏，绝不再旋转 90° 变成竖屏
+      if (!isPhysicalPortrait()) {
+        try {
+          var docEl0 = document.documentElement;
+          var reqFs0 = docEl0 && (docEl0.requestFullscreen || docEl0.webkitRequestFullscreen);
+          if (typeof reqFs0 === 'function') {
+            var p0 = reqFs0.call(docEl0);
+            if (p0 && typeof p0.catch === 'function') p0.catch(function () {});
+          }
+        } catch (_errFs0) {
+          // noop
+        }
+        updateOrientationUI();
+        scheduleResizePass();
+        return;
+      }
+
+      // 竖屏状态：优先尝试全屏 + orientation.lock('landscape')，不支持或被拒时自动降级为 CSS 90° 虚拟横屏
+      var settledFallback = false;
+      function fallbackToVirtual() {
+        if (settledFallback) return;
+        settledFallback = true;
+        if (!isPhysicalPortrait()) {
+          nativeLandscapeLocked = true;
+          applyVirtualLandscape(false);
+        } else {
+          nativeLandscapeLocked = false;
+          applyVirtualLandscape(true);
+        }
+      }
+
+      var canLock = Boolean(
+        global.screen &&
+        global.screen.orientation &&
+        typeof global.screen.orientation.lock === 'function'
+      );
+
+      if (!canLock) {
+        fallbackToVirtual();
+        return;
+      }
+
+      function attemptOrientationLock() {
+        try {
+          var lockPromise = global.screen.orientation.lock('landscape');
+          if (lockPromise && typeof lockPromise.then === 'function') {
+            lockPromise.then(function () {
+              global.setTimeout(function () {
+                if (!isPhysicalPortrait()) {
+                  settledFallback = true;
+                  nativeLandscapeLocked = true;
+                  tipDismissed = true;
+                  updateOrientationUI();
+                  scheduleResizePass();
+                } else {
+                  fallbackToVirtual();
+                }
+              }, 160);
+            }).catch(function () {
+              fallbackToVirtual();
+            });
+          } else {
+            global.setTimeout(fallbackToVirtual, 160);
+          }
+        } catch (_errLock) {
+          fallbackToVirtual();
+        }
+      }
+
+      try {
+        var docEl = document.documentElement;
+        var reqFs = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+        if (typeof reqFs === 'function') {
+          var fsRes = reqFs.call(docEl);
+          if (fsRes && typeof fsRes.then === 'function') {
+            fsRes.then(attemptOrientationLock).catch(attemptOrientationLock);
+          } else {
+            attemptOrientationLock();
+          }
+        } else {
+          attemptOrientationLock();
+        }
+      } catch (_errFs) {
+        attemptOrientationLock();
+      }
+    }
+
     // -------------------- 事件绑定 --------------------
     function isTypingTarget(target) {
       if (!target || !target.tagName) return false;
@@ -1822,10 +2097,61 @@
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
     }
 
+    function isInsideInteractiveUI(target) {
+      if (!target || typeof target.closest !== 'function') return false;
+      return Boolean(
+        target.closest('#hud') ||
+        target.closest('#touchControls') ||
+        target.closest('#landscapeTipBar') ||
+        target.closest('.modal-backdrop') ||
+        target.closest('button') ||
+        target.closest('a')
+      );
+    }
+
+    function syncTouchPressedImmediate() {
+      var inp = getActiveInput();
+      hudCache.leftPressed = inp.throttle;
+      hudCache.rightPressed = inp.charge;
+      if (dom.btnTouchLeft) dom.btnTouchLeft.classList.toggle('is-pressed', inp.throttle);
+      if (dom.btnTouchRight) dom.btnTouchRight.classList.toggle('is-pressed', inp.charge);
+    }
+
+    function releasePointerId(pointerId) {
+      var changed = false;
+      if (inputState.leftPointers.delete(pointerId)) changed = true;
+      if (inputState.rightPointers.delete(pointerId)) changed = true;
+      if (inputState.mouseLeftPointers.delete(pointerId)) changed = true;
+      if (inputState.mouseRightPointers.delete(pointerId)) changed = true;
+      if (inputState.mouseLeftPointers.size === 0) inputState.key1Mouse = false;
+      if (inputState.mouseRightPointers.size === 0) inputState.key2Mouse = false;
+      if (changed) {
+        syncTouchPressedImmediate();
+      }
+    }
+
+    function getCanvasRelativeCoords(e) {
+      if (!canvas) return { relX: 0.5, relY: 0.5 };
+      var rect = canvas.getBoundingClientRect();
+      var rw = Math.max(1, rect.width);
+      var rh = Math.max(1, rect.height);
+      if (virtualLandscape) {
+        // 顺时针旋转 90° 后的屏幕坐标逆映射回游戏舞台逻辑方向
+        return {
+          relX: clamp((e.clientY - rect.top) / rh, 0, 1),
+          relY: clamp(1 - (e.clientX - rect.left) / rw, 0, 1)
+        };
+      }
+      return {
+        relX: clamp((e.clientX - rect.left) / rw, 0, 1),
+        relY: clamp((e.clientY - rect.top) / rh, 0, 1)
+      };
+    }
+
     function onKeyDown(e) {
       if (isTypingTarget(e.target)) return;
+      safeUnlockAudio();
       var audio = getAudio();
-      if (audio && typeof audio.unlock === 'function') audio.unlock();
 
       var code = e.code || '';
       var key = e.key || '';
@@ -1898,35 +2224,75 @@
       }
     }
 
-    function onCanvasMouseDown(e) {
+    function onCanvasPointerDown(e) {
       if (phase !== 'ride' && phase !== 'ragdoll') return;
-      var audio = getAudio();
-      if (audio && typeof audio.unlock === 'function') audio.unlock();
+      if (e.target !== canvas || isInsideInteractiveUI(e.target)) return;
 
-      if (e.button === 0) {
+      safeUnlockAudio();
+
+      // PC 鼠标仅在 pointerType === 'mouse' 且位于纯画布区域时生效，彻底隔离触屏兼容事件
+      if (e.pointerType === 'mouse') {
+        if (e.button === 0) {
+          e.preventDefault();
+          inputState.key1Mouse = true;
+          inputState.mouseLeftPointers.add(e.pointerId);
+        } else if (e.button === 2) {
+          e.preventDefault();
+          inputState.key2Mouse = true;
+          inputState.mouseRightPointers.add(e.pointerId);
+        } else {
+          return;
+        }
+        if (typeof canvas.setPointerCapture === 'function') {
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch (_errCapM) {
+            // noop
+          }
+        }
+        syncTouchPressedImmediate();
+        return;
+      }
+
+      // 触控/手写笔：将画布下半区左右两侧扩展为热区，避免大拇指按偏失灵
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        syncTouchDeviceClass(true);
         e.preventDefault();
-        inputState.key1Mouse = true;
-      } else if (e.button === 2) {
-        e.preventDefault();
-        inputState.key2Mouse = true;
+        var pos = getCanvasRelativeCoords(e);
+        if (pos.relY >= 0.45) {
+          if (pos.relX < 0.5) {
+            inputState.leftPointers.add(e.pointerId);
+          } else {
+            inputState.rightPointers.add(e.pointerId);
+          }
+          if (typeof canvas.setPointerCapture === 'function') {
+            try {
+              canvas.setPointerCapture(e.pointerId);
+            } catch (_errCapT) {
+              // noop
+            }
+          }
+          syncTouchPressedImmediate();
+        }
       }
     }
 
-    function onWindowMouseUp(e) {
-      if (e.button === 0) {
-        inputState.key1Mouse = false;
-      } else if (e.button === 2) {
-        inputState.key2Mouse = false;
-      }
+    function onGlobalPointerRelease(e) {
+      releasePointerId(e.pointerId);
     }
 
-    function bindTouchButton(btn, pointerMap) {
+    function bindTouchButton(btn, pointerSet) {
       if (!btn) return;
+
       btn.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.pointerType === 'touch') syncTouchDeviceClass(true);
         e.preventDefault();
-        var audio = getAudio();
-        if (audio && typeof audio.unlock === 'function') audio.unlock();
-        pointerMap[String(e.pointerId)] = true;
+        e.stopPropagation();
+        safeUnlockAudio();
+        if (phase !== 'ride' && phase !== 'ragdoll') return;
+
+        pointerSet.add(e.pointerId);
         if (typeof btn.setPointerCapture === 'function') {
           try {
             btn.setPointerCapture(e.pointerId);
@@ -1934,14 +2300,26 @@
             // noop
           }
         }
+        syncTouchPressedImmediate();
       });
 
-      function release(e) {
-        delete pointerMap[String(e.pointerId)];
+      function onRelease(e) {
+        if (e.cancelable) e.preventDefault();
+        releasePointerId(e.pointerId);
       }
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('lostpointercapture', release);
+
+      btn.addEventListener('pointerup', onRelease);
+      btn.addEventListener('pointercancel', onRelease);
+      btn.addEventListener('lostpointercapture', onRelease);
+
+      // 兜底阻止老内核移动浏览器的滚动、缩放、长按菜单与兼容 mouse 冒泡
+      btn.addEventListener('touchstart', function (e) {
+        syncTouchDeviceClass(true);
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
+      btn.addEventListener('touchmove', function (e) {
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
       btn.addEventListener('contextmenu', function (e) {
         e.preventDefault();
       });
@@ -1952,11 +2330,9 @@
       for (var i = 0; i < dom.mapCards.length; i++) {
         (function (card) {
           card.addEventListener('click', function () {
+            safeUnlockAudio();
             var audio = getAudio();
-            if (audio) {
-              if (typeof audio.unlock === 'function') audio.unlock();
-              if (typeof audio.playClick === 'function') audio.playClick();
-            }
+            if (audio && typeof audio.playClick === 'function') audio.playClick();
             var mapId = card.getAttribute('data-map-id');
             if (mapId) selectMap(mapId);
           });
@@ -1965,11 +2341,9 @@
 
       if (dom.btnStartGame) {
         dom.btnStartGame.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
-          if (audio) {
-            if (typeof audio.unlock === 'function') audio.unlock();
-            if (typeof audio.playClick === 'function') audio.playClick();
-          }
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
           startRun(currentMapId);
         });
       }
@@ -1980,6 +2354,7 @@
 
       if (dom.btnHudMaps) {
         dom.btnHudMaps.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
           if (audio && typeof audio.playClick === 'function') audio.playClick();
           openStartModal();
@@ -1988,6 +2363,7 @@
 
       if (dom.btnHudRestart) {
         dom.btnHudRestart.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
           if (audio && typeof audio.playClick === 'function') audio.playClick();
           restartRun();
@@ -1996,17 +2372,49 @@
 
       if (dom.btnHudMute) {
         dom.btnHudMute.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
-          if (audio) {
-            if (typeof audio.unlock === 'function') audio.unlock();
-            if (typeof audio.toggleMute === 'function') audio.toggleMute();
+          if (audio && typeof audio.toggleMute === 'function') {
+            audio.toggleMute();
           }
           updateMuteButtonUI();
         });
       }
 
+      if (dom.btnHudLandscape) {
+        dom.btnHudLandscape.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          toggleLandscapeMode();
+        });
+      }
+
+      if (dom.btnStartLandscape) {
+        dom.btnStartLandscape.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          toggleLandscapeMode();
+        });
+      }
+
+      if (dom.btnTipLandscape) {
+        dom.btnTipLandscape.addEventListener('click', function () {
+          var audio = getAudio();
+          if (audio && typeof audio.playClick === 'function') audio.playClick();
+          toggleLandscapeMode();
+        });
+      }
+
+      if (dom.btnTipDismiss) {
+        dom.btnTipDismiss.addEventListener('click', function () {
+          tipDismissed = true;
+          updateOrientationUI();
+        });
+      }
+
       if (dom.btnResultRestart) {
         dom.btnResultRestart.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
           if (audio && typeof audio.playClick === 'function') audio.playClick();
           restartRun();
@@ -2015,6 +2423,7 @@
 
       if (dom.btnResultMaps) {
         dom.btnResultMaps.addEventListener('click', function () {
+          safeUnlockAudio();
           var audio = getAudio();
           if (audio && typeof audio.playClick === 'function') audio.playClick();
           openStartModal();
@@ -2028,8 +2437,27 @@
       bindTouchButton(dom.btnTouchLeft, inputState.leftPointers);
       bindTouchButton(dom.btnTouchRight, inputState.rightPointers);
 
+      if (dom.touchControls) {
+        dom.touchControls.addEventListener('contextmenu', function (e) {
+          e.preventDefault();
+        });
+      }
+
       if (canvas) {
-        canvas.addEventListener('mousedown', onCanvasMouseDown);
+        canvas.addEventListener('pointerdown', onCanvasPointerDown);
+        canvas.addEventListener('pointerup', onGlobalPointerRelease);
+        canvas.addEventListener('pointercancel', onGlobalPointerRelease);
+        canvas.addEventListener('lostpointercapture', onGlobalPointerRelease);
+        canvas.addEventListener('touchstart', function (e) {
+          if (phase === 'ride' || phase === 'ragdoll') {
+            if (e.cancelable) e.preventDefault();
+          }
+        }, { passive: false });
+        canvas.addEventListener('touchmove', function (e) {
+          if (phase === 'ride' || phase === 'ragdoll') {
+            if (e.cancelable) e.preventDefault();
+          }
+        }, { passive: false });
         canvas.addEventListener('contextmenu', function (e) {
           e.preventDefault();
         });
@@ -2037,15 +2465,23 @@
 
       global.addEventListener('keydown', onKeyDown, { passive: false });
       global.addEventListener('keyup', onKeyUp);
-      global.addEventListener('mouseup', onWindowMouseUp);
-      global.addEventListener('resize', resizeCanvas);
-      global.addEventListener('blur', function () {
+      global.addEventListener('pointerup', onGlobalPointerRelease);
+      global.addEventListener('pointercancel', onGlobalPointerRelease);
+      global.addEventListener('resize', scheduleResizePass);
+      global.addEventListener('orientationchange', scheduleResizePass);
+      if (global.visualViewport && typeof global.visualViewport.addEventListener === 'function') {
+        global.visualViewport.addEventListener('resize', scheduleResizePass);
+      }
+
+      function onWindowLoseFocus() {
         clearAllInputs();
         var audio = getAudio();
         if (audio && typeof audio.stopAllLoops === 'function') {
           audio.stopAllLoops();
         }
-      });
+      }
+      global.addEventListener('blur', onWindowLoseFocus);
+      global.addEventListener('pagehide', onWindowLoseFocus);
 
       document.addEventListener('visibilitychange', function () {
         isHidden = document.visibilityState === 'hidden';
@@ -2060,15 +2496,23 @@
           if (audio && typeof audio.stopAllLoops === 'function') {
             audio.stopAllLoops();
           }
-        } else if (running && !rafId) {
-          lastFrameMs = 0;
-          rafId = global.requestAnimationFrame(tick);
+        } else {
+          scheduleResizePass();
+          if (running && !rafId) {
+            lastFrameMs = 0;
+            rafId = global.requestAnimationFrame(tick);
+          }
         }
       });
     }
 
     function queryDom() {
+      dom.appShell = document.getElementById('app');
       canvas = document.getElementById('gameCanvas');
+      dom.landscapeTipBar = document.getElementById('landscapeTipBar');
+      dom.btnTipLandscape = document.getElementById('btnTipLandscape');
+      dom.btnTipDismiss = document.getElementById('btnTipDismiss');
+
       dom.hud = document.getElementById('hud');
       dom.hudMapBadge = document.getElementById('hudMapBadge');
       dom.hudScore = document.getElementById('hudScore');
@@ -2078,6 +2522,8 @@
       dom.btnHudMaps = document.getElementById('btnHudMaps');
       dom.btnHudRestart = document.getElementById('btnHudRestart');
       dom.btnHudMute = document.getElementById('btnHudMute');
+      dom.btnHudLandscape = document.getElementById('btnHudLandscape');
+      dom.hudLandscapeText = document.getElementById('hudLandscapeText');
 
       dom.touchControls = document.getElementById('touchControls');
       dom.btnTouchLeft = document.getElementById('btnTouchLeft');
@@ -2089,6 +2535,7 @@
       dom.touchChargeFill = document.getElementById('touchChargeFill');
 
       dom.startModal = document.getElementById('startModal');
+      dom.btnStartLandscape = document.getElementById('btnStartLandscape');
       dom.mapSelectGrid = document.getElementById('mapSelectGrid');
       dom.mapCards = dom.mapSelectGrid
         ? Array.prototype.slice.call(dom.mapSelectGrid.querySelectorAll('.map-card[data-map-id]'))
@@ -2118,7 +2565,9 @@
       if (initialized) return;
       initialized = true;
       queryDom();
+      syncTouchDeviceClass(false);
       initRenderer();
+      updateOrientationUI();
       resizeCanvas();
       updateMuteButtonUI();
       bindDomEvents();
@@ -2129,6 +2578,7 @@
     }
 
     function getState() {
+      var stageSize = getStageCssSize();
       return {
         phase: phase,
         mapId: currentMapId,
@@ -2141,6 +2591,15 @@
         specialBonus: run ? run.specialBonus : 0,
         slowMoActive: slowMoTimer > 0,
         seated: world && world.rider ? world.rider.seated : true,
+        input: getActiveInput(),
+        leftPointerCount: inputState.leftPointers.size,
+        rightPointerCount: inputState.rightPointers.size,
+        virtualLandscape: virtualLandscape,
+        rendererActive: Boolean(renderer),
+        canvasWidth: canvas ? canvas.width : 0,
+        canvasHeight: canvas ? canvas.height : 0,
+        stageWidth: stageSize.width,
+        stageHeight: stageSize.height,
         world: world
       };
     }
@@ -2153,6 +2612,7 @@
       selectMap: selectMap,
       openStartModal: openStartModal,
       openLeaderboard: openLeaderboard,
+      toggleLandscape: toggleLandscapeMode,
       settleNow: settleRun,
       getState: getState,
       getRecords: function () { return loadRecords(); }

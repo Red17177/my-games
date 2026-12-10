@@ -43,7 +43,9 @@ body {
   font-family: var(--font-main);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 .hidden {
@@ -53,11 +55,31 @@ body {
 /* ---------- 主舞台与全屏画布 ---------- */
 .app-shell {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100vw;
+  height: 100vh;
+  width: 100dvw;
   height: 100dvh;
   background: var(--bg-ink);
   overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* 内置 CSS 90° 虚拟横屏舞台模式（兜底不支持 orientation.lock 的手机） */
+.app-shell.is-virtual-landscape {
+  top: 50%;
+  left: 50%;
+  width: 100vh;
+  height: 100vw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
 }
 
 #gameCanvas {
@@ -68,11 +90,73 @@ body {
   display: block;
   background: #e9e7df;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---------- 竖屏顶部轻量横屏提示条 ---------- */
+.landscape-tip-wrap {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 0;
+  right: 0;
+  z-index: 55;
+  display: flex;
+  justify-content: center;
+  padding: 0 10px;
+  pointer-events: none;
+}
+
+.landscape-tip-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  background: rgba(17, 19, 23, 0.92);
+  color: var(--paper-pure);
+  border: 2px solid var(--yellow);
+  box-shadow: 3px 3px 0 #000000;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.landscape-tip-action {
+  padding: 3px 9px;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  font-family: var(--font-main);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.landscape-tip-action:active {
+  transform: scale(0.95);
+}
+
+.landscape-tip-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 900;
+  cursor: pointer;
 }
 
 /* ---------- 顶部工业风 HUD ---------- */
 .hud {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;
@@ -125,6 +209,7 @@ body {
   background: var(--paper);
   padding: 1px 6px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .hud-score-row {
@@ -261,9 +346,62 @@ body {
   display: inline-flex;
 }
 
+/* 横屏切换按钮：移动端显示，桌面宽屏默认隐藏 */
+.hud-btn-landscape,
+.start-landscape-btn {
+  display: none;
+}
+
+.hud-btn-landscape.is-active,
+.start-landscape-btn.is-active {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+@media (pointer: coarse), (max-width: 960px) {
+  .hud-btn-landscape {
+    display: inline-flex;
+  }
+
+  .start-landscape-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    font-family: var(--font-main);
+    font-size: 12px;
+    font-weight: 900;
+    color: var(--ink);
+    background: var(--yellow);
+    border: 2px solid var(--line-dark);
+    box-shadow: 3px 3px 0 var(--ink);
+    cursor: pointer;
+  }
+}
+
+.app-shell.is-virtual-landscape .hud-btn-landscape {
+  display: inline-flex;
+}
+
+.app-shell.is-virtual-landscape .start-landscape-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px;
+  font-family: var(--font-main);
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2px solid var(--line-dark);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
 /* ---------- 底部半透明触屏双大钮 ---------- */
 .touch-controls {
-  position: fixed;
+  position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
@@ -274,6 +412,10 @@ body {
   gap: 16px;
   padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .touch-btn {
@@ -285,17 +427,21 @@ body {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: min(41vw, 224px);
-  height: clamp(78px, 14vh, 102px);
+  width: min(41%, 224px);
+  height: clamp(78px, 14%, 102px);
+  min-height: 76px;
   padding: 10px 14px;
   background: var(--touch-bg);
   color: var(--paper-pure);
   border: 2.5px solid rgba(244, 243, 238, 0.72);
-  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.52);
   font-family: var(--font-main);
   cursor: pointer;
   touch-action: none;
-  transition: transform 0.06s ease, background-color 0.08s ease, border-color 0.08s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.09s cubic-bezier(0.22, 1.35, 0.36, 1), background-color 0.07s ease, border-color 0.07s ease, box-shadow 0.07s ease;
 }
 
 .touch-btn-right {
@@ -312,6 +458,7 @@ body {
   letter-spacing: 0.08em;
   color: rgba(255, 255, 255, 0.52);
   z-index: 2;
+  pointer-events: none;
 }
 
 .touch-btn-main {
@@ -322,6 +469,7 @@ body {
   letter-spacing: 0.04em;
   line-height: 1.2;
   text-align: center;
+  pointer-events: none;
 }
 
 .touch-btn-sub {
@@ -332,6 +480,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--yellow);
+  pointer-events: none;
 }
 
 .touch-charge-fill {
@@ -340,30 +489,28 @@ body {
   top: 0;
   bottom: 0;
   width: 0%;
-  background: rgba(245, 197, 24, 0.42);
+  background: rgba(245, 197, 24, 0.44);
   z-index: 1;
   pointer-events: none;
 }
 
-.touch-btn.is-pressed,
-.touch-btn:active {
-  transform: translate(2px, 2px) scale(0.98);
-  background: rgba(245, 197, 24, 0.78);
+.touch-btn.is-pressed {
+  transform: translate(1px, 2px) scale(0.95);
+  background: rgba(245, 197, 24, 0.84);
   color: var(--ink);
   border-color: var(--ink);
+  box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.65), inset 0 0 0 2px rgba(255, 255, 255, 0.48);
 }
 
 .touch-btn.is-pressed .touch-btn-sub,
-.touch-btn:active .touch-btn-sub,
-.touch-btn.is-pressed .touch-btn-tag,
-.touch-btn:active .touch-btn-tag {
+.touch-btn.is-pressed .touch-btn-tag {
   color: var(--ink);
 }
 
 .touch-btn.is-optimal,
 .touch-btn.is-perfect {
   border-color: var(--yellow-bright);
-  background: rgba(245, 197, 24, 0.68);
+  background: rgba(245, 197, 24, 0.72);
   color: var(--ink);
 }
 
@@ -376,18 +523,18 @@ body {
 
 .touch-btn.is-optimal .touch-charge-fill,
 .touch-btn.is-perfect .touch-charge-fill {
-  background: rgba(255, 212, 38, 0.82);
+  background: rgba(255, 212, 38, 0.84);
 }
 
 .touch-btn.is-overload {
   border-color: var(--red-bright);
-  background: rgba(229, 57, 53, 0.78);
+  background: rgba(229, 57, 53, 0.82);
   color: var(--paper-pure);
   animation: tcOverloadBlink 0.13s steps(2, end) infinite;
 }
 
 .touch-btn.is-overload .touch-charge-fill {
-  background: rgba(255, 42, 42, 0.88);
+  background: rgba(255, 42, 42, 0.9);
 }
 
 .touch-controls[data-phase="ragdoll"] .touch-btn-left {
@@ -400,6 +547,23 @@ body {
 
 .touch-controls[data-phase="ragdoll"] .touch-btn-right .touch-btn-sub {
   color: #ff9e9c;
+}
+
+/* 触屏端隐藏 PC 键盘提示，保留清晰的按压高亮与微缩回弹反馈 */
+@media (pointer: coarse) {
+  .touch-btn-sub,
+  .touch-btn-tag {
+    display: none;
+  }
+
+  .touch-btn-main {
+    font-size: 16px;
+  }
+}
+
+.is-touch-device .touch-btn-sub,
+.is-touch-device .touch-btn-tag {
+  display: none;
 }
 
 @keyframes tcOverloadBlink {
@@ -415,26 +579,31 @@ body {
 
 /* ---------- 通用工业风浮层容器 ---------- */
 .modal-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 40;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   background: rgba(12, 14, 18, 0.78);
   overflow-y: auto;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .modal-panel {
   position: relative;
   width: min(860px, 100%);
-  max-height: calc(100dvh - 28px);
+  max-height: calc(100% - 8px);
   overflow-y: auto;
   background: var(--paper);
   color: var(--ink);
   border: 3px solid var(--line-dark);
   box-shadow: 10px 10px 0 #000000;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .hazard-bar {
@@ -469,10 +638,17 @@ body {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   padding: 18px 22px 12px;
   border-bottom: 2px solid var(--line-dark);
   background: var(--paper-pure);
+}
+
+.start-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .eyebrow {
@@ -517,6 +693,10 @@ body {
 
 .back-lobby-link:hover {
   background: var(--yellow);
+}
+
+.start-body-grid {
+  display: block;
 }
 
 .section-label {
@@ -1020,23 +1200,23 @@ body {
   margin-top: 2px;
 }
 
-/* ---------- 响应式适配（手机横竖屏与窄屏） ---------- */
-@media (max-width: 760px) {
-  .start-header {
+/* ---------- 手机竖屏与窄屏响应式适配 ---------- */
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell:not(.is-virtual-landscape) .start-header {
     padding: 14px 16px 10px;
   }
 
-  .section-label {
+  .app-shell:not(.is-virtual-landscape) .section-label {
     padding: 10px 16px 6px;
   }
 
-  .map-grid {
+  .app-shell:not(.is-virtual-landscape) .map-grid {
     grid-template-columns: 1fr;
     gap: 8px;
     padding: 0 16px;
   }
 
-  .map-card {
+  .app-shell:not(.is-virtual-landscape) .map-card {
     display: grid;
     grid-template-columns: 92px 1fr;
     grid-template-rows: auto auto auto;
@@ -1044,12 +1224,12 @@ body {
     padding: 9px 10px;
   }
 
-  .map-card-top {
+  .app-shell:not(.is-virtual-landscape) .map-card-top {
     grid-column: 2;
     margin-bottom: 3px;
   }
 
-  .map-thumb {
+  .app-shell:not(.is-virtual-landscape) .map-thumb {
     grid-column: 1;
     grid-row: 1 / span 3;
     height: 100%;
@@ -1057,94 +1237,729 @@ body {
     margin-bottom: 0;
   }
 
-  .map-thumb svg {
+  .app-shell:not(.is-virtual-landscape) .map-thumb svg {
     width: 82px;
     height: auto;
   }
 
-  .map-name {
+  .app-shell:not(.is-virtual-landscape) .map-name {
     grid-column: 2;
     font-size: 15px;
   }
 
-  .map-desc {
+  .app-shell:not(.is-virtual-landscape) .map-desc {
     grid-column: 2;
   }
 
-  .controls-guide {
+  .app-shell:not(.is-virtual-landscape) .controls-guide {
     grid-template-columns: 1fr;
     margin: 12px 16px 0;
     padding: 10px 12px;
   }
 
-  .modal-actions {
+  .app-shell:not(.is-virtual-landscape) .modal-actions {
     padding: 12px 16px 0;
   }
 
-  .result-grid {
+  .app-shell:not(.is-virtual-landscape) .result-grid {
     grid-template-columns: 1fr;
-    gap: 16px;
-    padding: 16px;
+    gap: 14px;
+    padding: 14px;
   }
 
-  .polaroid-frame {
-    max-width: 300px;
+  .app-shell:not(.is-virtual-landscape) .polaroid-frame {
+    max-width: 280px;
     transform: rotate(-0.8deg);
   }
 
-  .hud-score-card {
-    min-width: 148px;
-    padding: 6px 10px;
+  .app-shell:not(.is-virtual-landscape) .hud {
+    padding: max(46px, calc(env(safe-area-inset-top) + 38px)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+    gap: 8px;
   }
 
-  .hud-score-value {
-    font-size: 22px;
+  .app-shell.tip-dismissed:not(.is-virtual-landscape) .hud {
+    padding-top: max(10px, env(safe-area-inset-top));
   }
 
-  .hud-btn {
+  .app-shell:not(.is-virtual-landscape) .hud-score-card {
+    min-width: 138px;
+    padding: 6px 9px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-score-value {
+    font-size: 21px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-btn {
     height: 34px;
     padding: 0 8px;
   }
 
-  .hud-btn-text {
+  .app-shell:not(.is-virtual-landscape) .hud-btn-text {
     display: none;
   }
 
-  .touch-btn {
-    width: min(44vw, 186px);
-    height: 76px;
+  .app-shell:not(.is-virtual-landscape) .touch-controls {
+    gap: 12px;
+    padding: 0 max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .app-shell:not(.is-virtual-landscape) .touch-btn {
+    width: min(46%, 186px);
+    height: 82px;
+    min-height: 78px;
     padding: 8px 10px;
   }
 }
 
-@media (max-height: 500px) and (orientation: landscape) {
-  .modal-backdrop {
-    padding: 8px;
+/* ---------- 手机横屏专属紧凑布局（真实横屏 & 虚拟 90° 横屏共用） ---------- */
+@media (orientation: landscape) and (max-height: 540px) {
+  .hud {
+    align-items: center;
+    gap: 8px;
+    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
   }
 
-  .start-header {
-    padding: 10px 16px 8px;
+  .hud-score-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px 10px;
+    border-width: 2px;
+    box-shadow: 2px 2px 0 #000000;
   }
 
-  .game-title {
-    font-size: 24px;
+  .hud-meta-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 0;
   }
 
-  .map-thumb {
-    height: 40px;
-    margin-bottom: 6px;
+  .hud-label {
+    font-size: 10px;
+    white-space: nowrap;
   }
 
-  .controls-guide {
-    margin-top: 10px;
-    padding: 8px 12px;
+  .hud-map-badge {
+    font-size: 10px;
+    padding: 1px 5px;
   }
 
-  .modal-actions {
-    padding-top: 10px;
+  .hud-score-row {
+    gap: 8px;
+  }
+
+  .hud-score-value {
+    font-size: 20px;
+  }
+
+  .hud-combo-wrap {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .hud-combo-badge {
+    font-size: 12px;
+    padding: 1px 5px;
+  }
+
+  .hud-combo-track {
+    width: 36px;
+    height: 4px;
+  }
+
+  .hud-right {
+    gap: 6px;
+  }
+
+  .hud-btn {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+    box-shadow: 2px 2px 0 #000000;
+  }
+
+  .hud-btn-text:not(.hud-landscape-label) {
+    display: none;
+  }
+
+  .touch-controls {
+    gap: 0;
+    padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   }
 
   .touch-btn {
-    height: 68px;
+    width: clamp(148px, 25%, 220px);
+    height: clamp(64px, 19%, 78px);
+    min-height: 64px;
+    max-height: 82px;
+    padding: 6px 10px;
+    background: rgba(17, 19, 23, 0.36);
+    border-width: 2px;
+    box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45);
   }
+
+  .touch-btn-main {
+    font-size: 14px;
+  }
+
+  .modal-backdrop {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .modal-panel {
+    width: min(820px, 100%);
+    max-height: calc(100% - 4px);
+    box-shadow: 6px 6px 0 #000000;
+  }
+
+  .hazard-bar {
+    height: 7px;
+    border-bottom-width: 2px;
+  }
+
+  .start-panel {
+    padding-bottom: 10px;
+  }
+
+  .start-header {
+    align-items: center;
+    padding: 7px 14px 6px;
+    gap: 10px;
+  }
+
+  .title-block {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .eyebrow {
+    display: none;
+  }
+
+  .game-title {
+    margin: 0;
+    font-size: 21px;
+  }
+
+  .game-subtitle {
+    font-size: 11px;
+  }
+
+  .back-lobby-link {
+    padding: 4px 8px;
+    font-size: 11px;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  .start-body-grid {
+    display: grid;
+    grid-template-columns: 1.32fr 1fr;
+    gap: 10px;
+    padding: 8px 14px 2px;
+    align-items: start;
+  }
+
+  .section-label {
+    padding: 0 0 5px;
+    font-size: 10px;
+  }
+
+  .map-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    padding: 0;
+  }
+
+  .map-card {
+    padding: 6px 7px 7px;
+    border-width: 2px;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .map-card-top {
+    margin-bottom: 4px;
+  }
+
+  .map-code,
+  .map-diff {
+    font-size: 9px;
+  }
+
+  .map-thumb {
+    height: 36px;
+    margin-bottom: 5px;
+  }
+
+  .map-thumb svg {
+    width: 84px;
+    height: 32px;
+  }
+
+  .map-name {
+    font-size: 12.5px;
+    margin-bottom: 2px;
+  }
+
+  .map-desc {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  .start-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .controls-guide {
+    grid-template-columns: 1fr;
+    gap: 7px;
+    margin: 0;
+    padding: 8px 10px;
+  }
+
+  .control-item {
+    gap: 8px;
+  }
+
+  .keycap {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+
+  .keycap-wide {
+    min-width: 50px;
+  }
+
+  .control-copy {
+    font-size: 10.5px;
+    gap: 2px;
+  }
+
+  .modal-actions {
+    padding: 0;
+    gap: 8px;
+  }
+
+  .btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 13px;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .result-panel {
+    width: min(760px, 100%);
+  }
+
+  .result-grid {
+    grid-template-columns: 0.92fr 1.15fr;
+    gap: 14px;
+    padding: 10px 14px;
+    align-items: center;
+  }
+
+  .polaroid-frame {
+    max-width: 250px;
+    padding: 8px 8px 10px;
+    box-shadow: 4px 4px 0 var(--ink);
+    transform: rotate(-1deg);
+  }
+
+  .polaroid-tape {
+    top: -7px;
+    width: 56px;
+    height: 14px;
+  }
+
+  .polaroid-stamp {
+    top: 12px;
+    right: 12px;
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+
+  .polaroid-footer {
+    padding-top: 6px;
+  }
+
+  .polaroid-title {
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+
+  .polaroid-caption {
+    font-size: 9.5px;
+  }
+
+  .result-stats-col {
+    gap: 7px;
+  }
+
+  .result-top-meta .eyebrow {
+    display: inline-block;
+    font-size: 10px;
+  }
+
+  .result-score-box {
+    padding: 7px 10px;
+    box-shadow: 3px 3px 0 var(--yellow);
+  }
+
+  .result-score-label {
+    font-size: 10px;
+    margin-bottom: 2px;
+  }
+
+  .result-score-value {
+    font-size: 25px;
+  }
+
+  .stat-row {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+
+  .stat-row dd {
+    font-size: 12px;
+  }
+
+  .result-actions {
+    gap: 6px;
+  }
+}
+
+/* 虚拟 90° 横屏模式同步应用紧凑横屏布局（覆盖竖屏 viewport 下的媒体查询） */
+.app-shell.is-virtual-landscape .hud {
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 4px 14px;
+}
+
+.app-shell.is-virtual-landscape .hud-score-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-width: 2px;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.app-shell.is-virtual-landscape .hud-meta-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+.app-shell.is-virtual-landscape .hud-label {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.app-shell.is-virtual-landscape .hud-map-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+}
+
+.app-shell.is-virtual-landscape .hud-score-row {
+  gap: 8px;
+}
+
+.app-shell.is-virtual-landscape .hud-score-value {
+  font-size: 20px;
+}
+
+.app-shell.is-virtual-landscape .hud-combo-wrap {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.app-shell.is-virtual-landscape .hud-combo-badge {
+  font-size: 12px;
+  padding: 1px 5px;
+}
+
+.app-shell.is-virtual-landscape .hud-combo-track {
+  width: 36px;
+  height: 4px;
+}
+
+.app-shell.is-virtual-landscape .hud-right {
+  gap: 6px;
+}
+
+.app-shell.is-virtual-landscape .hud-btn {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 11px;
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.app-shell.is-virtual-landscape .hud-btn-text:not(.hud-landscape-label) {
+  display: none;
+}
+
+.app-shell.is-virtual-landscape .touch-controls {
+  gap: 0;
+  padding: 0 14px 10px 14px;
+}
+
+.app-shell.is-virtual-landscape .touch-btn {
+  width: clamp(148px, 25%, 220px);
+  height: clamp(64px, 19%, 78px);
+  min-height: 64px;
+  max-height: 82px;
+  padding: 6px 10px;
+  background: rgba(17, 19, 23, 0.36);
+  border-width: 2px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+.app-shell.is-virtual-landscape .touch-btn-main {
+  font-size: 14px;
+}
+
+.app-shell.is-virtual-landscape .modal-backdrop {
+  padding: 8px 12px;
+}
+
+.app-shell.is-virtual-landscape .modal-panel {
+  width: min(820px, 100%);
+  max-height: calc(100% - 4px);
+  box-shadow: 6px 6px 0 #000000;
+}
+
+.app-shell.is-virtual-landscape .hazard-bar {
+  height: 7px;
+  border-bottom-width: 2px;
+}
+
+.app-shell.is-virtual-landscape .start-panel {
+  padding-bottom: 10px;
+}
+
+.app-shell.is-virtual-landscape .start-header {
+  align-items: center;
+  padding: 7px 14px 6px;
+  gap: 10px;
+}
+
+.app-shell.is-virtual-landscape .title-block {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.app-shell.is-virtual-landscape .eyebrow {
+  display: none;
+}
+
+.app-shell.is-virtual-landscape .game-title {
+  margin: 0;
+  font-size: 21px;
+}
+
+.app-shell.is-virtual-landscape .game-subtitle {
+  font-size: 11px;
+}
+
+.app-shell.is-virtual-landscape .back-lobby-link {
+  padding: 4px 8px;
+  font-size: 11px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.app-shell.is-virtual-landscape .start-body-grid {
+  display: grid;
+  grid-template-columns: 1.32fr 1fr;
+  gap: 10px;
+  padding: 8px 14px 2px;
+  align-items: start;
+}
+
+.app-shell.is-virtual-landscape .section-label {
+  padding: 0 0 5px;
+  font-size: 10px;
+}
+
+.app-shell.is-virtual-landscape .map-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding: 0;
+}
+
+.app-shell.is-virtual-landscape .map-card {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 7px 7px;
+  border-width: 2px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.app-shell.is-virtual-landscape .map-card-top {
+  margin-bottom: 4px;
+}
+
+.app-shell.is-virtual-landscape .map-code,
+.app-shell.is-virtual-landscape .map-diff {
+  font-size: 9px;
+}
+
+.app-shell.is-virtual-landscape .map-thumb {
+  height: 36px;
+  margin-bottom: 5px;
+}
+
+.app-shell.is-virtual-landscape .map-thumb svg {
+  width: 84px;
+  height: 32px;
+}
+
+.app-shell.is-virtual-landscape .map-name {
+  font-size: 12.5px;
+  margin-bottom: 2px;
+}
+
+.app-shell.is-virtual-landscape .map-desc {
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.app-shell.is-virtual-landscape .start-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-shell.is-virtual-landscape .controls-guide {
+  grid-template-columns: 1fr;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+}
+
+.app-shell.is-virtual-landscape .control-item {
+  gap: 8px;
+}
+
+.app-shell.is-virtual-landscape .keycap {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+
+.app-shell.is-virtual-landscape .keycap-wide {
+  min-width: 50px;
+}
+
+.app-shell.is-virtual-landscape .control-copy {
+  font-size: 10.5px;
+  gap: 2px;
+}
+
+.app-shell.is-virtual-landscape .modal-actions {
+  padding: 0;
+  gap: 8px;
+}
+
+.app-shell.is-virtual-landscape .btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.app-shell.is-virtual-landscape .result-panel {
+  width: min(760px, 100%);
+}
+
+.app-shell.is-virtual-landscape .result-grid {
+  grid-template-columns: 0.92fr 1.15fr;
+  gap: 14px;
+  padding: 10px 14px;
+  align-items: center;
+}
+
+.app-shell.is-virtual-landscape .polaroid-frame {
+  max-width: 250px;
+  padding: 8px 8px 10px;
+  box-shadow: 4px 4px 0 var(--ink);
+  transform: rotate(-1deg);
+}
+
+.app-shell.is-virtual-landscape .polaroid-tape {
+  top: -7px;
+  width: 56px;
+  height: 14px;
+}
+
+.app-shell.is-virtual-landscape .polaroid-stamp {
+  top: 12px;
+  right: 12px;
+  font-size: 9px;
+  padding: 1px 5px;
+}
+
+.app-shell.is-virtual-landscape .polaroid-footer {
+  padding-top: 6px;
+}
+
+.app-shell.is-virtual-landscape .polaroid-title {
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+
+.app-shell.is-virtual-landscape .polaroid-caption {
+  font-size: 9.5px;
+}
+
+.app-shell.is-virtual-landscape .result-stats-col {
+  gap: 7px;
+}
+
+.app-shell.is-virtual-landscape .result-top-meta .eyebrow {
+  display: inline-block;
+  font-size: 10px;
+}
+
+.app-shell.is-virtual-landscape .result-score-box {
+  padding: 7px 10px;
+  box-shadow: 3px 3px 0 var(--yellow);
+}
+
+.app-shell.is-virtual-landscape .result-score-label {
+  font-size: 10px;
+  margin-bottom: 2px;
+}
+
+.app-shell.is-virtual-landscape .result-score-value {
+  font-size: 25px;
+}
+
+.app-shell.is-virtual-landscape .stat-row {
+  padding: 4px 9px;
+  font-size: 11.5px;
+}
+
+.app-shell.is-virtual-landscape .stat-row dd {
+  font-size: 12px;
+}
+
+.app-shell.is-virtual-landscape .result-actions {
+  gap: 6px;
 }

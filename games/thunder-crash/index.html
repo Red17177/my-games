@@ -8,8 +8,17 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- 主画布：逻辑 960x540 自适应铺满 -->
+    <!-- 主画布：动态按真实容器宽高比与 DPR 自适应铺满 -->
     <canvas id="gameCanvas" width="960" height="540" aria-label="雷霆摔车王游戏画布"></canvas>
+
+    <!-- 竖屏进入时顶部轻量横屏提示条（不遮挡操作，可一键横屏或关闭） -->
+    <div id="landscapeTipBar" class="landscape-tip-wrap hidden" role="status" aria-live="polite">
+      <div class="landscape-tip-pill">
+        <span class="landscape-tip-text">建议横屏游玩</span>
+        <button id="btnTipLandscape" class="landscape-tip-action" type="button">一键横屏</button>
+        <button id="btnTipDismiss" class="landscape-tip-close" type="button" aria-label="关闭横屏提示">×</button>
+      </div>
+    </div>
 
     <!-- 顶部轻量工业风 HUD -->
     <header id="hud" class="hud hidden" aria-live="polite">
@@ -67,6 +76,17 @@
           </span>
           <span class="hud-btn-text">音效</span>
         </button>
+
+        <button id="btnHudLandscape" class="hud-btn hud-btn-landscape" type="button" title="切换横屏" aria-label="切换横屏" aria-pressed="false">
+          <span class="hud-btn-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9">
+              <rect x="2.5" y="5" width="15" height="10" rx="1.6" />
+              <path d="M14.5 9v2" />
+              <path d="M7.5 2.6a6.5 6.5 0 0 1 5.2 0" />
+            </svg>
+          </span>
+          <span id="hudLandscapeText" class="hud-btn-text hud-landscape-label">横屏</span>
+        </button>
       </div>
     </header>
 
@@ -113,108 +133,117 @@
             <h1 id="startTitle" class="game-title">雷霆摔车王</h1>
             <p class="game-subtitle">拧死油门 · 2秒黄金蓄力 · 连锁受难</p>
           </div>
-          <a class="back-lobby-link" href="../../index.html">← 返回大厅</a>
+          <div class="start-header-actions">
+            <button id="btnStartLandscape" class="start-landscape-btn" type="button" aria-pressed="false">横屏</button>
+            <a class="back-lobby-link" href="../../index.html">← 返回大厅</a>
+          </div>
         </div>
 
-        <!-- 3 张地图选择卡片 -->
-        <div class="section-label">SELECT SITE // 选择事故现场</div>
-        <div id="mapSelectGrid" class="map-grid" role="radiogroup" aria-label="地图选择">
-          <button class="map-card is-selected" type="button" data-map-id="rooftop" role="radio" aria-checked="true">
-            <div class="map-card-top">
-              <span class="map-code">SITE-01</span>
-              <span class="map-diff">高空坠落</span>
-            </div>
-            <div class="map-thumb" aria-hidden="true">
-              <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
-                <line x1="6" y1="40" x2="114" y2="40" stroke="#222" stroke-width="2" />
-                <rect x="10" y="18" width="26" height="22" stroke="#111" stroke-width="2" fill="#f5c518" />
-                <path d="M36 22L54 14v26" stroke="#111" stroke-width="2" />
-                <path d="M62 40V10h34" stroke="#111" stroke-width="2.5" />
-                <line x1="88" y1="10" x2="88" y2="24" stroke="#e53935" stroke-width="2" />
-                <rect x="81" y="24" width="14" height="8" fill="#e53935" />
-                <path d="M62 18l10-8M62 28l10-8" stroke="#111" stroke-width="1.5" />
-              </svg>
-            </div>
-            <div class="map-name">高楼工地天台</div>
-            <div class="map-desc">脚手架 · 塔吊重物 · 钢筋跳台</div>
-          </button>
+        <div class="start-body-grid">
+          <div class="start-col-maps">
+            <!-- 3 张地图选择卡片 -->
+            <div class="section-label">SELECT SITE // 选择事故现场</div>
+            <div id="mapSelectGrid" class="map-grid" role="radiogroup" aria-label="地图选择">
+              <button class="map-card is-selected" type="button" data-map-id="rooftop" role="radio" aria-checked="true">
+                <div class="map-card-top">
+                  <span class="map-code">SITE-01</span>
+                  <span class="map-diff">高空坠落</span>
+                </div>
+                <div class="map-thumb" aria-hidden="true">
+                  <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
+                    <line x1="6" y1="40" x2="114" y2="40" stroke="#222" stroke-width="2" />
+                    <rect x="10" y="18" width="26" height="22" stroke="#111" stroke-width="2" fill="#f5c518" />
+                    <path d="M36 22L54 14v26" stroke="#111" stroke-width="2" />
+                    <path d="M62 40V10h34" stroke="#111" stroke-width="2.5" />
+                    <line x1="88" y1="10" x2="88" y2="24" stroke="#e53935" stroke-width="2" />
+                    <rect x="81" y="24" width="14" height="8" fill="#e53935" />
+                    <path d="M62 18l10-8M62 28l10-8" stroke="#111" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="map-name">高楼工地天台</div>
+                <div class="map-desc">脚手架 · 塔吊重物 · 钢筋跳台</div>
+              </button>
 
-          <button class="map-card" type="button" data-map-id="quarry" role="radio" aria-checked="false">
-            <div class="map-card-top">
-              <span class="map-code">SITE-02</span>
-              <span class="map-diff">爆破连锁</span>
-            </div>
-            <div class="map-thumb" aria-hidden="true">
-              <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
-                <path d="M6 12L42 18L60 36L88 28L114 40" stroke="#111" stroke-width="2.5" fill="none" />
-                <circle cx="52" cy="22" r="6" fill="#111" />
-                <rect x="74" y="20" width="10" height="14" fill="#e53935" stroke="#111" stroke-width="1.5" />
-                <line x1="74" y1="25" x2="84" y2="25" stroke="#f5c518" stroke-width="2" />
-                <polygon points="94,31 100,19 106,31" fill="#f5c518" stroke="#111" stroke-width="1.5" />
-              </svg>
-            </div>
-            <div class="map-name">废弃采石深谷</div>
-            <div class="map-desc">陡坡滚石 · 炸药油桶 · 断崖飞跃</div>
-          </button>
+              <button class="map-card" type="button" data-map-id="quarry" role="radio" aria-checked="false">
+                <div class="map-card-top">
+                  <span class="map-code">SITE-02</span>
+                  <span class="map-diff">爆破连锁</span>
+                </div>
+                <div class="map-thumb" aria-hidden="true">
+                  <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
+                    <path d="M6 12L42 18L60 36L88 28L114 40" stroke="#111" stroke-width="2.5" fill="none" />
+                    <circle cx="52" cy="22" r="6" fill="#111" />
+                    <rect x="74" y="20" width="10" height="14" fill="#e53935" stroke="#111" stroke-width="1.5" />
+                    <line x1="74" y1="25" x2="84" y2="25" stroke="#f5c518" stroke-width="2" />
+                    <polygon points="94,31 100,19 106,31" fill="#f5c518" stroke="#111" stroke-width="1.5" />
+                  </svg>
+                </div>
+                <div class="map-name">废弃采石深谷</div>
+                <div class="map-desc">陡坡滚石 · 炸药油桶 · 断崖飞跃</div>
+              </button>
 
-          <button class="map-card" type="button" data-map-id="freight" role="radio" aria-checked="false">
-            <div class="map-card-top">
-              <span class="map-code">SITE-03</span>
-              <span class="map-diff">立体撞击</span>
-            </div>
-            <div class="map-thumb" aria-hidden="true">
-              <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
-                <line x1="6" y1="38" x2="114" y2="38" stroke="#111" stroke-width="2.5" />
-                <rect x="14" y="22" width="28" height="16" fill="#f5c518" stroke="#111" stroke-width="2" />
-                <rect x="46" y="12" width="26" height="26" fill="#fff" stroke="#111" stroke-width="2" />
-                <path d="M51 12l16 26M63 12L49 32" stroke="#e53935" stroke-width="1.5" />
-                <rect x="78" y="20" width="28" height="18" fill="#111" />
-                <line x1="84" y1="24" x2="84" y2="34" stroke="#f5c518" stroke-width="2" />
-                <line x1="92" y1="24" x2="92" y2="34" stroke="#f5c518" stroke-width="2" />
-                <line x1="100" y1="24" x2="100" y2="34" stroke="#f5c518" stroke-width="2" />
-              </svg>
-            </div>
-            <div class="map-name">高架立体货场</div>
-            <div class="map-desc">集装箱层叠 · 玻璃幕墙 · 钢梁夹击</div>
-          </button>
-        </div>
-
-        <!-- 极简 2 键操作图示 -->
-        <div class="controls-guide">
-          <div class="control-item">
-            <div class="keycap-group">
-              <kbd class="keycap">D</kbd>
-              <span class="key-or">/</span>
-              <kbd class="keycap">→</kbd>
-            </div>
-            <div class="control-copy">
-              <div class="control-line"><span class="phase-tag phase-ride">骑车</span><strong>油门加速</strong> · 压尾抬头冲坡</div>
-              <div class="control-line"><span class="phase-tag phase-ragdoll">跳车</span><strong>按住抱团 · 松开瘫软</strong> 控滚翻</div>
+              <button class="map-card" type="button" data-map-id="freight" role="radio" aria-checked="false">
+                <div class="map-card-top">
+                  <span class="map-code">SITE-03</span>
+                  <span class="map-diff">立体撞击</span>
+                </div>
+                <div class="map-thumb" aria-hidden="true">
+                  <svg viewBox="0 0 120 46" width="120" height="46" fill="none">
+                    <line x1="6" y1="38" x2="114" y2="38" stroke="#111" stroke-width="2.5" />
+                    <rect x="14" y="22" width="28" height="16" fill="#f5c518" stroke="#111" stroke-width="2" />
+                    <rect x="46" y="12" width="26" height="26" fill="#fff" stroke="#111" stroke-width="2" />
+                    <path d="M51 12l16 26M63 12L49 32" stroke="#e53935" stroke-width="1.5" />
+                    <rect x="78" y="20" width="28" height="18" fill="#111" />
+                    <line x1="84" y1="24" x2="84" y2="34" stroke="#f5c518" stroke-width="2" />
+                    <line x1="92" y1="24" x2="92" y2="34" stroke="#f5c518" stroke-width="2" />
+                    <line x1="100" y1="24" x2="100" y2="34" stroke="#f5c518" stroke-width="2" />
+                  </svg>
+                </div>
+                <div class="map-name">高架立体货场</div>
+                <div class="map-desc">集装箱层叠 · 玻璃幕墙 · 钢梁夹击</div>
+              </button>
             </div>
           </div>
 
-          <div class="control-item">
-            <div class="keycap-group">
-              <kbd class="keycap keycap-wide">SPACE</kbd>
-            </div>
-            <div class="control-copy">
-              <div class="control-line">
-                <span class="phase-tag phase-ride">骑车</span>
-                <strong>按住蓄力 · 松手跳车</strong>
-                <span class="gold-chip">1.5~2.0s 黄金区</span>
-                <span class="warn-chip">2.5s 过载强弹</span>
+          <div class="start-col-side">
+            <!-- 极简 2 键操作图示 -->
+            <div class="controls-guide">
+              <div class="control-item">
+                <div class="keycap-group">
+                  <kbd class="keycap">D</kbd>
+                  <span class="key-or">/</span>
+                  <kbd class="keycap">→</kbd>
+                </div>
+                <div class="control-copy">
+                  <div class="control-line"><span class="phase-tag phase-ride">骑车</span><strong>油门加速</strong> · 压尾抬头冲坡</div>
+                  <div class="control-line"><span class="phase-tag phase-ragdoll">跳车</span><strong>按住抱团 · 松开瘫软</strong> 控滚翻</div>
+                </div>
               </div>
-              <div class="control-line"><span class="phase-tag phase-ragdoll">跳车</span><strong>抽搐补劲</strong> · 强行翻进危险区</div>
+
+              <div class="control-item">
+                <div class="keycap-group">
+                  <kbd class="keycap keycap-wide">SPACE</kbd>
+                </div>
+                <div class="control-copy">
+                  <div class="control-line">
+                    <span class="phase-tag phase-ride">骑车</span>
+                    <strong>按住蓄力 · 松手跳车</strong>
+                    <span class="gold-chip">1.5~2.0s 黄金区</span>
+                    <span class="warn-chip">2.5s 过载强弹</span>
+                  </div>
+                  <div class="control-line"><span class="phase-tag phase-ragdoll">跳车</span><strong>抽搐补劲</strong> · 强行翻进危险区</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btnStartGame" class="btn btn-primary" type="button">
+                <span>发车开摔</span>
+                <span class="btn-arrow" aria-hidden="true">▶</span>
+              </button>
+              <button id="btnStartLeaderboard" class="btn btn-secondary" type="button">排行榜</button>
             </div>
           </div>
-        </div>
-
-        <div class="modal-actions">
-          <button id="btnStartGame" class="btn btn-primary" type="button">
-            <span>发车开摔</span>
-            <span class="btn-arrow" aria-hidden="true">▶</span>
-          </button>
-          <button id="btnStartLeaderboard" class="btn btn-secondary" type="button">排行榜</button>
         </div>
       </div>
     </section>

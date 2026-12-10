@@ -10,7 +10,7 @@
   var TWO_PI = Math.PI * 2;
   var HALF_PI = Math.PI * 0.5;
 
-  var ZOOM_MIN = 0.58;
+  var ZOOM_MIN = 0.42;
   var ZOOM_MAX = 1.05;
   var POLAROID_W = 320;
   var POLAROID_H = 220;
@@ -1338,18 +1338,17 @@
     };
 
     function resize(w, h, customDpr) {
-      if (typeof w === 'number' && w > 0) logicalW = w;
-      if (typeof h === 'number' && h > 0) logicalH = h;
-      var maxDpr = (global.TCConfig && global.TCConfig.CANVAS)
-        ? ((logicalW < 768 ? global.TCConfig.CANVAS.MAX_DPR_MOBILE : global.TCConfig.CANVAS.MAX_DPR_DESKTOP) || 2)
-        : 2;
+      if (typeof w === 'number' && w > 0) logicalW = Math.max(1, Math.round(w));
+      if (typeof h === 'number' && h > 0) logicalH = Math.max(1, Math.round(h));
       var rawDpr = typeof customDpr === 'number' && customDpr > 0
         ? customDpr
         : (typeof global.devicePixelRatio === 'number' ? global.devicePixelRatio : 1);
-      dpr = clamp(rawDpr, 1, maxDpr);
+      dpr = clamp(rawDpr, 1, 2);
       if (canvas) {
-        canvas.width = Math.round(logicalW * dpr);
-        canvas.height = Math.round(logicalH * dpr);
+        var nextW = Math.max(1, Math.round(logicalW * dpr));
+        var nextH = Math.max(1, Math.round(logicalH * dpr));
+        if (canvas.width !== nextW) canvas.width = nextW;
+        if (canvas.height !== nextH) canvas.height = nextH;
       }
     }
 
@@ -1899,15 +1898,27 @@
         }
       } else if (bike) {
         var bSpeed = hypot(bike.vx || 0, bike.vy || 0);
-        focusX = bike.x + 150 + clamp((bike.vx || 0) * 0.25, -40, 180);
+        var leadBase = (logicalW < logicalH) ? 118 : 150;
+        focusX = bike.x + leadBase + clamp((bike.vx || 0) * 0.24, -40, 175);
         focusY = bike.y - 24 + clamp((bike.vy || 0) * 0.12, -55, 75);
         targetZoom = 0.98 - clamp(bSpeed / 1850, 0, 0.22);
         if (bike.isCharging) {
-          targetZoom += clamp((bike.chargeRatio || 0) * 0.07, 0, 0.07);
+          targetZoom += clamp((bike.chargeRatio || 0) * 0.06, 0, 0.06);
         }
       }
 
-      targetZoom = clamp(targetZoom, ZOOM_MIN, ZOOM_MAX);
+      // 动态宽高比视野补偿：竖屏窄屏与横屏矮屏自动拉远视野，保证始终看清前方起跳坡与机关
+      var aspect = logicalW / Math.max(1, logicalH);
+      var aspectScale = 1.0;
+      if (aspect < 1.35) {
+        aspectScale = clamp(0.46 + (aspect / 1.35) * 0.54, 0.56, 1.0);
+      }
+      var heightScale = logicalH < 460 ? clamp(logicalH / 470, 0.76, 1.0) : 1.0;
+      var viewScale = Math.min(aspectScale, heightScale);
+      targetZoom *= viewScale;
+
+      var dynamicZoomMin = aspect < 1.0 ? 0.42 : (logicalH < 460 ? 0.48 : ZOOM_MIN);
+      targetZoom = clamp(targetZoom, dynamicZoomMin, ZOOM_MAX);
 
       var halfViewW = (logicalW * 0.5) / targetZoom;
       var halfViewH = (logicalH * 0.5) / targetZoom;
@@ -2031,9 +2042,12 @@
       var stepDt = clamp(dt || 0, 0, 0.08);
       state.time += stepDt;
 
-      if (events && events.length) {
-        for (var e = 0; e < events.length; e++) {
-          emitEventFX(events[e], world, null);
+      var evList = Array.isArray(events)
+        ? events
+        : (events && Array.isArray(events.events) ? events.events : null);
+      if (evList && evList.length) {
+        for (var e = 0; e < evList.length; e++) {
+          emitEventFX(evList[e], world, null);
         }
       }
 
@@ -2435,9 +2449,17 @@
       var sprites = global.TCSprites || null;
       var map = world.map || {};
       var themeName = (uiState && uiState.theme) || map.theme || map.id || 'rooftop';
+      var th = getTheme(themeName);
 
       ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 先在物理像素全画布铺满背景底色，彻底消灭旋转/小数 DPR 下的右下角白边
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = th.skyBottom;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      var scaleX = logicalW > 0 ? (canvas.width / logicalW) : dpr;
+      var scaleY = logicalH > 0 ? (canvas.height / logicalH) : dpr;
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
       // 1. 天空 + 蓝图底格 + 远景工业天际线剪影
       drawBackgroundLayer(ctx, logicalW, logicalH, camera, themeName, state.time);
@@ -2543,7 +2565,8 @@
       ctx.restore();
     }
 
-    function reset(world) {
+    function reset(worldOrMap, maybeWorld) {
+      var targetWorld = (maybeWorld && maybeWorld.bike) ? maybeWorld : worldOrMap;
       particles.length = 0;
       shockwaves.length = 0;
       comicBursts.length = 0;
@@ -2564,8 +2587,8 @@
       state.fireAcc = 0;
       state.hissAcc = 0;
       camera.initialized = false;
-      if (world) {
-        updateCamera(0.016, world);
+      if (targetWorld) {
+        updateCamera(0.016, targetWorld);
       }
     }
 
@@ -2602,6 +2625,7 @@
     ZOOM_MAX: ZOOM_MAX,
     POLAROID_W: POLAROID_W,
     POLAROID_H: POLAROID_H,
+    create: createRenderer,
     createRenderer: createRenderer,
     capturePolaroid: capturePolaroid
   };
