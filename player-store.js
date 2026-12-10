@@ -120,7 +120,7 @@
       boardTitle: '噩梦试炼榜 · TOP 10',
       metricLabel: '试炼积分',
       unit: '分',
-      coverImage: './games/naiwa-trial-nightmare/assets/nightmare-poster.png',
+      coverImage: './games/naiwa-trial-nightmare/cover.svg',
       playPath: './games/naiwa-trial-nightmare/index.html',
       enabled: true,
       description: '记录噩梦试炼积分、存活时间、结局与击杀数。',

@@ -62,10 +62,13 @@
     SUSP_DAMP: 1680,
     DRIVE_FORCE: 122000,
     BIKE_MAX_SPEED: 840,
-    WHEELIE_TORQUE_GROUND: 6450000,
-    WHEELIE_TORQUE_AIR: 860000,
-    CHARGE_PITCH_TORQUE_GROUND: 7100000,
-    CHARGE_PITCH_TORQUE_AIR: 1450000,
+    WHEELIE_TORQUE_GROUND: 3250000,
+    WHEELIE_TORQUE_AIR: 430000,
+    DRIVE_PITCH_TORQUE_GROUND: 2900000,
+    CHARGE_PITCH_TORQUE_GROUND: 6250000,
+    CHARGE_PITCH_TORQUE_AIR: 980000,
+    BIKE_PITCH_DAMP_GROUND: 20.0,
+    BIKE_PITCH_DAMP_AIR: 0.65,
     FLIP_ANGLE_DEG: 78,
     FLIP_ANGLE_RAD: 78 * DEG_TO_RAD,
 
@@ -81,10 +84,14 @@
     RIDER_MASS: 62,
     BIKE_HIT_GRACE_TIME: 0.28,
 
-    // Ragdoll post-eject controls (strictly zero air steering)
+    // Ragdoll post-eject controls (strictly zero air steering, no tuck/limp toggle)
     RAGDOLL_ITERS: 12,
     TWITCH_MAX_SPEED: 90,
-    TWITCH_COOLDOWN: 1.2,
+    TWITCH_COOLDOWN: 1.5,
+    TWITCH_MAX_USES: 4,
+    PART_HIT_COOLDOWN: 0.25,
+    MIN_RAGDOLL_HIT_SPEED: 145,
+    MIN_RAGDOLL_SHARP_SPEED: 95,
 
     // Breakables & Explosives
     CYLINDER_FUSE: 0.7,
@@ -153,6 +160,35 @@
       return cfg.WORLD.GRAVITY;
     }
     return CONSTANTS.GRAVITY;
+  }
+
+  function getScoringLimits() {
+    var cfg = (global && global.TCConfig && global.TCConfig.SCORING) ? global.TCConfig.SCORING : null;
+    var minHit = (cfg && typeof cfg.MIN_IMPACT_SPEED === 'number' && isFinite(cfg.MIN_IMPACT_SPEED))
+      ? cfg.MIN_IMPACT_SPEED
+      : CONSTANTS.MIN_RAGDOLL_HIT_SPEED;
+    var partCd = (cfg && typeof cfg.HIT_COOLDOWN_PER_PART === 'number' && isFinite(cfg.HIT_COOLDOWN_PER_PART))
+      ? cfg.HIT_COOLDOWN_PER_PART
+      : CONSTANTS.PART_HIT_COOLDOWN;
+    return {
+      minHitSpeed: Math.max(120, minHit),
+      minSharpSpeed: Math.max(CONSTANTS.MIN_RAGDOLL_SHARP_SPEED, minHit * 0.65),
+      partCooldown: Math.max(0.25, partCd)
+    };
+  }
+
+  function getTwitchLimits() {
+    var cfg = (global && global.TCConfig && global.TCConfig.RAGDOLL) ? global.TCConfig.RAGDOLL : null;
+    var cd = (cfg && typeof cfg.TWITCH_COOLDOWN === 'number' && isFinite(cfg.TWITCH_COOLDOWN))
+      ? cfg.TWITCH_COOLDOWN
+      : CONSTANTS.TWITCH_COOLDOWN;
+    var maxUses = (cfg && typeof cfg.TWITCH_MAX_USES === 'number' && isFinite(cfg.TWITCH_MAX_USES))
+      ? Math.max(1, Math.floor(cfg.TWITCH_MAX_USES))
+      : CONSTANTS.TWITCH_MAX_USES;
+    return {
+      cooldown: Math.max(1.5, cd),
+      maxUses: Math.min(4, maxUses)
+    };
   }
 
   function materialRestitution(mat, explicitBounce) {
@@ -830,6 +866,7 @@
         });
       }
 
+      var twitchLim = getTwitchLimits();
       world.rider = {
         seated: true,
         ejected: false,
@@ -840,6 +877,9 @@
         bones: bones,
         tucking: false,
         twitchCooldown: 0,
+        twitchCount: 0,
+        twitchMaxUses: twitchLim.maxUses,
+        twitchRemaining: twitchLim.maxUses,
         outOfBounds: false,
         com: { x: start.x, y: start.y - 20, vx: 0, vy: 0, speed: 0 }
       };
@@ -948,7 +988,9 @@
             }
           }
         }
-        if (bestNode && maxForce > 60) {
+        var expLimits = getScoringLimits();
+        if (bestNode && maxForce >= expLimits.minHitSpeed && (world._hitCooldowns[bestNode.name] || 0) <= 0) {
+          world._hitCooldowns[bestNode.name] = expLimits.partCooldown;
           pushEvent({
             type: 'hit',
             part: bestNode.name,
@@ -1277,11 +1319,13 @@
       world.rider.com.speed = hypot(vx, vy);
     }
 
-    // ---- Post-Eject Dying Twitch (Pure Torso Torque, Zero Horizontal Thrust) ----
+    // ---- Post-Eject Dying Twitch (Pure Torso Torque, Zero Direct Score, Max 4 / 1.5s CD) ----
     function tryDyingTwitch() {
       var rider = world.rider;
+      var twitchLim = getTwitchLimits();
       if (rider.seated) return false;
       if (rider.twitchCooldown > 0) return false;
+      if (rider.twitchCount >= twitchLim.maxUses || rider.twitchRemaining <= 0) return false;
       if (rider.com.speed >= CONSTANTS.TWITCH_MAX_SPEED) return false;
 
       var head = rider.nodes.head;
@@ -1310,7 +1354,7 @@
       var lowerMass = hip.mass + kneeL.mass + kneeR.mass;
       var lowerDv = upperDv * (upperMass / lowerMass);
 
-      // Equal and opposite impulse -> pure rotational torque, zero net linear thrust
+      // Equal and opposite impulse -> pure rotational torque, zero net linear thrust, no score hit event
       head.oldX -= px * upperDv * subDt;
       head.oldY -= py * upperDv * subDt;
       neck.oldX -= px * upperDv * subDt;
@@ -1323,11 +1367,16 @@
       kneeR.oldX += px * lowerDv * subDt;
       kneeR.oldY += py * lowerDv * subDt;
 
-      rider.twitchCooldown = CONSTANTS.TWITCH_COOLDOWN;
+      rider.twitchCount += 1;
+      rider.twitchRemaining = Math.max(0, twitchLim.maxUses - rider.twitchCount);
+      rider.twitchCooldown = twitchLim.cooldown;
       pushEvent({
         type: 'twitch',
         x: rider.com.x,
-        y: rider.com.y
+        y: rider.com.y,
+        twitchCount: rider.twitchCount,
+        twitchRemaining: rider.twitchRemaining,
+        twitchMaxUses: twitchLim.maxUses
       });
       return true;
     }
@@ -1536,12 +1585,16 @@
       if (rider.seated) {
         var timing = getChargeTiming();
 
-        // Key 1: Pure throttle -> wheelie torque (nose up = negative omega)
+        // Key 1: Pure throttle -> reduced wheelie torque + rear drive reaction pitch (nose up = negative omega)
         if (input.throttle) {
           var wTorque = bike.wheelR.grounded
             ? CONSTANTS.WHEELIE_TORQUE_GROUND
             : CONSTANTS.WHEELIE_TORQUE_AIR;
-          bike.omega -= wTorque * bike.invInertia * subDt;
+          var cosA = Math.max(0, Math.cos(bike.angle));
+          var drivePitch = bike.wheelR.grounded
+            ? (CONSTANTS.DRIVE_PITCH_TORQUE_GROUND * cosA * cosA)
+            : 0;
+          bike.omega -= (wTorque + drivePitch) * bike.invInertia * subDt;
         }
 
         // Key 2: Hold charge -> nose-down stabilizing torque + charge accumulation
@@ -1554,7 +1607,11 @@
           if (bike.angle < 0.22) {
             bike.omega += pTorque * bike.invInertia * subDt;
           } else if (input.throttle) {
-            bike.omega += CONSTANTS.WHEELIE_TORQUE_GROUND * bike.invInertia * subDt;
+            var cosA2 = Math.max(0, Math.cos(bike.angle));
+            var drivePitch2 = bike.wheelR.grounded
+              ? (CONSTANTS.DRIVE_PITCH_TORQUE_GROUND * cosA2 * cosA2)
+              : 0;
+            bike.omega += (CONSTANTS.WHEELIE_TORQUE_GROUND + drivePitch2) * bike.invInertia * subDt;
           }
 
           bike.chargeTime += subDt;
@@ -1583,8 +1640,11 @@
         }
       }
 
-      // Angular & air damping
-      bike.omega *= Math.pow(anyGrounded ? 0.16 : 0.72, subDt);
+      // Enhanced angular & air damping
+      var pitchDampRate = anyGrounded
+        ? CONSTANTS.BIKE_PITCH_DAMP_GROUND
+        : CONSTANTS.BIKE_PITCH_DAMP_AIR;
+      bike.omega *= Math.exp(-pitchDampRate * subDt);
       bike.vx *= Math.pow(0.96, subDt);
       bike.vy *= Math.pow(0.99, subDt);
 
@@ -2017,11 +2077,12 @@
 
     // ---- Verlet Ragdoll Integration, Constraints & Collisions ----
     function emitRagdollHit(node, x, y, speed, sharp, material, source, nx, ny) {
-      var minSpd = sharp ? 55 : 95;
+      var limits = getScoringLimits();
+      var minSpd = sharp ? limits.minSharpSpeed : limits.minHitSpeed;
       if (speed < minSpd) return;
-      var cdKey = node.name + ':' + (source || material || 'solid');
-      if ((world._hitCooldowns[cdKey] || 0) > 0) return;
-      world._hitCooldowns[cdKey] = 0.095;
+      var partKey = node.name;
+      if ((world._hitCooldowns[partKey] || 0) > 0) return;
+      world._hitCooldowns[partKey] = limits.partCooldown;
 
       var force = speed * (sharp ? 1.45 : 1.0);
       pushEvent({
@@ -2066,16 +2127,15 @@
       var nodes = rider.nodes;
       var list = rider.nodeList;
 
-      // Key 1 post-eject = Tuck (抱团紧绷); Release = Limp (瘫软)
-      // STRICTLY ZERO horizontal thrust or air steering!
-      rider.tucking = Boolean(input.throttle);
+      // Tuck/limp physical toggle completely removed to prevent in-place key-spam scoring
+      rider.tucking = false;
       if (rider.twitchCooldown > 0) {
         rider.twitchCooldown = Math.max(0, rider.twitchCooldown - subDt);
       }
 
       var prevDt = world._lastSubDt || subDt;
       var dtRatio = prevDt > 1e-6 ? clamp(subDt / prevDt, 0.2, 2.5) : 1;
-      var airDamp = rider.tucking ? 0.9992 : 0.9985;
+      var airDamp = 0.9988;
 
       // 1. Time-corrected Verlet integration (gravity only)
       for (var i = 0; i < list.length; i++) {
@@ -2088,41 +2148,22 @@
         n.y += vyStep + world.gravity * subDt * subDt;
       }
 
-      // 2. Constraint solver iterations
-      var limbScale = rider.tucking ? 0.84 : 1.0;
-      var boneStiff = rider.tucking ? 1.0 : 0.96;
-
+      // 2. Fixed rest-length constraint solver iterations (no constraint scaling)
       for (var iter = 0; iter < CONSTANTS.RAGDOLL_ITERS; iter++) {
         for (var b = 0; b < rider.bones.length; b++) {
           var bone = rider.bones[b];
-          var isTorso = (bone.aName === 'head' && bone.bName === 'neck') ||
-                        (bone.aName === 'neck' && bone.bName === 'hip');
-          var target = isTorso ? bone.restLen : bone.restLen * limbScale;
-          solveDistanceConstraint(bone.a, bone.b, target, boneStiff, false, false);
+          solveDistanceConstraint(bone.a, bone.b, bone.restLen, 0.98, false, false);
         }
 
-        solveDistanceConstraint(nodes.head, nodes.hip, rider.tucking ? 26 : 34, 0.55, true, false);
-
-        if (rider.tucking) {
-          // Purely internal pairwise tucking constraints (momentum-conserving)
-          solveDistanceConstraint(nodes.kneeL, nodes.neck, 24, 0.32, false, true);
-          solveDistanceConstraint(nodes.kneeR, nodes.neck, 24, 0.32, false, true);
-          solveDistanceConstraint(nodes.footL, nodes.hip,  22, 0.30, false, true);
-          solveDistanceConstraint(nodes.footR, nodes.hip,  22, 0.30, false, true);
-          solveDistanceConstraint(nodes.handL, nodes.kneeL, 18, 0.25, false, true);
-          solveDistanceConstraint(nodes.handR, nodes.kneeR, 18, 0.25, false, true);
-          solveDistanceConstraint(nodes.elbowL, nodes.hip, 22, 0.22, false, true);
-          solveDistanceConstraint(nodes.elbowR, nodes.hip, 22, 0.22, false, true);
-        } else {
-          // Limp mode: relaxed joints so limbs sprawl & snag easily on bars
-          solveDistanceConstraint(nodes.handL, nodes.handR, 10, 0.04, true, false);
-          solveDistanceConstraint(nodes.footL, nodes.footR, 10, 0.04, true, false);
-        }
+        solveDistanceConstraint(nodes.head, nodes.hip, 32, 0.55, true, false);
+        solveDistanceConstraint(nodes.handL, nodes.handR, 10, 0.04, true, false);
+        solveDistanceConstraint(nodes.footL, nodes.footR, 10, 0.04, true, false);
       }
 
       // 3. Collisions for each ragdoll node
-      var ragBounce = rider.tucking ? 0.58 : 0.14;
-      var ragFric = rider.tucking ? 0.18 : 0.62;
+      var ragBounce = 0.24;
+      var ragFric = 0.56;
+      var limits = getScoringLimits();
       var bike = world.bike;
       var canBikeHitRider = (world.time - rider.ejectTime) >= CONSTANTS.BIKE_HIT_GRACE_TIME;
       var bikeOBB = canBikeHitRider ? makeOBB(bike.x, bike.y, 78, 38, bike.angle) : null;
@@ -2159,13 +2200,13 @@
           if (vn < 0) {
             emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
             var e = Math.max(ragBounce, s.bounce > 0.65 ? s.bounce : ragBounce);
-            if (impactSpd < 35) e = 0;
+            if (impactSpd < 45) e = 0;
 
             var tx = -hit.ny;
             var ty = hit.nx;
             var vt = curVx * tx + curVy * ty;
             var fric = clamp(ragFric * (s.friction * 1.4), 0.04, 0.85);
-            if (s.sharp && !rider.tucking) fric = Math.min(0.92, fric + 0.25);
+            if (s.sharp) fric = Math.min(0.92, fric + 0.25);
 
             var newVn = -vn * e;
             var newVt = vt * (1 - fric);
@@ -2257,10 +2298,10 @@
               igniteMovable(m);
             }
 
-            if (mImpact > 80) {
+            if (mImpact >= limits.minHitSpeed) {
               emitRagdollHit(nd, mhit.contactX, mhit.contactY, mImpact, false, m.kind, m.kind, mhit.nx, mhit.ny);
               if ((world._movableHitRiderCd[m.id] || 0) <= 0) {
-                world._movableHitRiderCd[m.id] = 0.18;
+                world._movableHitRiderCd[m.id] = limits.partCooldown;
                 pushEvent({
                   type: 'movable_hit_rider',
                   movableId: m.id,
@@ -2310,10 +2351,10 @@
               bike.vy -= bhit.ny * bj * bike.invMass;
               bike.omega -= rbN * bj * bike.invInertia;
 
-              if (bImpact > 85) {
+              if (bImpact >= limits.minHitSpeed) {
                 emitRagdollHit(nd, bhit.contactX, bhit.contactY, bImpact, false, 'metal', 'bike', bhit.nx, bhit.ny);
                 if (world._bikeHitRiderCd <= 0) {
-                  world._bikeHitRiderCd = 0.22;
+                  world._bikeHitRiderCd = limits.partCooldown;
                   pushEvent({
                     type: 'bike_hit_rider',
                     part: nd.name,
@@ -2469,7 +2510,23 @@
 
     world.getRotorBlades = getRotorBlades;
 
+    world.getTwitchStatus = function () {
+      var twitchLim = getTwitchLimits();
+      var rem = typeof world.rider.twitchRemaining === 'number' ? world.rider.twitchRemaining : twitchLim.maxUses;
+      var used = world.rider.twitchCount || 0;
+      var cd = world.rider.twitchCooldown || 0;
+      return {
+        remaining: rem,
+        used: used,
+        max: twitchLim.maxUses,
+        cooldown: cd,
+        ready: !world.rider.seated && rem > 0 && cd <= 0 && world.rider.com.speed < CONSTANTS.TWITCH_MAX_SPEED
+      };
+    };
+
     world.getSnapshot = function () {
+      var twitchLim = getTwitchLimits();
+      var rem = typeof world.rider.twitchRemaining === 'number' ? world.rider.twitchRemaining : twitchLim.maxUses;
       return {
         time: world.time,
         seated: world.rider.seated,
@@ -2493,8 +2550,11 @@
           x: world.rider.com.x,
           y: world.rider.com.y,
           speed: world.rider.com.speed,
-          tucking: world.rider.tucking,
+          tucking: false,
           twitchCooldown: world.rider.twitchCooldown,
+          twitchCount: world.rider.twitchCount || 0,
+          twitchRemaining: rem,
+          twitchMaxUses: twitchLim.maxUses,
           outOfBounds: world.rider.outOfBounds
         }
       };

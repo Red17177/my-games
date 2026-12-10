@@ -5,6 +5,10 @@
   var grid = document.getElementById('game-grid');
   var count = document.getElementById('game-count');
   var games = Array.isArray(window.GAMES) ? window.GAMES : [];
+  var gamesById = {};
+  games.forEach(function (g) {
+    if (g && g.id) gamesById[g.id] = g;
+  });
 
   var nickPill = document.getElementById('player-nick-pill');
   var nickValueEl = document.getElementById('player-nick-value');
@@ -71,6 +75,16 @@
     });
   }
 
+  function findCatalogGame(gameId) {
+    if (!gameId) return null;
+    if (gamesById[gameId]) return gamesById[gameId];
+    var liveGames = Array.isArray(window.GAMES) ? window.GAMES : games;
+    for (var i = 0; i < liveGames.length; i++) {
+      if (liveGames[i] && liveGames[i].id === gameId) return liveGames[i];
+    }
+    return null;
+  }
+
   // ==================== 2. 渲染游戏目录（全部游戏 + 个人最佳纪录） ====================
   function renderCatalog() {
     if (!grid) return;
@@ -88,6 +102,7 @@
     games.forEach(function (game) {
       var article = document.createElement('article');
       article.className = 'game-card';
+      if (game.id) article.setAttribute('data-game-id', game.id);
 
       var artwork = document.createElement('div');
       artwork.className = 'card-art';
@@ -284,19 +299,59 @@
       var topEntry = board.length > 0 ? board[0] : null;
       var myBest = item.enabled && Store.getPlayerBest ? Store.getPlayerBest(item.id) : { rank: -1, entry: null };
 
+      var catalogGame = findCatalogGame(item.id);
+      var coverImage = (catalogGame && catalogGame.coverImage) || item.coverImage || '';
+      var coverFallback = (catalogGame && catalogGame.coverFallback) || item.coverFallback || '';
+      var coverEmoji = (catalogGame && catalogGame.coverEmoji) || item.coverEmoji || '🎮';
+
       var card = document.createElement('button');
       card.type = 'button';
       card.className = 'lb-game-card' + (item.enabled ? '' : ' is-disabled');
+      if (item.id) card.setAttribute('data-game-id', item.id);
       card.disabled = !item.enabled;
 
       var thumb = document.createElement('div');
       thumb.className = 'lb-game-thumb';
-      if (item.coverImage) {
+      if (coverImage) {
+        thumb.classList.add('has-cover-image');
         var img = document.createElement('img');
-        img.src = item.coverImage;
+        img.className = 'lb-cover-img';
+        img.src = coverImage;
         img.alt = '';
         img.loading = 'lazy';
+        img.onerror = function () {
+          if (coverFallback && img.getAttribute('src') !== coverFallback) {
+            img.src = coverFallback;
+            return;
+          }
+          if (catalogGame && catalogGame.coverSvg) {
+            thumb.classList.add('has-cover-svg');
+            if (img.parentNode) img.parentNode.removeChild(img);
+            var svgWrap = document.createElement('div');
+            svgWrap.className = 'cover-art-svg';
+            svgWrap.innerHTML = catalogGame.coverSvg;
+            thumb.insertBefore(svgWrap, thumb.firstChild);
+            return;
+          }
+          thumb.classList.remove('has-cover-image');
+          if (img.parentNode) img.parentNode.removeChild(img);
+          var fbIcon = document.createElement('span');
+          fbIcon.className = 'cover-emoji';
+          fbIcon.textContent = coverEmoji;
+          thumb.insertBefore(fbIcon, thumb.firstChild);
+        };
         thumb.appendChild(img);
+      } else if (catalogGame && catalogGame.coverSvg) {
+        thumb.classList.add('has-cover-image', 'has-cover-svg');
+        var inlineSvgWrap = document.createElement('div');
+        inlineSvgWrap.className = 'cover-art-svg';
+        inlineSvgWrap.innerHTML = catalogGame.coverSvg;
+        thumb.appendChild(inlineSvgWrap);
+      } else {
+        var emptyIcon = document.createElement('span');
+        emptyIcon.className = 'cover-emoji';
+        emptyIcon.textContent = coverEmoji;
+        thumb.appendChild(emptyIcon);
       }
 
       var statusChip = document.createElement('span');

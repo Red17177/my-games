@@ -87,17 +87,17 @@
       CHASSIS_MASS: 3.4,
       WHEEL_MASS: 0.85,
 
-      // 动力与抬头
+      // 动力与抬头（下调纯油门抬头扭矩约 50%，增强俯仰角阻尼防前半段暴起）
       REAR_DRIVE_FORCE: 1620,
       MAX_DRIVE_FORCE: 1620,
       MAX_SPEED: 890,
       COAST_DRAG: 0.985,
       ENGINE_BRAKE: 210,
       WHEEL_GRIP: 0.92,
-      WHEELIE_TORQUE: 6.8,
-      AIR_PITCH_TORQUE: 3.4,
+      WHEELIE_TORQUE: 3.4,
+      AIR_PITCH_TORQUE: 1.7,
       WHEELIE_MAX_ANGLE: -0.78,
-      ANGULAR_DAMPING: 0.93,
+      ANGULAR_DAMPING: 0.86,
       IDLE_RPM: 0.14,
       MAX_RPM: 1.0,
 
@@ -163,22 +163,19 @@
       SUSPENSION_COMPRESS_MAX: 12
     },
 
-    // 火柴人布娃娃物理参数
+    // 火柴人布娃娃物理参数（已彻底移除抱团/瘫软物理切换；限制低速抽搐次数与冷却）
     RAGDOLL: {
-      TUCK_STIFFNESS: 0.88,
-      LIMP_STIFFNESS: 0.22,
-      TUCK_ANGULAR_TORQUE: 24,
-      TUCK_RADIUS_SCALE: 0.76,
       TWITCH_IMPULSE: 310,
       TWITCH_SPIN: 11.5,
-      TWITCH_COOLDOWN: 0.42,
+      TWITCH_COOLDOWN: 1.5,
+      TWITCH_MAX_USES: 4,
       SETTLE_SPEED_THRESHOLD: 24,
       SETTLE_WAIT_TIME: 1.65,
       MAX_RAGDOLL_TIME: 18.0,
       HEAD_RADIUS: 10,
       JOINT_RADIUS: 5,
-      BOUNCE: 0.36,
-      FRICTION: 0.68
+      BOUNCE: 0.24,
+      FRICTION: 0.56
     },
 
     // 计分与连击系统
@@ -200,12 +197,12 @@
         foot: 0.8
       },
 
-      // 基础撞击换算
-      MIN_IMPACT_SPEED: 110,
+      // 基础撞击换算（提高法向冲击速度阈值过滤平地微颤，部位独立冷却 0.25s）
+      MIN_IMPACT_SPEED: 145,
       BASE_SPEED_FACTOR: 1.35,
       BONE_CRACK_SPEED: 315,
       HEAVY_IMPACT_SPEED: 380,
-      HIT_COOLDOWN_PER_PART: 0.14,
+      HIT_COOLDOWN_PER_PART: 0.25,
 
       // 材质额外倍率
       MATERIAL_MULTIPLIERS: {

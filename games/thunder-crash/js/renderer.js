@@ -16,7 +16,13 @@
   var POLAROID_H = 220;
   var MAX_PARTICLES = 260;
   var MAX_SHOCKWAVES = 28;
-  var MAX_FLOATING = 32;
+  var MAX_FLOATING = 3;
+  var FLOATING_MIN_INTERVAL = 0.25;
+  var FLOATING_MIN_OFFSET = 68;
+  var FLOATING_HEAVY_THRESHOLD = 1000;
+  var MAX_HIT_FEED = 3;
+  var HIT_FEED_LIFE = 1.8;
+  var SLOWMO_ZOOM_BOOST = 0.12;
 
   // 清爽工业风分主题配色表（低饱和浅色天空 + 柔和远景剪影，突出前景高对比）
   var THEMES = {
@@ -1325,6 +1331,11 @@
     var comicBursts = [];
     var floatingTexts = [];
     var flyingShoes = [];
+    var hitFeedItems = [];
+    var hitFeedEl = null;
+    var lastFeedKey = '';
+    var lastFeedAt = -999;
+    var cleanSceneCanvas = null;
 
     var state = {
       time: 0,
@@ -1334,7 +1345,15 @@
       faceTimer: 0,
       smokeAcc: 0,
       fireAcc: 0,
-      hissAcc: 0
+      hissAcc: 0,
+      lastFloatTime: -999,
+      floatSide: 1,
+      slowMoVisual: 0,
+      manualSlowMoTimer: 0,
+      manualSlowMoScale: 1,
+      hideFloatingTexts: false,
+      lastWorld: null,
+      lastUiState: null
     };
 
     function resize(w, h, customDpr) {
@@ -1370,47 +1389,262 @@
       shockwaves.push(sw);
     }
 
+    function getHitFeedElement() {
+      if (hitFeedEl && typeof document !== 'undefined' && document.body && document.body.contains(hitFeedEl)) {
+        return hitFeedEl;
+      }
+      if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+        hitFeedEl = document.getElementById('hitFeed');
+      }
+      return hitFeedEl;
+    }
+
+    function resolveHitFeedTone(styleOrColor, text) {
+      var s = typeof styleOrColor === 'string' ? styleOrColor.toLowerCase() : '';
+      if (s === 'sharp' || s === 'crit' || s === 'overload' || s === 'explosion' ||
+          s === 'bike' || s === 'bike_hit_rider' || s === '#ff2a2a' || s === '#e53935') {
+        return 'crit';
+      }
+      if (s === 'perfect' || s === '#ffd426' || s === '#f5c518') {
+        return 'gold';
+      }
+      if (s === 'chain' || s === 'movable' || s === 'movable_hit_rider' || s === '#ff7a18') {
+        return 'orange';
+      }
+      var t = String(text || '');
+      if (t.indexOf('暴击') !== -1 || t.indexOf('爆头') !== -1 || t.indexOf('折颈') !== -1 ||
+          t.indexOf('过载') !== -1 || t.indexOf('背刺') !== -1 || t.indexOf('同归') !== -1 ||
+          t.indexOf('泄漏') !== -1) {
+        return 'crit';
+      }
+      if (t.indexOf('黄金') !== -1 || t.indexOf('最佳') !== -1 || t.indexOf('共振') !== -1) {
+        return 'gold';
+      }
+      if (t.indexOf('连锁') !== -1 || t.indexOf('粉碎') !== -1) {
+        return 'orange';
+      }
+      return '';
+    }
+
+    function removeHitFeedItem(item) {
+      if (!item) return;
+      if (item.timerFade) {
+        global.clearTimeout(item.timerFade);
+        item.timerFade = 0;
+      }
+      if (item.timerRemove) {
+        global.clearTimeout(item.timerRemove);
+        item.timerRemove = 0;
+      }
+      if (item.el && item.el.parentNode) {
+        item.el.parentNode.removeChild(item.el);
+      }
+      var idx = hitFeedItems.indexOf(item);
+      if (idx !== -1) {
+        hitFeedItems.splice(idx, 1);
+      }
+    }
+
+    function clearHitFeed() {
+      while (hitFeedItems.length > 0) {
+        removeHitFeedItem(hitFeedItems[0]);
+      }
+      var container = getHitFeedElement();
+      if (container) {
+        container.innerHTML = '';
+      }
+      lastFeedKey = '';
+      lastFeedAt = -999;
+    }
+
+    function pushHitFeed(rawText, styleOrColor) {
+      if (rawText === null || rawText === undefined) return;
+      var clean = String(rawText)
+        .replace(/^[【\[]+|[】\]]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!clean) return;
+
+      // 去重：避免同一物理帧事件与弹窗重复刷入两条相同战损词条
+      if (clean === lastFeedKey && Math.abs(state.time - lastFeedAt) < 0.16) {
+        return;
+      }
+      lastFeedKey = clean;
+      lastFeedAt = state.time;
+
+      var container = getHitFeedElement();
+      if (!container || typeof document === 'undefined' || typeof document.createElement !== 'function') {
+        return;
+      }
+
+      while (hitFeedItems.length >= MAX_HIT_FEED) {
+        removeHitFeedItem(hitFeedItems[0]);
+      }
+      while (container.children && container.children.length >= MAX_HIT_FEED) {
+        if (container.firstElementChild) {
+          container.removeChild(container.firstElementChild);
+        } else {
+          break;
+        }
+      }
+
+      var tone = resolveHitFeedTone(styleOrColor, clean);
+      var el = document.createElement('div');
+      el.className = tone ? ('hit-feed-item is-' + tone) : 'hit-feed-item';
+      el.style.pointerEvents = 'none';
+      el.textContent = clean;
+      container.appendChild(el);
+
+      var item = {
+        el: el,
+        age: 0,
+        fading: false,
+        timerFade: 0,
+        timerRemove: 0
+      };
+
+      if (typeof global.setTimeout === 'function') {
+        item.timerFade = global.setTimeout(function () {
+          item.fading = true;
+          if (item.el && item.el.classList) {
+            item.el.classList.add('is-fading');
+          }
+        }, Math.round((HIT_FEED_LIFE - 0.35) * 1000));
+
+        item.timerRemove = global.setTimeout(function () {
+          removeHitFeedItem(item);
+        }, Math.round(HIT_FEED_LIFE * 1000));
+      }
+
+      hitFeedItems.push(item);
+    }
+
+    function extractNumericPoints(raw) {
+      if (typeof raw === 'number' && isFinite(raw)) {
+        return Math.round(raw);
+      }
+      var str = String(raw || '').replace(/,/g, '');
+      var plusMatch = str.match(/\+\s*(\d+)/);
+      if (plusMatch && plusMatch[1]) {
+        return parseInt(plusMatch[1], 10) || 0;
+      }
+      var pureMatch = str.trim().match(/^(\d+)$/);
+      if (pureMatch && pureMatch[1]) {
+        return parseInt(pureMatch[1], 10) || 0;
+      }
+      return 0;
+    }
+
+    function computeDiagonalSpawnPos(impactX, impactY) {
+      var charX = typeof impactX === 'number' && isFinite(impactX) ? impactX : 0;
+      var charY = typeof impactY === 'number' && isFinite(impactY) ? impactY : 0;
+
+      if (state.lastWorld) {
+        if (state.lastWorld.rider && !state.lastWorld.rider.seated) {
+          var rc = getRiderCenter(state.lastWorld.rider);
+          if (rc && isFinite(rc.x) && isFinite(rc.y)) {
+            charX = rc.x;
+            charY = rc.y;
+          }
+        } else if (state.lastWorld.bike && isFinite(state.lastWorld.bike.x) && isFinite(state.lastWorld.bike.y)) {
+          charX = state.lastWorld.bike.x;
+          charY = state.lastWorld.bike.y - 22;
+        }
+      }
+
+      state.floatSide = -state.floatSide;
+      var side = state.floatSide || 1;
+      // 强制向人物斜上方偏移 >= 65px（横向 48~64px + 向上 54~70px => 欧氏距离 >= 72px）
+      var dx = side * randRange(48, 64);
+      var dy = -randRange(54, 70);
+      if (hypot(dx, dy) < FLOATING_MIN_OFFSET) {
+        var norm = FLOATING_MIN_OFFSET / Math.max(1, hypot(dx, dy));
+        dx *= norm;
+        dy *= norm;
+      }
+
+      var spawnX = charX + dx;
+      var spawnY = charY + dy;
+
+      // 若传入碰撞坐标与人物中心有偏移，二次校验确保距碰撞点同样 >= 65px 斜上方
+      if (typeof impactX === 'number' && typeof impactY === 'number' && isFinite(impactX) && isFinite(impactY)) {
+        if (spawnY > impactY - 46) {
+          spawnY = impactY - 52;
+        }
+        var dImpact = hypot(spawnX - impactX, spawnY - impactY);
+        if (dImpact < FLOATING_MIN_OFFSET) {
+          spawnX = impactX + side * 52;
+          spawnY = Math.min(spawnY, impactY - 54);
+        }
+      }
+
+      return { x: spawnX, y: spawnY, side: side };
+    }
+
     function addFloatingText(x, y, text, styleOrColor, extra) {
-      if (!text) return;
+      if (text === null || text === undefined || text === '') return;
+      var rawStr = String(text);
+
+      // 1. 所有中文伤情/事件词条一律分流至左上角 #hitFeed，绝不绘制在火柴人或场景上
+      if (/[\u4e00-\u9fa5]/.test(rawStr)) {
+        pushHitFeed(rawStr, styleOrColor);
+      }
+
+      // 2. 场景飘字仅对高额重击显示小号纯数字（如 +2400）
+      var points = extractNumericPoints(rawStr);
+      if (!points || points < FLOATING_HEAVY_THRESHOLD) {
+        return;
+      }
+
+      // 3. 最小生成间隔 0.25s
+      if (state.time - state.lastFloatTime < FLOATING_MIN_INTERVAL) {
+        return;
+      }
+
       var ex = extra || {};
       var color = INK.white;
       var stroke = INK.black;
-      var scale = ex.scale || 1;
+      var scale = 0.96;
 
       if (styleOrColor === 'sharp' || styleOrColor === 'crit') {
         color = INK.redBright;
-        scale = ex.scale || 1.25;
+        scale = 1.04;
       } else if (styleOrColor === 'bike' || styleOrColor === 'bike_hit_rider' || styleOrColor === 'perfect') {
         color = INK.yellowBright;
-        scale = ex.scale || 1.3;
+        scale = 1.05;
       } else if (styleOrColor === 'chain' || styleOrColor === 'movable' || styleOrColor === 'movable_hit_rider') {
         color = INK.orange;
-        scale = ex.scale || 1.18;
+        scale = 1.0;
       } else if (styleOrColor === 'explosion') {
         color = '#ff5722';
-        scale = ex.scale || 1.38;
+        scale = 1.08;
       } else if (styleOrColor === 'overload') {
         color = INK.redBright;
-        scale = ex.scale || 1.15;
+        scale = 1.0;
       } else if (typeof styleOrColor === 'string' && styleOrColor.charAt(0) === '#') {
         color = styleOrColor;
       }
 
-      if (floatingTexts.length >= MAX_FLOATING) {
+      // 4. 同屏硬上限 3 个
+      while (floatingTexts.length >= MAX_FLOATING) {
         floatingTexts.shift();
       }
+
+      var pos = computeDiagonalSpawnPos(x, y);
+      state.lastFloatTime = state.time;
+
       floatingTexts.push({
-        x: x + randRange(-14, 14),
-        y: y + randRange(-12, 6),
-        vx: randRange(-26, 26),
-        vy: ex.vy !== undefined ? ex.vy : -86,
-        text: String(text),
-        subText: ex.subText || '',
+        x: pos.x,
+        y: pos.y,
+        vx: pos.side * randRange(12, 24),
+        vy: ex.vy !== undefined ? ex.vy : -56,
+        text: '+' + points,
+        subText: '',
         color: color,
         stroke: stroke,
         scale: scale,
         age: 0,
-        life: ex.life || 0.95
+        life: clamp(ex.life || 0.82, 0.45, 1.1)
       });
     }
 
@@ -1702,7 +1936,10 @@
           launchFlyingShoe(world);
           triggerShake(13, 0.28);
           triggerImpactLines(0.75, 0.24, x, y);
-          addFloatingText(x, y - 28, scoreHint || '爱车补刀!', 'bike');
+          pushHitFeed(scoreHint || '爱车补刀!', 'bike');
+          if (scoreHint) {
+            addFloatingText(x, y - 28, scoreHint, 'bike');
+          }
           break;
         }
 
@@ -1722,7 +1959,10 @@
           state.faceMode = 'pain';
           state.faceTimer = 0.65;
           triggerShake(9, 0.22);
-          addFloatingText(x, y - 24, scoreHint || '连锁撞击!', 'chain');
+          pushHitFeed(scoreHint || '连锁撞击!', 'chain');
+          if (scoreHint) {
+            addFloatingText(x, y - 24, scoreHint, 'chain');
+          }
           break;
         }
 
@@ -1752,7 +1992,7 @@
           });
           triggerShake(10, 0.24);
           triggerImpactLines(0.65, 0.22, x, y);
-          addFloatingText(x, y - 30, '过载弹飞!', 'overload');
+          pushHitFeed('过载弹飞!', 'overload');
           break;
         }
 
@@ -1769,7 +2009,7 @@
             life: 0.28
           });
           triggerShake(5, 0.14);
-          addFloatingText(x, y - 28, ev.resonant ? '共鸣最佳弹射!' : '最佳弹射!', 'perfect');
+          pushHitFeed(ev.resonant ? '共鸣最佳弹射!' : '最佳弹射!', 'perfect');
           break;
         }
 
@@ -1790,7 +2030,7 @@
         }
 
         case 'cylinder_hiss': {
-          addFloatingText(x, y - 24, '嘶—!', 'chain', { scale: 0.95, life: 0.6 });
+          pushHitFeed('高压泄漏!', 'chain');
           break;
         }
 
@@ -1824,12 +2064,36 @@
       }
     }
 
-    // ---- 动态喜剧镜头跟踪（自动拉远兼容人车同框 & 连锁物体）----
+    function resolveSlowMoTarget(src) {
+      var active = false;
+      if (src && typeof src === 'object') {
+        if (typeof src.slowMoRatio === 'number' && src.slowMoRatio > 0) {
+          active = true;
+        } else if (src.slowMo === true || src.slowMoActive === true) {
+          active = true;
+        } else if (typeof src.timeScale === 'number' && src.timeScale > 0 && src.timeScale < 0.5) {
+          active = true;
+        }
+      }
+      if (state.manualSlowMoTimer > 0) {
+        active = true;
+      }
+      return active ? 1 : 0;
+    }
+
+    function triggerSlowMo(duration, scale) {
+      var dur = (typeof duration === 'number' && duration > 0) ? duration : 0.38;
+      state.manualSlowMoTimer = Math.max(state.manualSlowMoTimer, dur);
+      state.manualSlowMoScale = (typeof scale === 'number' && scale > 0) ? scale : 0.25;
+    }
+
+    // ---- 动态喜剧镜头跟踪（自动拉远兼容人车同框 & 连锁物体 + 慢动作聚焦火柴人）----
     function updateCamera(dt, world) {
       if (!world) return;
       var bike = world.bike;
       var rider = world.rider;
       var bounds = world.bounds || { width: 3200, height: 2200 };
+      var slowVis = clamp(state.slowMoVisual || 0, 0, 1);
 
       var focusX = bike ? bike.x : 200;
       var focusY = bike ? bike.y : 360;
@@ -1843,9 +2107,10 @@
         var rvy = rc.vy || 0;
         var rSpeed = rc.speed || hypot(rvx, rvy);
 
-        // 飞行速度前瞻
-        focusX = rx + clamp(rvx * 0.24, -150, 210);
-        focusY = ry + clamp(rvy * 0.18, -100, 140);
+        // 飞行速度前瞻（慢动作期间收束前瞻偏移，中心锁定火柴人）
+        var leadScale = 1 - slowVis * 0.65;
+        focusX = rx + clamp(rvx * 0.24, -150, 210) * leadScale;
+        focusY = ry + clamp(rvy * 0.18, -100, 140) * leadScale;
 
         // 依据飞行速度基础拉远
         var speedZoom = 0.96 - clamp((rSpeed - 140) / 920, 0, 0.30);
@@ -1866,7 +2131,7 @@
             maxX = Math.max(maxX, bike.x + 70);
             minY = Math.min(minY, bike.y - 60);
             maxY = Math.max(maxY, bike.y + 60);
-            var bikeWeight = clamp(1 - bDist / 780, 0.08, 0.28);
+            var bikeWeight = clamp(1 - bDist / 780, 0.08, 0.28) * (1 - slowVis * 0.72);
             focusX = lerp(focusX, (rx + bike.x) * 0.5, bikeWeight);
             focusY = lerp(focusY, (ry + bike.y) * 0.5, bikeWeight);
           }
@@ -1894,16 +2159,26 @@
           var spanW = Math.max(320, maxX - minX + 160);
           var spanH = Math.max(220, maxY - minY + 130);
           var fitZoom = Math.min(logicalW / spanW, logicalH / spanH);
-          targetZoom = Math.min(targetZoom, fitZoom);
+          var blendedFitZoom = lerp(fitZoom, Math.max(fitZoom, targetZoom), slowVis * 0.65);
+          targetZoom = Math.min(targetZoom, blendedFitZoom);
+        }
+
+        if (slowVis > 0.001) {
+          focusX = lerp(focusX, rx, slowVis * 0.72);
+          focusY = lerp(focusY, ry, slowVis * 0.72);
         }
       } else if (bike) {
         var bSpeed = hypot(bike.vx || 0, bike.vy || 0);
-        var leadBase = (logicalW < logicalH) ? 118 : 150;
-        focusX = bike.x + leadBase + clamp((bike.vx || 0) * 0.24, -40, 175);
-        focusY = bike.y - 24 + clamp((bike.vy || 0) * 0.12, -55, 75);
+        var leadBase = ((logicalW < logicalH) ? 118 : 150) * (1 - slowVis * 0.65);
+        focusX = bike.x + leadBase + clamp((bike.vx || 0) * 0.24, -40, 175) * (1 - slowVis * 0.65);
+        focusY = bike.y - 24 + clamp((bike.vy || 0) * 0.12, -55, 75) * (1 - slowVis * 0.65);
         targetZoom = 0.98 - clamp(bSpeed / 1850, 0, 0.22);
         if (bike.isCharging) {
           targetZoom += clamp((bike.chargeRatio || 0) * 0.06, 0, 0.06);
+        }
+        if (slowVis > 0.001) {
+          focusX = lerp(focusX, bike.x, slowVis * 0.7);
+          focusY = lerp(focusY, bike.y - 20, slowVis * 0.7);
         }
       }
 
@@ -1917,8 +2192,13 @@
       var viewScale = Math.min(aspectScale, heightScale);
       targetZoom *= viewScale;
 
+      // 慢动作平滑微拉近 +12% 聚焦火柴人
+      var slowZoomMult = 1 + SLOWMO_ZOOM_BOOST * slowVis;
+      targetZoom *= slowZoomMult;
+
       var dynamicZoomMin = aspect < 1.0 ? 0.42 : (logicalH < 460 ? 0.48 : ZOOM_MIN);
-      targetZoom = clamp(targetZoom, dynamicZoomMin, ZOOM_MAX);
+      var dynamicZoomMax = ZOOM_MAX * slowZoomMult;
+      targetZoom = clamp(targetZoom, dynamicZoomMin, dynamicZoomMax);
 
       var halfViewW = (logicalW * 0.5) / targetZoom;
       var halfViewH = (logicalH * 0.5) / targetZoom;
@@ -1939,8 +2219,8 @@
         camera.zoom = targetZoom;
         camera.initialized = true;
       } else {
-        var posSmooth = 1 - Math.exp(-6.8 * dt);
-        var zoomSmooth = 1 - Math.exp(-4.2 * dt);
+        var posSmooth = 1 - Math.exp(-7.5 * dt);
+        var zoomSmooth = 1 - Math.exp(-6.2 * dt);
         camera.x = lerp(camera.x, camera.targetX, posSmooth);
         camera.y = lerp(camera.y, camera.targetY, posSmooth);
         camera.zoom = lerp(camera.zoom, camera.targetZoom, zoomSmooth);
@@ -2040,6 +2320,9 @@
 
     function update(dt, world, events) {
       var stepDt = clamp(dt || 0, 0, 0.08);
+      if (world) {
+        state.lastWorld = world;
+      }
       state.time += stepDt;
 
       var evList = Array.isArray(events)
@@ -2049,6 +2332,24 @@
         for (var e = 0; e < evList.length; e++) {
           emitEventFX(evList[e], world, null);
         }
+      }
+
+      var rawRealDt = (events && typeof events.realDt === 'number' && events.realDt > 0)
+        ? clamp(events.realDt, 0, 0.08)
+        : 0;
+      if (state.manualSlowMoTimer > 0) {
+        var timerDecay = rawRealDt > 0 ? rawRealDt : Math.max(stepDt, 1 / 60);
+        state.manualSlowMoTimer = Math.max(0, state.manualSlowMoTimer - timerDecay);
+      }
+
+      var slowTarget = resolveSlowMoTarget(events);
+      var camVisualDt = rawRealDt > 0
+        ? rawRealDt
+        : (slowTarget > 0 || state.slowMoVisual > 0.01 ? Math.max(stepDt, 1 / 60) : stepDt);
+      var slowSmooth = 1 - Math.exp(-10.5 * camVisualDt);
+      state.slowMoVisual = lerp(state.slowMoVisual, slowTarget, slowSmooth);
+      if (slowTarget === 0 && state.slowMoVisual < 0.005) {
+        state.slowMoVisual = 0;
       }
 
       if (state.xrayFlash > 0) state.xrayFlash = Math.max(0, state.xrayFlash - stepDt);
@@ -2082,7 +2383,7 @@
         screenFlash.alpha = Math.max(0, screenFlash.alpha - stepDt * 2.4);
       }
 
-      updateCamera(stepDt, world);
+      updateCamera(camVisualDt, world);
       updateContinuousEmitters(stepDt, world);
 
       // 更新粒子
@@ -2154,41 +2455,49 @@
     }
 
     // ---- 粒子 / 星芒 / 冲击波 / 浮动得分绘制 ----
-    function drawWorldVFX(c) {
-      // 1. 冲击波圈
-      for (var s = 0; s < shockwaves.length; s++) {
-        var sw = shockwaves[s];
-        var alpha = clamp(1 - sw.age / sw.life, 0, 1);
-        c.save();
-        c.globalAlpha = alpha * 0.88;
-        c.strokeStyle = sw.color;
-        c.lineWidth = Math.max(1.2, sw.lineWidth * alpha);
-        c.beginPath();
-        c.arc(sw.x, sw.y, sw.r, 0, TWO_PI);
-        c.stroke();
-        c.restore();
+    function drawWorldVFX(c, cleanMode) {
+      if (!cleanMode) {
+        // 1. 冲击波圈
+        for (var s = 0; s < shockwaves.length; s++) {
+          var sw = shockwaves[s];
+          var alpha = clamp(1 - sw.age / sw.life, 0, 1);
+          c.save();
+          c.globalAlpha = alpha * 0.88;
+          c.strokeStyle = sw.color;
+          c.lineWidth = Math.max(1.2, sw.lineWidth * alpha);
+          c.beginPath();
+          c.arc(sw.x, sw.y, sw.r, 0, TWO_PI);
+          c.stroke();
+          c.restore();
+        }
+
+        // 2. 漫画撞击星芒
+        for (var b = 0; b < comicBursts.length; b++) {
+          var cb = comicBursts[b];
+          var prog = cb.age / cb.life;
+          var sc = prog < 0.35 ? lerp(0.5, 1.15, prog / 0.35) : lerp(1.15, 0.85, (prog - 0.35) / 0.65);
+          var alphaB = clamp(1 - prog * prog, 0, 1);
+          c.save();
+          c.translate(cb.x, cb.y);
+          c.rotate(cb.angle);
+          c.scale(sc, sc);
+          c.globalAlpha = alphaB;
+
+          drawStarburstPolygon(c, cb.radius, cb.radius * 0.44, cb.spikes, cb.color, INK.black, 2.2);
+          drawStarburstPolygon(c, cb.radius * 0.56, cb.radius * 0.24, cb.spikes, cb.innerColor, null, 0);
+          c.restore();
+        }
       }
 
-      // 2. 漫画撞击星芒
-      for (var b = 0; b < comicBursts.length; b++) {
-        var cb = comicBursts[b];
-        var prog = cb.age / cb.life;
-        var sc = prog < 0.35 ? lerp(0.5, 1.15, prog / 0.35) : lerp(1.15, 0.85, (prog - 0.35) / 0.65);
-        var alphaB = clamp(1 - prog * prog, 0, 1);
-        c.save();
-        c.translate(cb.x, cb.y);
-        c.rotate(cb.angle);
-        c.scale(sc, sc);
-        c.globalAlpha = alphaB;
-
-        drawStarburstPolygon(c, cb.radius, cb.radius * 0.44, cb.spikes, cb.color, INK.black, 2.2);
-        drawStarburstPolygon(c, cb.radius * 0.56, cb.radius * 0.24, cb.spikes, cb.innerColor, null, 0);
-        c.restore();
-      }
-
-      // 3. 粒子（玻璃碎晶 / 木屑 / 火花 / 烟云）
+      // 3. 粒子（拍立得纯净模式下仅保留少量火花/碎片，跳过烟云团）
+      var cleanSparkCount = 0;
       for (var i = 0; i < particles.length; i++) {
         var p = particles[i];
+        if (cleanMode) {
+          if (p.kind === 'cloud') continue;
+          if (cleanSparkCount >= 14) continue;
+          cleanSparkCount++;
+        }
         var t = p.age / p.life;
         var alphaP = clamp(1 - t * t, 0, 1);
         c.save();
@@ -2238,23 +2547,27 @@
         c.restore();
       }
 
-      // 4. 空中浮动得分数字（白/红/金/橙 + 粗黑工业描边）
+      // 4. 空中浮动得分数字（拍立得抓拍期间严格跳过；仅绘制小号纯数字，绝不画中文词条）
+      if (cleanMode || state.hideFloatingTexts) {
+        return;
+      }
       for (var f = 0; f < floatingTexts.length; f++) {
         var ft = floatingTexts[f];
+        if (!ft || !ft.text || /[\u4e00-\u9fa5]/.test(ft.text)) continue;
         var fp = ft.age / ft.life;
         var fAlpha = fp < 0.7 ? 1 : clamp(1 - (fp - 0.7) / 0.3, 0, 1);
-        var popScale = fp < 0.16 ? lerp(0.55, 1.18, fp / 0.16) : lerp(1.18, 1.0, Math.min(1, (fp - 0.16) / 0.25));
+        var popScale = fp < 0.16 ? lerp(0.65, 1.12, fp / 0.16) : lerp(1.12, 1.0, Math.min(1, (fp - 0.16) / 0.25));
         var finalScale = ft.scale * popScale;
 
         c.save();
         c.translate(ft.x, ft.y);
         c.scale(finalScale, finalScale);
         c.globalAlpha = fAlpha;
-        c.font = '900 20px "Arial Black", "Microsoft YaHei", sans-serif';
+        c.font = '900 16px "Consolas", "Arial Black", sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.lineJoin = 'round';
-        c.lineWidth = 5;
+        c.lineWidth = 3.5;
         c.strokeStyle = ft.stroke;
         c.strokeText(ft.text, 0, 0);
         c.fillStyle = ft.color;
@@ -2307,6 +2620,58 @@
         c.lineTo(cx + Math.cos(a) * maxR, cy + Math.sin(a) * maxR);
         c.stroke();
       }
+      c.restore();
+    }
+
+    // ---- 慢动作轻量工业风暗角 + 漫画速度线（零 shadowBlur）----
+    function drawSlowMoOverlay(c, world, ratio) {
+      if (ratio <= 0.01) return;
+      var r = clamp(ratio, 0, 1);
+      var focus = getRiderScreenPos(world);
+      var cx = clamp(focus.x, logicalW * 0.18, logicalW * 0.82);
+      var cy = clamp(focus.y, logicalH * 0.18, logicalH * 0.82);
+      var minDim = Math.min(logicalW, logicalH);
+      var maxR = hypot(logicalW, logicalH) * 0.76;
+
+      c.save();
+
+      // 1. 极轻工业暗角（径向渐变替代模糊）
+      if (typeof c.createRadialGradient === 'function') {
+        var vig = c.createRadialGradient(cx, cy, minDim * 0.34, cx, cy, maxR);
+        vig.addColorStop(0, 'rgba(17, 19, 23, 0)');
+        vig.addColorStop(0.66, 'rgba(17, 19, 23, ' + (0.10 * r).toFixed(3) + ')');
+        vig.addColorStop(1, 'rgba(17, 19, 23, ' + (0.34 * r).toFixed(3) + ')');
+        c.fillStyle = vig;
+        c.fillRect(0, 0, logicalW, logicalH);
+      }
+
+      // 2. 四周轻量漫画速度线（向火柴人焦点收束）
+      var lineCount = 24;
+      c.strokeStyle = INK.black;
+      c.globalAlpha = 0.24 * r;
+      for (var i = 0; i < lineCount; i++) {
+        var ang = (i * TWO_PI) / lineCount + ((i % 2 === 0 ? 1 : -1) * 0.018);
+        var innerR = maxR * (0.64 + ((i * 29) % 13) * 0.011);
+        c.lineWidth = (i % 4 === 0) ? 2.4 : 1.2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(ang) * innerR, cy + Math.sin(ang) * innerR);
+        c.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
+        c.stroke();
+      }
+
+      // 3. 四角工业警戒取景框细线
+      var inset = 14;
+      var tick = 18;
+      c.globalAlpha = 0.42 * r;
+      c.strokeStyle = INK.yellow;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(inset, inset + tick); c.lineTo(inset, inset); c.lineTo(inset + tick, inset);
+      c.moveTo(logicalW - inset - tick, inset); c.lineTo(logicalW - inset, inset); c.lineTo(logicalW - inset, inset + tick);
+      c.moveTo(inset, logicalH - inset - tick); c.lineTo(inset, logicalH - inset); c.lineTo(inset + tick, logicalH - inset);
+      c.moveTo(logicalW - inset - tick, logicalH - inset); c.lineTo(logicalW - inset, logicalH - inset); c.lineTo(logicalW - inset, logicalH - inset - tick);
+      c.stroke();
+
       c.restore();
     }
 
@@ -2443,55 +2808,57 @@
       return worldToScreen(wx, wy);
     }
 
-    // ---- 主绘制入口 ----
-    function render(world, uiState) {
-      if (!ctx || !world) return;
+    // ---- 内部场景绘制（支持正常游玩模式与拍立得纯净抓拍模式）----
+    function renderToContext(targetCtx, targetW, targetH, world, uiState, cleanMode) {
+      if (!targetCtx || !world) return;
       var sprites = global.TCSprites || null;
       var map = world.map || {};
       var themeName = (uiState && uiState.theme) || map.theme || map.id || 'rooftop';
       var th = getTheme(themeName);
 
-      ctx.save();
+      targetCtx.save();
       // 先在物理像素全画布铺满背景底色，彻底消灭旋转/小数 DPR 下的右下角白边
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = th.skyBottom;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+      targetCtx.fillStyle = th.skyBottom;
+      targetCtx.fillRect(0, 0, targetW, targetH);
 
-      var scaleX = logicalW > 0 ? (canvas.width / logicalW) : dpr;
-      var scaleY = logicalH > 0 ? (canvas.height / logicalH) : dpr;
-      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      var scaleX = logicalW > 0 ? (targetW / logicalW) : dpr;
+      var scaleY = logicalH > 0 ? (targetH / logicalH) : dpr;
+      targetCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
       // 1. 天空 + 蓝图底格 + 远景工业天际线剪影
-      drawBackgroundLayer(ctx, logicalW, logicalH, camera, themeName, state.time);
+      drawBackgroundLayer(targetCtx, logicalW, logicalH, camera, themeName, state.time);
 
       // 2. 世界空间相机变换
-      ctx.save();
-      ctx.translate(logicalW * 0.5 + shake.ox, logicalH * 0.5 + shake.oy);
-      ctx.scale(camera.zoom, camera.zoom);
-      ctx.translate(-camera.x, -camera.y);
+      var ox = cleanMode ? 0 : shake.ox;
+      var oy = cleanMode ? 0 : shake.oy;
+      targetCtx.save();
+      targetCtx.translate(logicalW * 0.5 + ox, logicalH * 0.5 + oy);
+      targetCtx.scale(camera.zoom, camera.zoom);
+      targetCtx.translate(-camera.x, -camera.y);
 
       // 2a. 地图背景装饰物
-      drawDecors(ctx, map.decors);
+      drawDecors(targetCtx, map.decors);
 
       // 2b. 全部碰撞地形 solids（按 material 区分）
       var solids = world.solids || [];
       for (var i = 0; i < solids.length; i++) {
-        drawSolid(ctx, solids[i]);
+        drawSolid(targetCtx, solids[i]);
       }
 
       // 2c. 旋转机关 rotors
       var rotors = world.rotors || [];
       for (var r = 0; r < rotors.length; r++) {
-        drawRotor(ctx, rotors[r]);
+        drawRotor(targetCtx, rotors[r]);
       }
 
       // 2d. 连锁可动物 movables（调用 TCSprites.drawMovable）
       var movables = world.movables || [];
       for (var m = 0; m < movables.length; m++) {
         if (sprites && typeof sprites.drawMovable === 'function') {
-          sprites.drawMovable(ctx, movables[m]);
+          sprites.drawMovable(targetCtx, movables[m]);
         } else {
-          drawFallbackMovable(ctx, movables[m]);
+          drawFallbackMovable(targetCtx, movables[m]);
         }
       }
 
@@ -2501,9 +2868,9 @@
 
       if (bike) {
         if (sprites && typeof sprites.drawMotorcycle === 'function') {
-          sprites.drawMotorcycle(ctx, bike);
+          sprites.drawMotorcycle(targetCtx, bike);
         } else {
-          drawFallbackBike(ctx, bike);
+          drawFallbackBike(targetCtx, bike);
         }
       }
 
@@ -2515,22 +2882,22 @@
             : clamp((bike.chargeTime || 0) / Math.max(0.01, timing.perfectMax), 0, 1);
           var isOv = Boolean(bike.overloadWarn) || bike.chargeZone === 'warn' || bike.chargeZone === 'danger';
           if (sprites && typeof sprites.drawSeatedRider === 'function') {
-            sprites.drawSeatedRider(ctx, bike, cRatio, isOv);
+            sprites.drawSeatedRider(targetCtx, bike, cRatio, isOv);
           } else {
-            drawFallbackRagdoll(ctx, rider);
+            drawFallbackRagdoll(targetCtx, rider);
           }
         } else {
           var rOpts = {
             time: state.time,
             tucking: Boolean(rider.tucking),
-            xrayFlash: state.xrayFlash > 0 ? clamp(state.xrayFlash / 0.25, 0, 1) : 0,
+            xrayFlash: cleanMode ? 0 : (state.xrayFlash > 0 ? clamp(state.xrayFlash / 0.25, 0, 1) : 0),
             shoeLost: state.shoeLost,
             faceMode: state.faceMode || undefined
           };
           if (sprites && typeof sprites.drawRagdoll === 'function') {
-            sprites.drawRagdoll(ctx, rider, rOpts);
+            sprites.drawRagdoll(targetCtx, rider, rOpts);
           } else {
-            drawFallbackRagdoll(ctx, rider);
+            drawFallbackRagdoll(targetCtx, rider);
           }
         }
       }
@@ -2538,31 +2905,76 @@
       // 飞脱球鞋
       if (flyingShoes.length && sprites && typeof sprites.drawFlyingShoe === 'function') {
         for (var fs = 0; fs < flyingShoes.length; fs++) {
-          sprites.drawFlyingShoe(ctx, flyingShoes[fs]);
+          sprites.drawFlyingShoe(targetCtx, flyingShoes[fs]);
         }
       }
 
-      // 2f. 世界空间粒子、星芒、冲击波与得分文字
-      drawWorldVFX(ctx);
+      // 2f. 世界空间粒子、星芒、冲击波与得分文字（cleanMode 下跳过飘字与星芒，仅保留少量火花）
+      drawWorldVFX(targetCtx, cleanMode);
 
-      // 2g. 骑行蓄力与过载弧形指示器（紧贴摩托旁）
-      if (rider && rider.seated && bike) {
-        drawChargeArcIndicator(ctx, bike, state.time);
+      // 2g. 骑行蓄力与过载弧形指示器（拍立得纯净模式下跳过）
+      if (!cleanMode && rider && rider.seated && bike) {
+        drawChargeArcIndicator(targetCtx, bike, state.time);
       }
 
-      ctx.restore();
+      targetCtx.restore();
 
-      // 3. 屏幕空间漫画冲击线 & 失控爱车方位指示 & 微闪层
-      drawComicImpactLines(ctx);
-      drawOffscreenBikeCue(ctx, world);
+      // 3. 屏幕空间漫画冲击线 / 慢动作暗角速度线 / 失控爱车方位指示 / 微闪层（拍立得纯净模式下跳过）
+      if (!cleanMode) {
+        drawComicImpactLines(targetCtx);
+        var activeSlowVisual = Math.max(
+          state.slowMoVisual || 0,
+          (uiState && typeof uiState.slowMoRatio === 'number' && uiState.slowMoRatio > 0) ? 1 : 0,
+          (uiState && typeof uiState.timeScale === 'number' && uiState.timeScale > 0 && uiState.timeScale < 0.5) ? 1 : 0
+        );
+        if (activeSlowVisual > 0.01) {
+          drawSlowMoOverlay(targetCtx, world, activeSlowVisual);
+        }
+        drawOffscreenBikeCue(targetCtx, world);
 
-      if (screenFlash.alpha > 0.01) {
-        ctx.fillStyle = screenFlash.color;
-        ctx.globalAlpha = screenFlash.alpha;
-        ctx.fillRect(0, 0, logicalW, logicalH);
+        if (screenFlash.alpha > 0.01) {
+          targetCtx.fillStyle = screenFlash.color;
+          targetCtx.globalAlpha = screenFlash.alpha;
+          targetCtx.fillRect(0, 0, logicalW, logicalH);
+        }
       }
 
-      ctx.restore();
+      targetCtx.restore();
+    }
+
+    // ---- 主绘制入口 ----
+    function render(world, uiState) {
+      if (!ctx || !world) return;
+      state.lastWorld = world;
+      state.lastUiState = uiState || null;
+      renderToContext(ctx, canvas.width, canvas.height, world, uiState, false);
+    }
+
+    function captureCleanPolaroid(customCanvas, rx, ry, pOpts) {
+      var target = customCanvas || canvas;
+      var mergedOpts = pOpts ? Object.assign({ dpr: dpr }, pOpts) : { dpr: dpr };
+      var prevHide = state.hideFloatingTexts;
+      state.hideFloatingTexts = true;
+      try {
+        if ((!customCanvas || customCanvas === canvas) && canvas && state.lastWorld &&
+            typeof document !== 'undefined' && typeof document.createElement === 'function') {
+          if (!cleanSceneCanvas) {
+            cleanSceneCanvas = document.createElement('canvas');
+          }
+          var cw = canvas.width || 960;
+          var ch = canvas.height || 540;
+          if (cleanSceneCanvas.width !== cw) cleanSceneCanvas.width = cw;
+          if (cleanSceneCanvas.height !== ch) cleanSceneCanvas.height = ch;
+          var cleanCtx = cleanSceneCanvas.getContext ? cleanSceneCanvas.getContext('2d') : null;
+          if (cleanCtx) {
+            renderToContext(cleanCtx, cw, ch, state.lastWorld, state.lastUiState, true);
+            return capturePolaroid(cleanSceneCanvas, rx, ry, mergedOpts);
+          }
+        }
+        return capturePolaroid(target, rx, ry, mergedOpts);
+      } finally {
+        state.hideFloatingTexts = prevHide;
+      }
     }
 
     function reset(worldOrMap, maybeWorld) {
@@ -2572,6 +2984,7 @@
       comicBursts.length = 0;
       floatingTexts.length = 0;
       flyingShoes.length = 0;
+      clearHitFeed();
       shake.intensity = 0;
       shake.timer = 0;
       shake.ox = 0;
@@ -2586,6 +2999,14 @@
       state.smokeAcc = 0;
       state.fireAcc = 0;
       state.hissAcc = 0;
+      state.lastFloatTime = -999;
+      state.floatSide = 1;
+      state.slowMoVisual = 0;
+      state.manualSlowMoTimer = 0;
+      state.manualSlowMoScale = 1;
+      state.hideFloatingTexts = false;
+      state.lastWorld = targetWorld || null;
+      state.lastUiState = null;
       camera.initialized = false;
       if (targetWorld) {
         updateCamera(0.016, targetWorld);
@@ -2603,6 +3024,9 @@
       emitEventFX: emitEventFX,
       addFloatingText: addFloatingText,
       spawnScorePopup: spawnScorePopup,
+      pushHitFeed: pushHitFeed,
+      clearHitFeed: clearHitFeed,
+      triggerSlowMo: triggerSlowMo,
       triggerShake: triggerShake,
       triggerImpactLines: triggerImpactLines,
       worldToScreen: worldToScreen,
@@ -2611,11 +3035,7 @@
       getSize: function () {
         return { width: logicalW, height: logicalH, dpr: dpr };
       },
-      capturePolaroid: function (customCanvas, rx, ry, pOpts) {
-        var target = customCanvas || canvas;
-        var mergedOpts = pOpts ? Object.assign({ dpr: dpr }, pOpts) : { dpr: dpr };
-        return capturePolaroid(target, rx, ry, mergedOpts);
-      }
+      capturePolaroid: captureCleanPolaroid
     };
   }
 

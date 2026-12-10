@@ -10,12 +10,14 @@
   var GAME_ID = 'thunder-crash';
   var RIDER_CENTER_PROP = 'com';
 
-  var SLOWMO_SCALE = 0.25;
-  var SLOWMO_DURATION = 0.38;
-  var SLOWMO_COOLDOWN = 2.5;
-  var SETTLE_WAIT_SEC = 2.3;
+  var SLOWMO_SCALE = 0.24;
+  var SLOWMO_DURATION = 0.52;
+  var SLOWMO_COOLDOWN = 1.4;
+  var SETTLE_WAIT_SEC = 6.0;
   var SETTLE_OOB_SEC = 0.9;
   var MAX_RAGDOLL_SEC = 22.0;
+  var END_ROUND_LOCK_SEC = 0.9;
+  var END_ROUND_KEY_MIN_SEC = 1.2;
 
   var FIXED_DT = 1 / 60;
   var MAX_FRAME_DT = 0.05;
@@ -296,7 +298,15 @@
         postEjectTime: 0,
         settleTimer: 0,
         settled: false,
-        wasChargingAudio: false,
+        // 防误触：跳车后前 0.9s 锁定，且左键需松开后重新按下（fresh press）才触发结束本轮
+      endRoundArmed: false,
+      endRoundLeftDown: false,
+      endRoundKeyDown: false,
+      endRoundCanvasDown: false,
+      endRoundCooldown: 0,
+      lastHitFeedText: '',
+      lastHitFeedAt: -999,
+      wasChargingAudio: false,
         bikeFollowupCd: 0,
         movableBonusCd: {},
         partScoreCd: {},
@@ -568,7 +578,37 @@
       }
     }
 
-    // -------------------- 慢动作与拍立得抓拍 --------------------
+    // -------------------- 播报栏与慢动作与拍立得抓拍 --------------------
+    function pushHitFeedEntry(text, styleOrColor) {
+      if (!text) return;
+      var clean = String(text).replace(/^[【\[]+|[】\]]+$/g, '').trim();
+      if (!clean) return;
+      if (run && clean === run.lastHitFeedText && (simTime - run.lastHitFeedAt) < 0.18) {
+        return;
+      }
+      if (run) {
+        run.lastHitFeedText = clean;
+        run.lastHitFeedAt = simTime;
+      }
+      if (renderer && typeof renderer.pushHitFeed === 'function') {
+        try {
+          renderer.pushHitFeed(clean, styleOrColor);
+          return;
+        } catch (_errFeed) {
+          // 降级直写 #hitFeed
+        }
+      }
+      if (dom.hitFeed && typeof document !== 'undefined') {
+        while (dom.hitFeed.children.length >= 3 && dom.hitFeed.firstElementChild) {
+          dom.hitFeed.removeChild(dom.hitFeed.firstElementChild);
+        }
+        var el = document.createElement('div');
+        el.className = 'hit-feed-item';
+        el.textContent = clean;
+        dom.hitFeed.appendChild(el);
+      }
+    }
+
     function triggerSlowMo(reason) {
       if (slowMoCooldown > 0 && reason !== 'mutual_explosion') {
         return false;
@@ -743,15 +783,18 @@
           phase = 'ragdoll';
           addShake(11);
           pushPopup('过载强制弹飞！', ev.x, ev.y - 18, { color: '#ff2a2a', big: true });
+          pushHitFeedEntry('过载强制弹飞', 'overload');
           continue;
         }
 
         if (ev.type === 'perfect_eject') {
           run.perfectEject = true;
-          pushPopup(ev.resonant ? '避震共振·黄金弹射！' : '黄金区完美弹射！', ev.x, ev.y - 26, {
+          var perfLabel = ev.resonant ? '避震共振·黄金弹射！' : '黄金区完美弹射！';
+          pushPopup(perfLabel, ev.x, ev.y - 26, {
             color: '#ffd426',
             big: true
           });
+          pushHitFeedEntry(perfLabel, 'perfect');
           continue;
         }
 
@@ -772,8 +815,11 @@
           run.wasChargingAudio = false;
           if (ev.reason === 'flip') {
             pushPopup('翻车甩飞！', ev.x, ev.y - 16, { color: '#f5c518', big: true });
+            pushHitFeedEntry('翻车甩飞', 'gold');
           } else if (!ev.perfect && !ev.overload) {
-            pushPopup(ev.resonant ? '避震共振跳车！' : '弹射起飞！', ev.x, ev.y - 16, { color: '#ffffff' });
+            var ejLabel = ev.resonant ? '避震共振跳车！' : '弹射起飞！';
+            pushPopup(ejLabel, ev.x, ev.y - 16, { color: '#ffffff' });
+            pushHitFeedEntry(ejLabel, 'normal');
           }
           addShake(ev.perfect ? 9 : 6);
           continue;
@@ -785,6 +831,7 @@
             audio.playClick();
           }
           pushPopup('临死抽搐', ev.x, ev.y - 10, { color: '#f4f3ee', duration: 0.6 });
+          pushHitFeedEntry('临死抽搐', 'normal');
           continue;
         }
 
@@ -802,6 +849,7 @@
             audio.playSharpCrit(0.42);
           }
           pushPopup('高压泄漏！', ev.x, ev.y - 16, { color: '#ff2a2a', duration: 0.75 });
+          pushHitFeedEntry('高压泄漏', 'chain');
           continue;
         }
 
@@ -822,11 +870,16 @@
               bumpCombo(scCfg);
               var gPts = addScorePoints(scCfg.bonus.glassShatter, 'chain');
               pushPopup('碎玻璃 +' + gPts, ev.x, ev.y, { color: '#ffffff' });
+              pushHitFeedEntry('玻璃大碎裂 +' + gPts, 'chain');
+              if (ev.large || (Number(ev.shards) || 0) >= 16) {
+                triggerSlowMo('glass_shatter');
+              }
               schedulePeakPolaroid(gPts, ev.x, ev.y, '玻璃爆裂', false);
             } else {
               run.woodBroken += 1;
               var wPts = addScorePoints(300, 'chain');
               pushPopup('木障粉碎 +' + wPts, ev.x, ev.y, { color: '#f5c518' });
+              pushHitFeedEntry('木障粉碎 +' + wPts, 'chain');
             }
           }
           continue;
@@ -849,6 +902,7 @@
               big: true,
               kind: 'bike'
             });
+            pushHitFeedEntry('爱车补刀 +' + bikePts, 'bike');
             triggerSlowMo('bike_followup');
             schedulePeakPolaroid(bikePts + 1500, ev.x, ev.y, '爱车背刺补刀', true);
           }
@@ -876,7 +930,8 @@
               big: true,
               kind: 'chain'
             });
-            if ((Number(ev.speed) || 0) >= 260) {
+            pushHitFeedEntry('可动物重砸 +' + chainPts, 'chain');
+            if ((Number(ev.speed) || 0) >= 220) {
               triggerSlowMo('chain_heavy');
             }
             schedulePeakPolaroid(chainPts + Math.round(Number(ev.speed) || 0), ev.x, ev.y, '连锁重物砸中', false);
@@ -909,6 +964,7 @@
                 kind: 'explosion',
                 duration: 1.5
               });
+              pushHitFeedEntry('爆炸·人车同归 +' + mutualPts, 'explosion');
               triggerSlowMo('mutual_explosion');
               schedulePeakPolaroid(mutualPts + 2500, ev.x, ev.y, '人车同归大爆炸', true);
             } else {
@@ -919,6 +975,7 @@
                 big: true,
                 kind: 'explosion'
               });
+              pushHitFeedEntry('剧烈爆炸 +' + expPts, 'explosion');
               if (blastDist <= blastRadius * 1.8) {
                 triggerSlowMo('explosion');
               }
@@ -957,6 +1014,9 @@
           if (ev.material === 'concrete') run.concreteHits += 1;
           if (ev.material === 'metal' || ev.source === 'rotor') run.metalHits += 1;
 
+          var isHeadOrSpine = normPart === 'head' || normPart === 'neck' || normPart === 'spine' || normPart === 'pelvis';
+          var isHeavyImpact = speed >= scCfg.heavyImpactSpeed;
+
           // 尖锐物暴击加分
           var critBonus = 0;
           if (isSharp) {
@@ -967,6 +1027,7 @@
               big: true,
               kind: 'crit'
             });
+            pushHitFeedEntry('尖锐物重击 +' + (gained + critBonus), 'crit');
             if (audio && typeof audio.playSharpCrit === 'function') {
               audio.playSharpCrit(clamp(speed / 360, 0.55, 1.1));
             }
@@ -981,18 +1042,22 @@
                 audio.playImpact(intensity, isBoneCrack);
               }
             }
-            var tag = gained >= 1200 ? (getPartLabel(partKey) + ' +' + gained) : ('+' + gained);
+            var partLabel = getPartLabel(partKey);
+            var tag = gained >= 1200 ? (partLabel + ' +' + gained) : ('+' + gained);
             pushPopup(tag, ev.x, ev.y, {
               color: gained >= 1200 ? '#ffd426' : '#ffffff',
               big: gained >= 1500
             });
+            if (isHeavyImpact || isHeadOrSpine || gained >= 1000) {
+              pushHitFeedEntry(partLabel + ' +' + gained, (isHeadOrSpine || isHeavyImpact) ? 'crit' : 'normal');
+            }
           }
 
           var totalGain = gained + critBonus;
           addShake(clamp(speed / 48, 3, 15));
 
-          // 超大单次受击触发 0.25x 子弹时间慢动作 0.38s
-          if (totalGain >= 1650 || speed >= 435 || (isSharp && speed >= 240)) {
+          // 高冲击重撞、头/脊柱重击或尖锐物重击触发慢动作（真实时间倒计时）
+          if (isHeavyImpact || (isHeadOrSpine && speed >= 260) || (isSharp && speed >= 170) || totalGain >= 1500) {
             triggerSlowMo('heavy_hit');
           }
 
@@ -1469,15 +1534,20 @@
         if (dom.hudComboBar) dom.hudComboBar.style.width = barPct + '%';
       }
 
-      // 3. 底部双触屏钮骑车 / 跳车双态同步
+      // 3. 底部双触屏钮骑车 / 跳车双态同步（跳车后左键为「结束本轮」，前 0.9s 半透明锁定）
       var seated = world && world.rider ? Boolean(world.rider.seated) : (phase === 'ride');
       var tPhase = seated ? 'ride' : 'ragdoll';
+      var endRoundLocked = !seated && run.postEjectTime < END_ROUND_LOCK_SEC;
       if (force || tPhase !== hudCache.touchPhase) {
         hudCache.touchPhase = tPhase;
         if (dom.touchControls) dom.touchControls.setAttribute('data-phase', tPhase);
         if (dom.btnTouchLeft) {
-          var lMain = dom.btnTouchLeft.getAttribute(seated ? 'data-ride-label' : 'data-ragdoll-label');
-          var lSub = dom.btnTouchLeft.getAttribute(seated ? 'data-ride-sub' : 'data-ragdoll-sub');
+          var lMain = seated
+            ? (dom.btnTouchLeft.getAttribute('data-ride-label') || '油门')
+            : '结束本轮';
+          var lSub = seated
+            ? (dom.btnTouchLeft.getAttribute('data-ride-sub') || 'D / →')
+            : 'D / → · 结束';
           if (dom.touchLeftLabel && lMain) dom.touchLeftLabel.textContent = lMain;
           if (dom.touchLeftSub && lSub) dom.touchLeftSub.textContent = lSub;
         }
@@ -1491,9 +1561,17 @@
 
       // 4. 按钮按压态 & 蓄力条实时反馈
       var inp = getActiveInput();
-      if (force || inp.throttle !== hudCache.leftPressed) {
-        hudCache.leftPressed = inp.throttle;
-        if (dom.btnTouchLeft) dom.btnTouchLeft.classList.toggle('is-pressed', inp.throttle);
+      var leftVisualPressed = seated ? inp.throttle : Boolean(inputState.leftPointers.size > 0 || inputState.mouseLeftPointers.size > 0);
+      if (force || leftVisualPressed !== hudCache.leftPressed || endRoundLocked !== hudCache.endRoundLocked) {
+        hudCache.leftPressed = leftVisualPressed;
+        hudCache.endRoundLocked = endRoundLocked;
+        if (dom.btnTouchLeft) {
+          dom.btnTouchLeft.classList.toggle('is-pressed', leftVisualPressed);
+          dom.btnTouchLeft.classList.toggle('is-locked', endRoundLocked);
+          dom.btnTouchLeft.setAttribute('aria-disabled', endRoundLocked ? 'true' : 'false');
+          dom.btnTouchLeft.style.opacity = endRoundLocked ? '0.45' : '';
+          dom.btnTouchLeft.style.pointerEvents = endRoundLocked ? 'none' : '';
+        }
       }
       if (force || inp.charge !== hudCache.rightPressed) {
         hudCache.rightPressed = inp.charge;
@@ -1609,15 +1687,66 @@
       }
     }
 
+    function isLeftEndRoundHeld() {
+      return Boolean(
+        inputState.key1Key ||
+        inputState.key1Mouse ||
+        inputState.mouseLeftPointers.size > 0 ||
+        inputState.leftPointers.size > 0
+      );
+    }
+
+    function updateRagdollEndRoundTrigger(rawDt) {
+      if (!run || !world || !world.rider || world.rider.seated || phase !== 'ragdoll') return;
+      if (run.endRoundCooldown > 0) {
+        run.endRoundCooldown = Math.max(0, run.endRoundCooldown - rawDt);
+      }
+
+      var touchOrMouseHeld = Boolean(inputState.leftPointers.size > 0 || inputState.mouseLeftPointers.size > 0 || inputState.key1Mouse);
+      var keyHeld = Boolean(inputState.key1Key);
+
+      // 跳车后前 0.9s 防误触锁定；若跳车时仍按住，必须先松开再重新按下（fresh press）
+      if (run.postEjectTime < END_ROUND_LOCK_SEC) {
+        run.endRoundArmed = false;
+        run.endRoundLeftDown = touchOrMouseHeld;
+        run.endRoundKeyDown = keyHeld;
+        return;
+      }
+
+      if (!touchOrMouseHeld && !keyHeld) {
+        run.endRoundArmed = true;
+        run.endRoundLeftDown = false;
+        run.endRoundKeyDown = false;
+        return;
+      }
+
+      if (run.endRoundArmed && run.endRoundCooldown <= 0) {
+        var freshLeft = touchOrMouseHeld && !run.endRoundLeftDown;
+        var freshKey = keyHeld && !run.endRoundKeyDown && run.postEjectTime >= END_ROUND_KEY_MIN_SEC;
+        if (freshLeft || freshKey) {
+          run.endRoundCooldown = 0.35;
+          settleRun();
+        }
+      }
+
+      run.endRoundLeftDown = touchOrMouseHeld;
+      run.endRoundKeyDown = keyHeld;
+    }
+
     function checkAutoSettle(realDt) {
       if (!run || !world || !world.rider || world.rider.seated || phase !== 'ragdoll') return;
 
       run.postEjectTime += realDt;
+      updateRagdollEndRoundTrigger(realDt);
+      if (run.settled || phase === 'result') return;
+
       var rider = world.rider;
       var bike = world.bike;
       var rCenter = getRiderCenter(rider);
       var riderSpeed = rCenter ? rCenter.speed : 0;
       var bikeSpeed = bike ? hypot(bike.vx, bike.vy) : 0;
+      var bikeOmega = bike ? Math.abs(bike.omega || 0) : 0;
+      var bikeStill = !bike || bike.exploded || (bikeSpeed < 48 && bikeOmega < 1.2);
 
       var anyHissing = false;
       if (world.movables) {
@@ -1637,7 +1766,7 @@
         return;
       }
 
-      var basicallyStill = riderSpeed < 26 && bikeSpeed < 48 && !anyHissing;
+      var basicallyStill = riderSpeed < 26 && bikeStill && !anyHissing;
       if (basicallyStill) {
         run.settleTimer += realDt;
         if (run.settleTimer >= SETTLE_WAIT_SEC) {
@@ -1820,17 +1949,17 @@
       }
       var rawDt = (ts - lastFrameMs) * 0.001;
       lastFrameMs = ts;
-      var realDt = clamp(rawDt, 0, MAX_FRAME_DT);
+      var unscaledRealDt = clamp(rawDt, 0, MAX_FRAME_DT);
 
-      // 慢动作计时按真实时间流逝，避免拖沓
+      // 慢动作与冷却严格按未缩放真实时间 rawDt 倒计时，防止卡死或拖沓
       if (slowMoTimer > 0) {
-        slowMoTimer = Math.max(0, slowMoTimer - realDt);
+        slowMoTimer = Math.max(0, slowMoTimer - unscaledRealDt);
       }
       if (slowMoCooldown > 0) {
-        slowMoCooldown = Math.max(0, slowMoCooldown - realDt);
+        slowMoCooldown = Math.max(0, slowMoCooldown - unscaledRealDt);
       }
       if (shakeIntensity > 0) {
-        shakeIntensity = Math.max(0, shakeIntensity - realDt * 34);
+        shakeIntensity = Math.max(0, shakeIntensity - unscaledRealDt * 34);
       }
 
       var timeScale = slowMoTimer > 0 ? SLOWMO_SCALE : 1.0;
@@ -1838,9 +1967,11 @@
       var frameEvents = [];
 
       if ((phase === 'ride' || phase === 'ragdoll') && world) {
-        var scaledDt = realDt * timeScale;
+        var scaledDt = unscaledRealDt * timeScale;
         accumulator += scaledDt;
-        var input = getActiveInput();
+        var seatedNow = Boolean(world.rider && world.rider.seated);
+        var rawInput = getActiveInput();
+        var input = seatedNow ? rawInput : { throttle: false, charge: rawInput.charge };
         var steps = 0;
 
         while (accumulator >= FIXED_DT && steps < MAX_SIM_STEPS) {
@@ -1868,11 +1999,11 @@
         }
 
         updateAudioRideLoops(input);
-        checkAutoSettle(realDt);
+        checkAutoSettle(unscaledRealDt);
       }
 
-      stepPopups(realDt);
-      renderFrame(simDt, realDt, frameEvents);
+      stepPopups(unscaledRealDt);
+      renderFrame(simDt, unscaledRealDt, frameEvents);
 
       // 在当前帧渲染完成后抓拍最高能瞬间，确保定格图包含真实撞击画面
       if (pendingPolaroid) {
@@ -2175,32 +2306,31 @@
         return;
       }
 
-      // 结算快捷键（跳车后按 Enter / E 快速结算，弹窗按 Enter 开局/重开）
-      if ((code === 'Enter' || code === 'KeyE' || key === 'e' || key === 'E') && !e.repeat) {
-        if (phase === 'ragdoll' && run && run.postEjectTime >= 1.2) {
+      // 结算快捷键（弹窗按 Enter 开局/重开）
+      if (code === 'Enter' && !e.repeat) {
+        if (phase === 'menu') {
           e.preventDefault();
-          settleRun();
+          startRun(currentMapId);
           return;
         }
-        if (code === 'Enter') {
-          if (phase === 'menu') {
-            e.preventDefault();
-            startRun(currentMapId);
-            return;
-          }
-          if (phase === 'result') {
-            e.preventDefault();
-            restartRun();
-            return;
-          }
+        if (phase === 'result') {
+          e.preventDefault();
+          restartRun();
+          return;
         }
       }
 
-      // 严格 2 键：键 1 (D / ArrowRight)
+      // 严格 2 键：键 1 (D / ArrowRight) —— 骑车油门；跳车后满 1.2s 且松开重按即结束本轮
       if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'D') {
         if (phase === 'ride' || phase === 'ragdoll') {
           e.preventDefault();
+          var wasKey1 = inputState.key1Key;
           inputState.key1Key = true;
+          if (phase === 'ragdoll' && run && !wasKey1 && run.endRoundArmed && run.postEjectTime >= END_ROUND_KEY_MIN_SEC && run.endRoundCooldown <= 0) {
+            run.endRoundCooldown = 0.35;
+            inputState.key1Key = false;
+            settleRun();
+          }
         }
         return;
       }
@@ -2291,6 +2421,15 @@
         e.stopPropagation();
         safeUnlockAudio();
         if (phase !== 'ride' && phase !== 'ragdoll') return;
+
+        // 跳车后左键改为「结束本轮」：前 0.9s 锁定，且需跳车后松开再按下才生效
+        if (btn === dom.btnTouchLeft && phase === 'ragdoll') {
+          if (run && run.endRoundArmed && run.postEjectTime >= END_ROUND_LOCK_SEC && run.endRoundCooldown <= 0) {
+            run.endRoundCooldown = 0.35;
+            settleRun();
+          }
+          return;
+        }
 
         pointerSet.add(e.pointerId);
         if (typeof btn.setPointerCapture === 'function') {
@@ -2514,6 +2653,7 @@
       dom.btnTipDismiss = document.getElementById('btnTipDismiss');
 
       dom.hud = document.getElementById('hud');
+      dom.hitFeed = document.getElementById('hitFeed');
       dom.hudMapBadge = document.getElementById('hudMapBadge');
       dom.hudScore = document.getElementById('hudScore');
       dom.hudComboWrap = document.getElementById('hudComboWrap');

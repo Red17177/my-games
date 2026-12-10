@@ -169,11 +169,84 @@ body {
   pointer-events: none;
 }
 
-.hud-left,
+.hud-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .hud-right {
   display: flex;
   align-items: flex-start;
   gap: 8px;
+}
+
+/* ---------- 左上角轻量战损播报栏 #hitFeed ---------- */
+.hit-feed {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: 248px;
+  overflow: hidden;
+}
+
+.hit-feed:empty {
+  display: none;
+}
+
+.hit-feed-item {
+  pointer-events: none;
+  max-width: 100%;
+  padding: 2px 8px 2px 7px;
+  background: rgba(17, 19, 23, 0.78);
+  color: var(--paper);
+  border-left: 3px solid var(--yellow);
+  font-family: var(--font-main);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  transform: translateX(0);
+  animation: tcHitFeedIn 0.14s ease-out;
+  transition: opacity 0.34s ease, transform 0.34s ease;
+}
+
+.hit-feed-item.is-crit {
+  border-left-color: var(--red-bright);
+  color: #ffd8d6;
+}
+
+.hit-feed-item.is-gold {
+  border-left-color: var(--yellow-bright);
+  color: var(--yellow-bright);
+}
+
+.hit-feed-item.is-orange {
+  border-left-color: #ff7a18;
+  color: #ffe3c8;
+}
+
+.hit-feed-item.is-fading {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+@keyframes tcHitFeedIn {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .hud-score-card {
@@ -1315,9 +1388,23 @@ body {
 /* ---------- 手机横屏专属紧凑布局（真实横屏 & 虚拟 90° 横屏共用） ---------- */
 @media (orientation: landscape) and (max-height: 540px) {
   .hud {
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+  }
+
+  .hud-left {
+    gap: 4px;
+  }
+
+  .hit-feed {
+    gap: 2px;
+    max-width: 214px;
+  }
+
+  .hit-feed-item {
+    padding: 1px 6px;
+    font-size: 10px;
   }
 
   .hud-score-card {
@@ -1640,9 +1727,23 @@ body {
 
 /* 虚拟 90° 横屏模式同步应用紧凑横屏布局（覆盖竖屏 viewport 下的媒体查询） */
 .app-shell.is-virtual-landscape .hud {
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 8px 14px 4px 14px;
+}
+
+.app-shell.is-virtual-landscape .hud-left {
+  gap: 4px;
+}
+
+.app-shell.is-virtual-landscape .hit-feed {
+  gap: 2px;
+  max-width: 214px;
+}
+
+.app-shell.is-virtual-landscape .hit-feed-item {
+  padding: 1px 6px;
+  font-size: 10px;
 }
 
 .app-shell.is-virtual-landscape .hud-score-card {
