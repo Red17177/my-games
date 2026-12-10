@@ -982,8 +982,18 @@
 
     if (t >= this.intro.duration) {
       this.phase = 'playing';
-      this.mudslide.x = Math.min(this.mudslide.x, this.player.x - 420);
-      this.mudslide.speed = (getConfig().MUDSLIDE && getConfig().MUDSLIDE.baseSpeed) || 292;
+      var mCfg = getConfig().MUDSLIDE || {};
+      var initGap = Math.abs(typeof mCfg.startOffsetPx === 'number' ? mCfg.startOffsetPx : -460);
+      this.mudslide.x = this.player.x - initGap;
+      if (this.terrain && typeof this.terrain.getGroundY === 'function') {
+        this.mudslide.y = this.terrain.getGroundY(this.mudslide.x);
+      }
+      this.mudslide.speed = mCfg.baseSpeed || 319.5;
+      this.mudslide.targetSpeed = this.mudslide.speed;
+      this.mudslide.gapPx = initGap;
+      this.mudslide.gapMeters = initGap / getPixelsPerMeter();
+      this.mudslide.warningLevel = 'safe';
+      this.mudslide.dangerRatio = 0;
       this.input.justPressed = false;
       this.input.tapCount = 0;
     }
@@ -1293,18 +1303,8 @@
           this.audio.playRockHit(false);
         }
       } else if (ev.type === 'obstacleTumble') {
-        this._addShake(ev.shake || 12);
-        this._showToast('💥 撞上障碍绊倒啦！泥石流扑近了，狂点爬起！');
-        if (mud && typeof mud.x === 'number' && p) {
-          var targetGap = ev.targetGapPx || 195;
-          if (p.x - mud.x > targetGap) {
-            mud.x = p.x - targetGap;
-          }
-          mud.gapPx = Math.max(0, p.x - mud.x);
-          mud.gapMeters = mud.gapPx / getPixelsPerMeter();
-          mud.warningLevel = 'danger';
-          mud.dangerRatio = clamp(1 - mud.gapPx / 290, 0.72, 0.96);
-        }
+        this._addShake(ev.shake || 10);
+        this._showToast('💥 绊倒啦！快连点爬起来！');
         if (this.audio && typeof this.audio.playRockHit === 'function') {
           this.audio.playRockHit(false);
         }

@@ -721,9 +721,11 @@
       for (var pei = 0; pei < prevEnemies.length; pei++) {
         if (!prevEnemies[pei]) continue;
         prevEnemies[pei]._engaged = false;
+        prevEnemies[pei]._naishuDamageAccum = 0;
         prevEnemies[pei]._naishuRageTimer = 0;
-        prevEnemies[pei]._naishuRageCooldown = 0;
-        prevEnemies[pei]._naishuRage = { active: false, level: 0, dr: 0, speedMult: 1, cdMult: 1 };
+        prevEnemies[pei]._naishuRageDuration = 0;
+        prevEnemies[pei]._naishuRageCd = 0;
+        prevEnemies[pei]._naishuRage = { active: false, level: 0, triggerLevel: 0, dr: 0, speedMult: 1, nextHitMult: 1, cdMult: 1, dRatio: 0 };
         prevEnemies[pei]._nailongBeamLength = 0;
       }
       global.NaiwaEnemies.reset({

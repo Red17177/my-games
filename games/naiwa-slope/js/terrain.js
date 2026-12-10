@@ -11,18 +11,20 @@
   var PLATFORM_END_X = 430;         // 平台右边界（之后平滑过渡进森林下坡）
   var TRANSITION_SPAN = 380;        // 平台过渡到全下坡的距离（px）
 
-  // 压平后的主坡度区间：14° ~ 22°（告别 35°+ 眩晕陡坡）
+  // 舒适主坡度区间：14° ~ 20°
   var MIN_DOWNHILL_DEG = 14.0;
-  var MAX_DOWNHILL_DEG = 22.0;
+  var MAX_DOWNHILL_DEG = 20.0;
   var MIN_DOWNHILL_SLOPE = Math.tan(MIN_DOWNHILL_DEG * DEG_TO_RAD); // ~0.2493
-  var MAX_DOWNHILL_SLOPE = Math.tan(MAX_DOWNHILL_DEG * DEG_TO_RAD); // ~0.4040
+  var MAX_DOWNHILL_SLOPE = Math.tan(MAX_DOWNHILL_DEG * DEG_TO_RAD); // ~0.3640
 
-  // 周期性「悬崖峭壁断崖（cliff gap）」参数
-  var CLIFF_FIRST_X = 2280;         // 首座悬崖断崖起始基准 X（保证开局平稳滑行，挂机 6~9s 坠崖被追上）
-  var CLIFF_CELL_STRIDE = 1150;     // 断崖槽平均步距（配合 ±125px 扰动，相邻断崖严格落在 900~1400px）
-  var CLIFF_JITTER_X = 125;         // 槽位中心扰动幅度 -> 相邻断崖间隔严格 900 ~ 1400px
-  var CLIFF_MIN_WIDTH = 150;        // 断崖最小宽度 (px)
-  var CLIFF_MAX_WIDTH = 240;        // 断崖最大宽度 (px)
+  // 周期性「悬崖峭壁断崖（cliff gap）」参数：350m 之后才开始生成（前期零断崖）
+  // 350m = 280 + 350 * 18 = 6580px；加上 125px 扰动缓冲 -> 首座断崖基准 6760px（实测首崖 >= 353m）
+  var CLIFF_FIRST_M = 350;
+  var CLIFF_FIRST_X = 6760;         // 首座悬崖断崖起始基准 X（严格在 350m 之后）
+  var CLIFF_CELL_STRIDE = 1350;     // 断崖槽平均步距（配合 ±125px 扰动，相邻断崖严格落在 1100~1600px）
+  var CLIFF_JITTER_X = 125;         // 槽位中心扰动幅度 -> 相邻断崖间隔严格 1100 ~ 1600px
+  var CLIFF_MIN_WIDTH = 130;        // 断崖最小宽度 (px)
+  var CLIFF_MAX_WIDTH = 200;        // 断崖最大宽度 (px)
   var CLIFF_LIP_LEN = 64;           // 左侧悬崖起跳唇口长度 (px)
   var CLIFF_WALL_SPAN = 12;         // 悬崖峭壁陡降/陡升水平过渡宽 (px)
   var CLIFF_ABYSS_DEPTH = 430;      // 深谷断崖下切深度 (px)
@@ -285,23 +287,23 @@
     };
   }
 
-  // ==================== 连续平缓主坡道（14° ~ 22°） ====================
+  // ==================== 连续平缓主坡道（14° ~ 20°） ====================
 
   /**
    * 解析积分得到平滑单调递增的基础下坡高度增量（相对于 PLATFORM_Y）：
    * 基础斜率 m(s) = s0 + (sMax - s0) * (1 - exp(-s / L))
-   * 从 ~15.8°（tan=0.283）随距离渐进至 ~19.5°（tan=0.354），叠加柔和波浪后稳定落在 14°~22°。
+   * 从 ~15.4°（tan=0.275）随距离渐进至 ~18.5°（tan=0.335），叠加柔和波浪后稳定落在 14°~20°。
    */
   function baseDescentIntegral(s) {
     if (s <= 0) return 0;
-    var s0 = 0.283;       // 起步平均坡度 ~15.8°
-    var sMax = 0.354;     // 深林平均坡度 ~19.5°
+    var s0 = 0.275;       // 起步平均坡度 ~15.4°
+    var sMax = 0.335;     // 深林平均坡度 ~18.5°
     var scaleL = 45000;   // 约 2500m 特征渐进距离
     return sMax * s - (sMax - s0) * scaleL * (1 - Math.exp(-s / scaleL));
   }
 
   /**
-   * 连续无断崖时的基准山坡高度（保证导数严格处于 14°~22° 柔和节奏区间）
+   * 连续无断崖时的基准山坡高度（保证导数严格处于 14°~20° 柔和节奏区间）
    */
   function getContinuousBaseY(worldX) {
     var x = Number(worldX);
@@ -329,9 +331,9 @@
     // 基准下坡趋势
     var baseY = baseDescentIntegral(s);
 
-    // 柔和长波起伏（严格控制导数幅度 <= ±0.032，使总斜率稳居 14°~22°）
-    var ampPrimary = lerp(8.5, 11.5, difficulty);
-    var ampSecondary = lerp(2.5, 4.0, difficulty);
+    // 柔和长波起伏（严格控制导数幅度 <= ±0.028，使总斜率稳居 14°~20°）
+    var ampPrimary = lerp(7.5, 10.0, difficulty);
+    var ampSecondary = lerp(2.2, 3.4, difficulty);
     var wave1 = Math.sin(s * 0.0026 + state.phaseA) * ampPrimary;
     var wave2 = Math.sin(s * 0.0058 + state.phaseB) * ampSecondary;
 
@@ -342,19 +344,21 @@
 
   /**
    * 计算第 k 个断崖槽的确定性几何参数（k >= 0）
-   * - 相邻断崖间距严格落在 920 ~ 1380px（满足 900 ~ 1400px 要求）
-   * - 断崖宽度严格落在 150 ~ 240px
+   * - 350m 之后才开始生成（前期零断崖）
+   * - 相邻断崖间距严格落在 1100 ~ 1600px
+   * - 断崖宽度严格落在 130 ~ 200px
    * - 左侧有陡峭悬崖起跳唇口（lipRise），右侧为略低着陆坡面（landingDrop）
    */
   function buildCliffSpec(k) {
+    var firstX = metersToWorldX(CLIFF_FIRST_M) + CLIFF_JITTER_X;
     var jitter = (hashCell(k, 101) - 0.5) * 2 * CLIFF_JITTER_X;
-    var startX = CLIFF_FIRST_X + k * CLIFF_CELL_STRIDE + jitter;
+    var startX = firstX + k * CLIFF_CELL_STRIDE + jitter;
     var width = CLIFF_MIN_WIDTH + hashCell(k, 202) * (CLIFF_MAX_WIDTH - CLIFF_MIN_WIDTH);
     var endX = startX + width;
 
-    // 左侧起跳唇口抬升量（12~20px）与右侧着陆落差（28~46px）
+    // 左侧起跳唇口抬升量（12~20px）与右侧着陆落差（24~40px）
     var lipRise = 12 + hashCell(k, 303) * 8;
-    var landingDrop = 28 + hashCell(k, 404) * 18;
+    var landingDrop = 24 + hashCell(k, 404) * 16;
 
     var baseTakeoffY = getContinuousBaseY(startX);
     var baseLandingY = getContinuousBaseY(endX);
@@ -381,10 +385,11 @@
    * O(1) 查找覆盖或邻近 worldX 的断崖规格（若不在影响区间则返回 null）
    */
   function findRelevantCliff(worldX) {
-    if (!isFinite(worldX) || worldX < CLIFF_FIRST_X - CLIFF_JITTER_X - CLIFF_LIP_LEN - 40) {
+    var firstX = metersToWorldX(CLIFF_FIRST_M) + CLIFF_JITTER_X;
+    if (!isFinite(worldX) || worldX < firstX - CLIFF_JITTER_X - CLIFF_LIP_LEN - 40) {
       return null;
     }
-    var approxK = Math.floor((worldX - CLIFF_FIRST_X) / CLIFF_CELL_STRIDE);
+    var approxK = Math.floor((worldX - firstX) / CLIFF_CELL_STRIDE);
     var minK = Math.max(0, approxK - 1);
     var maxK = Math.max(0, approxK + 1);
 
@@ -596,8 +601,8 @@
     var alt = Math.max(0, Number(altitude) || 0);
 
     var cfg = getConfig();
-    var baseSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.baseSpeed) || 330;
-    var maxBoostSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.maxBoostSpeed) || 650;
+    var baseSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.baseSpeed) || 355;
+    var maxBoostSpeed = (cfg && cfg.PHYSICS && cfg.PHYSICS.maxBoostSpeed) || 660;
 
     // 速度拉远因子（适度拉远，保持视觉清晰）
     var speedNorm = clamp((spd - baseSpeed * 0.95) / Math.max(1, maxBoostSpeed - baseSpeed * 0.95), 0, 1);

@@ -716,17 +716,26 @@
       hornShieldTimer: 0,
       hornShieldCooldown: 4.0,
       sheepAbsorbFlashTimer: 0,
+      _sheepSkillActiveTimer: 0,
+      _sheepMinCdFloor: 0,
       shieldAngle: 0,
       venomAlt: false,
       _engaged: false,
+      _naishuDamageAccum: 0,
+      _naishuRageCd: 0,
       _naishuRage: {
         active: false,
         level: 0,
         dr: 0,
         speedMult: 1,
         nextHitMult: 1,
+        cdFactor: 1,
+        orbitRadius: getNaishuRefRadius(),
         timer: 0,
+        duration: 1.4,
         cooldown: 0,
+        maxCooldown: 3.2,
+        strikeUsed: false,
         engaged: false
       },
       _nailongBeamLength: bossCfg.id === 'dragon' ? Math.round((bossCfg.breath && bossCfg.breath.length) || 1012) : 0,
@@ -2422,25 +2431,19 @@
     }
   }
 
-  function getOrbitBladeRadiusFallback(player) {
-    if (global.NaiwaSkills && typeof global.NaiwaSkills.getOrbitBladeRadius === "function") {
-      var r = global.NaiwaSkills.getOrbitBladeRadius();
-      if (typeof r === "number" && isFinite(r) && r > 0) return r;
-    }
-    var areaM = (player && typeof player.areaMult === "number" && isFinite(player.areaMult) && player.areaMult > 0) ? player.areaMult : 1;
+  // 奶鼠距离标尺静态常量：写死为护体小汤圆 (orbit_blade) Lv.1 基础环绕半径（不随技能等级或范围被动变化）
+  var NAISHU_REF_RADIUS = 84;
+
+  function getNaishuRefRadius() {
     var cfgObj = getCfg();
-    var skillsList = (cfgObj && cfgObj.ACTIVE_SKILLS) || [];
-    for (var i = 0; i < skillsList.length; i++) {
-      if (skillsList[i] && skillsList[i].id === "orbit_blade" && skillsList[i].levels && skillsList[i].levels[0]) {
-        var baseR = skillsList[i].levels[0].radius;
-        if (typeof baseR === "number" && isFinite(baseR) && baseR > 0) return baseR * areaM;
-      }
+    if (cfgObj && typeof cfgObj.NAISHU_REF_RADIUS === "number" && isFinite(cfgObj.NAISHU_REF_RADIUS) && cfgObj.NAISHU_REF_RADIUS > 0) {
+      return cfgObj.NAISHU_REF_RADIUS;
     }
-    return 84 * areaM;
+    return NAISHU_REF_RADIUS;
   }
 
   function computeNaishuCdFactor(dist, radiusR) {
-    var r = (typeof radiusR === "number" && isFinite(radiusR) && radiusR > 1) ? radiusR : 84;
+    var r = (typeof radiusR === "number" && isFinite(radiusR) && radiusR > 1) ? radiusR : getNaishuRefRadius();
     var d = (typeof dist === "number" && isFinite(dist) && dist >= 0) ? dist : 0;
     var ratio = d / r;
     if (ratio <= 1) return 1.0;
@@ -2448,8 +2451,45 @@
     return 1.0 - 0.75 * farT;
   }
 
+  function computeNaishuRageDuration(dRatio) {
+    var ratio = (typeof dRatio === "number" && isFinite(dRatio) && dRatio >= 0) ? dRatio : 0;
+    var dur;
+    if (ratio <= 1.0) {
+      dur = 1.4;
+    } else if (ratio <= 2.0) {
+      dur = 1.4 + (2.2 - 1.4) * (ratio - 1.0);
+    } else if (ratio < 3.5) {
+      dur = 2.2 + (3.2 - 2.2) * ((ratio - 2.0) / 1.5);
+    } else {
+      dur = 3.2;
+    }
+    return clamp(dur, 1.4, 3.2);
+  }
+
+  function computeNaishuPostRageCd(dRatio) {
+    var ratio = (typeof dRatio === "number" && isFinite(dRatio) && dRatio >= 0) ? dRatio : 0;
+    var cd;
+    if (ratio <= 1.0) {
+      cd = 3.2;
+    } else if (ratio <= 2.0) {
+      cd = 3.2 + (2.0 - 3.2) * (ratio - 1.0);
+    } else if (ratio < 3.5) {
+      cd = 2.0 + (1.0 - 2.0) * ((ratio - 2.0) / 1.5);
+    } else {
+      cd = 1.0;
+    }
+    return Math.max(0.5, cd);
+  }
+
   function ensureNaishuRageState(boss) {
     if (!boss) return null;
+    var refR = getNaishuRefRadius();
+    if (typeof boss._naishuDamageAccum !== "number" || !isFinite(boss._naishuDamageAccum) || boss._naishuDamageAccum < 0) {
+      boss._naishuDamageAccum = 0;
+    }
+    if (typeof boss._naishuRageCd !== "number" || !isFinite(boss._naishuRageCd) || boss._naishuRageCd < 0) {
+      boss._naishuRageCd = 0;
+    }
     if (!boss._naishuRage || typeof boss._naishuRage !== "object") {
       boss._naishuRage = {
         active: false,
@@ -2458,21 +2498,29 @@
         speedMult: 1,
         nextHitMult: 1,
         cdFactor: 1,
-        orbitRadius: 84,
+        orbitRadius: refR,
         timer: 0,
-        cooldown: 0,
+        duration: 1.4,
+        cooldown: boss._naishuRageCd,
+        maxCooldown: 3.2,
+        strikeUsed: false,
         engaged: !!boss._engaged
       };
     }
     if (boss._naishuRage.cdFactor == null) boss._naishuRage.cdFactor = 1;
-    if (boss._naishuRage.orbitRadius == null) boss._naishuRage.orbitRadius = 84;
+    boss._naishuRage.orbitRadius = refR;
+    boss._naishuRage.cooldown = boss._naishuRageCd;
     boss._naishuRage.engaged = !!boss._engaged;
     return boss._naishuRage;
   }
 
   function resetSingleNaishuRage(boss, cdSec) {
     if (!boss) return;
+    var refR = getNaishuRefRadius();
+    var initCd = (typeof cdSec === "number" && isFinite(cdSec) && cdSec > 0) ? cdSec : 0;
     boss._engaged = false;
+    boss._naishuDamageAccum = 0;
+    boss._naishuRageCd = initCd;
     boss.panicTimer = 0;
     boss.panicReadyAt = 0;
     boss._naishuRage = {
@@ -2482,9 +2530,12 @@
       speedMult: 1,
       nextHitMult: 1,
       cdFactor: 1,
-      orbitRadius: getOrbitBladeRadiusFallback(null),
+      orbitRadius: refR,
       timer: 0,
-      cooldown: typeof cdSec === "number" && isFinite(cdSec) && cdSec > 0 ? cdSec : 0,
+      duration: 1.4,
+      cooldown: initCd,
+      maxCooldown: Math.max(initCd, 3.2),
+      strikeUsed: false,
       engaged: false
     };
   }
@@ -2496,18 +2547,18 @@
     }
   }
 
-  function computeNaishuRageStats(dist, radiusR) {
-    var r = (typeof radiusR === "number" && isFinite(radiusR) && radiusR > 1) ? radiusR : 84;
+  function computeNaishuRageStats(dist) {
+    var r = getNaishuRefRadius();
     var d = (typeof dist === "number" && isFinite(dist) && dist >= 0) ? dist : 0;
-    var ratio = d / r;
+    var dRatio = d / r;
     var dr;
-    if (ratio <= 1) {
+    if (dRatio <= 1) {
       dr = 0.10;
-    } else if (ratio <= 2) {
-      var u12 = (ratio - 1);
+    } else if (dRatio <= 2) {
+      var u12 = (dRatio - 1);
       dr = 0.10 + 0.70 * u12;
     } else {
-      var extra = ratio - 2;
+      var extra = dRatio - 2;
       var tFar = 1 - Math.exp(-extra * 0.85);
       dr = Math.min(0.95, 0.80 + 0.15 * tFar);
     }
@@ -2516,12 +2567,17 @@
     var speedMult = 1 + 2.6 * Math.pow(level, 1.25);
     var nextHitMult = 1 + 2.5 * Math.pow(level, 1.25);
     var cdFactor = computeNaishuCdFactor(d, r);
+    var duration = computeNaishuRageDuration(dRatio);
+    var postRageCd = computeNaishuPostRageCd(dRatio);
     return {
+      dRatio: dRatio,
       level: level,
       speedMult: speedMult,
       dr: dr,
       nextHitMult: nextHitMult,
       cdFactor: cdFactor,
+      duration: duration,
+      postRageCd: postRageCd,
       orbitRadius: r
     };
   }
@@ -2531,139 +2587,135 @@
     var rage = boss._naishuRage;
     if (!rage || !rage.active) return 0;
     var player = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
-    var r = getOrbitBladeRadiusFallback(player);
-    var d = (player && !player.dead) ? Math.hypot(player.x - boss.x, player.y - boss.y) : ((typeof rage.orbitRadius === "number" && rage.orbitRadius > 0) ? rage.orbitRadius : r);
-    var stats = computeNaishuRageStats(d, r);
+    var r = getNaishuRefRadius();
+    var d = (player && !player.dead) ? Math.hypot(player.x - boss.x, player.y - boss.y) : r;
+    var stats = computeNaishuRageStats(d);
     rage.dr = stats.dr;
     rage.cdFactor = stats.cdFactor;
     rage.orbitRadius = r;
     return stats.dr;
   }
 
-  function activateOrUpgradeNaishuRage(boss, dist, player) {
-    if (!boss || boss.dead || boss.typeId !== "rat") return false;
+  function startNaishuRage(boss, dist) {
+    if (!boss || boss.dead || boss.hp <= 0 || boss.typeId !== "rat") return false;
     var rage = ensureNaishuRageState(boss);
-    if (!boss._engaged) return false;
-    var r = getOrbitBladeRadiusFallback(player);
-    var stats = computeNaishuRageStats(dist, r);
+    if (rage.active || (boss._naishuRageCd || 0) > 0) return false;
+    var stats = computeNaishuRageStats(dist);
     var W = global.NaiwaWorld;
 
-    if (!rage.active && (rage.cooldown || 0) > 0) return false;
-
-    if (rage.active) {
-      rage.level = stats.level;
-      rage.dr = stats.dr;
-      rage.speedMult = stats.speedMult;
-      rage.nextHitMult = stats.nextHitMult;
-      rage.cdFactor = stats.cdFactor;
-      rage.orbitRadius = r;
-      clearEnemySlows(boss);
-      return true;
-    }
-
+    boss._naishuDamageAccum = 0;
+    boss._naishuRageCd = 0;
     rage.active = true;
     rage.level = stats.level;
     rage.dr = stats.dr;
     rage.speedMult = stats.speedMult;
     rage.nextHitMult = stats.nextHitMult;
     rage.cdFactor = stats.cdFactor;
-    rage.orbitRadius = r;
+    rage.orbitRadius = stats.orbitRadius;
     rage.timer = 0;
-    boss.panicTimer = 1.8;
+    rage.duration = stats.duration;
+    rage.cooldown = 0;
+    rage.strikeUsed = false;
+    boss.panicTimer = Math.min(1.8, stats.duration);
     clearEnemySlows(boss);
 
-    if (W && stats.dr >= 0.45) {
+    if (W) {
       W.spawnRing(boss.x, boss.y, (boss.radius || 29) * 2.2, "#FB7185", 4, 0.32);
       W.spawnFloatingText(boss.x, boss.y - (boss.radius || 29) - 14, "⚡ 奶鼠狂暴！", "#FB7185", true);
     }
     return true;
   }
 
-  function consumeNaishuRage(boss) {
+  function syncActiveNaishuRage(boss, dist) {
+    if (!boss || boss.dead || boss.typeId !== "rat") return;
+    var rage = ensureNaishuRageState(boss);
+    if (!rage.active) return;
+    var stats = computeNaishuRageStats(dist);
+    rage.level = stats.level;
+    rage.dr = stats.dr;
+    rage.speedMult = stats.speedMult;
+    rage.nextHitMult = stats.nextHitMult;
+    rage.cdFactor = stats.cdFactor;
+    rage.orbitRadius = stats.orbitRadius;
+    clearEnemySlows(boss);
+  }
+
+  function endNaishuRage(boss, dist) {
     if (!boss || boss.typeId !== "rat") return;
     var rage = ensureNaishuRageState(boss);
+    var r = getNaishuRefRadius();
+    var d = (typeof dist === "number" && isFinite(dist) && dist >= 0) ? dist : r;
+    var postRageCd = computeNaishuPostRageCd(d / r);
     rage.active = false;
     rage.level = 0;
     rage.dr = 0;
     rage.speedMult = 1;
     rage.nextHitMult = 1;
     rage.cdFactor = 1;
+    rage.orbitRadius = r;
     rage.timer = 0;
-    rage.cooldown = 1.2;
+    rage.strikeUsed = false;
+    boss._naishuDamageAccum = 0;
+    boss._naishuRageCd = postRageCd;
+    rage.cooldown = postRageCd;
+    rage.maxCooldown = postRageCd;
     boss.panicTimer = 0;
     boss.panicReadyAt = 0;
-  }
-
-  function refreshNaishuRageAfterAction(boss, player) {
-    if (!boss || boss.dead || boss.typeId !== "rat") return;
-    var rage = ensureNaishuRageState(boss);
-    var p = player || (global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null);
-    var d = (p && !p.dead) ? Math.hypot(p.x - boss.x, p.y - boss.y) : 0;
-    var r = getOrbitBladeRadiusFallback(p);
-    var stats = computeNaishuRageStats(d, r);
-    rage.cdFactor = stats.cdFactor;
-    rage.orbitRadius = r;
-    rage.cooldown = 0;
-    rage.timer = 0;
-    if (rage.active) {
-      rage.level = stats.level;
-      rage.dr = stats.dr;
-      rage.speedMult = stats.speedMult;
-      rage.nextHitMult = stats.nextHitMult;
-    } else if (boss._engaged) {
-      rage.active = true;
-      rage.level = stats.level;
-      rage.dr = stats.dr;
-      rage.speedMult = stats.speedMult;
-      rage.nextHitMult = stats.nextHitMult;
-      boss.panicTimer = 1.6;
-    }
   }
 
   function executeNaishuEmpoweredStrike(boss, player, dist) {
     if (!boss || boss.dead || boss.typeId !== "rat") return false;
     var rage = ensureNaishuRageState(boss);
-    if (!rage.active) return false;
+    if (!rage.active || rage.strikeUsed) return false;
 
     var d = typeof dist === "number" ? dist : (player ? Math.hypot(player.x - boss.x, player.y - boss.y) : Infinity);
-    var r = getOrbitBladeRadiusFallback(player);
-    var liveStats = computeNaishuRageStats(d, r);
+    var liveStats = computeNaishuRageStats(d);
     var curNextHitMult = liveStats.nextHitMult || rage.nextHitMult || 1;
     var baseAtk = (boss.damage || 40)
       * ((boss.frenzyTimer || 0) > 0 ? 1.20 : 1.0)
       * ((boss.naichaBuffTimer || 0) > 0 ? 1.22 : 1.0);
     var strikeDmg = Math.max(1, Math.round(baseAtk * curNextHitMult));
 
-    var W = global.NaiwaWorld;
-    if (W) {
-      var fxX = player ? (boss.x + player.x) * 0.5 : boss.x;
-      var fxY = player ? (boss.y + player.y) * 0.5 : boss.y;
-      W.spawnRing(fxX, fxY, 68, "#FB7185", 5, 0.30);
-      W.spawnBurst(fxX, fxY, 9, "#FDA4AF", 170, "dot");
-    }
-
+    var hitApplied = false;
     if (player && !player.dead && d <= 135 && global.NaiwaSkills && global.NaiwaSkills.damagePlayer) {
-      global.NaiwaSkills.damagePlayer(strikeDmg, boss.x, boss.y, enemies, null);
+      hitApplied = !!global.NaiwaSkills.damagePlayer(strikeDmg, boss.x, boss.y, enemies, null);
     }
 
-    if (typeof boss.attackTimer === "number") {
-      boss.attackTimer = Math.min(boss.attackTimer, ((boss.cfg && boss.cfg.attackCooldown) || 3.1) * liveStats.cdFactor);
+    if (hitApplied) {
+      rage.strikeUsed = true;
+      var W = global.NaiwaWorld;
+      if (W) {
+        var fxX = player ? (boss.x + player.x) * 0.5 : boss.x;
+        var fxY = player ? (boss.y + player.y) * 0.5 : boss.y;
+        W.spawnRing(fxX, fxY, 68, "#FB7185", 5, 0.30);
+        W.spawnBurst(fxX, fxY, 9, "#FDA4AF", 170, "dot");
+      }
     }
-    refreshNaishuRageAfterAction(boss, player);
-    return true;
+    return hitApplied;
   }
 
   function onNaishuDamaged(boss, damage, dmgOpts) {
-    if (!boss || boss.dead || boss.typeId !== "rat") return;
+    if (!boss || boss.dead || boss.hp <= 0 || boss.typeId !== "rat") return;
     boss._engaged = true;
     var rage = ensureNaishuRageState(boss);
     rage.engaged = true;
 
+    // 仅在非狂暴且冷却归 0 时累计扣血；狂暴期间与冷却期间的伤害绝不计入下次累计
+    if (rage.active || (boss._naishuRageCd || 0) > 0) return;
+    if (typeof damage !== "number" || !isFinite(damage) || damage <= 0) return;
+
+    boss._naishuDamageAccum = (boss._naishuDamageAccum || 0) + damage;
+    var threshRatio = (boss.cfg && typeof boss.cfg.rageDamageThresholdRatio === "number" && isFinite(boss.cfg.rageDamageThresholdRatio) && boss.cfg.rageDamageThresholdRatio > 0)
+      ? boss.cfg.rageDamageThresholdRatio
+      : 0.16;
+    var threshold = Math.max(1, (boss.maxHp || 1) * threshRatio);
+    if (boss._naishuDamageAccum < threshold) return;
+
+    boss._naishuDamageAccum = 0;
     var player = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
     if (!player || player.dead) return;
-
     var dist = Math.hypot(player.x - boss.x, player.y - boss.y);
-    activateOrUpgradeNaishuRage(boss, dist, player);
+    startNaishuRage(boss, dist);
   }
 
   function triggerFinalBossPhase2(boss, forced) {
@@ -3853,26 +3905,27 @@
     var naishuCdSpeedMult = 1.0;
     if (boss.typeId === "rat") {
       var nRage = ensureNaishuRageState(boss);
-      var nRadiusR = getOrbitBladeRadiusFallback(player);
-      var nLiveStats = computeNaishuRageStats(dist, nRadiusR);
+      var nRadiusR = getNaishuRefRadius();
+      var nLiveStats = computeNaishuRageStats(dist);
       nRage.cdFactor = nLiveStats.cdFactor;
       nRage.orbitRadius = nRadiusR;
-      if ((nRage.cooldown || 0) > 0) {
-        nRage.cooldown = Math.max(0, nRage.cooldown - dt);
-      }
-      if (!boss._engaged && dist <= 650) {
-        boss._engaged = true;
-        nRage.engaged = true;
-        activateOrUpgradeNaishuRage(boss, dist, player);
-      }
       if (nRage.active) {
         nRage.timer = (nRage.timer || 0) + dt;
-        activateOrUpgradeNaishuRage(boss, dist, player);
-        if (nRage.active && dist <= 135) {
-          executeNaishuEmpoweredStrike(boss, player, dist);
-        } else if (nRage.active && nRage.timer >= 2.4) {
-          consumeNaishuRage(boss);
+        var activeDur = (typeof nRage.duration === "number" && isFinite(nRage.duration) && nRage.duration > 0)
+          ? clamp(nRage.duration, 1.4, 3.2)
+          : nLiveStats.duration;
+        nRage.duration = activeDur;
+        if (nRage.timer >= activeDur) {
+          endNaishuRage(boss, dist);
+        } else {
+          syncActiveNaishuRage(boss, dist);
+          boss.panicTimer = Math.max(0.05, Math.min(1.8, activeDur - nRage.timer));
         }
+      } else {
+        if ((boss._naishuRageCd || 0) > 0) {
+          boss._naishuRageCd = Math.max(0, boss._naishuRageCd - dt);
+        }
+        nRage.cooldown = boss._naishuRageCd || 0;
       }
       naishuRageMult = (nRage.active && nRage.speedMult > 1) ? nRage.speedMult : 1.0;
       naishuCdSpeedMult = nLiveStats.cdFactor > 0 ? (1 / nLiveStats.cdFactor) : 1.0;
@@ -4045,11 +4098,14 @@
         var sDiff = Math.atan2(Math.sin(sAim - boss.shieldAngle), Math.cos(sAim - boss.shieldAngle));
         var sTurn = cfg.shieldTurnRate != null ? cfg.shieldTurnRate : 0.21;
         boss.shieldAngle += clamp(sDiff, -sTurn * dt, sTurn * dt);
+        if (boss.hornShieldTimer <= 0) {
+          boss.hornShieldCooldown = Math.max(1.0, cfg.hornShieldCooldown != null ? cfg.hornShieldCooldown : 6.0);
+        }
       } else {
         boss.hornShieldCooldown -= dt;
         if (boss.hornShieldCooldown <= 0) {
           boss.hornShieldTimer = 2.5;
-          boss.hornShieldCooldown = 6.0;
+          boss.hornShieldCooldown = Math.max(1.0, cfg.hornShieldCooldown != null ? cfg.hornShieldCooldown : 6.0);
           boss.shieldAngle = Math.atan2(dy, dx);
           if (W) W.spawnFloatingText(boss.x, boss.y - boss.radius - 12, '🛡️正面角盾！', '#E2E8F0', false);
         }
@@ -4122,9 +4178,21 @@
     boss.y += (boss.vy + boss.kbVy) * dt;
     if (W) W.resolveObstacleCollision(boss, boss.radius * 0.85);
 
-    // 触发各自专属技能
-    boss.attackTimer -= dt * frenzyFreq * (boss.typeId === "rat" ? naishuCdSpeedMult : 1.0);
-    if (boss.attackTimer <= 0 && dist < 760) {
+    // 触发各自专属技能（奶羊严格在技能完全结束后开始后摇冷却，并强制 >= 1.0s 真空期硬下限）
+    if (boss.typeId === 'sheep') {
+      if ((boss._sheepSkillActiveTimer || 0) > 0) {
+        boss._sheepSkillActiveTimer = Math.max(0, boss._sheepSkillActiveTimer - dt);
+      } else {
+        if ((boss._sheepMinCdFloor || 0) > 0) {
+          boss._sheepMinCdFloor = Math.max(0, boss._sheepMinCdFloor - dt);
+        }
+        boss.attackTimer -= dt * frenzyFreq;
+      }
+    } else {
+      boss.attackTimer -= dt * frenzyFreq * (boss.typeId === "rat" ? naishuCdSpeedMult : 1.0);
+    }
+    var sheepSkillReady = boss.typeId !== 'sheep' || ((boss._sheepSkillActiveTimer || 0) <= 0 && (boss._sheepMinCdFloor || 0) <= 0);
+    if (boss.attackTimer <= 0 && sheepSkillReady && dist < 760) {
       var atk = cfg.attackType;
       var aimAngle = Math.atan2(dy, dx);
 
@@ -4201,8 +4269,16 @@
         }
         boss.attackTimer = cfg.attackCooldown || 3.1;
       } else if (atk === 'shock_ring') {
-        spawnSonicWave(boss.x, boss.y, 230, (cfg.ringRadius || 155) * 1.45, boss.damage * 0.9, false, 8);
-        boss.attackTimer = cfg.attackCooldown || 3.8;
+        var sheepWaveSpeed = 230;
+        var sheepWaveMaxR = (cfg.ringRadius || 155) * 1.45;
+        spawnSonicWave(boss.x, boss.y, sheepWaveSpeed, sheepWaveMaxR, boss.damage * 0.9, false, 8);
+        var sheepPostCd = Math.max(1.0, cfg.postSkillCooldown != null ? cfg.postSkillCooldown : (cfg.attackCooldown || 2.0));
+        var sheepMinCd = Math.max(1.0, cfg.minSkillCooldown != null ? cfg.minSkillCooldown : 1.0);
+        if (boss.typeId === 'sheep') {
+          boss._sheepSkillActiveTimer = Math.max(0.25, (sheepWaveMaxR - 26) / sheepWaveSpeed);
+          boss._sheepMinCdFloor = sheepMinCd;
+        }
+        boss.attackTimer = sheepPostCd;
       } else if (atk === 'summon_dash') {
         // 奶鼠极速侧冲并从两侧钳形召唤鼠群
         var waveCfg = getCurrentWave(elapsedSec);
@@ -4220,9 +4296,8 @@
         boss.actionDirY = dirY;
         boss.state = 'action';
         boss.stateTimer = 0.48;
-        var ratCdFactor = computeNaishuCdFactor(dist, getOrbitBladeRadiusFallback(player));
+        var ratCdFactor = computeNaishuCdFactor(dist, getNaishuRefRadius());
         boss.attackTimer = (cfg.attackCooldown || 3.1) * ratCdFactor;
-        refreshNaishuRageAfterAction(boss, player);
       } else if (atk === 'dragon_breath') {
         // 奶龙：4 向龙息弹 + 扇形预警扫射龙息弧线
         var dc = capNonFinalProjectiles(cfg.projectileCount || 4, 'zodiac');
@@ -8623,7 +8698,7 @@
         var tdx = player.x - en.x;
         var tdy = player.y - en.y;
         if (tdx * tdx + tdy * tdy <= touchR * touchR) {
-          if (en.typeId === 'rat' && en._naishuRage && en._naishuRage.active) {
+          if (en.typeId === 'rat' && en._naishuRage && en._naishuRage.active && !en._naishuRage.strikeUsed) {
             executeNaishuEmpoweredStrike(en, player, Math.hypot(tdx, tdy));
           } else if (global.NaiwaSkills && global.NaiwaSkills.damagePlayer(touchDmg, en.x, en.y, enemies) && en.brotherId) {
             applyBrotherHitSlow(player, en.brotherId);

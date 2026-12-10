@@ -741,14 +741,18 @@
       acuteAccel: 0,
       driftTimer: 0,
       hornShieldTimer: 0,
-      hornShieldCooldown: bossCfg.hornShieldInitialCooldown != null ? bossCfg.hornShieldInitialCooldown : 2.2,
+      hornShieldCooldown: bossCfg.hornShieldInitialCooldown != null ? bossCfg.hornShieldInitialCooldown : 2.0,
       sheepAbsorbFlashTimer: 0,
+      _sheepSkillActiveTimer: 0,
+      _sheepMinCdFloor: 0,
       shieldAngle: 0,
       venomAlt: false,
       _engaged: false,
+      _naishuDamageAccum: 0,
       _naishuRageTimer: 0,
-      _naishuRageCooldown: 0,
-      _naishuRage: { active: false, level: 0, dr: 0, speedMult: 1 },
+      _naishuRageDuration: 0,
+      _naishuRageCd: 0,
+      _naishuRage: { active: false, level: 0, triggerLevel: 0, dr: 0, speedMult: 1, nextHitMult: 1, cdMult: 1, dRatio: 0 },
       _nailongBeamLength: (bossCfg.id === 'dragon' && bossCfg.breath) ? Math.round(nightmareRange(bossCfg.breath.length)) : 0,
       dead: false
     };
@@ -2467,104 +2471,138 @@
     }
   }
 
-  function getNaishuDefaultBladeRadius() {
-    var cfg = getCfg();
-    var activeSkills = (cfg && cfg.ACTIVE_SKILLS) || (global.NaiwaConfig && global.NaiwaConfig.ACTIVE_SKILLS);
-    if (Array.isArray(activeSkills)) {
-      for (var i = 0; i < activeSkills.length; i++) {
-        if (activeSkills[i] && activeSkills[i].id === 'orbit_blade' && Array.isArray(activeSkills[i].levels) && activeSkills[i].levels[0]) {
-          var r0 = activeSkills[i].levels[0].radius;
-          if (typeof r0 === 'number' && r0 > 0) return r0;
-        }
-      }
-    }
-    return 84;
-  }
+  // 噩梦版奶鼠狂暴静态距离标尺：固定护体小汤圆（orbit_blade）Lv.1 基础环绕半径 84px（绝不运行时动态读取）
+  var NAISHU_REF_RADIUS = 84;
+  var NAISHU_RAGE_HP_THRESHOLD = 0.16;
+  var NAISHU_RAGE_MIN_CD = 0.5;
 
-  function getNaishuBladeRadius(player) {
-    var fallbackR = getNaishuDefaultBladeRadius();
-    if (global.NaiwaSkills && typeof global.NaiwaSkills.getOrbitBladeRadius === 'function') {
-      var r = global.NaiwaSkills.getOrbitBladeRadius();
-      if (typeof r === 'number' && Number.isFinite(r) && r > 0) return r;
+  function ensureNaishuRageState(boss) {
+    if (!boss) return null;
+    if (typeof boss._naishuDamageAccum !== 'number' || !Number.isFinite(boss._naishuDamageAccum)) {
+      boss._naishuDamageAccum = 0;
     }
-    if (player && typeof player.areaMult === 'number' && player.areaMult > 0) {
-      return fallbackR * player.areaMult;
+    if (typeof boss._naishuRageCd !== 'number' || !Number.isFinite(boss._naishuRageCd)) {
+      boss._naishuRageCd = 0;
     }
-    return fallbackR;
-  }
-
-  function computeNaishuDistanceRage(boss, player) {
-    var empty = { active: false, level: 0, dr: 0, speedMult: 1, nextHitMult: 1, cdMult: 1 };
-    if (!boss || boss.typeId !== 'rat' || boss.dead || !player) return empty;
+    if (typeof boss._naishuRageTimer !== 'number' || !Number.isFinite(boss._naishuRageTimer)) {
+      boss._naishuRageTimer = 0;
+    }
+    if (typeof boss._naishuRageDuration !== 'number' || !Number.isFinite(boss._naishuRageDuration)) {
+      boss._naishuRageDuration = 0;
+    }
     if (!boss._naishuRage) {
-      boss._naishuRage = { active: false, level: 0, dr: 0, speedMult: 1, cdMult: 1 };
+      boss._naishuRage = { active: false, level: 0, triggerLevel: 0, dr: 0, speedMult: 1, nextHitMult: 1, cdMult: 1, dRatio: 0 };
     }
-    if ((boss._naishuRageCooldown || 0) > 0 || !boss._engaged) {
-      boss._naishuRage.active = false;
-      boss._naishuRage.level = 0;
-      boss._naishuRage.dr = 0;
-      boss._naishuRage.speedMult = 1;
-      boss._naishuRage.cdMult = 1;
-      return empty;
-    }
-    var dist = Math.hypot(player.x - boss.x, player.y - boss.y);
-    var bladeR = Math.max(1, getNaishuBladeRadius(player));
-    var ratio = dist / bladeR;
-    // 免伤锚点：ratio <= 1 时约 0.10；ratio = 2 时升至 0.80；ratio > 2 时平滑上升并钳制在 0.95 以内
+    return boss._naishuRage;
+  }
+
+  function calcNaishuDistanceRatio(boss, player) {
+    if (!boss || !player || !Number.isFinite(player.x) || !Number.isFinite(player.y)) return 1.0;
+    return Math.hypot(player.x - boss.x, player.y - boss.y) / NAISHU_REF_RADIUS;
+  }
+
+  function calcNaishuDr(dRatio) {
+    var ratio = Number.isFinite(dRatio) ? Math.max(0, dRatio) : 0;
+    // 免伤锚点：1.0R 约 10%；2.0R 约 80%；> 2.0R 平滑上升并钳制在 0.95 以内（统一按玩家距离计算，不偏心年糕）
     var dr = 0;
     if (ratio <= 1) {
-      dr = 0.10 * Math.max(0, ratio);
+      dr = 0.10 * ratio;
     } else if (ratio <= 2) {
-      var t12 = (ratio - 1);
-      dr = 0.10 + (0.80 - 0.10) * Math.pow(t12, 1.15);
+      dr = 0.10 + (0.80 - 0.10) * Math.pow(ratio - 1, 1.15);
     } else {
       var extraRatio = Math.min(4, ratio - 2);
       var extGain = 0.15 * (1 - Math.exp(-extraRatio * 1.15));
       dr = 0.80 + extGain;
     }
-    dr = clamp(dr, 0, 0.95);
+    return clamp(dr, 0, 0.95);
+  }
 
-    var rageLevel = clamp((ratio - 0.85) / 1.65, 0, 1);
-    if (dr <= 0.01 && rageLevel <= 0) {
-      boss._naishuRage.active = false;
-      boss._naishuRage.level = 0;
-      boss._naishuRage.dr = 0;
-      boss._naishuRage.speedMult = 1;
-      boss._naishuRage.cdMult = 1;
-      return empty;
+  function calcNaishuRageDuration(dRatio) {
+    // 狂暴时长平滑插值：1.0R -> 1.4s、2.0R -> 2.2s、>=3.5R -> 3.2s
+    var r = clamp(Number.isFinite(dRatio) ? dRatio : 1.0, 1.0, 3.5);
+    if (r <= 2.0) {
+      return 1.4 + (r - 1.0) * (2.2 - 1.4);
     }
-    var speedMult = 1 + 4.2 * Math.pow(rageLevel, 1.35);
-    var nextHitMult = 1 + 4.0 * Math.pow(rageLevel, 1.45);
-    var cdSpan = clamp((ratio - 1) / 2.0, 0, 1);
+    return 2.2 + ((r - 2.0) / 1.5) * (3.2 - 2.2);
+  }
+
+  function calcNaishuRageBaseCd(dRatio) {
+    // 狂暴结束后基础冷却：1.0R -> 3.2s、2.0R -> 2.0s、>=3.5R -> 1.0s
+    var r = clamp(Number.isFinite(dRatio) ? dRatio : 1.0, 1.0, 3.5);
+    if (r <= 2.0) {
+      return 3.2 + (r - 1.0) * (2.0 - 3.2);
+    }
+    return 2.0 + ((r - 2.0) / 1.5) * (1.0 - 2.0);
+  }
+
+  function refreshNaishuActiveRage(boss, player) {
+    var rage = ensureNaishuRageState(boss);
+    if (!rage || !rage.active || boss.typeId !== 'rat' || boss.dead) return rage;
+    var dRatio = player ? calcNaishuDistanceRatio(boss, player) : (rage.dRatio || 1.0);
+    var dr = calcNaishuDr(dRatio);
+    var liveLevel = clamp((dRatio - 0.85) / 1.65, 0, 1);
+    var effLevel = Math.max(rage.triggerLevel || 0, liveLevel);
+    var speedMult = 1 + 4.2 * Math.pow(effLevel, 1.35);
+    var nextHitMult = 1 + 4.0 * Math.pow(effLevel, 1.45);
+    var cdSpan = clamp((dRatio - 1) / 2.0, 0, 1);
     var cdMult = clamp(1 - 0.75 * Math.pow(cdSpan, 1.15), 0.25, 1.0);
-    boss._naishuRage.active = true;
-    boss._naishuRage.level = rageLevel;
-    boss._naishuRage.dr = dr;
-    boss._naishuRage.speedMult = speedMult;
-    boss._naishuRage.cdMult = cdMult;
-    return { active: true, level: rageLevel, dr: dr, speedMult: speedMult, nextHitMult: nextHitMult, cdMult: cdMult };
+    rage.dRatio = dRatio;
+    rage.dr = dr;
+    rage.level = effLevel;
+    rage.speedMult = speedMult;
+    rage.nextHitMult = nextHitMult;
+    rage.cdMult = cdMult;
+    return rage;
+  }
+
+  function activateNaishuDamageRage(boss, player) {
+    if (!boss || boss.typeId !== 'rat' || boss.dead) return null;
+    var rage = ensureNaishuRageState(boss);
+    var dRatio = calcNaishuDistanceRatio(boss, player);
+    var triggerLevel = clamp((dRatio - 0.85) / 1.65, 0, 1);
+    rage.active = true;
+    rage.triggerLevel = triggerLevel;
+    rage.dRatio = dRatio;
+    boss._naishuRageTimer = 0;
+    boss._naishuRageDuration = calcNaishuRageDuration(dRatio);
+    refreshNaishuActiveRage(boss, player);
+    clearEnemySlows(boss);
+    var W = global.NaiwaWorld;
+    if (W) {
+      W.spawnRing(boss.x, boss.y, (boss.radius || 29) * 2.1, '#FB7185', 4, 0.30);
+      W.spawnFloatingText(boss.x, boss.y - (boss.radius || 29) - 14, '💢 狂暴护体！', '#FB7185', true);
+    }
+    return rage;
   }
 
   function getNaishuNextCooldown(boss, player, baseCd) {
     var fallbackCd = (typeof baseCd === 'number' && Number.isFinite(baseCd) && baseCd > 0) ? baseCd : 3.5;
     if (!boss || boss.typeId !== 'rat') return fallbackCd;
-    var rageInfo = computeNaishuDistanceRage(boss, player);
-    var mult = (rageInfo && typeof rageInfo.cdMult === 'number') ? rageInfo.cdMult : 1.0;
-    return Math.max(0.25, fallbackCd * clamp(mult, 0.25, 1.0));
+    var rage = boss._naishuRage;
+    var mult = (rage && rage.active && typeof rage.cdMult === 'number') ? rage.cdMult : 1.0;
+    return Math.max(NAISHU_RAGE_MIN_CD, fallbackCd * clamp(mult, 0.25, 1.0));
   }
 
-  function disarmNaishuDistanceRage(boss) {
+  function disarmNaishuDistanceRage(boss, player) {
     if (!boss || boss.typeId !== 'rat') return;
+    var rage = ensureNaishuRageState(boss);
+    var endRatio = player ? calcNaishuDistanceRatio(boss, player) : (rage.dRatio || 1.0);
+    var baseCd = calcNaishuRageBaseCd(endRatio);
+    var frenzyFreq = (boss.frenzyTimer || 0) > 0 ? 1.30 : 1.0;
+    var cd = baseCd / frenzyFreq;
     boss._naishuRageTimer = 0;
-    boss._naishuRageCooldown = 2.0;
-    if (!boss._naishuRage) {
-      boss._naishuRage = { active: false, level: 0, dr: 0, speedMult: 1 };
-    } else {
-      boss._naishuRage.active = false;
-      boss._naishuRage.level = 0;
-      boss._naishuRage.dr = 0;
-      boss._naishuRage.speedMult = 1;
-    }
+    boss._naishuRageDuration = 0;
+    boss._naishuDamageAccum = 0;
+    // 噩梦版防无缝铁锁：最终写入冷却前强制 Math.max(0.5, cd) 兜底
+    boss._naishuRageCd = Math.max(NAISHU_RAGE_MIN_CD, cd);
+    rage.active = false;
+    rage.level = 0;
+    rage.triggerLevel = 0;
+    rage.dr = 0;
+    rage.speedMult = 1;
+    rage.nextHitMult = 1;
+    rage.cdMult = 1;
+    rage.dRatio = 0;
   }
 
   function damageEnemy(enemy, dmg, isCrit, kbX, kbY, slowRatio, elapsedSec, srcX, srcY, dmgOpts) {
@@ -2673,16 +2711,21 @@
       }
     }
 
-    // 噩梦版奶鼠「汤圆半径标定狂暴」减伤（上限钳制 0.95 防与原有减伤叠加溢出）与首次受击交战解锁
+    // 噩梦版奶鼠「静态一级汤圆半径标尺 + 累计 16% maxHp 扣血触发狂暴」
+    var pRat = null;
+    var ratRageState = null;
     if (enemy.typeId === 'rat' && actualDmg > 0) {
-      var pRat = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
+      pRat = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
       if (!enemy._engaged) enemy._engaged = true;
-      var ratRageHit = computeNaishuDistanceRage(enemy, pRat);
-      if (ratRageHit.active && ratRageHit.dr > 0) {
-        var totalRatDr = Math.min(0.95, Math.max(0, ratRageHit.dr));
-        actualDmg = Math.max(1, Math.round(actualDmg * (1 - totalRatDr)));
-        if (W && Math.random() < 0.30) {
-          W.spawnBurst(enemy.x, enemy.y, 2, '#FB7185', 125, 'dot');
+      ratRageState = ensureNaishuRageState(enemy);
+      if (ratRageState && ratRageState.active) {
+        refreshNaishuActiveRage(enemy, pRat);
+        if (ratRageState.dr > 0) {
+          var totalRatDr = Math.min(0.95, Math.max(0, ratRageState.dr));
+          actualDmg = Math.max(1, Math.round(actualDmg * (1 - totalRatDr)));
+          if (W && Math.random() < 0.30) {
+            W.spawnBurst(enemy.x, enemy.y, 2, '#FB7185', 125, 'dot');
+          }
         }
       }
     }
@@ -2695,7 +2738,19 @@
     enemy.hp -= actualDmg;
     enemy._lastActualDamage = actualDmg;
     enemy.hitFlash = 0.12;
-    if (enemy.typeId === 'rat' && enemy.hp > 0) recordRatDamage(enemy, actualDmg, elapsedSec);
+    if (enemy.typeId === 'rat' && enemy.hp > 0) {
+      if (actualDmg > 0) {
+        if (!ratRageState) ratRageState = ensureNaishuRageState(enemy);
+        if (ratRageState && !ratRageState.active && (enemy._naishuRageCd || 0) <= 0) {
+          enemy._naishuDamageAccum += actualDmg;
+          var naishuTriggerHp = Math.max(1, (enemy.maxHp || 1) * NAISHU_RAGE_HP_THRESHOLD);
+          if (enemy._naishuDamageAccum >= naishuTriggerHp) {
+            enemy._naishuDamageAccum = 0;
+            activateNaishuDamageRage(enemy, pRat);
+          }
+        }
+      }
+    }
 
     // 西格玛奶本体及二阶段群体反伤光环内敌怪的反伤（共享 0.35s 冷却防 AoE 单帧叠伤）。
     if (!(dmgOpts && dmgOpts.fromAlly) && actualDmg > 0) {
@@ -4118,17 +4173,21 @@
       + splitBonus * (boss.splitBoost / (cfg.splitBoostDuration || 1));
     var naishuRageMult = 1.0;
     if (boss.typeId === 'rat') {
-      if ((boss._naishuRageCooldown || 0) > 0) {
-        boss._naishuRageCooldown = Math.max(0, boss._naishuRageCooldown - dt);
+      var ratStateRage = ensureNaishuRageState(boss);
+      if ((boss._naishuRageCd || 0) > 0) {
+        boss._naishuRageCd = Math.max(0, boss._naishuRageCd - dt);
       }
       if (!boss._engaged && dist <= 650) {
         boss._engaged = true;
       }
-      var ratStateRage = computeNaishuDistanceRage(boss, player, null);
-      if (ratStateRage.active) {
+      if (ratStateRage && ratStateRage.active) {
+        refreshNaishuActiveRage(boss, player);
         boss._naishuRageTimer = (boss._naishuRageTimer || 0) + dt;
-        if (boss._naishuRageTimer >= 2.4) {
-          disarmNaishuDistanceRage(boss);
+        var rageDur = (boss._naishuRageDuration && boss._naishuRageDuration > 0)
+          ? boss._naishuRageDuration
+          : calcNaishuRageDuration(ratStateRage.dRatio || 1.0);
+        if (boss._naishuRageTimer >= rageDur) {
+          disarmNaishuDistanceRage(boss, player);
         } else {
           naishuRageMult = ratStateRage.speedMult;
           clearEnemySlows(boss);
@@ -4322,7 +4381,7 @@
       return;
     }
 
-    // 奶羊（sheep）正面角盾定时开关与慢速朝向追踪（方便主角绕背）
+    // 奶羊（sheep）正面角盾定时开关与慢速朝向追踪（技能完全结束后才开始冷却，加速结算后强钳制 >= 1.0s）
     if (boss.typeId === 'sheep') {
       if (boss.hornShieldTimer > 0) {
         boss.hornShieldTimer = Math.max(0, boss.hornShieldTimer - dt);
@@ -4330,11 +4389,16 @@
         var sDiff = Math.atan2(Math.sin(sAim - boss.shieldAngle), Math.cos(sAim - boss.shieldAngle));
         var sTurn = cfg.shieldTurnRate != null ? cfg.shieldTurnRate : 0.21;
         boss.shieldAngle += clamp(sDiff, -sTurn * dt, sTurn * dt);
+        if (boss.hornShieldTimer <= 0) {
+          var shieldBaseCd = cfg.hornShieldCooldown != null ? cfg.hornShieldCooldown : 2.0;
+          var shieldNextCd = shieldBaseCd / frenzyFreq;
+          boss.hornShieldCooldown = Math.max(1.0, shieldNextCd);
+        }
       } else {
         boss.hornShieldCooldown -= dt;
         if (boss.hornShieldCooldown <= 0) {
           boss.hornShieldTimer = cfg.hornShieldDuration != null ? cfg.hornShieldDuration : 2.5;
-          boss.hornShieldCooldown = cfg.hornShieldCooldown != null ? cfg.hornShieldCooldown : 3.3;
+          boss.hornShieldCooldown = 0;
           boss.shieldAngle = Math.atan2(dy, dx);
           if (W) W.spawnFloatingText(boss.x, boss.y - boss.radius - 12, '🛡️正面角盾！', '#E2E8F0', false);
         }
@@ -4422,9 +4486,21 @@
     boss.y += (boss.vy + boss.kbVy) * dt;
     if (W) W.resolveObstacleCollision(boss, boss.radius * 0.85);
 
-    // 触发各自专属技能
-    boss.attackTimer -= dt * frenzyFreq;
-    if (boss.attackTimer <= 0 && dist < 760) {
+    // 触发各自专属技能（奶羊严格在技能完全结束后开始后摇冷却，并强制 >= 1.0s 真空期硬下限）
+    if (boss.typeId === 'sheep') {
+      if ((boss._sheepSkillActiveTimer || 0) > 0) {
+        boss._sheepSkillActiveTimer = Math.max(0, boss._sheepSkillActiveTimer - dt);
+      } else {
+        if ((boss._sheepMinCdFloor || 0) > 0) {
+          boss._sheepMinCdFloor = Math.max(0, boss._sheepMinCdFloor - dt);
+        }
+        boss.attackTimer -= dt;
+      }
+    } else {
+      boss.attackTimer -= dt * frenzyFreq;
+    }
+    var sheepSkillReady = boss.typeId !== 'sheep' || ((boss._sheepSkillActiveTimer || 0) <= 0 && (boss._sheepMinCdFloor || 0) <= 0);
+    if (boss.attackTimer <= 0 && sheepSkillReady && dist < 760) {
       var atk = cfg.attackType;
       var aimAngle = Math.atan2(dy, dx);
 
@@ -4505,8 +4581,18 @@
         }
         boss.attackTimer = cfg.attackCooldown || 3.1;
       } else if (atk === 'shock_ring') {
-        spawnSonicWave(boss.x, boss.y, 230, (cfg.ringRadius || 155) * 1.45, boss.damage * 0.9, false, 8);
-        boss.attackTimer = cfg.attackCooldown || 3.8;
+        var sheepWaveSpeed = 230;
+        var sheepWaveRawMaxR = (cfg.ringRadius || 155) * 1.45;
+        var sheepWaveActualMaxR = nightmareRange(sheepWaveRawMaxR);
+        spawnSonicWave(boss.x, boss.y, sheepWaveSpeed, sheepWaveRawMaxR, boss.damage * 0.9, false, 8);
+        var sheepWaveBaseCd = cfg.postSkillCooldown != null ? cfg.postSkillCooldown : (cfg.attackCooldown != null ? cfg.attackCooldown : 2.0);
+        var sheepMinCd = Math.max(1.0, cfg.minSkillCooldown != null ? cfg.minSkillCooldown : 1.0);
+        if (boss.typeId === 'sheep') {
+          boss._sheepSkillActiveTimer = Math.max(0.25, (sheepWaveActualMaxR - 26) / sheepWaveSpeed);
+          boss._sheepMinCdFloor = sheepMinCd;
+        }
+        var sheepWaveNextCd = sheepWaveBaseCd / frenzyFreq;
+        boss.attackTimer = Math.max(sheepMinCd, sheepWaveNextCd);
       } else if (atk === 'summon_dash') {
         // 奶鼠极速侧冲并从两侧钳形召唤鼠群
         var waveCfg = getCurrentWave(elapsedSec);
@@ -9116,9 +9202,9 @@
         var tdy = player.y - en.y;
         var touchDist = Math.hypot(tdx, tdy);
         if (en.typeId === 'rat' && en._naishuRage && en._naishuRage.active && touchDist <= 135) {
-          var ratStrikeRage = computeNaishuDistanceRage(en, player, null);
-          var strikeMult = ratStrikeRage.active ? ratStrikeRage.nextHitMult : (1 + 4.0 * Math.pow(en._naishuRage.level || 0, 1.45));
-          var strikeLvl = ratStrikeRage.active ? ratStrikeRage.level : (en._naishuRage.level || 0);
+          refreshNaishuActiveRage(en, player);
+          var strikeLvl = en._naishuRage.level || 0;
+          var strikeMult = en._naishuRage.nextHitMult || (1 + 4.0 * Math.pow(strikeLvl, 1.45));
           var strikeDmg = touchDmg * strikeMult;
           var strikeOpts = undefined;
           if (strikeLvl >= 0.92) {
@@ -9132,7 +9218,7 @@
             W.spawnRing(en.x, en.y, 110, '#FF2A5F', 6, 0.34);
             W.spawnFloatingText(en.x, en.y - (en.radius || 29) - 14, strikeLvl >= 0.92 ? '💥 绝杀扑咬！' : '⚡ 狂暴扑咬！', '#FF2A5F', true);
           }
-          disarmNaishuDistanceRage(en);
+          disarmNaishuDistanceRage(en, player);
         } else if (tdx * tdx + tdy * tdy <= touchR * touchR) {
           if ((en.sprintDrTimer || 0) > 0) {
             applyHorseSprintKnockback(en, player);

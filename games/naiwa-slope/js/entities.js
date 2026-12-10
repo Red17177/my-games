@@ -28,19 +28,28 @@
     MAX_PARTICLES: 420,
     MAX_FLOATING_TEXTS: 48,
     MAX_EJECTED_MOUNTS: 16,
-    INVULN_DURATION: 1.05,
+    INVULN_DURATION: 0.8,
     PIXELS_PER_METER: 18,
+    DEFAULT_CABIN_START_X: 280,
     DEFAULT_BASE_Y: 280,
     DEFAULT_SLOPE: 0.24,
 
-    // 坐骑严格限流参数
-    MOUNT_GAP_MIN: 1600,
-    MOUNT_GAP_MAX: 2500,
+    // 坐骑健康刷新与限流参数（回调至 950~1500px，保留同屏上限 1 只防止无限叠坐骑）
+    MOUNT_GAP_MIN: 950,
+    MOUNT_GAP_MAX: 1500,
     MAX_ACTIVE_WILD_MOUNTS: 1,
 
-    // 障碍物高密度参数
-    OBSTACLE_GAP_MIN: 260,
-    OBSTACLE_GAP_MAX: 440,
+    // 开局友好段（0~220m 稀疏障碍 + 180~280m 保底 1 坐骑 + 1 黄色跳台）
+    FRIENDLY_ZONE_END_M: 220,
+    FRIENDLY_OBSTACLE_GAP_MIN: 520,
+    FRIENDLY_OBSTACLE_GAP_MAX: 700,
+    EARLY_GUARANTEE_MIN_M: 180,
+    EARLY_GUARANTEE_MAX_M: 280,
+
+    // 常规推进段（220m+）健康障碍间隔
+    OBSTACLE_GAP_MIN: 360,
+    OBSTACLE_GAP_MAX: 560,
+    CLIFF_MIN_START_M: 350,
     CLIFF_SIGN_LEAD_PX: 180
   };
 
@@ -50,6 +59,25 @@
       return cfg.CANVAS.pixelsPerMeter;
     }
     return CONST.PIXELS_PER_METER;
+  }
+
+  function getCabinStartX() {
+    var cfg = global.SlopeConfig;
+    if (cfg && cfg.ENTITIES && typeof cfg.ENTITIES.cabinStartX === 'number') {
+      return cfg.ENTITIES.cabinStartX;
+    }
+    if (global.SlopeTerrain && typeof global.SlopeTerrain.CABIN_START_X === 'number') {
+      return global.SlopeTerrain.CABIN_START_X;
+    }
+    return CONST.DEFAULT_CABIN_START_X;
+  }
+
+  function worldXToMeters(worldX) {
+    return Math.max(0, (worldX - getCabinStartX()) / getPixelsPerMeter());
+  }
+
+  function metersToWorldX(distM) {
+    return getCabinStartX() + Math.max(0, Number(distM) || 0) * getPixelsPerMeter();
   }
 
   // 标准坐骑 ID 与 SlopeConfig.MOUNTS 严格对齐：
@@ -825,14 +853,18 @@
     this._arcTracker = {};
     this._nextId = 1;
     this._nextArcId = 1;
-    this._propCursorX = 560;
-    this._mountCursorX = 1680;
-    this._airMountCursorX = 2150;
-    this._nextAllowedMountX = 1600;
+    this._propCursorX = 880;
+    this._earlyRampTargetX = metersToWorldX(200);
+    this._earlyMountTargetX = metersToWorldX(248);
+    this._earlyRampSpawned = false;
+    this._earlyMountSpawned = false;
+    this._mountCursorX = this._earlyMountTargetX + CONST.MOUNT_GAP_MIN;
+    this._airMountCursorX = this._earlyMountTargetX + CONST.MOUNT_GAP_MAX;
+    this._nextAllowedMountX = this._earlyMountTargetX + CONST.MOUNT_GAP_MIN;
     this._mountCooldownTimer = 0;
     this._cabinCursorX = 1120;
     this._beanCursorX = 520;
-    this._cliffScanX = 640;
+    this._cliffScanX = metersToWorldX(CONST.CLIFF_MIN_START_M - 10);
     this._particleAccum = 0;
     this._mudParticleAccum = 0;
   }
@@ -851,14 +883,21 @@
     this._nextId = 1;
     this._nextArcId = 1;
 
-    this._propCursorX = sx + 260;
-    this._mountCursorX = sx + randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
-    this._airMountCursorX = sx + randRange(CONST.MOUNT_GAP_MIN + 260, CONST.MOUNT_GAP_MAX);
-    this._nextAllowedMountX = sx + CONST.MOUNT_GAP_MIN;
+    // 180 ~ 280m 保底刷出 1 个黄色跳台 + 1 只前期坐骑（奶鱼），区间错开防起跳飞越坐骑
+    this._earlyRampTargetX = metersToWorldX(randRange(185, 215));
+    this._earlyMountTargetX = metersToWorldX(randRange(235, 270));
+    this._earlyRampSpawned = false;
+    this._earlyMountSpawned = false;
+
+    this._propCursorX = sx + 380;
+    var postEarlyMountGap = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+    this._mountCursorX = this._earlyMountTargetX + postEarlyMountGap;
+    this._airMountCursorX = this._earlyMountTargetX + randRange(CONST.MOUNT_GAP_MIN + 220, CONST.MOUNT_GAP_MAX + 220);
+    this._nextAllowedMountX = this._earlyMountTargetX + CONST.MOUNT_GAP_MIN;
     this._mountCooldownTimer = 0;
-    this._cabinCursorX = sx + 1050;
+    this._cabinCursorX = sx + 1080;
     this._beanCursorX = sx + 360;
-    this._cliffScanX = sx + 320;
+    this._cliffScanX = Math.max(sx + 320, metersToWorldX(CONST.CLIFF_MIN_START_M - 10));
     this._particleAccum = 0;
     this._mudParticleAccum = 0;
   };
@@ -988,68 +1027,88 @@
     return true;
   };
 
-  // --- 断崖峭壁扫描 + 前方 180px 自动放置偏黄警示牌 (yellow_sign) ---
+  // --- 断崖峭壁扫描 + 前方 180px 自动放置偏黄警示牌 (yellow_sign)，350m 前零断崖 ---
   EntityManager.prototype._scanCliffsAndSigns = function (terrain, scanLimitX) {
     var step = 40;
+    var minCliffX = metersToWorldX(CONST.CLIFF_MIN_START_M - 5);
     while (this._cliffScanX <= scanLimitX) {
       var x = this._cliffScanX;
       this._cliffScanX += step;
 
-      // 避免在开局木屋起跑平地放断崖
-      if (x < 880) continue;
+      // 350m 之前零断崖，不提前放置警示牌
+      if (x < minCliffX) continue;
 
-      // 确保与上一个断崖保持至少 760px 间距
+      var cliffX = null;
+      var dropH = 0;
+      var crestY = 0;
+      var crestAngle = 0;
+
+      if (terrain && typeof terrain.getCliffGapInfo === 'function') {
+        var cInfo = terrain.getCliffGapInfo(x);
+        if (cInfo && cInfo.inGap) {
+          cliffX = cInfo.startX;
+          dropH = cInfo.dropHeight || 50;
+          crestY = cInfo.takeoffY;
+          crestAngle = sampleTerrain(terrain, cliffX - 12).angle;
+        }
+      } else {
+        var sBefore = sampleTerrain(terrain, x - 36);
+        var sCrest = sampleTerrain(terrain, x);
+        var sDrop = sampleTerrain(terrain, x + 96);
+        dropH = sDrop.y - sCrest.y;
+        if (sBefore.slope <= 0.30 && sDrop.slope >= 0.38 && dropH >= 46) {
+          cliffX = x;
+          crestY = sCrest.y;
+          crestAngle = sCrest.angle;
+        }
+      }
+
+      if (cliffX === null) continue;
+
+      // 确保不重复记录同一断崖
       var tooClose = false;
       for (var c = this.cliffs.length - 1; c >= 0; c--) {
-        if (Math.abs(this.cliffs[c].x - x) < 760) {
+        if (Math.abs(this.cliffs[c].x - cliffX) < 760) {
           tooClose = true;
           break;
         }
       }
       if (tooClose) continue;
 
-      var sBefore = sampleTerrain(terrain, x - 36);
-      var sCrest = sampleTerrain(terrain, x);
-      var sDrop = sampleTerrain(terrain, x + 96);
-      var dropH = sDrop.y - sCrest.y;
+      var cliffObj = {
+        id: this._nextId++,
+        x: cliffX,
+        y: crestY,
+        dropH: dropH,
+        angle: crestAngle
+      };
+      this.cliffs.push(cliffObj);
 
-      // 检测陡落断崖峭壁唇缘（坡度由缓骤陡且落差显著）
-      if (sBefore.slope <= 0.30 && sDrop.slope >= 0.38 && dropH >= 46) {
-        var cliffObj = {
+      // 每次断崖峭壁前 180px 自动放置偏黄警示牌 (yellow_sign)
+      var signX = cliffX - CONST.CLIFF_SIGN_LEAD_PX;
+      if (signX > 520 && !this._hasNearbySign(signX, 90)) {
+        var sg = sampleTerrain(terrain, signX);
+        this.props.push({
           id: this._nextId++,
-          x: x,
-          y: sCrest.y,
-          dropH: dropH,
-          angle: sCrest.angle
-        };
-        this.cliffs.push(cliffObj);
-
-        // 每次断崖峭壁前 180px 自动放置偏黄警示牌 (yellow_sign)
-        var signX = x - CONST.CLIFF_SIGN_LEAD_PX;
-        if (signX > 520 && !this._hasNearbySign(signX, 90)) {
-          var sg = sampleTerrain(terrain, signX);
-          this.props.push({
-            id: this._nextId++,
-            type: 'yellow_sign',
-            x: signX,
-            y: sg.y,
-            angle: sg.angle,
-            width: PROP_DEFS.yellow_sign.width,
-            height: PROP_DEFS.yellow_sign.height,
-            radius: PROP_DEFS.yellow_sign.radius,
-            scale: 1.0,
-            smashed: false,
-            triggered: false,
-            smashTime: 0,
-            vx: 0,
-            vy: 0,
-            rot: 0,
-            vrot: 0,
-            phase: 0,
-            variant: 0,
-            cliffId: cliffObj.id
-          });
-        }
+          type: 'yellow_sign',
+          x: signX,
+          y: sg.y,
+          angle: sg.angle,
+          width: PROP_DEFS.yellow_sign.width,
+          height: PROP_DEFS.yellow_sign.height,
+          radius: PROP_DEFS.yellow_sign.radius,
+          scale: 1.0,
+          smashed: false,
+          triggered: false,
+          smashTime: 0,
+          vx: 0,
+          vy: 0,
+          rot: 0,
+          vrot: 0,
+          phase: 0,
+          variant: 0,
+          cliffId: cliffObj.id
+        });
       }
     }
   };
@@ -1113,21 +1172,103 @@
   };
 
   /**
-   * 每隔 260 ~ 440px 必刷障碍：青灰巨石(rock)、倒木树桩(stump)、慢爬奶蜗牛(milk_snail)
+   * 180 ~ 280m 保底刷出 1 个黄色跳台 + 1 只前期坐骑（奶鱼），帮助玩家顺畅进入经典滑行节奏
+   */
+  EntityManager.prototype._spawnEarlyGuaranteedSet = function (terrain, player, recycleLeftX, spawnLimitX) {
+    if (!this._earlyRampSpawned && this._earlyRampTargetX <= spawnLimitX) {
+      this._earlyRampSpawned = true;
+      var rx = this._earlyRampTargetX;
+      var rg = sampleTerrain(terrain, rx);
+      var rDef = PROP_DEFS.ramp;
+      this.props.push({
+        id: this._nextId++,
+        type: 'ramp',
+        x: rx,
+        y: rg.y,
+        angle: rg.angle,
+        width: rDef.width,
+        height: rDef.height,
+        radius: rDef.radius,
+        scale: 1.0,
+        smashed: false,
+        triggered: false,
+        smashTime: 0,
+        vx: 0,
+        vy: 0,
+        rot: 0,
+        vrot: 0,
+        phase: 0,
+        variant: 0,
+        isEarlyGuaranteed: true
+      });
+      this.spawnBeanArc(terrain, rx + 76, 6, 260, 128, 48);
+    }
+
+    if (!this._earlyMountSpawned && this._earlyMountTargetX <= spawnLimitX) {
+      this._earlyMountSpawned = true;
+      var hasMount = Boolean(player && player.mount);
+      if (!hasMount && this._countActiveWildMounts(recycleLeftX) < CONST.MAX_ACTIVE_WILD_MOUNTS) {
+        var mx = this._earlyMountTargetX;
+        var mg = sampleTerrain(terrain, mx);
+        var mDef = MOUNT_DEFS.milk_fish;
+        this.mounts.push({
+          id: this._nextId++,
+          type: 'milk_fish',
+          mode: 'running',
+          x: mx,
+          y: mg.y,
+          angle: mg.angle,
+          vx: mDef.moveSpeed * 0.55,
+          vy: 0,
+          radius: mDef.radius,
+          width: mDef.width,
+          height: mDef.height,
+          collected: false,
+          phase: 0,
+          isEarlyGuaranteed: true
+        });
+        var nextGap = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
+        this._mountCursorX = Math.max(this._mountCursorX, mx + nextGap);
+        this._airMountCursorX = Math.max(this._airMountCursorX, mx + nextGap + 220);
+        this._nextAllowedMountX = Math.max(this._nextAllowedMountX, mx + nextGap);
+      }
+    }
+  };
+
+  /**
+   * 障碍生成：
+   * - 开局友好段（0 ~ 220m）：石头/树桩稀疏（520 ~ 700px 间隔）
+   * - 常规推进段（220m+）：石头/树桩/奶蜗牛间隔 360 ~ 560px
    */
   EntityManager.prototype._spawnNextProp = function (terrain, difficulty) {
     var x = this._propCursorX;
 
-    // 避开木屋或断崖正唇缘，但推进步长保持紧凑
-    if (this._hasNearbyProp(x, 120) || this._isNearCliffLip(x, 80)) {
-      this._propCursorX += 110;
+    // 避开木屋、保底跳台或断崖正唇缘
+    if (
+      this._hasNearbyProp(x, 140) ||
+      this._isNearCliffLip(x, 95) ||
+      Math.abs(x - this._earlyRampTargetX) < 180
+    ) {
+      this._propCursorX += 130;
       return;
     }
+
+    var propDistM = worldXToMeters(x);
+    var isFriendlyZone = propDistM < CONST.FRIENDLY_ZONE_END_M;
 
     var g = sampleTerrain(terrain, x);
     var r = Math.random();
     var propType = 'rock';
-    if (r < 0.42 + difficulty * 0.06) {
+    if (isFriendlyZone) {
+      // 开局友好段以易辨识的石头/树桩为主
+      if (r < 0.52) {
+        propType = 'rock';
+      } else if (r < 0.88) {
+        propType = 'stump';
+      } else {
+        propType = 'milk_snail';
+      }
+    } else if (r < 0.42 + difficulty * 0.06) {
       propType = 'rock';
     } else if (r < 0.76) {
       propType = 'stump';
@@ -1136,7 +1277,9 @@
     }
 
     var def = PROP_DEFS[propType];
-    var scale = propType === 'rock' ? randRange(0.90, 1.28) : (propType === 'stump' ? randRange(0.94, 1.16) : 1.04);
+    var scale = isFriendlyZone
+      ? (propType === 'rock' ? randRange(0.88, 1.12) : (propType === 'stump' ? randRange(0.92, 1.08) : 1.0))
+      : (propType === 'rock' ? randRange(0.90, 1.24) : (propType === 'stump' ? randRange(0.94, 1.14) : 1.04));
 
     var prop = {
       id: this._nextId++,
@@ -1160,14 +1303,19 @@
     };
     this.props.push(prop);
 
+    // 障碍间距：0~220m 稀疏 520~700px，220m+ 常规 360~560px
+    var gap = isFriendlyZone
+      ? randRange(CONST.FRIENDLY_OBSTACLE_GAP_MIN, CONST.FRIENDLY_OBSTACLE_GAP_MAX)
+      : randRange(CONST.OBSTACLE_GAP_MIN, CONST.OBSTACLE_GAP_MAX);
+
     // 障碍物上方有概率挂一串引导跳跃的金色奶豆，或偶发辅助跳台/木箱
-    var gap = randRange(CONST.OBSTACLE_GAP_MIN, CONST.OBSTACLE_GAP_MAX);
-    if ((propType === 'rock' || propType === 'stump') && Math.random() < 0.36) {
+    var beanChance = isFriendlyZone ? 0.52 : 0.36;
+    if ((propType === 'rock' || propType === 'stump') && Math.random() < beanChance) {
       this.spawnBeanArc(terrain, x - 92, 5, 184, 96, 44);
-    } else if (gap >= 390 && Math.random() < 0.24) {
+    } else if (gap >= 440 && Math.random() < 0.28) {
       var bonusX = x + gap * 0.5;
-      if (!this._isNearCliffLip(bonusX, 95)) {
-        var bonusType = Math.random() < 0.55 ? 'ramp' : 'crate';
+      if (!this._isNearCliffLip(bonusX, 95) && Math.abs(bonusX - this._earlyRampTargetX) > 200) {
+        var bonusType = Math.random() < 0.58 ? 'ramp' : 'crate';
         var bDef = PROP_DEFS[bonusType];
         var bg = sampleTerrain(terrain, bonusX);
         this.props.push({
@@ -1196,7 +1344,6 @@
       }
     }
 
-    // 严格保证每隔 260 ~ 440px 必刷下一组障碍
     this._propCursorX = x + gap;
   };
 
@@ -1352,7 +1499,8 @@
 
     if (player) {
       ensurePlayerMountState(player);
-      if (player.invulnTimer > 0) {
+      // 仅在独立模式衰减 invulnTimer；接入 SlopePhysics 时由物理步进统一衰减，避免双倍扣减
+      if (this.autoApplyPhysics && player.invulnTimer > 0) {
         player.invulnTimer = Math.max(0, player.invulnTimer - dt);
       }
       // 玩家正骑乘坐骑时持续后推坐骑刷出游标，确保不叠刷
@@ -1365,13 +1513,16 @@
           this._mountCursorX = this._nextAllowedMountX;
         }
         if (this._airMountCursorX < this._nextAllowedMountX) {
-          this._airMountCursorX = this._nextAllowedMountX + 240;
+          this._airMountCursorX = this._nextAllowedMountX + 220;
         }
       }
     }
 
     // 1) 扫描前方断崖峭壁并在其前 180px 自动布置偏黄警示牌
     this._scanCliffsAndSigns(terrain, spawnLimitX + 260);
+
+    // 1.5) 180 ~ 280m 保底前期跳台 + 奶鱼坐骑
+    this._spawnEarlyGuaranteedSet(terrain, player, recycleLeftX, spawnLimitX);
 
     // 2) 流式生成前方实体
     while (this._cabinCursorX < spawnLimitX) {
@@ -1640,12 +1791,12 @@
         mt.collected = true;
         var res = tryMountOrStack(player, mt.type);
 
-        // 玩家刚骑上坐骑时，暂停刷新坐骑至少 1600 ~ 2500px
+        // 玩家刚骑上坐骑时，暂停刷新坐骑至少 950 ~ 1500px
         var pauseSpan = randRange(CONST.MOUNT_GAP_MIN, CONST.MOUNT_GAP_MAX);
-        this._mountCooldownTimer = 4.5;
+        this._mountCooldownTimer = 2.5;
         this._nextAllowedMountX = Math.max(this._nextAllowedMountX, px + pauseSpan);
         this._mountCursorX = Math.max(this._mountCursorX, px + pauseSpan);
-        this._airMountCursorX = Math.max(this._airMountCursorX, px + pauseSpan + 300);
+        this._airMountCursorX = Math.max(this._airMountCursorX, px + pauseSpan + 240);
 
         this.particles.emitCoinSparkle(mt.x, mCenterY, 12, false);
         if (mt.type !== 'archaeopteryx') {
@@ -1872,7 +2023,7 @@
             continue;
           }
 
-          if (player.invulnTimer > 0) {
+          if (player.invulnTimer > 0 || player.tumbled) {
             prop.smashed = true;
             prop.vx = (player.vx || 320) * 0.6 + 180;
             prop.vy = -280;
@@ -1904,7 +2055,7 @@
             }
           }
 
-          // 立刻进入绊倒减速状态
+          // 立刻进入绊倒减速状态（起身后由 SlopePhysics.finishRecover 赋予 0.8s 免再绊倒保护与 +60 px/s 推力）
           player.tumbled = true;
           player.tumbleProgress = 0;
           player.tumbleTapCount = 0;
@@ -1920,30 +2071,15 @@
           player.isFlame = false;
           player.onFire = false;
           player.invincibleRocks = false;
-          player.invulnTimer = 0.75;
+          player.invulnTimer = 0.35;
 
           if (typeof player.vx === 'number') {
-            player.vx = Math.max(95, player.vx * 0.36);
+            player.vx = Math.max(120, player.vx * 0.46);
           }
           if (typeof player.vy === 'number') {
-            player.vy = -135;
+            player.vy = -130;
           }
           player.grounded = false;
-
-          // 摔倒后泥石流瞬间扑近画面左侧，拉满紧张感！
-          var surgeTargetGap = 195;
-          if (mudslide && typeof mudslide.x === 'number') {
-            var curGap = px - mudslide.x;
-            if (curGap > surgeTargetGap) {
-              mudslide.x = px - surgeTargetGap;
-              if (terrain) {
-                mudslide.y = sampleTerrain(terrain, mudslide.x).y;
-              }
-            }
-            if (typeof mudslide.speed === 'number') {
-              mudslide.speed = Math.max(mudslide.speed, 335);
-            }
-          }
 
           this.particles.emitMudSplash(px, py, 14, -40);
           if (prop.type === 'rock') {
@@ -1952,7 +2088,7 @@
             this.particles.emitWoodShatter(prop.x, propCenterY, 12, false);
           }
 
-          this.addFloatingText(lostMountText + '绊倒减速! 泥石流扑近!', px, py - 52, {
+          this.addFloatingText(lostMountText + '绊倒啦! 快连点爬起!', px, py - 52, {
             color: '#ff8787',
             strokeColor: '#5c0000',
             scale: 1.15,
@@ -1964,9 +2100,7 @@
             obstacleType: prop.type,
             x: prop.x,
             y: propCenterY,
-            shake: 12,
-            mudslideSurge: true,
-            targetGapPx: surgeTargetGap
+            shake: 10
           });
         }
       }

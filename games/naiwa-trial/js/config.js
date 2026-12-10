@@ -740,7 +740,9 @@
       speed: 146,
       damage: 38,
       attackType: 'shock_ring',
-      attackCooldown: 3.1,
+      attackCooldown: 2.0,
+      postSkillCooldown: 2.0,
+      minSkillCooldown: 1.0,
       shieldReduction: 0.92,
       shieldTurnRate: 0.21,
       ringRadius: 175,
@@ -763,14 +765,16 @@
       attackType: 'summon_dash',
       attackCooldown: 3.1,
       summonCount: 4,
-      engageRange: 650,
-      rageMinDist: 340,
-      rageMaxDist: 760,
-      rageDashMaxDuration: 2.4,
+      refRadius: 84, // 固定标尺：护体小汤圆 (orbit_blade) Lv.1 基础环绕半径
+      rageDamageThresholdRatio: 0.16,
+      rageMinDuration: 1.4,
+      rageMidDuration: 2.2,
+      rageMaxDuration: 3.2,
+      postRageCdNear: 3.2,
+      postRageCdMid: 2.0,
+      postRageCdFar: 1.0,
+      postRageCdFloor: 0.5,
       rageStrikeRange: 135,
-      rageCooldown: 2.0,
-      lethalRageThreshold: 0.92,
-      lethalMaxHpRatio: 1.05,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 9,
       alertSub: '大耳统领「奶鼠」极速突袭并召唤鼠群，顺手清场收割经验！'
@@ -2192,8 +2196,12 @@
     PASSIVE_SKILL_MAP[PASSIVE_SKILLS[j].id] = PASSIVE_SKILLS[j];
   }
 
+  // 奶鼠狂暴固定距离标尺：严格写死为护体小汤圆 (orbit_blade) Lv.1 基础环绕半径（不随升级或范围加成变化）
+  var NAISHU_REF_RADIUS = 84;
+
   global.NaiwaConfig = {
     TRIAL_DURATION: 420, // 7 分钟 = 420 秒
+    NAISHU_REF_RADIUS: NAISHU_REF_RADIUS,
     PROJECTILE_LIMITS: PROJECTILE_LIMITS,
     WORLD: WORLD,
     FINAL_BOSS_TERRITORY: FINAL_BOSS_TERRITORY,

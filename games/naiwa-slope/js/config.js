@@ -30,24 +30,24 @@
       muteKey: 'naiwa_slope_muted_v1'
     },
 
-    // 核心物理常量（对标经典《滑雪大冒险》节奏，杜绝数值膨胀）
+    // 核心物理常量（对标经典《滑雪大冒险》黄金节奏）
     PHYSICS: {
       gravity: 1320,                         // 基础重力 (px/s^2)
-      baseSpeed: 330,                        // 起步基础滑行速度 (px/s)
-      minSpeed: 195,                         // 最低滑行速度 (px/s)
-      maxBaseSpeed: 440,                     // 随距离递增的基础速度上限 (px/s)
-      maxSpeed: 440,                         // 常规无火焰滑行速度上限 (px/s)
-      maxBoostSpeed: 650,                    // 最高火焰加速上限 (px/s)
-      baseSpeedRampPer1000m: 36,             // 每前进 1000m 基础滑速增量 (px/s，上限 440)
+      baseSpeed: 355,                        // 起步基础滑行速度 (px/s)
+      minSpeed: 210,                         // 最低滑行速度 (px/s)
+      maxBaseSpeed: 460,                     // 随距离递增的基础速度上限 (px/s)
+      maxSpeed: 460,                         // 常规无火焰滑行速度上限 (px/s)
+      maxBoostSpeed: 660,                    // 最高火焰加速上限 (px/s)
+      baseSpeedRampPer1000m: 36,             // 每前进 1000m 基础滑速增量 (px/s，上限 460)
       slopeGravityAccel: 340,                // 沿下坡切线的重力加速度系数
       uphillDrag: 240,                       // 上坡阻力
       groundDrag: 42,                        // 地面常规阻尼 (px/s^2)
       airDrag: 12,                           // 空中微弱阻力 (px/s^2)
 
       // 跳跃与手感缓冲
-      jumpVelocity: 560,                     // 起跳初速度 (px/s)
+      jumpVelocity: 565,                     // 起跳初速度 (px/s)
       jumpHoldGravityScale: 0.86,            // 长按时轻度浮空重力系数
-      coyoteTime: 0.11,                      // 土狼时间 (s)
+      coyoteTime: 0.12,                      // 离崖土狼起跳宽容时间 (s)
       jumpBufferTime: 0.12,                  // 跳跃预输入缓冲 (s)
 
       // 后空翻与着陆判定（短跳不够翻一圈，大坡/断崖/跳台才可翻 1~2 圈）
@@ -61,14 +61,15 @@
       cameraMinAngleDeg: -8,                 // 相机最小仰角 (°)
       cameraMaxAngleDeg: 10,                 // 相机最大俯角 (°)
 
-      // 落地加速与摔倒爬起机制
+      // 落地加速与摔倒爬起保护机制
       landingBoostSpeed: 115,                // 稳落后空翻瞬时加速增量 (px/s)
       landingBoostDuration: 1.5,             // 落地加速维持时长 (s)
-      tumbleFriction: 290,                   // 摔倒滑滚减速 (px/s^2)
-      tumbleRecoverTaps: 5,                  // 摔倒后狂点爬起所需次数
-      tumbleTapProgress: 0.22,               // 每次狂点增加的起身进度 (0~1)
-      tumbleAutoRecoverSec: 2.5,             // 不点击时的自动起身兜底时长 (s)
-      recoverInvulnSec: 1.1                  // 起身后短暂无敌保护时长 (s)
+      tumbleFriction: 270,                   // 摔倒滑滚减速 (px/s^2)
+      tumbleRecoverTaps: 4,                  // 摔倒后快速连点爬起所需次数（~0.45s 爬起）
+      tumbleTapProgress: 0.28,               // 每次狂点增加的起身进度 (0~1)
+      tumbleAutoRecoverSec: 2.2,             // 不点击时的自动起身兜底时长 (s)
+      recoverInvulnSec: 0.8,                 // 起身瞬间免再绊倒保护时长 (s)
+      recoverBoostSpeed: 60                  // 起身瞬间加速推力增量 (+60 px/s 回到安全巡航速)
     },
 
     // 连击倍率（x1~x8）、得分与火焰狂飙
@@ -78,7 +79,7 @@
       speedBonusPerTier: 0.032,              // 每提升 1x 倍率增加 3.2% 基础滑速
       flameTriggerMultiplier: 6,             // 达到 x6 或单次多圈后空翻触发「火焰狂飙!」
       flameDuration: 4.6,                    // 火焰狂飙持续时长 (s)
-      flameSpeedMult: 1.26,                  // 火焰狂飙速度倍率（受 650 px/s 硬上限约束）
+      flameSpeedMult: 1.26,                  // 火焰狂飙速度倍率（受 660 px/s 硬上限约束）
       comboDecaySec: 7.5,                    // 无得分动作后倍率回落间隔 (s)
       scorePerMeter: 2,
       scoreBeanBase: 25,
@@ -87,16 +88,22 @@
       scoreMountPickup: 150
     },
 
-    // 泥石流追击系统（紧贴屏幕左边缘施压，挂机 6~9 秒必被吞没）
+    // 泥石流分段追击系统（0~350m 0.90x 热身 -> 350~1200m 1.00x 标准 -> 1200m+ 1.03x 冲刺）
     MUDSLIDE: {
-      startOffsetPx: -440,                   // 开局在黄色木屋后方的初始距离
-      speedRatio: 1.04,                      // 泥石流基础移速 = 当前基础滑速 * 1.04
-      baseSpeed: 343.2,                      // 初始泥石流推进速度 (330 * 1.04 px/s)
-      speedRampPer1000m: 37.44,              // 随距离同步递增 (36 * 1.04 px/s)
-      maxSpeed: 457.6,                       // 泥石流基础速度上限 (440 * 1.04 px/s)
-      maxLagDistPx: 520,                     // 橡胶筋最大落后距离，始终贴近屏幕左侧边缘施压
-      warningDistPx: 480,                    // 警示条开始升高的距离阈值 (px)
-      dangerDistPx: 235,                     // 进入红色危急警示的距离阈值 (px)
+      startOffsetPx: -460,                   // 开局泥石流初始落后距离 460px
+      warmupEndM: 350,                       // 新手热身段终点 (m)
+      standardEndM: 1200,                    // 标准竞速段终点 (m)
+      sprintRampSpanM: 800,                  // 1200m 后平滑拉满至 1.03x 的过渡区间 (m)
+      warmupSpeedRatio: 0.90,                // 0 ~ 350m 常驻移速 = 基础滑速 * 0.90
+      standardSpeedRatio: 1.00,              // 350 ~ 1200m 平滑过渡到 基础滑速 * 1.00
+      sprintSpeedRatio: 1.03,                // 1200m+ 平滑升至 基础滑速 * 1.03
+      speedRatio: 0.90,                      // 起步默认倍率
+      baseSpeed: 319.5,                      // 初始泥石流推进速度 (355 * 0.90 px/s)
+      speedRampPer1000m: 36,                 // 随基础滑速同步递增参考
+      maxSpeed: 473.8,                       // 泥石流高压段基础速度上限参考 (460 * 1.03 px/s)
+      maxLagDistPx: 680,                     // 橡皮筋最大拉开上限 680px
+      warningDistPx: 420,                    // 警示条开始升高的距离阈值 (px)
+      dangerDistPx: 220,                     // 进入红色危急警示的距离阈值 (px)
       catchMarginPx: 22                      // 吞噬判定距离 (px)
     },
 
@@ -212,7 +219,7 @@
       }
     },
 
-    // 3 大森林生态区间（0~1500m、1500~3500m、3500m+），主坡度控制在 14°~22°
+    // 3 大森林生态区间（0~1500m、1500~3500m、3500m+），主坡度控制在 14°~20°
     BIOMES: [
       {
         id: 'morning_pine',
@@ -244,7 +251,7 @@
         slope: {
           baseAngleDeg: 15.5,
           minAngleDeg: 14.0,
-          maxAngleDeg: 19.5,
+          maxAngleDeg: 18.5,
           waveAmplitude: 24,
           waveLength: 680,
           secondaryAmp: 10,
@@ -284,9 +291,9 @@
           particleColor: '#ff7b3b'
         },
         slope: {
-          baseAngleDeg: 17.5,
+          baseAngleDeg: 17.0,
           minAngleDeg: 14.5,
-          maxAngleDeg: 21.0,
+          maxAngleDeg: 19.5,
           waveAmplitude: 30,
           waveLength: 620,
           secondaryAmp: 12,
@@ -326,9 +333,9 @@
           particleColor: '#ffd975'
         },
         slope: {
-          baseAngleDeg: 19.0,
+          baseAngleDeg: 18.2,
           minAngleDeg: 15.0,
-          maxAngleDeg: 22.0,
+          maxAngleDeg: 20.0,
           waveAmplitude: 34,
           waveLength: 560,
           secondaryAmp: 14,
@@ -347,8 +354,18 @@
       beanArcMinCount: 4,
       beanArcMaxCount: 9,
       beanSpacingPx: 46,
-      rockMinGapPx: 300,
-      mountSpawnIntervalM: 210,
+      friendlyZoneEndM: 220,
+      friendlyObstacleGapMinPx: 520,
+      friendlyObstacleGapMaxPx: 700,
+      obstacleGapMinPx: 360,
+      obstacleGapMaxPx: 560,
+      rockMinGapPx: 360,
+      mountGapMinPx: 950,
+      mountGapMaxPx: 1500,
+      maxActiveWildMounts: 1,
+      earlyGuaranteeMinM: 180,
+      earlyGuaranteeMaxM: 280,
+      mountSpawnIntervalM: 70,
       cabinWidthPx: 148,
       cabinHeightPx: 108,
       cabinStartX: 280

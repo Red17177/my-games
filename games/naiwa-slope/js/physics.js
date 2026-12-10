@@ -57,19 +57,19 @@
     var p = (cfg && cfg.PHYSICS) || {};
     return {
       gravity: p.gravity || 1320,
-      baseSpeed: p.baseSpeed || 330,
-      minSpeed: p.minSpeed || 195,
-      maxBaseSpeed: p.maxBaseSpeed || 440,
-      maxSpeed: p.maxSpeed || 440,
-      maxBoostSpeed: p.maxBoostSpeed || 650,
+      baseSpeed: p.baseSpeed || 355,
+      minSpeed: p.minSpeed || 210,
+      maxBaseSpeed: p.maxBaseSpeed || 460,
+      maxSpeed: p.maxSpeed || 460,
+      maxBoostSpeed: p.maxBoostSpeed || 660,
       baseSpeedRampPer1000m: typeof p.baseSpeedRampPer1000m === 'number' ? p.baseSpeedRampPer1000m : 36,
       slopeGravityAccel: p.slopeGravityAccel || 340,
       uphillDrag: p.uphillDrag || 240,
       groundDrag: p.groundDrag || 42,
       airDrag: p.airDrag || 12,
-      jumpVelocity: p.jumpVelocity || 560,
+      jumpVelocity: p.jumpVelocity || 565,
       jumpHoldGravityScale: p.jumpHoldGravityScale || 0.86,
-      coyoteTime: p.coyoteTime || 0.11,
+      coyoteTime: typeof p.coyoteTime === 'number' ? p.coyoteTime : 0.12,
       jumpBufferTime: p.jumpBufferTime || 0.12,
       backflipAngularSpeed: p.backflipAngularSpeed || (275 * DEG_TO_RAD),
       backflipCompleteDeg: p.backflipCompleteDeg || 330,
@@ -77,10 +77,11 @@
       cameraMinAngleDeg: typeof p.cameraMinAngleDeg === 'number' ? p.cameraMinAngleDeg : CAM_MIN_ANGLE_DEG,
       cameraMaxAngleDeg: typeof p.cameraMaxAngleDeg === 'number' ? p.cameraMaxAngleDeg : CAM_MAX_ANGLE_DEG,
       landingBoostSpeed: p.landingBoostSpeed || 115,
-      tumbleFriction: p.tumbleFriction || 290,
-      tumbleTapProgress: p.tumbleTapProgress || 0.22,
-      tumbleAutoRecoverSec: p.tumbleAutoRecoverSec || 2.5,
-      recoverInvulnSec: p.recoverInvulnSec || 1.1
+      tumbleFriction: p.tumbleFriction || 270,
+      tumbleTapProgress: p.tumbleTapProgress || 0.28,
+      tumbleAutoRecoverSec: p.tumbleAutoRecoverSec || 2.2,
+      recoverInvulnSec: typeof p.recoverInvulnSec === 'number' ? p.recoverInvulnSec : 0.8,
+      recoverBoostSpeed: typeof p.recoverBoostSpeed === 'number' ? p.recoverBoostSpeed : 60
     };
   }
 
@@ -100,20 +101,51 @@
     var cfg = getConfig();
     var m = (cfg && cfg.MUDSLIDE) || {};
     return {
-      startOffsetPx: typeof m.startOffsetPx === 'number' ? m.startOffsetPx : -440,
-      speedRatio: m.speedRatio || 1.04,
-      baseSpeed: m.baseSpeed || 343.2,
-      speedRampPer1000m: m.speedRampPer1000m || 37.44,
-      maxSpeed: m.maxSpeed || 457.6,
-      maxLagDistPx: m.maxLagDistPx || 520,
-      warningDistPx: m.warningDistPx || 480,
-      dangerDistPx: m.dangerDistPx || 235,
+      startOffsetPx: typeof m.startOffsetPx === 'number' ? m.startOffsetPx : -460,
+      warmupEndM: typeof m.warmupEndM === 'number' ? m.warmupEndM : 350,
+      standardEndM: typeof m.standardEndM === 'number' ? m.standardEndM : 1200,
+      sprintRampSpanM: typeof m.sprintRampSpanM === 'number' ? m.sprintRampSpanM : 800,
+      warmupSpeedRatio: typeof m.warmupSpeedRatio === 'number' ? m.warmupSpeedRatio : 0.90,
+      standardSpeedRatio: typeof m.standardSpeedRatio === 'number' ? m.standardSpeedRatio : 1.00,
+      sprintSpeedRatio: typeof m.sprintSpeedRatio === 'number' ? m.sprintSpeedRatio : 1.03,
+      speedRatio: typeof m.speedRatio === 'number' ? m.speedRatio : 0.90,
+      baseSpeed: m.baseSpeed || 319.5,
+      speedRampPer1000m: m.speedRampPer1000m || 36,
+      maxSpeed: m.maxSpeed || 473.8,
+      maxLagDistPx: m.maxLagDistPx || 680,
+      warningDistPx: m.warningDistPx || 420,
+      dangerDistPx: m.dangerDistPx || 220,
       catchMarginPx: m.catchMarginPx || 22
     };
   }
 
+  function smoothstep01(t) {
+    var x = clamp(t, 0, 1);
+    return x * x * (3 - 2 * x);
+  }
+
   /**
-   * 计算当前距离对应的基础滑行速度（330 px/s 起步，随距离缓慢递增至最高 440 px/s）
+   * 泥石流分段速度倍率：
+   * - 0 ~ 350m 新手热身段：0.90x（开局失误 1~2 次可稳稳救回）
+   * - 350 ~ 1200m 标准竞速段：平滑过渡至 1.00x
+   * - 1200m+ 高压冲刺段：平滑升至 1.03x（需靠后空翻、跳台或坐骑维持速度）
+   */
+  function getMudslideSpeedRatio(distM) {
+    var mCfg = getMudslideCfg();
+    var d = Math.max(0, Number(distM) || 0);
+    if (d <= mCfg.warmupEndM) {
+      return mCfg.warmupSpeedRatio;
+    }
+    if (d <= mCfg.standardEndM) {
+      var tStd = smoothstep01((d - mCfg.warmupEndM) / Math.max(1, mCfg.standardEndM - mCfg.warmupEndM));
+      return lerp(mCfg.warmupSpeedRatio, mCfg.standardSpeedRatio, tStd);
+    }
+    var tSprint = smoothstep01((d - mCfg.standardEndM) / Math.max(1, mCfg.sprintRampSpanM));
+    return lerp(mCfg.standardSpeedRatio, mCfg.sprintSpeedRatio, tSprint);
+  }
+
+  /**
+   * 计算当前距离对应的基础滑行速度（355 px/s 起步，随距离缓慢递增至最高 460 px/s）
    */
   function getCurrentBaseSpeed(distM) {
     var pCfg = getPhysicsCfg();
@@ -406,16 +438,16 @@
     var my = terrain && typeof terrain.getGroundY === 'function' ? terrain.getGroundY(mx) : 340;
     var gapPx = Math.max(0, px - mx);
     var ppm = (getConfig() && getConfig().CANVAS && getConfig().CANVAS.pixelsPerMeter) || 18;
-    var initTarget = pCfg.baseSpeed * (mCfg.speedRatio || 1.04);
+    var initTarget = pCfg.baseSpeed * getMudslideSpeedRatio(0);
 
     return {
       x: mx,
       y: my,
-      speed: initTarget * 0.85,
+      speed: initTarget * 0.92,
       targetSpeed: initTarget,
       gapPx: gapPx,
       gapMeters: gapPx / ppm,
-      dangerRatio: 0.25,
+      dangerRatio: 0,
       warningLevel: 'safe',
       offscreen: false,
       engulfed: false,
@@ -537,13 +569,15 @@
 
   function finishRecover(player, events) {
     var pCfg = getPhysicsCfg();
+    var safeCruise = getCurrentBaseSpeed(player.distanceM || 0);
+    var boostPush = typeof pCfg.recoverBoostSpeed === 'number' ? pCfg.recoverBoostSpeed : 60;
     player.tumbled = false;
     player.tumbleProgress = 0;
     player.tumbleTapCount = 0;
     player.tumbleBounce = 0;
     player.invulnTimer = pCfg.recoverInvulnSec;
-    player.vx = Math.max(player.vx, pCfg.baseSpeed * 0.92);
-    player.vy = -210;
+    player.vx = clamp(Math.max(player.vx + boostPush, safeCruise + boostPush), safeCruise, pCfg.maxBoostSpeed);
+    player.vy = -190;
     player.grounded = false;
     player.angularVel = 0;
 
@@ -1037,7 +1071,7 @@
     return events;
   }
 
-  // ==================== 泥石流追击动力学（1.04x 紧逼 + 520px 橡胶筋） ====================
+  // ==================== 泥石流分段追击动力学（0.90x -> 1.00x -> 1.03x + 680px 橡皮筋） ====================
 
   function stepMudslide(mudslide, player, dt, terrainArg, events) {
     if (!mudslide || !player || player.dead) return events;
@@ -1047,23 +1081,24 @@
 
     mudslide.wavePhase += dt * 7.5;
 
-    // 1. 泥石流基础移速 = 当前基础滑速 * 1.04
+    // 1. 泥石流分段移速：0~350m 0.90x -> 350~1200m 平滑至 1.00x -> 1200m+ 平滑至 1.03x
     var distM = player.distanceM || 0;
     var currentBaseSpeed = getCurrentBaseSpeed(distM);
-    var baseTarget = currentBaseSpeed * (mCfg.speedRatio || 1.04);
+    var speedRatio = getMudslideSpeedRatio(distM);
+    var baseTarget = currentBaseSpeed * speedRatio;
     var desiredSpeed = baseTarget;
 
     if (player.tumbled) {
-      // 玩家摔倒时泥石流加速逼近
-      desiredSpeed = baseTarget + 22;
+      // 玩家摔倒时泥石流略微提速施压（热身段克制，确保单次失误可救回）
+      desiredSpeed = baseTarget + (distM < mCfg.warmupEndM ? 10 : 18);
     }
 
     mudslide.targetSpeed = desiredSpeed;
     mudslide.speed += (desiredSpeed - mudslide.speed) * Math.min(1, dt * 6.0);
     mudslide.x += mudslide.speed * dt;
 
-    // 2. 520px 橡胶筋牵引：距离玩家超过 520px 时自动贴近到 520px 处，保证浪头永远贴在屏幕左边缘施压
-    var maxLag = mCfg.maxLagDistPx || 520;
+    // 2. 680px 橡皮筋牵引上限：特技加速时有甩开成就感，连续失误时立刻滚进左屏施压
+    var maxLag = mCfg.maxLagDistPx || 680;
     if (player.x - mudslide.x > maxLag) {
       mudslide.x = player.x - maxLag;
     }
@@ -1131,6 +1166,7 @@
     createMudslideState: createMudslideState,
     resolveMountPhysics: resolveMountPhysics,
     getCurrentBaseSpeed: getCurrentBaseSpeed,
+    getMudslideSpeedRatio: getMudslideSpeedRatio,
     getCameraAngle: getCameraAngle,
     getCameraAngleDeg: getCameraAngleDeg,
 

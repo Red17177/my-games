@@ -78,6 +78,8 @@
     finalCooldown: 0.74,
     naichongCooldown: 0.76
   };
+  // 奶鼠狂暴距离标尺静态常量：固定采用护体小汤圆（orbit_blade）Lv.1 基础环绕半径 84px（严禁运行时动态读取）
+  var NAISHU_REF_RADIUS = 84;
 
   /* ------------------------------------------------------------------------
      终极 Boss 专属领地配置：「大笑奶蛙领地」
@@ -755,9 +757,11 @@
       speed: 146,
       damage: 38,
       attackType: 'shock_ring',
-      attackCooldown: 1.70,          // 噩梦版震波 CD -45%
-      hornShieldInitialCooldown: 2.2,// 噩梦版角盾初始冷却 -45% (原 4.0)
-      hornShieldCooldown: 3.3,       // 噩梦版角盾周期冷却 -45% (原 6.0)
+      attackCooldown: 2.0,           // 噩梦版震波结束后基础后摇冷却 2.0s（加速结算后强钳制 >= 1.0s）
+      postSkillCooldown: 2.0,
+      minSkillCooldown: 1.0,
+      hornShieldInitialCooldown: 2.0,// 噩梦版角盾初始冷却 2.0s
+      hornShieldCooldown: 2.0,       // 噩梦版角盾结束后基础后摇冷却 2.0s（加速结算后强钳制 >= 1.0s）
       hornShieldDuration: 2.5,
       shieldReduction: 0.92,
       shieldTurnRate: 0.21,
@@ -2278,6 +2282,7 @@
 
   global.NaiwaConfig = {
     NIGHTMARE: NIGHTMARE,
+    NAISHU_REF_RADIUS: NAISHU_REF_RADIUS,
     TRIAL_DURATION: 420, // 7 分钟 = 420 秒
     PROJECTILE_LIMITS: PROJECTILE_LIMITS,
     WORLD: WORLD,

@@ -2756,16 +2756,6 @@
     }
   }
 
-  function getOrbitBladeRadius() {
-    if (skillState && skillState.orbitBlades && skillState.orbitBlades.length > 0) {
-      var r0 = skillState.orbitBlades[0].orbitRadius;
-      if (typeof r0 === "number" && isFinite(r0) && r0 > 0) return r0;
-    }
-    var bCfg = getActiveLvCfg("orbit_blade");
-    var areaM = (player && typeof player.areaMult === "number" && isFinite(player.areaMult) && player.areaMult > 0) ? player.areaMult : 1;
-    var baseR = (bCfg && typeof bCfg.radius === "number" && isFinite(bCfg.radius) && bCfg.radius > 0) ? bCfg.radius : 84;
-    return baseR * areaM;
-  }
   function getPlayer() {
     return player;
   }
@@ -2797,7 +2787,6 @@
   global.NaiwaSkills = {
     reset: reset,
     getPlayer: getPlayer,
-    getOrbitBladeRadius: getOrbitBladeRadius,
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
     getAverageWeaponHitDamage: getAverageWeaponHitDamage,
