@@ -1,235 +1,143 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#FFFFFF">
-  <title>会大笑的奶蛙 - 一起大笑！</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#f4efe6" />
+  <title>会大笑的奶蛙 3D · 汤姆猫互动大挑战</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div id="app" class="app-shell is-start-screen">
-    <!-- 纯白开局底幕（开局纯白 #FFFFFF，进入游戏时与标题一起淡出） -->
-    <div class="start-white-bg" id="startWhiteBg" aria-hidden="true"></div>
+  <div id="app" class="ln-app">
+    <canvas id="gameCanvas" aria-label="会大笑的奶蛙 3D 互动舞台"></canvas>
 
-    <!-- 全屏交互画布 -->
-    <canvas id="gameCanvas" aria-label="会大笑的奶蛙互动舞台"></canvas>
-
-    <!-- 开局遮罩层（参考图《一起大笑！》极简纯白 Q 版翻版） -->
-    <section class="start-screen" id="startScreen" aria-label="一起大笑！开局界面">
-      <a class="start-back-link" href="../../index.html" aria-label="返回游戏大厅">
-        <span aria-hidden="true">←</span>
-        <span>返回大厅</span>
-      </a>
-
-      <div class="start-header">
-        <h1 class="start-title" aria-label="一起大笑！">
-          <span class="title-dark">一起</span><span class="title-accent">大笑</span><span class="title-dark">！</span>
-        </h1>
-      </div>
-
-      <div class="start-footer">
-        <button type="button" class="start-cta-btn" id="btnStartGame">
-          <span class="start-cta-text">戳它开始</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- 顶部状态与快捷控制栏 -->
+    <!-- 顶部栏 -->
     <header class="top-hud" role="banner">
       <div class="hud-left">
-        <a class="hud-pill back-btn" href="../../index.html" aria-label="返回游戏大厅">
-          <span class="btn-ico" aria-hidden="true">←</span>
-          <span class="btn-txt">返回游戏大厅</span>
-        </a>
-        <div class="hud-pill coin-pill" id="coinDisplay" title="笑点币：逗笑奶蛙与解锁彩蛋获得">
-          <span class="coin-dot" aria-hidden="true">🪙</span>
-          <span class="coin-value" id="coinCount">0</span>
+        <a class="pill-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+        <div class="coin-pill" title="笑点币：用于解锁 5 套 3D 奶蛙皮肤">
+          <span>🪙</span><strong id="coinCount">0</strong>
         </div>
       </div>
 
-      <!-- 笑点温度计 -->
       <div class="hud-center">
-        <div class="laugh-meter" id="laughMeter" aria-label="奶蛙笑点温度计">
-          <div class="meter-header">
-            <span class="level-badge" id="laughLevelBadge" data-level="0">Lv.0 死鱼眼</span>
-            <span class="meter-percent" id="laughMeterVal">0%</span>
+        <div class="meter-box" id="meterBox">
+          <div class="meter-top">
+            <span id="levelBadge" class="level-badge" data-lv="0">Lv.0 死鱼眼憋笑</span>
+            <span id="dbBadge" class="db-badge">0 dB</span>
+            <span id="meterPct" class="meter-pct">0%</span>
           </div>
-          <div class="meter-track">
-            <div class="meter-fill" id="laughMeterFill" style="width: 0%;"></div>
-            <div class="meter-ticks" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </div>
-          </div>
+          <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
+          <div class="meter-sub" id="meterSub">🎯 弱点：左脚心 · 连击 x1.0</div>
         </div>
       </div>
 
-      <!-- 右侧功能按钮群 -->
       <div class="hud-right">
-        <button type="button" class="hud-icon-btn" id="btnMic" title="开启麦克风：声控陪笑 / 憋笑检测" aria-pressed="false">
-          <span class="btn-ico" aria-hidden="true">🎙️</span>
-          <span class="btn-label">声控</span>
-          <span class="mic-level-bar" id="micLevelBar" aria-hidden="true"></span>
-        </button>
-        <button type="button" class="hud-icon-btn" id="btnShake" title="摇晃屏幕（电脑端对应手机摇一摇）">
-          <span class="btn-ico" aria-hidden="true">📳</span>
-          <span class="btn-label">摇晃</span>
-        </button>
-        <button type="button" class="hud-icon-btn" id="btnRecord" title="一键录制 15 秒爆笑短片" aria-pressed="false">
-          <span class="btn-ico" aria-hidden="true">⏺️</span>
-          <span class="btn-label">录屏</span>
-        </button>
-        <button type="button" class="hud-icon-btn" id="btnMeme" title="生成奶蛙自定义配字表情包 PNG">
-          <span class="btn-ico" aria-hidden="true">🖼️</span>
-          <span class="btn-label">表情包</span>
-        </button>
-        <button type="button" class="hud-icon-btn" id="btnLeaderboard" title="查看《会大笑的奶蛙》爆笑排行榜">
-          <span class="btn-ico" aria-hidden="true">🏆</span>
-          <span class="btn-label">榜单</span>
-        </button>
-        <button type="button" class="hud-icon-btn icon-only" id="btnMute" title="静音 / 开启声音" aria-pressed="false">
-          <span class="btn-ico" id="muteIcon" aria-hidden="true">🔊</span>
-        </button>
+        <button type="button" id="btnShake" class="icon-btn" title="摇晃奶蛙 (S)">📳</button>
+        <button type="button" id="btnMeme" class="icon-btn" title="制作表情包 PNG">🖼️</button>
+        <button type="button" id="btnLb" class="icon-btn" title="魔性爆笑排行榜">🏆</button>
+        <button type="button" id="btnMute" class="icon-btn" title="静音开关 (M)">🔊</button>
       </div>
     </header>
 
-    <!-- 录屏倒计时悬浮条 -->
-    <div class="rec-indicator hidden" id="recIndicator" role="status" aria-live="polite">
-      <span class="rec-dot"></span>
-      <span class="rec-time" id="recTime">REC 00:00 / 00:15</span>
-      <button type="button" class="rec-stop-btn" id="btnStopRecord">停止并保存</button>
+    <!-- 限时挑战进度横幅（挑战开启时显示） -->
+    <div id="challengeBar" class="challenge-bar hidden">
+      <strong id="challengeName">25秒极速破防赛</strong>
+      <span id="challengeStat">剩余 25.0s</span>
+      <button type="button" id="btnCancelChallenge" class="mini-x">结束</button>
     </div>
 
-    <!-- 挑战模式 HUD（15秒憋笑 / 10秒逗笑） -->
-    <section class="challenge-hud hidden" id="challengeHud" aria-live="polite">
-      <div class="challenge-head">
-        <div class="challenge-meta">
-          <span class="challenge-tag" id="challengeTag">挑战中</span>
-          <strong class="challenge-title" id="challengeTitle">15秒憋笑挑战</strong>
+    <!-- 奶蛙头顶台词气泡 & 浮动飘字 -->
+    <div id="speechBubble" class="speech-bubble">戳脑门、拍肚皮、挠腋下或对我说话！</div>
+    <div id="floatLayer" class="float-layer" aria-hidden="true"></div>
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div id="loadingMask" class="loading-mask hidden">正在切换 3D 奶蛙模型…</div>
+
+    <!-- 汤姆猫变声学舌快捷条 -->
+    <div class="tom-bar">
+      <button type="button" id="btnTalk" class="talk-btn">
+        <span class="talk-ico">🎙️</span>
+        <span id="talkLabel">对我说话（变声学舌）</span>
+      </button>
+      <div class="phrase-strip" id="phraseStrip"></div>
+    </div>
+
+    <!-- 可展开底部抽屉面板（道具 / 换 3D 皮肤 / 挑战任务 / 场景） -->
+    <aside id="drawer" class="drawer hidden" aria-label="功能面板">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawerTitle">整蛊道具</h2>
+          <p id="drawerSub" class="drawer-sub"></p>
         </div>
-        <div class="challenge-timer" id="challengeTimer">15.0s</div>
-        <button type="button" class="challenge-quit-btn" id="btnQuitChallenge" title="退出挑战">✕</button>
+        <button type="button" id="btnCloseDrawer" class="close-btn" aria-label="关闭">✕</button>
       </div>
-      <div class="challenge-desc" id="challengeDesc">保持安静别出声，顶住奶蛙的魔性嘲笑！</div>
-      <div class="challenge-bar-wrap">
-        <div class="challenge-bar-fill" id="challengeBarFill" style="width: 0%;"></div>
-      </div>
-      <div class="challenge-foot">
-        <span id="challengeMetricLeft">当前音量: 0%</span>
-        <span id="challengeMetricRight">破功线: 42%</span>
-      </div>
-    </section>
-
-    <!-- 当前手持道具提示条 -->
-    <div class="active-prop-bar hidden" id="activePropBar">
-      <span class="prop-chip-icon" id="activePropIcon">🪶</span>
-      <span class="prop-chip-name" id="activePropName">鸡毛掸子</span>
-      <button type="button" class="prop-clear-btn" id="btnClearProp">切回徒手</button>
-    </div>
-
-    <!-- 首次交互引导提示 -->
-    <div class="gesture-hint" id="gestureHint">
-      戳肚皮 · 搓动挠痒 · 拖拽捏脸/扒嘴 · 摇晃屏幕逗笑奶蛙
-    </div>
-
-    <!-- 浮层 Toast 与彩蛋解锁提示 -->
-    <div class="toast-layer" id="toastLayer" aria-live="polite"></div>
-
-    <!-- 底部功能抽屉遮罩与面板 -->
-    <div class="drawer-backdrop hidden" id="drawerBackdrop" aria-hidden="true"></div>
-    <aside class="drawer-panel hidden" id="drawerPanel" role="dialog" aria-modal="false" aria-labelledby="drawerTitle">
-      <div class="drawer-handle" aria-hidden="true"><span></span></div>
-      <div class="drawer-header">
-        <div class="drawer-title-group">
-          <h2 class="drawer-title" id="drawerTitle">互动道具</h2>
-          <span class="drawer-subtitle" id="drawerSubtitle">选中后在奶蛙身上点按或拖动使用</span>
-        </div>
-        <button type="button" class="drawer-close-btn" id="btnCloseDrawer" aria-label="关闭面板">✕</button>
-      </div>
-      <div class="drawer-subtabs hidden" id="drawerSubtabs" role="tablist"></div>
-      <div class="drawer-body" id="drawerContent"></div>
+      <div id="drawerBody" class="drawer-body"></div>
     </aside>
 
-    <!-- 底部快捷导航栏 -->
-    <nav class="bottom-dock" id="bottomDock" aria-label="功能快捷栏">
-      <button type="button" class="dock-btn" data-panel="props">
-        <span class="dock-ico" aria-hidden="true">🪶</span>
-        <span class="dock-txt">道具</span>
+    <!-- 底部 4 按钮导航坞 -->
+    <nav class="bottom-dock" aria-label="互动菜单">
+      <button type="button" class="dock-btn" data-tab="props">
+        <span>🪶</span><strong>整蛊道具</strong>
       </button>
-      <button type="button" class="dock-btn" data-panel="wardrobe">
-        <span class="dock-ico" aria-hidden="true">🎧</span>
-        <span class="dock-txt">换装</span>
+      <button type="button" class="dock-btn" data-tab="skins">
+        <span>🐸</span><strong>换皮肤</strong>
       </button>
-      <button type="button" class="dock-btn" data-panel="scenes">
-        <span class="dock-ico" aria-hidden="true">🎬</span>
-        <span class="dock-txt">场景</span>
+      <button type="button" class="dock-btn" data-tab="challenges">
+        <span>⚡</span><strong>挑战任务</strong>
+        <em id="taskDot" class="red-dot hidden"></em>
       </button>
-      <button type="button" class="dock-btn" data-panel="voices">
-        <span class="dock-ico" aria-hidden="true">😂</span>
-        <span class="dock-txt">笑声库</span>
-      </button>
-      <button type="button" class="dock-btn" data-panel="archive">
-        <span class="dock-ico" aria-hidden="true">🏆</span>
-        <span class="dock-txt">图鉴挑战</span>
-        <span class="dock-badge hidden" id="archiveBadge"></span>
+      <button type="button" class="dock-btn" data-tab="scenes">
+        <span>🎬</span><strong>舞台场景</strong>
       </button>
     </nav>
 
-    <!-- 表情包导出弹窗 -->
-    <div class="modal-backdrop hidden" id="memeModal" role="dialog" aria-modal="true" aria-labelledby="memeModalTitle">
-      <div class="modal-card meme-card">
-        <div class="modal-header">
-          <h3 id="memeModalTitle">制作奶蛙表情包</h3>
-          <button type="button" class="modal-close-btn" id="btnCloseMeme" aria-label="关闭表情包窗口">✕</button>
+    <!-- 表情包抓拍导出弹窗 -->
+    <div id="memeModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="制作奶蛙表情包">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🖼️ 制作 3D 奶蛙表情包</h3>
+          <button type="button" id="btnCloseMeme" class="close-btn">✕</button>
         </div>
-        <div class="meme-preview-wrap">
-          <canvas id="memePreviewCanvas" width="540" height="540"></canvas>
-        </div>
-        <div class="meme-form">
-          <div class="meme-input-row">
-            <label for="memeTopText">顶部配字</label>
-            <input type="text" id="memeTopText" maxlength="24" placeholder="例如：不知道大家有没有听过奶蛙？">
-          </div>
-          <div class="meme-input-row">
-            <label for="memeBottomText">底部配字</label>
-            <input type="text" id="memeBottomText" maxlength="24" placeholder="例如：一起大笑！哈哈哈哈哈">
-          </div>
-          <div class="meme-presets" id="memePresets">
-            <button type="button" class="preset-chip" data-top="" data-bottom="不知道大家有没有听过「奶蛙」？">经典灵魂发问</button>
-            <button type="button" class="preset-chip" data-top="一起大笑！" data-bottom="哈哈哈哈根本停不下来">一起大笑</button>
-            <button type="button" class="preset-chip" data-top="录音棚打工中" data-bottom="我真的会谢……">无语死鱼眼</button>
-            <button type="button" class="preset-chip" data-top="" data-bottom="今天的精神状态如下">精神状态</button>
-          </div>
+        <div class="meme-preview"><canvas id="memeCanvas" width="540" height="540"></canvas></div>
+        <div class="meme-inputs">
+          <input type="text" id="memeTop" maxlength="22" placeholder="顶部配字" value="一起大笑！" />
+          <input type="text" id="memeBottom" maxlength="22" placeholder="底部配字" value="哈哈哈哈根本憋不住啦！" />
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" id="btnRetakeMeme">重新抓拍</button>
-          <button type="button" class="btn-primary" id="btnDownloadMeme">保存 PNG 表情包</button>
+          <button type="button" id="btnRetakeMeme" class="btn-secondary">重新抓拍</button>
+          <button type="button" id="btnSaveMeme" class="btn-primary">保存 PNG</button>
         </div>
       </div>
     </div>
 
     <!-- 挑战结算弹窗 -->
-    <div class="modal-backdrop hidden" id="resultModal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
-      <div class="modal-card result-card">
-        <div class="result-badge" id="resultEmoji">🏆</div>
-        <h3 class="result-title" id="resultTitle">挑战成功！</h3>
-        <p class="result-desc" id="resultDesc">你成功顶住了奶蛙 15 秒的魔性大笑攻击！</p>
-        <div class="result-reward" id="resultReward">+70 笑点币</div>
+    <div id="resultModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="挑战结算">
+      <div class="modal-card">
+        <div id="resBadge" class="res-badge">🏆</div>
+        <h3 id="resTitle">挑战成功！</h3>
+        <p id="resDesc" class="res-desc"></p>
+        <div id="resReward" class="res-reward">+35 笑点币</div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary" id="btnCloseResult">返回互动</button>
-          <button type="button" class="btn-primary" id="btnRetryChallenge">再来一次</button>
+          <button type="button" id="btnResClose" class="btn-secondary">继续互动</button>
+          <button type="button" id="btnResRetry" class="btn-primary">再来一次</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 原生顺序脚本引入（严禁 ES Module 与构建依赖） -->
+  <!-- 全局排行榜接入 -->
   <script src="../../player-store.js?v=202612v5"></script>
-  <script src="js/config.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/physics.js"></script>
-  <script src="js/renderer.js"></script>
-  <script src="js/features.js"></script>
-  <script src="js/game.js"></script>
+  <!-- 复用 Three.js 与 5 套 3D 模型及内嵌 finale-laugh（无重复资产、兼容 file://） -->
+  <script src="../naiwa-run-3d/vendor/three.min.js"></script>
+  <script src="../naiwa-run-3d/vendor/GLTFLoader.js"></script>
+  <script src="../naiwa-run-3d/vendor/SkeletonUtils.js"></script>
+  <script src="../naiwa-run-3d/assets/finale-laugh.js"></script>
+  <!-- 游戏核心脚本 -->
+  <script src="./js/config.js"></script>
+  <script src="./js/save.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/stage3d.js"></script>
+  <script src="./js/game.js"></script>
 </body>
 </html>

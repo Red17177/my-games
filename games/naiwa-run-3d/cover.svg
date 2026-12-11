@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" role="img" aria-label="奶蛙快跑 - 东北雪林大冒险">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#8bb9e8"/>
+      <stop offset="55%" stop-color="#d7ecfc"/>
+      <stop offset="100%" stop-color="#f2f8ff"/>
+    </linearGradient>
+    <linearGradient id="snowRoad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e3f0fc"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="rageRibbon" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff5100" stop-opacity="0"/>
+      <stop offset="40%" stop-color="#ff7b14" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#ffde59" stop-opacity="0.96"/>
+    </linearGradient>
+    <radialGradient id="clayBody" cx="40%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffe873"/>
+      <stop offset="55%" stop-color="#f8be28"/>
+      <stop offset="100%" stop-color="#cf7e10"/>
+    </radialGradient>
+    <radialGradient id="snowBall" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="70%" stop-color="#dfeeff"/>
+      <stop offset="100%" stop-color="#a7c8ea"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 冬日天空 -->
+  <rect width="480" height="270" fill="url(#sky)"/>
+  <circle cx="390" cy="48" r="24" fill="#fff4d1" opacity="0.9"/>
+
+  <!-- 远景覆雪群山 -->
+  <path d="M0,155 L75,92 L150,145 L245,78 L335,142 L420,88 L480,140 L480,270 L0,270 Z" fill="#c3dcf2"/>
+  <path d="M75,92 L58,112 L75,108 L92,115 Z M245,78 L225,103 L245,98 L266,106 Z M420,88 L400,110 L420,105 L438,113 Z" fill="#ffffff"/>
+
+  <!-- 东北松林木屋 -->
+  <g fill="#225238">
+    <polygon points="36,158 58,96 80,158"/>
+    <polygon points="62,164 82,110 102,164"/>
+    <polygon points="402,160 426,95 450,160"/>
+    <polygon points="434,166 456,115 478,166"/>
+  </g>
+  <g fill="#ffffff">
+    <polygon points="58,96 47,122 58,118 69,122"/>
+    <polygon points="426,95 414,122 426,118 438,122"/>
+  </g>
+  <!-- 东北小木屋与红灯笼 -->
+  <rect x="366" y="130" width="44" height="32" rx="2" fill="#8b5a34"/>
+  <polygon points="360,132 388,108 416,132" fill="#ffffff"/>
+  <rect x="378" y="140" width="12" height="10" fill="#ffd26a"/>
+  <circle cx="364" cy="140" r="5" fill="#e63928"/>
+
+  <!-- 雪地与木栈道透视跑道 -->
+  <polygon points="150,152 330,152 465,270 15,270" fill="url(#snowRoad)"/>
+  <!-- 右侧冰冻小溪 -->
+  <polygon points="290,152 330,152 465,270 365,270" fill="#8ce3ff" opacity="0.72"/>
+  <!-- 中间松木栈道 -->
+  <polygon points="222,152 258,152 292,270 188,270" fill="#9c663b"/>
+  <!-- 左侧厚雪区 + 双排踩雪深脚印 -->
+  <g fill="#8ab3dc" stroke="#ffffff" stroke-width="2">
+    <ellipse cx="145" cy="248" rx="11" ry="8" transform="rotate(-12 145 248)"/>
+    <ellipse cx="174" cy="236" rx="11" ry="8" transform="rotate(10 174 236)"/>
+    <ellipse cx="164" cy="214" rx="9" ry="6.5"/>
+    <ellipse cx="187" cy="202" rx="9" ry="6.5"/>
+  </g>
+
+  <!-- 身后滚来的巨型雪球与大雪怪剪影 -->
+  <circle cx="116" cy="162" r="42" fill="url(#snowBall)"/>
+  <circle cx="96" cy="150" r="8" fill="#ffffff"/>
+  <circle cx="132" cy="176" r="10" fill="#d2e4f7"/>
+  <!-- 大雪怪头角与红眼 -->
+  <ellipse cx="86" cy="116" rx="22" ry="20" fill="#dbe8f5"/>
+  <polygon points="71,103 63,88 78,98" fill="#c9a57b"/>
+  <polygon points="101,103 109,88 94,98" fill="#c9a57b"/>
+  <circle cx="80" cy="114" r="3" fill="#ff2b2b"/>
+  <circle cx="94" cy="114" r="3" fill="#ff2b2b"/>
+
+  <!-- 狂笑暴走灼热橙色光带 -->
+  <polygon points="140,224 275,212 285,228 135,244" fill="url(#rageRibbon)"/>
+  <polygon points="150,236 286,226 292,240 144,254" fill="url(#rageRibbon)"/>
+
+  <!-- 撒开肚子狂笑冲刺的 3D 风格粘土奶蛙 -->
+  <g transform="translate(298,176)">
+    <!-- 双腿大跨步 -->
+    <ellipse cx="-16" cy="40" rx="11" ry="18" transform="rotate(28 -16 40)" fill="#e89a1c"/>
+    <ellipse cx="18" cy="38" rx="11" ry="18" transform="rotate(-24 18 38)" fill="#f4b024"/>
+    <!-- 躯干与白肚皮 -->
+    <ellipse cx="0" cy="12" rx="34" ry="38" fill="url(#clayBody)"/>
+    <ellipse cx="6" cy="18" rx="23" ry="26" fill="#fff7e6"/>
+    <!-- 狂笑甩臂 -->
+    <ellipse cx="-34" cy="-8" rx="10" ry="22" transform="rotate(-55 -34 -8)" fill="#f8be28"/>
+    <ellipse cx="35" cy="-16" rx="10" ry="22" transform="rotate(42 35 -16)" fill="#ffd23f"/>
+    <!-- 仰头大笑嘴巴与眼睛 -->
+    <circle cx="-8" cy="-28" r="7" fill="#fff"/>
+    <circle cx="15" cy="-28" r="7" fill="#fff"/>
+    <circle cx="-7" cy="-28" r="3.5" fill="#182330"/>
+    <circle cx="16" cy="-28" r="3.5" fill="#182330"/>
+    <path d="M-8,-14 Q6,-4 22,-14 Q12,6 -8,-14 Z" fill="#59151c"/>
+    <ellipse cx="7" cy="-6" rx="8" ry="4" fill="#ea757c"/>
+  </g>
+
+  <!-- 飞溅雪花粒子与金币 -->
+  <circle cx="348" cy="184" r="9" fill="#ffd233" stroke="#b87600" stroke-width="2"/>
+  <circle cx="372" cy="176" r="8" fill="#ffd233" stroke="#b87600" stroke-width="2"/>
+  <g fill="#ffffff" opacity="0.9">
+    <circle cx="242" cy="212" r="4"/>
+    <circle cx="255" cy="226" r="3"/>
+    <circle cx="62" cy="44" r="2.5"/>
+    <circle cx="188" cy="36" r="2"/>
+    <circle cx="312" cy="64" r="3"/>
+    <circle cx="440" cy="42" r="2.5"/>
+  </g>
+
+  <!-- 底部徽标 -->
+  <rect x="16" y="226" width="132" height="28" rx="14" fill="rgba(19,35,58,0.82)"/>
+  <text x="82" y="245" text-anchor="middle" fill="#ffe16b" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="900">奶蛙快跑 3D</text>
+</svg>

@@ -1,783 +1,805 @@
+/* 会大笑的奶蛙 3D · 汤姆猫互动主控、高难笑点衰减/耐受、变声学舌、3D 皮肤替换与表情包 */
 (function (global) {
   'use strict';
-
-  /**
-   * 《会大笑的奶蛙》主控入口：固定步长主循环、高清 DPR 画布、全局事件与模块串联
-   * 挂载到全局 window.LaughGame
-   */
-
-  var Cfg = global.LaughConfig;
-  var Audio = global.LaughAudio;
-  var Physics = global.LaughPhysics;
-  var Renderer = global.LaughRenderer;
-  var Features = global.LaughFeatures;
-
-  var FIXED_DT = 1 / 60;
-  var MAX_FRAME_DT = 0.1;
-  var MAX_STEPS_PER_FRAME = 5;
-  var MIN_RENDER_INTERVAL_MS = 15.5;
-
-  var canvas = null;
-  var ctx = null;
-  var dpr = 1;
-  var rafId = null;
-  var lastTimeMs = 0;
-  var lastRenderMs = 0;
-  var accumulator = 0;
-  var isPagePaused = false;
-  var activePointerId = null;
-  var hasInteracted = false;
-  var isStartScreen = true;
-  var startScreenLeaving = false;
-  var startScreenTime = 0;
-  var coinHeatBucket = 0;
-  var lastHudLevel = -1;
-  var lastHudPercent = -1;
-  var sessionPeakDb = 0;
-  var sessionLaughSec = 0;
-  var maxSessionLaughSec = 0;
+  var LN = global.LN = global.LN || {};
+  var C = LN.CONFIG;
 
   var dom = {};
+  var meter = 0;
+  var level = 0;
+  var finaleTimer = 0;
+  var currentSkinObj = C.SKINS[0];
 
-  function $(id) {
-    return document.getElementById(id);
+  // 高难度核心：连续同部位耐受 + 弱点切换 + 道具冷却
+  var lastZone = '';
+  var zoneRepeat = 0;
+  var comboCount = 0;
+  var comboMult = 1.0;
+  var comboResetTimer = 0;
+  var weakZone = 'footL';
+  var weakSwitchTimer = 7.5;
+
+  var activePropId = 'hand';
+  var propCooldowns = {};
+
+  // 汤姆猫互动状态
+  var isListening = false;
+  var isTalking = false;
+  var talkFallbackIdx = 0;
+  var bubbleTimer = null;
+  var toastTimer = null;
+
+  // 挑战模式
+  var challenge = null; // { id, name, secLeft, reward, finalesHit, highMeterSec }
+
+  // 抽屉栏状态
+  var activeTab = null; // null | 'props' | 'skins' | 'challenges' | 'scenes'
+
+  // 指针交互（区分点击部位 vs 拖动旋转 vs 羽毛刷挠）
+  var pointer = {
+    down: false,
+    id: null,
+    x0: 0,
+    y0: 0,
+    lastX: 0,
+    moved: false,
+    tickleTimer: 0
+  };
+
+  var sessionPeakDb = 0;
+  var sessionLaughSec = 0;
+  var globalTime = 0;
+  var lastFrameMs = 0;
+  var snapshotCanvas = null;
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  function showToast(msg) {
+    if (!dom.toast) return;
+    dom.toast.textContent = msg;
+    dom.toast.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { dom.toast.classList.add('hidden'); }, 1800);
   }
 
-  // ==================== 1. 高清 DPR 画布自适应 ====================
+  function say(text, holdSec) {
+    if (!dom.speechBubble) return;
+    dom.speechBubble.textContent = text;
+    if (bubbleTimer) clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () {
+      if (finaleTimer > 0) dom.speechBubble.textContent = '哈哈哈哈哈！！根本停不下来！！';
+      else dom.speechBubble.textContent = '戳头、拍肚、挠腋下、或按下方对我说话！';
+    }, (holdSec || 2.4) * 1000);
+  }
 
-  function resizeCanvas() {
-    if (!canvas || !ctx) return;
-    var w = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 800);
-    var h = Math.max(320, global.innerHeight || document.documentElement.clientHeight || 600);
-    var ua = (global.navigator && global.navigator.userAgent) || '';
-    var isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua) || ((global.navigator && global.navigator.maxTouchPoints > 0) && Math.min(w, h) <= 900);
-    dpr = Math.min(global.devicePixelRatio || 1, isMobile ? 1.5 : 2);
-
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.width = w + 'px';
-    canvas.style.height = h + 'px';
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (Physics) {
-      Physics.setLayout(w, h);
+  function spawnFloat(text, cls, clientX, clientY) {
+    if (!dom.floatLayer) return;
+    var el = document.createElement('div');
+    el.className = 'float-tip ' + (cls || '');
+    el.textContent = text;
+    var x = clientX ? (clientX + (Math.random() - 0.5) * 44) + 'px' : (38 + Math.random() * 24) + '%';
+    var y = clientY ? (clientY - 14 + (Math.random() - 0.5) * 28) + 'px' : (36 + Math.random() * 14) + '%';
+    if (dom.floatLayer.children.length > 5) {
+      dom.floatLayer.removeChild(dom.floatLayer.firstChild);
     }
+    el.style.left = x;
+    el.style.top = y;
+    dom.floatLayer.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 920);
   }
 
-  // ==================== 2. 顶部 HUD 实时刷新 ====================
+  function computeLevel(m) {
+    for (var i = C.LEVELS.length - 1; i >= 0; i--) {
+      if (m >= C.LEVELS[i].min) return C.LEVELS[i].lv;
+    }
+    return 0;
+  }
 
-  function updateHud(st, micInfo) {
-    var pct = Math.round(Math.max(0, Math.min(100, st.heat)));
-    var lvl = st.level;
+  function pickNextWeakZone() {
+    var keys = Object.keys(C.ZONES);
+    var cand = keys.filter(function (k) { return k !== weakZone; });
+    weakZone = cand[Math.floor(Math.random() * cand.length)];
+    weakSwitchTimer = 7.0;
+  }
 
-    if (lvl !== lastHudLevel) {
-      lastHudLevel = lvl;
-      var lvlCfg = (Cfg && Cfg.EMOTION_LEVELS && Cfg.EMOTION_LEVELS[lvl]) || { shortName: 'Lv.' + lvl };
-      if (dom.laughLevelBadge) {
-        dom.laughLevelBadge.textContent = st.exhaustedTimer > 0 ? '喘气恢复中' : lvlCfg.shortName;
-        dom.laughLevelBadge.setAttribute('data-level', String(lvl));
-      }
-      if (dom.laughMeterFill) {
-        dom.laughMeterFill.classList.toggle('overdrive', lvl >= 4);
-      }
-    } else if (st.exhaustedTimer > 0 && dom.laughLevelBadge && dom.laughLevelBadge.textContent !== '喘气恢复中') {
-      dom.laughLevelBadge.textContent = '喘气恢复中';
-    } else if (st.exhaustedTimer <= 0 && lvl === 0 && dom.laughLevelBadge && dom.laughLevelBadge.textContent === '喘气恢复中') {
-      var lv0 = (Cfg && Cfg.EMOTION_LEVELS && Cfg.EMOTION_LEVELS[0]) || { shortName: 'Lv.0 死鱼眼' };
-      dom.laughLevelBadge.textContent = lv0.shortName;
+  // ---------------- 核心：部位戳挠 & 道具破防 ----------------
+  function interactZone(zone, clientX, clientY) {
+    LN.Audio.unlock();
+    if (finaleTimer > 0) {
+      LN.Stage3D.triggerAction(zone === 'head' ? 'bonk' : zone, 0.45);
+      spawnFloat('狂笑停不下来！', '', clientX, clientY);
+      return;
     }
 
-    if (pct !== lastHudPercent) {
-      lastHudPercent = pct;
-      if (dom.laughMeterVal) {
-        dom.laughMeterVal.textContent = pct + '%';
-      }
-      if (dom.laughMeterFill) {
-        dom.laughMeterFill.style.width = pct + '%';
-      }
-    }
-
-    // 麦克风声控按钮底部的实时电平条
-    if (dom.micLevelBar && Audio && Audio.isMicActive()) {
-      var scale = Math.max(0.05, Math.min(1, (micInfo ? micInfo.level : 0) * 1.35));
-      dom.micLevelBar.style.transform = 'scaleX(' + scale.toFixed(3) + ')';
-    }
-  }
-
-  function dismissGestureHint() {
-    if (hasInteracted) return;
-    hasInteracted = true;
-    if (dom.gestureHint) {
-      dom.gestureHint.classList.add('fade-out');
-      setTimeout(function () {
-        if (dom.gestureHint) dom.gestureHint.classList.add('hidden');
-      }, 500);
-    }
-  }
-
-  // ==================== 3. 物理 / 音频 / 图鉴 回调串联 ====================
-
-  function bindModuleCallbacks() {
-    Physics.setCallbacks({
-      onInteract: function (info) {
-        dismissGestureHint();
-        if (Features) {
-          Features.recordInteractionStat(false);
-          // 每累计 24 点笑点互动热度自动发放 1~2 枚笑点币（静默无打扰）
-          coinHeatBucket += Math.max(0, info.heatDelta || 0);
-          if (coinHeatBucket >= 24) {
-            var earn = Math.floor(coinHeatBucket / 24);
-            coinHeatBucket -= earn * 24;
-            var lvlCfg = Cfg.EMOTION_LEVELS && Cfg.EMOTION_LEVELS[info.level];
-            var mult = (lvlCfg && lvlCfg.coinMultiplier) || 1;
-            Features.addCoins(Math.max(1, Math.round(earn * mult)), true);
-          }
-          Features.checkEasterEggs({
-            zone: info.zone,
-            gesture: info.gesture,
-            prop: info.prop,
-            level: info.level
-          });
-        }
-      },
-
-      onLaughTrigger: function (info) {
-        if (!Audio) return;
-        var activeVoice = Features ? Features.getActiveVoiceId() : 'signature';
-        var chosenVoice = info.voiceOverride || activeVoice;
-        var res = Audio.playLaugh(chosenVoice, info.level, {
-          short: info.short,
-          forceImmediate: info.forceImmediate
-        });
-
-        if (Features) {
-          Features.checkEasterEggs({
-            zone: info.zone,
-            gesture: info.gesture,
-            level: info.level,
-            voice: res && res.voiceId ? res.voiceId : chosenVoice
-          });
-        }
-      },
-
-      onLevelChange: function (newLevel, oldLevel) {
-        if (newLevel > oldLevel) {
-          if (Audio) {
-            if (newLevel === 3) Audio.vibrateSafe([30, 25, 45]);
-            if (newLevel === 4) Audio.vibrateSafe([55, 30, 75, 30, 95]);
-          }
-          if (Features) {
-            if (newLevel === 2) Features.addCoins(2, true);
-            if (newLevel === 3) Features.addCoins(5, true);
-            Features.checkEasterEggs({ level: newLevel });
-          }
-        }
-      },
-
-      onEvent: function (name, payload) {
-        payload = payload || {};
-        if (name === 'slap') {
-          if (Audio) Audio.playBellySlap(payload.power, payload.pitch);
-        } else if (name === 'prop_sfx') {
-          if (Audio) Audio.playPropSfx(payload.effect, payload.intensity);
-        } else if (name === 'pop') {
-          if (Audio) Audio.playPop(payload.high);
-        } else if (name === 'wig_flew_off') {
-          if (Audio) Audio.playPop(true);
-          if (Features) {
-            Features.showToast('💨 哎呀！防脱发假发直接起飞了！');
-            Features.checkEasterEggs({ event: 'wig_flew_off' });
-          }
-        } else if (name === 'buttons_popped') {
-          if (Audio) Audio.playPop(false);
-          if (Features) {
-            Features.showToast('💥 笑到紧绷西装扣子全部崩飞！');
-            Features.checkEasterEggs({ event: 'buttons_popped' });
-          }
-        } else if (name === 'shake') {
-          if (Audio) Audio.vibrateSafe([40, 30, 60]);
-          if (Features) {
-            Features.checkEasterEggs({ event: 'shake' });
-          }
-        } else if (name === 'hypoxia_start') {
-          if (Features) {
-            Features.recordInteractionStat(true);
-            Features.addCoins(12, false);
-            Features.showToast('😂 奶蛙进入 Lv.4 捧腹狂笑失控！+12 笑点币');
-            Features.checkEasterEggs({ level: 4, event: 'hypoxia_start' });
-          }
-        } else if (name === 'hypoxia_end') {
-          submitLaughLeaderboard();
-          if (Features) {
-            Features.showToast('😮‍💨 笑脱力了，大口喘气回死鱼眼……');
-          }
-        }
-      }
-    });
-
-    // 声控陪笑回调：玩家对着麦克风说话/大笑 -> 延迟 0.3s 爆发对应等级嘲笑
-    if (Audio) {
-      Audio.setVoiceCompanionHandler(function (info) {
-        if (!Physics || (Features && Features.isChallengeActive())) return;
-        dismissGestureHint();
-        Physics.addHeat(info.heatBoost, {
-          zone: 'mouth',
-          gesture: 'voice',
-          ignoreCombo: true
-        });
-        Physics.spawnParticle('ha', (Math.random() - 0.5) * 0.32, -0.95, {
-          text: info.targetLevel >= 3 ? '哈哈你也笑啦!!' : '陪你一起笑!',
-          color: '#2ECC71',
-          maxLife: 1.05
-        });
-        Physics.requestLaugh(info.targetLevel, {
-          force: true,
-          forceImmediate: true
-        });
-      });
-    }
-  }
-
-  // ==================== 4. 统一指针 / 触屏 / 顶部按钮事件 ====================
-
-  function getCanvasCoords(clientX, clientY) {
-    var rect = canvas.getBoundingClientRect();
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
-    };
-  }
-
-  function unlockAudioAndSensors() {
-    if (Audio) Audio.init();
-    if (Physics) Physics.requestMotionPermissionIfNeeded();
-  }
-
-  function bindCanvasEvents() {
-    if (!canvas) return;
-
-    // 禁止长按菜单与拖选
-    canvas.addEventListener('contextmenu', function (e) {
-      e.preventDefault();
-    });
-
-    if (global.PointerEvent) {
-      canvas.addEventListener('pointerdown', function (e) {
-        if (isStartScreen) {
-          e.preventDefault();
-          enterGame();
-          return;
-        }
-        if (activePointerId !== null && activePointerId !== e.pointerId) return;
-        e.preventDefault();
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        activePointerId = e.pointerId;
-        if (typeof canvas.setPointerCapture === 'function') {
-          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-        var pos = getCanvasCoords(e.clientX, e.clientY);
-        Physics.handlePointerDown(pos.x, pos.y);
-      });
-
-      canvas.addEventListener('pointermove', function (e) {
-        if (isStartScreen) return;
-        if (activePointerId !== null && activePointerId !== e.pointerId) return;
-        var pos = getCanvasCoords(e.clientX, e.clientY);
-        Physics.handlePointerMove(pos.x, pos.y);
-      });
-
-      var endPointer = function (e) {
-        if (activePointerId !== null && e && e.pointerId !== undefined && activePointerId !== e.pointerId) return;
-        if (activePointerId === null) return;
-        if (typeof canvas.releasePointerCapture === 'function' && e && e.pointerId !== undefined) {
-          try {
-            if (typeof canvas.hasPointerCapture !== 'function' || canvas.hasPointerCapture(e.pointerId)) {
-              canvas.releasePointerCapture(e.pointerId);
-            }
-          } catch (err) {}
-        }
-        var pos = (e && typeof e.clientX === 'number' && typeof e.clientY === 'number')
-          ? getCanvasCoords(e.clientX, e.clientY)
-          : { x: 0, y: 0 };
-        Physics.handlePointerUp(pos.x, pos.y);
-        activePointerId = null;
-      };
-
-      canvas.addEventListener('pointerup', endPointer);
-      canvas.addEventListener('pointercancel', endPointer);
-      canvas.addEventListener('lostpointercapture', endPointer);
-      global.addEventListener('blur', function () {
-        if (activePointerId !== null) {
-          Physics.handlePointerUp(0, 0);
-          activePointerId = null;
-        }
-      });
+    var zDef = C.ZONES[zone] || C.ZONES.belly;
+    // 单部位耐受判断：连点同一部位 >3 次收益锐减至 30%
+    if (lastZone === zone) {
+      zoneRepeat++;
     } else {
-      // 兼容旧版不支持 PointerEvent 的移动端/桌面浏览器
-      canvas.addEventListener('touchstart', function (e) {
-        if (!e.touches.length) return;
-        e.preventDefault();
-        if (isStartScreen) {
-          enterGame();
-          return;
-        }
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        var t = e.touches[0];
-        var pos = getCanvasCoords(t.clientX, t.clientY);
-        Physics.handlePointerDown(pos.x, pos.y);
-      }, { passive: false });
-
-      canvas.addEventListener('touchmove', function (e) {
-        if (isStartScreen || !e.touches.length) return;
-        e.preventDefault();
-        var t = e.touches[0];
-        var pos = getCanvasCoords(t.clientX, t.clientY);
-        Physics.handlePointerMove(pos.x, pos.y);
-      }, { passive: false });
-
-      canvas.addEventListener('touchend', function (e) {
-        if (isStartScreen) return;
-        var t = (e.changedTouches && e.changedTouches[0]) || null;
-        var pos = t ? getCanvasCoords(t.clientX, t.clientY) : { x: 0, y: 0 };
-        Physics.handlePointerUp(pos.x, pos.y);
-      });
-
-      canvas.addEventListener('mousedown', function (e) {
-        if (isStartScreen) {
-          enterGame();
-          return;
-        }
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        var pos = getCanvasCoords(e.clientX, e.clientY);
-        Physics.handlePointerDown(pos.x, pos.y);
-      });
-
-      global.addEventListener('mousemove', function (e) {
-        if (isStartScreen) return;
-        var pos = getCanvasCoords(e.clientX, e.clientY);
-        Physics.handlePointerMove(pos.x, pos.y);
-      });
-
-      global.addEventListener('mouseup', function (e) {
-        if (isStartScreen) return;
-        var pos = getCanvasCoords(e.clientX, e.clientY);
-        Physics.handlePointerUp(pos.x, pos.y);
-      });
+      lastZone = zone;
+      zoneRepeat = 1;
+      comboMult = Math.min(2.2, comboMult + 0.18);
     }
+    comboCount++;
+    comboResetTimer = 2.4;
+
+    var resFactor = zoneRepeat > 3 ? 0.3 : (zoneRepeat === 3 ? 0.65 : 1.0);
+    var featherBonus = (activePropId === 'feather' && (zone.indexOf('armpit') === 0 || zone.indexOf('foot') === 0)) ? 1.35 : 1.0;
+    var isWeak = (zone === weakZone);
+    var weakMult = isWeak ? 1.65 : 1.0;
+
+    var gain = zDef.baseGain * resFactor * featherBonus * weakMult * (0.85 + comboMult * 0.28);
+    meter = clamp(meter + gain, 0, 100);
+    level = computeLevel(meter);
+
+    // 动作反馈
+    if (zone === 'head' && zoneRepeat >= 4) {
+      LN.Stage3D.triggerAction('dizzy', 1.45);
+      LN.Audio.playUiSfx('dizzy');
+      say('嗷呜…脑瓜子嗡嗡转小星星啦！', 2.0);
+    } else {
+      LN.Stage3D.triggerAction(zone === 'head' ? 'bonk' : zone, 0.55);
+      LN.Audio.playZoneSfx(zone, level, currentSkinObj.laughRate || 1.0);
+    }
+
+    if (resFactor < 0.5) {
+      spawnFloat('耐受衰减! 换个部位', 'resist', clientX, clientY);
+      say('同一块肉搓麻啦！换个地方或用尖叫鸡！', 2.0);
+    } else if (isWeak) {
+      spawnFloat('🎯 弱点暴击 +' + gain.toFixed(0) + '%', 'weak', clientX, clientY);
+      LN.Save.bumpDaily('weakHits', 1);
+      pickNextWeakZone();
+      say(zDef.line, 2.0);
+    } else {
+      spawnFloat('+' + gain.toFixed(1) + '%', '', clientX, clientY);
+      if (Math.random() < 0.45) say(zDef.line, 1.8);
+    }
+
+    // 极克制连击散币：每满 12 连击掉 1 枚笑点币
+    if (comboCount % 12 === 0) {
+      LN.Save.addCoins(1);
+      LN.Audio.playUiSfx('coin');
+      spawnFloat('+1 🪙', 'coin', clientX, clientY);
+    }
+
+    if (meter >= 100) triggerFinale();
+    updateHud();
   }
 
-  function buildStartScreenState(t) {
-    var bounce = Math.sin(t * 11.5);
-    var slow = Math.sin(t * 5.75);
-    var amp = 0.58 + 0.34 * (0.5 + 0.5 * bounce);
-    return {
-      time: t,
-      heat: 82,
-      level: 3,
-      prevLevel: 3,
-      audioAmp: amp,
-      hypoxiaActive: false,
-      hypoxiaTimer: 0,
-      exhaustedTimer: 0,
-      dizzyTimer: 0,
-      sourSpicyTimer: 0,
-      headQuestionTimer: 0,
-      footSitTimer: 0,
-      mouthForcedTimer: 0,
-      cameraShake: 0,
-      blinkProgress: 0,
-      lookX: 0,
-      lookY: 0,
-      buttonsPopped: false,
-      flyingButtons: [],
-      wig: { detached: false, x: 0, y: -1.06, angle: 0 },
-      bellyRipples: [],
-      particles: [],
-      pointer: { isDown: false },
-      propState: { active: false, x: 0, y: 0, lx: 0, ly: 0, squeeze: 0, windPower: 0, micProximity: 0, fanSpin: 0 },
-      springs: {
-        bellyX: { value: slow * 0.08 },
-        bellyY: { value: bounce * 0.15 },
-        bellyScaleX: { value: 1.03 + bounce * 0.048 },
-        bellyScaleY: { value: 0.98 - bounce * 0.042 },
-        bellyDent: { value: 0 },
-        cheekLX: { value: 0 },
-        cheekLY: { value: 0 },
-        cheekRX: { value: 0 },
-        cheekRY: { value: 0 },
-        mouthPull: { value: 0 },
-        headTilt: { value: 0.10 + slow * 0.045 },
-        headPitch: { value: 0.98 + bounce * 0.055 },
-        bodyBend: { value: 0.06 },
-        leanBack: { value: 0.36 },
-        bodySquash: { value: bounce * 0.055 },
-        bodyBounceY: { value: -Math.abs(slow) * 0.065 },
-        bodyOffsetX: { value: Math.sin(t * 2.8) * 0.028 },
-        footDodgeL: { value: 0 },
-        footDodgeR: { value: 0 },
-        sitProgress: { value: 0.16 + Math.abs(bounce) * 0.03 },
-        collapseProgress: { value: 0 },
-        sunglassesSlip: { value: 0 },
-        faceSquash: { value: 0 },
-        fanFlutter: { value: 0 }
+  function useInstantProp(propId) {
+    var prop = C.PROPS.find(function (p) { return p.id === propId; });
+    if (!prop || !prop.instant) return;
+    if ((propCooldowns[propId] || 0) > 0) {
+      showToast(prop.name + ' 冷却中（' + Math.ceil(propCooldowns[propId]) + 's）');
+      return;
+    }
+    LN.Audio.unlock();
+    propCooldowns[propId] = prop.cooldown;
+    LN.Audio.playPropSfx(propId);
+    LN.Stage3D.triggerAction(propId, propId === 'chili' ? 1.15 : 0.9);
+    LN.Save.bumpDaily('props', 1);
+
+    if (propId === 'chicken') {
+      // 尖叫小黄鸡：吓飞奶蛙并清除所有部位耐受
+      lastZone = '';
+      zoneRepeat = 0;
+      say('嘎啊啊！吓一跳！全身耐受清空啦！', 2.2);
+      spawnFloat('🐔 耐受清空!', 'weak');
+    } else if (propId === 'chili') {
+      say('呼哈——！辣到喷火！笑穴全开啦！', 2.2);
+    } else if (propId === 'ice') {
+      say('阿嚏！冰块掉进脖子里冻激灵啦！', 2.2);
+    } else if (propId === 'cushion') {
+      say('噗——！！不是本蛙干的，快捂脸！', 2.2);
+    }
+
+    if (finaleTimer <= 0) {
+      meter = clamp(meter + prop.gain, 0, 100);
+      level = computeLevel(meter);
+      spawnFloat('+' + prop.gain + '%', 'weak');
+      if (meter >= 100) triggerFinale();
+    }
+    if (activeTab === 'props') renderDrawerContent();
+    updateHud();
+  }
+
+  function triggerFinale() {
+    if (finaleTimer > 0) return;
+    meter = 100;
+    level = 4;
+    finaleTimer = C.FINALE_DURATION;
+    LN.Stage3D.triggerAction('finale', C.FINALE_DURATION);
+    LN.Audio.playFinaleLaugh(currentSkinObj.laughRate || 1.0, C.FINALE_DURATION);
+    say('哈哈哈哈哈！！本蛙彻底破防啦！！', C.FINALE_DURATION);
+
+    var reward = C.FINALE_REWARD_BASE + Math.min(C.FINALE_REWARD_BONUS_MAX, Math.floor((comboMult - 1) * 5));
+    LN.Save.addCoins(reward);
+    spawnFloat('🎉 终极大笑 +' + reward + ' 🪙', 'coin');
+
+    var peak = Math.max(96, Math.round(104 + Math.random() * 12));
+    if (peak > sessionPeakDb) sessionPeakDb = peak;
+    sessionLaughSec += C.FINALE_DURATION;
+    var score = Math.round(sessionPeakDb * 8 + sessionLaughSec * 45 + (LN.Save.data.stats.challengesWon || 0) * 50);
+    LN.Save.recordFinale(sessionPeakDb, C.FINALE_DURATION, score);
+    submitLeaderboard(score);
+
+    if (challenge) {
+      challenge.finalesHit++;
+      if (challenge.id === 'speed25') endChallenge(true);
+    }
+    updateHud();
+    refreshTaskDot();
+  }
+
+  // ---------------- 汤姆猫变声学舌 ----------------
+  function startVoiceMimic() {
+    if (isListening || isTalking) return;
+    LN.Audio.unlock();
+    isListening = true;
+    dom.btnTalk.classList.add('listening');
+    dom.talkLabel.textContent = '侧耳倾听中…请说话';
+    say('嗯？你说啥？本蛙仔细听着呢~', 4.5);
+
+    LN.Audio.startListening(function (hasAudio) {
+      isListening = false;
+      dom.btnTalk.classList.remove('listening');
+      if (hasAudio) {
+        beginTalkingUi('听清楚啦！看本蛙学你说话！');
+        LN.Audio.playMimic(currentSkinObj.talkPitch || 1.35, finishTalkingUi);
+      } else {
+        triggerPhraseMimic(C.PHRASES[talkFallbackIdx % C.PHRASES.length]);
+        talkFallbackIdx++;
       }
-    };
+    }, function () {
+      // 无麦克风或被拒绝：友好无缝退化为奶蛙花栗鼠学舌演出
+      isListening = false;
+      dom.btnTalk.classList.remove('listening');
+      var phrase = C.PHRASES[talkFallbackIdx % C.PHRASES.length];
+      talkFallbackIdx++;
+      showToast('未检测到麦克风，已用奶蛙花栗鼠语音学舌！');
+      triggerPhraseMimic(phrase);
+    });
   }
 
-  function getStartScreenLayout() {
-    var base = Physics.getLayout();
-    var w = base.width;
-    var h = base.height;
-    var isPortrait = h > w;
-    var unit = isPortrait
-      ? Math.min(w * 0.45, h * 0.285)
-      : Math.min(w * 0.26, h * 0.29);
-    var cx = w * 0.5;
-    var cy = h * (isPortrait ? 0.54 : 0.535);
-    return {
-      width: w,
-      height: h,
-      cx: cx,
-      cy: cy,
-      unit: unit,
-      floorY: cy + unit * 1.02
-    };
+  function triggerPhraseMimic(text) {
+    if (isListening || isTalking) return;
+    LN.Audio.unlock();
+    beginTalkingUi('🐸 “' + text + '”');
+    LN.Audio.playPhraseMimic(text, currentSkinObj.talkPitch || 1.35, finishTalkingUi);
   }
 
-  function enterGame() {
-    if (!isStartScreen || startScreenLeaving) return;
-    startScreenLeaving = true;
-    isStartScreen = false;
+  function beginTalkingUi(line) {
+    isTalking = true;
+    dom.btnTalk.classList.add('talking');
+    dom.talkLabel.textContent = '变声学舌中…';
+    say(line, 3.0);
+    LN.Save.data.stats.mimics++;
+    LN.Save.bumpDaily('mimics', 1);
+    refreshTaskDot();
+  }
 
-    unlockAudioAndSensors();
-    if (Audio) {
-      Audio.stopCurrentLaugh();
-      Audio.playPop(false);
+  function finishTalkingUi() {
+    isTalking = false;
+    dom.btnTalk.classList.remove('talking');
+    dom.talkLabel.textContent = '对我说话（变声学舌）';
+    if (finaleTimer <= 0) {
+      meter = clamp(meter + 6, 0, 99);
+      level = computeLevel(meter);
+      updateHud();
+    }
+  }
+
+  // ---------------- 限时挑战 ----------------
+  function startChallenge(id) {
+    var ch = C.CHALLENGES.find(function (x) { return x.id === id; });
+    if (!ch) return;
+    closeDrawer();
+    meter = 0;
+    level = 0;
+    finaleTimer = 0;
+    lastZone = '';
+    zoneRepeat = 0;
+    LN.Audio.stopLaugh();
+    challenge = {
+      id: ch.id,
+      name: ch.name,
+      secLeft: ch.sec,
+      reward: ch.reward,
+      finalesHit: 0,
+      highMeterSec: 0
+    };
+    dom.challengeBar.classList.remove('hidden');
+    dom.challengeName.textContent = ch.name;
+    say('计时开始！快多部位轮流搓挠用道具破防！', 2.5);
+    updateHud();
+  }
+
+  function endChallenge(won) {
+    if (!challenge) return;
+    var ch = challenge;
+    challenge = null;
+    dom.challengeBar.classList.add('hidden');
+    if (won) {
+      LN.Audio.playUiSfx('win');
+      LN.Save.addCoins(ch.reward);
+      var sc = Math.round(sessionPeakDb * 8 + sessionLaughSec * 45 + ch.reward * 5);
+      LN.Save.recordChallengeWin(sc);
+      submitLeaderboard(sc);
+      dom.resBadge.textContent = '🏆';
+      dom.resTitle.textContent = ch.name + ' · 通关！';
+      dom.resDesc.textContent = '操作丝滑到飞起！奶蛙完全被你治得服服帖帖！';
+      dom.resReward.textContent = '+' + ch.reward + ' 笑点币';
+    } else {
+      LN.Audio.playUiSfx('fail');
+      dom.resBadge.textContent = '😏';
+      dom.resTitle.textContent = '差点意思~ 挑战超时';
+      dom.resDesc.textContent = '奶蛙死鱼眼憋笑扛住了！记住换着部位挠、配合尖叫鸡清耐受！';
+      dom.resReward.textContent = '再接再厉！';
+    }
+    dom.resultModal.classList.remove('hidden');
+    dom.btnResRetry.setAttribute('data-cid', ch.id);
+    updateHud();
+    refreshTaskDot();
+  }
+
+  // ---------------- 3D 皮肤切换与皮肤商城 ----------------
+  function applySkinById(skinId) {
+    var sk = C.SKINS.find(function (s) { return s.id === skinId; }) || C.SKINS[0];
+    currentSkinObj = sk;
+    dom.loadingMask.classList.remove('hidden');
+    return LN.Stage3D.setSkin(sk.id).then(function () {
+      dom.loadingMask.classList.add('hidden');
+    }).catch(function () {
+      dom.loadingMask.classList.add('hidden');
+    });
+  }
+
+  // ---------------- 抽屉面板渲染 ----------------
+  function openDrawer(tab) {
+    if (activeTab === tab) { closeDrawer(); return; }
+    activeTab = tab;
+    document.querySelectorAll('.dock-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+    });
+    dom.drawer.classList.remove('hidden');
+    renderDrawerContent();
+  }
+
+  function closeDrawer() {
+    activeTab = null;
+    dom.drawer.classList.add('hidden');
+    document.querySelectorAll('.dock-btn').forEach(function (b) { b.classList.remove('active'); });
+  }
+
+  function renderDrawerContent() {
+    if (!activeTab) return;
+    var d = LN.Save.data;
+    if (activeTab === 'props') {
+      dom.drawerTitle.textContent = '🪶 汤姆猫整蛊道具';
+      dom.drawerSub.textContent = '选中空手/羽毛点击或刷动奶蛙；辣椒/冰块/尖叫鸡/屁垫点按直接整蛊';
+      dom.drawerBody.innerHTML = '<div class="props-grid">' + C.PROPS.map(function (p) {
+        var cd = Math.ceil(propCooldowns[p.id] || 0);
+        var isAct = !p.instant && activePropId === p.id;
+        return '<button type="button" class="prop-card ' + (isAct ? 'active ' : '') + (cd > 0 ? 'cooldown' : '') + '" data-pid="' + p.id + '">' +
+          '<span class="prop-ico">' + p.icon + '</span>' +
+          '<strong class="prop-name">' + p.name + (cd > 0 ? ' (' + cd + 's)' : '') + '</strong>' +
+          '<span class="prop-desc">' + p.desc + '</span>' +
+          '</button>';
+      }).join('') + '</div>';
+    } else if (activeTab === 'skins') {
+      dom.drawerTitle.textContent = '🐸 切换 3D 奶蛙皮肤';
+      dom.drawerSub.textContent = '5 套带骨骼原模直接换皮上阵！难度仅为《奶蛙快跑》的 1/3';
+      dom.drawerBody.innerHTML = '<div class="skins-list">' + C.SKINS.map(function (s) {
+        var owned = !!d.owned[s.id];
+        var eq = d.skin === s.id;
+        var canBuy = d.coins >= s.price;
+        var pct = s.price ? Math.min(100, Math.floor((d.coins / s.price) * 100)) : 100;
+        var btnTxt = eq ? '✓ 使用中' : (owned ? '换上皮肤' : (canBuy ? ('🪙 ' + s.price + ' 解锁') : ('🔒 ' + s.price + ' 币')));
+        return '<div class="skin-card ' + (eq ? 'equipped' : '') + '">' +
+          '<div class="skin-info">' +
+          '<div class="skin-top"><span class="skin-tag" style="background:' + s.color + '">' + s.rarity + '</span><strong>' + s.name + '</strong></div>' +
+          '<div class="skin-desc">' + s.desc + '</div>' +
+          (!owned ? '<div class="skin-prog"><div class="skin-prog-fill" style="width:' + pct + '%"></div></div>' : '') +
+          '</div>' +
+          '<div class="skin-actions">' +
+          '<button type="button" class="btn-audition" data-aud="' + s.id + '" title="试听该皮肤专属笑声">🔊</button>' +
+          '<button type="button" class="btn-skin ' + (eq ? 'equipped' : (owned ? 'owned' : '')) + '" data-sid="' + s.id + '" ' + (eq || (!owned && !canBuy) ? 'disabled' : '') + '>' + btnTxt + '</button>' +
+          '</div>' +
+          '</div>';
+      }).join('') + '</div>';
+    } else if (activeTab === 'challenges') {
+      dom.drawerTitle.textContent = '⚡ 限时挑战 & 每日逗蛙任务';
+      dom.drawerSub.textContent = '多部位轮流触发防耐受，通关赢取大额笑点币！';
+      var chalHtml = C.CHALLENGES.map(function (ch) {
+        return '<div class="chal-card"><div><strong>' + ch.name + '</strong><p>' + ch.desc + '</p></div>' +
+          '<button type="button" class="btn-skin" data-cid="' + ch.id + '">🪙' + ch.reward + ' 开战</button></div>';
+      }).join('');
+      var misHtml = d.daily.missions.map(function (m, idx) {
+        var b = m.claimed ? '已领' : (m.done ? ('领 🪙' + m.reward) : (m.progress + '/' + m.n));
+        return '<div class="chal-card"><div><strong>' + m.text + '</strong><p>进度 ' + m.progress + ' / ' + m.n + '</p></div>' +
+          '<button type="button" class="btn-skin ' + (m.done && !m.claimed ? '' : 'owned') + '" data-mi="' + idx + '" ' + (!m.done || m.claimed ? 'disabled' : '') + '>' + b + '</button></div>';
+      }).join('');
+      dom.drawerBody.innerHTML = '<div class="chal-list">' + chalHtml + '</div><div class="section-label">今日逗蛙任务</div><div class="chal-list">' + misHtml + '</div>';
+    } else if (activeTab === 'scenes') {
+      dom.drawerTitle.textContent = '🎬 3D 灯光舞台';
+      dom.drawerSub.textContent = '全部免费切换！不同灯光氛围陪你逗蛙';
+      dom.drawerBody.innerHTML = '<div class="scenes-grid">' + C.SCENES.map(function (sc) {
+        var act = d.scene === sc.id;
+        return '<button type="button" class="scene-card ' + (act ? 'active' : '') + '" data-scid="' + sc.id + '">' +
+          '<span>' + sc.icon + '</span><strong>' + sc.name + '</strong></button>';
+      }).join('') + '</div>';
+    }
+  }
+
+  // ---------------- 表情包抓取与合成 ----------------
+  function drawMemeCanvas() {
+    if (!snapshotCanvas || !dom.memeCanvas) return;
+    var ctx = dom.memeCanvas.getContext('2d');
+    var W = 540, H = 540;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    // 居中裁剪正方形舞台截图
+    var sw = snapshotCanvas.width, sh = snapshotCanvas.height;
+    var size = Math.min(sw, sh);
+    var sx = (sw - size) * 0.5, sy = (sh - size) * 0.5;
+    ctx.drawImage(snapshotCanvas, sx, sy, size, size, 0, 0, W, H);
+
+    var topTxt = (dom.memeTop.value || '').trim();
+    var botTxt = (dom.memeBottom.value || '').trim();
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#141414';
+    ctx.fillStyle = '#ffdf4d';
+    ctx.font = '900 32px PingFang SC, Microsoft YaHei, sans-serif';
+    if (topTxt) { ctx.strokeText(topTxt, W / 2, 52); ctx.fillText(topTxt, W / 2, 52); }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 30px PingFang SC, Microsoft YaHei, sans-serif';
+    if (botTxt) { ctx.strokeText(botTxt, W / 2, H - 28); ctx.fillText(botTxt, W / 2, H - 28); }
+  }
+
+  // ---------------- HUD 与排行榜同步 ----------------
+  function updateHud() {
+    dom.coinCount.textContent = LN.Save.data.coins.toLocaleString();
+    var pct = Math.round(meter);
+    dom.meterPct.textContent = pct + '%';
+    dom.meterFill.style.width = pct + '%';
+    var lvObj = C.LEVELS[level] || C.LEVELS[0];
+    dom.levelBadge.textContent = lvObj.label;
+    dom.levelBadge.setAttribute('data-lv', level);
+    dom.meterBox.classList.toggle('is-finale', finaleTimer > 0);
+
+    var env = LN.Audio.getEnvelope();
+    var db = finaleTimer > 0 ? Math.round(92 + env * 24) : (isTalking ? Math.round(68 + env * 18) : Math.round(meter * 0.55));
+    dom.dbBadge.textContent = db + ' dB';
+
+    var wz = C.ZONES[weakZone] ? C.ZONES[weakZone].name : '肚皮';
+    dom.meterSub.textContent = '🎯 怕痒弱点：' + wz + ' · 连击 x' + comboMult.toFixed(1) + (zoneRepeat > 3 ? ' (该部位已耐受!)' : '');
+  }
+
+  function refreshTaskDot() {
+    var has = LN.Save.data.daily.missions.some(function (m) { return m.done && !m.claimed; });
+    if (dom.taskDot) dom.taskDot.classList.toggle('hidden', !has);
+  }
+
+  function submitLeaderboard(score) {
+    if (!global.PlayroomStore || typeof global.PlayroomStore.submitScore !== 'function') return;
+    if (score <= 0) return;
+    global.PlayroomStore.submitScore(C.GAME_ID, score, {
+      maxDb: Math.round(sessionPeakDb || 98),
+      laughSec: Math.round(sessionLaughSec * 10) / 10
+    });
+  }
+
+  // ---------------- 主循环 ----------------
+  function frame(nowMs) {
+    global.requestAnimationFrame(frame);
+    if (!lastFrameMs) lastFrameMs = nowMs;
+    var dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) * 0.001));
+    lastFrameMs = nowMs;
+    globalTime += dt;
+
+    // 道具冷却更新
+    var cdChanged = false;
+    Object.keys(propCooldowns).forEach(function (k) {
+      if (propCooldowns[k] > 0) {
+        propCooldowns[k] = Math.max(0, propCooldowns[k] - dt);
+        cdChanged = true;
+      }
+    });
+    if (cdChanged && activeTab === 'props' && Math.floor(globalTime * 4) !== Math.floor((globalTime - dt) * 4)) {
+      renderDrawerContent();
     }
 
-    sessionPeakDb = 0;
-    sessionLaughSec = 0;
-    maxSessionLaughSec = 0;
-
-    // 瞬间切回 Lv.0 死鱼眼冷漠待机（清空仰头/捂肚弹簧，拉满反差感）
-    if (Physics) {
-      Physics.setHeatImmediate(0);
-      var st = Physics.getState();
-      if (st) {
-        st.audioAmp = 0;
-        st.dizzyTimer = 0;
-        st.sourSpicyTimer = 0;
-        st.exhaustedTimer = 0;
-        st.blinkProgress = 0;
-        st.cameraShake = 0;
-        if (st.springs) {
-          var zeroSprings = [
-            'bellyX', 'bellyY', 'bellyDent',
-            'cheekLX', 'cheekLY', 'cheekRX', 'cheekRY',
-            'mouthPull', 'headTilt', 'headPitch', 'bodyBend', 'leanBack',
-            'bodyBounceY', 'bodyOffsetX', 'footDodgeL', 'footDodgeR',
-            'sitProgress', 'collapseProgress', 'sunglassesSlip', 'faceSquash', 'fanFlutter'
-          ];
-          for (var i = 0; i < zeroSprings.length; i++) {
-            var sp = st.springs[zeroSprings[i]];
-            if (sp) {
-              sp.value = 0;
-              sp.velocity = 0;
-            }
-          }
-          if (st.springs.bellyScaleX) { st.springs.bellyScaleX.value = 1; st.springs.bellyScaleX.velocity = 0.65; }
-          if (st.springs.bellyScaleY) { st.springs.bellyScaleY.value = 1; st.springs.bellyScaleY.velocity = -0.65; }
-          if (st.springs.bodySquash) { st.springs.bodySquash.value = 0; st.springs.bodySquash.velocity = -0.75; }
-        }
-        updateHud(st, { level: 0, db: 0 });
+    // 弱点定时切换 & 连击超时重置
+    weakSwitchTimer -= dt;
+    if (weakSwitchTimer <= 0) {
+      pickNextWeakZone();
+      updateHud();
+    }
+    if (comboResetTimer > 0) {
+      comboResetTimer -= dt;
+      if (comboResetTimer <= 0) {
+        comboCount = 0;
+        comboMult = 1.0;
+        lastZone = '';
+        zoneRepeat = 0;
+        updateHud();
       }
     }
 
-    if (dom.appShell) {
-      dom.appShell.classList.remove('is-start-screen');
+    // 终极大笑倒计时 或 高难度快速回落衰减
+    if (finaleTimer > 0) {
+      finaleTimer -= dt;
+      if (finaleTimer <= 0) {
+        finaleTimer = 0;
+        meter = 15;
+        level = computeLevel(meter);
+        lastZone = '';
+        zoneRepeat = 0;
+        LN.Audio.stopLaugh();
+        say('呼…笑得肚子疼！还想再逗本蛙？没那么容易！', 2.4);
+      }
+    } else if (meter > 0) {
+      var decay = 4.2 + Math.pow(meter / 100, 1.4) * 14.5;
+      meter = Math.max(0, meter - decay * dt);
+      level = computeLevel(meter);
     }
-    if (dom.startWhiteBg) {
-      dom.startWhiteBg.classList.add('is-leaving');
+
+    // 限时挑战计时
+    if (challenge) {
+      challenge.secLeft -= dt;
+      if (challenge.id === 'hold15' && meter >= 72) challenge.highMeterSec += dt;
+      dom.challengeStat.textContent = '剩余 ' + Math.max(0, challenge.secLeft).toFixed(1) + 's';
+      if (challenge.secLeft <= 0) {
+        var won = challenge.id === 'hold15' && (challenge.finalesHit >= 1 || challenge.highMeterSec >= 7.5);
+        endChallenge(won);
+      }
     }
-    if (dom.startScreen) {
-      dom.startScreen.classList.add('is-leaving');
-      setTimeout(function () {
-        if (dom.startScreen) dom.startScreen.classList.add('hidden');
-        if (dom.startWhiteBg) dom.startWhiteBg.classList.add('hidden');
-      }, 380);
-    }
+
+    var audioEnv = LN.Audio.getEnvelope();
+    LN.Stage3D.update(dt, globalTime, level, meter, audioEnv, isListening, isTalking);
+    if (Math.floor(globalTime * 10) !== Math.floor((globalTime - dt) * 10)) updateHud();
   }
 
-  function bindGlobalButtons() {
-    // 开局按钮
-    if (dom.btnStartGame) {
-      dom.btnStartGame.addEventListener('click', function () {
-        enterGame();
-      });
-    }
+  // ---------------- 事件绑定与启动 ----------------
+  function bindEvents() {
+    var cv = dom.gameCanvas;
+    cv.addEventListener('pointerdown', function (e) {
+      LN.Audio.unlock();
+      pointer.down = true;
+      pointer.id = e.pointerId;
+      pointer.x0 = e.clientX;
+      pointer.y0 = e.clientY;
+      pointer.lastX = e.clientX;
+      pointer.moved = false;
+      pointer.tickleTimer = 0;
+    });
 
-    // 麦克风声控按钮
-    if (dom.btnMic) {
-      dom.btnMic.addEventListener('click', function () {
-        unlockAudioAndSensors();
-        if (!Audio) return;
-        Audio.toggleMic().then(function (res) {
-          if (Features) {
-            Features.syncMicButtonUi();
-            if (res && res.message) Features.showToast(res.message);
+    global.addEventListener('pointermove', function (e) {
+      if (!pointer.down || e.pointerId !== pointer.id) return;
+      var dx = e.clientX - pointer.lastX;
+      pointer.lastX = e.clientX;
+      var totalMove = Math.hypot(e.clientX - pointer.x0, e.clientY - pointer.y0);
+      if (totalMove > 14) pointer.moved = true;
+
+      var z = LN.Stage3D.pickZone(e.clientX, e.clientY);
+      if (z) {
+        // 在奶蛙身上连续刷动（尤其羽毛刷腋下/脚心）持续触发痒痒！
+        pointer.tickleTimer += 0.016;
+        if (totalMove > 16 && (activePropId === 'feather' || z.indexOf('armpit') === 0 || z.indexOf('foot') === 0)) {
+          if (Math.random() < 0.25) interactZone(z, e.clientX, e.clientY);
+        }
+      } else if (pointer.moved) {
+        // 拖动空白舞台区旋转 3D 模型
+        LN.Stage3D.rotateBy(dx * 0.01);
+      }
+    });
+
+    global.addEventListener('pointerup', function (e) {
+      if (!pointer.down || e.pointerId !== pointer.id) return;
+      pointer.down = false;
+      pointer.id = null;
+      if (!pointer.moved) {
+        var zone = LN.Stage3D.pickZone(e.clientX, e.clientY);
+        if (zone) interactZone(zone, e.clientX, e.clientY);
+      }
+    });
+
+    // 底部 4 个抽屉页签与抽屉内部代理点击
+    document.querySelectorAll('.dock-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDrawer(btn.getAttribute('data-tab'));
+      });
+    });
+    dom.btnCloseDrawer.addEventListener('click', closeDrawer);
+
+    dom.drawerBody.addEventListener('click', function (e) {
+      var propBtn = e.target.closest('.prop-card');
+      if (propBtn) {
+        var pid = propBtn.getAttribute('data-pid');
+        var pObj = C.PROPS.find(function (x) { return x.id === pid; });
+        if (pObj && pObj.instant) useInstantProp(pid);
+        else { activePropId = pid; renderDrawerContent(); showToast('已选中「' + pObj.name + '」，去戳挠奶蛙吧！'); }
+        return;
+      }
+
+      var audBtn = e.target.closest('.btn-audition');
+      if (audBtn) {
+        var ask = C.SKINS.find(function (s) { return s.id === audBtn.getAttribute('data-aud'); });
+        if (ask) LN.Audio.previewSkinLaugh(ask.laughRate);
+        return;
+      }
+
+      var skinBtn = e.target.closest('.btn-skin');
+      if (skinBtn) {
+        var sid = skinBtn.getAttribute('data-sid');
+        var cid = skinBtn.getAttribute('data-cid');
+        var mi = skinBtn.getAttribute('data-mi');
+        if (sid) {
+          if (LN.Save.data.owned[sid]) {
+            LN.Save.equipSkin(sid);
+            applySkinById(sid);
+            showToast('已切换皮肤：' + currentSkinObj.name + '！');
+          } else if (LN.Save.buySkin(sid)) {
+            LN.Audio.playUiSfx('win');
+            applySkinById(sid);
+            LN.Audio.previewSkinLaugh(currentSkinObj.laughRate);
+            showToast('🎉 解锁并切换为「' + currentSkinObj.name + '」3D 模型！');
           }
-        });
-      });
-    }
-
-    // 摇晃屏幕按钮（电脑端对应手机摇一摇）
-    if (dom.btnShake) {
-      dom.btnShake.addEventListener('click', function () {
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        if (Physics) {
-          var ok = Physics.triggerShake(1.15);
-          if (ok && Features) {
-            Features.showToast('💫 剧烈摇晃！奶蛙进入眼冒金星晕笑模式！');
+          renderDrawerContent();
+          updateHud();
+        } else if (cid) {
+          startChallenge(cid);
+        } else if (mi !== null) {
+          var rew = LN.Save.claimDaily(Number(mi));
+          if (rew > 0) {
+            LN.Audio.playUiSfx('coin');
+            showToast('🎁 领取每日任务 +' + rew + ' 笑点币！');
+            renderDrawerContent();
+            updateHud();
+            refreshTaskDot();
           }
-        }
-      });
-    }
-
-    // 静音开关
-    if (dom.btnMute) {
-      dom.btnMute.addEventListener('click', function () {
-        unlockAudioAndSensors();
-        if (!Audio) return;
-        var nextMuted = Audio.setMuted(!Audio.getMuted());
-        dom.btnMute.setAttribute('aria-pressed', nextMuted ? 'true' : 'false');
-        dom.btnMute.classList.toggle('is-active', nextMuted);
-        if (dom.muteIcon) {
-          dom.muteIcon.textContent = nextMuted ? '🔇' : '🔊';
-        }
-        if (Features) {
-          Features.showToast(nextMuted ? '🔇 已静音' : '🔊 已开启奶蛙魔性音效');
-        }
-      });
-    }
-
-    if (dom.btnLeaderboard) {
-      dom.btnLeaderboard.addEventListener('click', function () {
-        submitLaughLeaderboard();
-        if (global.PlayroomStore && global.PlayroomStore.openModal) {
-          global.PlayroomStore.openModal('laughing-naiwa');
-        }
-      });
-    }
-
-    // 电脑端快捷键盘操作（空格拍肚皮 / S 摇晃 / Esc 关闭弹窗抽屉）
-    global.addEventListener('keydown', function (e) {
-      var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
-      if (tag === 'input' || tag === 'textarea') return;
-
-      if (isStartScreen) {
-        if (e.code === 'Space' || e.code === 'Enter') {
-          e.preventDefault();
-          enterGame();
         }
         return;
       }
 
-      if (e.code === 'Space') {
-        e.preventDefault();
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        var lay = Physics.getLayout();
-        Physics.handlePointerDown(lay.cx, lay.cy + lay.unit * 0.1);
-        Physics.handlePointerUp(lay.cx, lay.cy + lay.unit * 0.1);
-      } else if (e.key === 's' || e.key === 'S') {
-        unlockAudioAndSensors();
-        dismissGestureHint();
-        Physics.triggerShake(1.1);
-      } else if (e.key === 'Escape' && Features) {
-        Features.closeDrawer();
-        Features.closeMemeModal();
+      var scBtn = e.target.closest('.scene-card');
+      if (scBtn) {
+        var scid = scBtn.getAttribute('data-scid');
+        LN.Save.equipScene(scid);
+        LN.Stage3D.applyScene(scid);
+        renderDrawerContent();
       }
     });
 
-    // 窗口缩放与横竖屏旋转自适应
-    global.addEventListener('resize', resizeCanvas);
-    global.addEventListener('orientationchange', function () {
-      setTimeout(resizeCanvas, 120);
+    // 汤姆猫说话按钮 & 快捷台词
+    dom.btnTalk.addEventListener('click', function () {
+      if (isListening) LN.Audio.stopListening(true);
+      else startVoiceMimic();
+    });
+    dom.phraseStrip.innerHTML = C.PHRASES.map(function (ph, i) {
+      return '<button type="button" class="phrase-chip" data-pi="' + i + '">' + ph.slice(0, 7) + '…</button>';
+    }).join('');
+    dom.phraseStrip.addEventListener('click', function (e) {
+      var chip = e.target.closest('.phrase-chip');
+      if (!chip) return;
+      var text = C.PHRASES[Number(chip.getAttribute('data-pi'))] || C.PHRASES[0];
+      triggerPhraseMimic(text);
     });
 
-    // 页面切后台时自动暂停渲染与音频并清理指针状态，防止发烫与粘连
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
-        isPagePaused = true;
-        if (rafId !== null) {
-          global.cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        lastTimeMs = 0;
-        lastRenderMs = 0;
-        accumulator = 0;
-        if (activePointerId !== null) {
-          Physics.handlePointerUp(0, 0);
-          activePointerId = null;
-        }
-        if (Audio && Audio.suspend) Audio.suspend();
-      } else {
-        isPagePaused = false;
-        lastTimeMs = 0;
-        lastRenderMs = 0;
-        accumulator = 0;
-        if (Audio && Audio.resume) Audio.resume();
-        if (rafId === null) {
-          rafId = global.requestAnimationFrame(tick);
-        }
+    // 顶部按钮：摇晃 / 表情包 / 排行榜 / 静音
+    dom.btnShake.addEventListener('click', function () {
+      LN.Audio.unlock();
+      LN.Audio.playUiSfx('dizzy');
+      LN.Stage3D.triggerShake();
+      say('别晃了别晃了，要被你甩成奶昔了！', 1.8);
+    });
+
+    dom.btnMute.addEventListener('click', function () {
+      var next = LN.Save.setMuted(!LN.Audio.isMuted());
+      LN.Audio.setMuted(next);
+      dom.btnMute.textContent = next ? '🔇' : '🔊';
+    });
+
+    dom.btnLb.addEventListener('click', function () {
+      var sc = Math.max(LN.Save.data.stats.bestScore || 0, Math.round(sessionPeakDb * 8 + sessionLaughSec * 45));
+      if (sc > 0) submitLeaderboard(sc);
+      if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+        global.PlayroomStore.openModal(C.GAME_ID);
       }
     });
-  }
 
-  // ==================== 5. 固定步长主循环（锁帧 60 FPS 防发烫） ====================
-
-  function tick(nowMs) {
-    if (isPagePaused || document.hidden) {
-      rafId = null;
-      return;
-    }
-    rafId = global.requestAnimationFrame(tick);
-
-    if (lastRenderMs && (nowMs - lastRenderMs) < MIN_RENDER_INTERVAL_MS) {
-      return;
-    }
-    lastRenderMs = nowMs;
-
-    if (!lastTimeMs) lastTimeMs = nowMs;
-    var frameDt = Math.min(MAX_FRAME_DT, Math.max(0, (nowMs - lastTimeMs) / 1000));
-    lastTimeMs = nowMs;
-
-    if (isStartScreen) {
-      startScreenTime += frameDt;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      Renderer.render(ctx, buildStartScreenState(startScreenTime), getStartScreenLayout(), {
-        startScreen: true,
-        sceneId: 'start_white',
-        wardrobe: { head: 'none', belly: 'none', doodle: 'none', held: 'none' },
-        activePropId: null
-      });
-      return;
-    }
-
-    accumulator += frameDt;
-
-    var amp = Audio ? Audio.getAmplitude() : 0;
-    var micInfo = Audio ? Audio.updateMicMonitor() : { level: 0, db: 0 };
-
-    var steps = 0;
-    while (accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
-      Physics.update(FIXED_DT, amp);
-      if (Features) Features.update(FIXED_DT);
-      accumulator -= FIXED_DT;
-      steps++;
-    }
-    if (steps >= MAX_STEPS_PER_FRAME) {
-      accumulator = 0;
-    }
-
-    var st = Physics.getState();
-    var curDb = Math.round(Math.max(micInfo ? (micInfo.db || 0) : 0, 42 + amp * 76 + st.level * 5));
-    if (curDb > sessionPeakDb) sessionPeakDb = curDb;
-    if (st.level >= 2) {
-      sessionLaughSec += steps * FIXED_DT;
-      if (sessionLaughSec > maxSessionLaughSec) maxSessionLaughSec = sessionLaughSec;
-    } else {
-      sessionLaughSec = 0;
-    }
-
-    // 实时同步电风扇颤音过滤 & 电容麦靠近嘴边混响增强
-    if (Audio) {
-      Audio.setFanFlutter(st.springs.fanFlutter.value);
-      Audio.setStudioMicBoost(st.propState.micProximity * 0.72);
-    }
-
-    // 刷新顶部笑点温度计与麦克风音量条
-    updateHud(st, micInfo);
-
-    // 高清渲染当前帧
-    var saveData = Features ? Features.getSave() : null;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    Renderer.render(ctx, st, Physics.getLayout(), {
-      sceneId: (saveData && saveData.selectedScene) || 'white_studio',
-      wardrobe: (saveData && saveData.wardrobe) || { head: 'none', belly: 'none', doodle: 'none', held: 'none' },
-      activePropId: Physics.getActiveProp()
+    dom.btnMeme.addEventListener('click', function () {
+      snapshotCanvas = LN.Stage3D.captureSnapshot();
+      drawMemeCanvas();
+      dom.memeModal.classList.remove('hidden');
     });
-  }
-
-  // ==================== 6. 启动入口 ====================
-
-  function start() {
-    canvas = $('gameCanvas');
-    if (!canvas) return;
-    ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    dom = {
-      appShell: $('app'),
-      startWhiteBg: $('startWhiteBg'),
-      startScreen: $('startScreen'),
-      btnStartGame: $('btnStartGame'),
-      laughLevelBadge: $('laughLevelBadge'),
-      laughMeterVal: $('laughMeterVal'),
-      laughMeterFill: $('laughMeterFill'),
-      btnMic: $('btnMic'),
-      micLevelBar: $('micLevelBar'),
-      btnShake: $('btnShake'),
-      btnMute: $('btnMute'),
-      btnLeaderboard: $('btnLeaderboard'),
-      muteIcon: $('muteIcon'),
-      gestureHint: $('gestureHint')
-    };
-
-    resizeCanvas();
-
-    if (Features) {
-      Features.init({ canvas: canvas });
-    }
-
-    bindModuleCallbacks();
-    bindCanvasEvents();
-    bindGlobalButtons();
-
-    if (Physics) {
-      Physics.initShakeSensor();
-    }
-
-    lastTimeMs = 0;
-    accumulator = 0;
-    rafId = global.requestAnimationFrame(tick);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
-  } else {
-    start();
-  }
-
-  function submitLaughLeaderboard() {
-    if (!global.PlayroomStore || typeof global.PlayroomStore.submitScore !== 'function') return;
-    if (sessionPeakDb <= 0 && maxSessionLaughSec <= 0) return;
-    var saveData = Features ? Features.getSave() : null;
-    var eggBonus = saveData && Array.isArray(saveData.unlockedEggs) ? saveData.unlockedEggs.length * 40 : 0;
-    var score = Math.round(sessionPeakDb * 8 + maxSessionLaughSec * 45 + eggBonus);
-    global.PlayroomStore.submitScore('laughing-naiwa', score, {
-      maxDb: Math.round(sessionPeakDb),
-      laughSec: Math.round(maxSessionLaughSec * 10) / 10
+    dom.btnCloseMeme.addEventListener('click', function () { dom.memeModal.classList.add('hidden'); });
+    dom.btnRetakeMeme.addEventListener('click', function () {
+      snapshotCanvas = LN.Stage3D.captureSnapshot();
+      drawMemeCanvas();
     });
+    dom.memeTop.addEventListener('input', drawMemeCanvas);
+    dom.memeBottom.addEventListener('input', drawMemeCanvas);
+    dom.btnSaveMeme.addEventListener('click', function () {
+      drawMemeCanvas();
+      var a = document.createElement('a');
+      a.download = 'naiwa-3d-meme.png';
+      a.href = dom.memeCanvas.toDataURL('image/png');
+      a.click();
+      showToast('表情包 PNG 已导出！');
+    });
+
+    dom.btnCancelChallenge.addEventListener('click', function () { endChallenge(false); });
+    dom.btnResClose.addEventListener('click', function () { dom.resultModal.classList.add('hidden'); });
+    dom.btnResRetry.addEventListener('click', function () {
+      dom.resultModal.classList.add('hidden');
+      startChallenge(dom.btnResRetry.getAttribute('data-cid') || 'speed25');
+    });
+
+    global.addEventListener('keydown', function (e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      var k = (e.key || '').toLowerCase();
+      if (k === ' ') { e.preventDefault(); interactZone('belly'); }
+      else if (k === 's') dom.btnShake.click();
+      else if (k === 'm') dom.btnMute.click();
+      else if (e.key === 'Escape') closeDrawer();
+    });
+
+    global.addEventListener('resize', LN.Stage3D.resize);
   }
 
-  global.LaughGame = {
-    resizeCanvas: resizeCanvas,
-    start: start,
-    submitLaughLeaderboard: submitLaughLeaderboard
+  function cacheDom() {
+    [
+      'gameCanvas', 'coinCount', 'meterBox', 'levelBadge', 'dbBadge', 'meterPct', 'meterFill', 'meterSub',
+      'btnShake', 'btnMeme', 'btnLb', 'btnMute', 'challengeBar', 'challengeName', 'challengeStat', 'btnCancelChallenge',
+      'speechBubble', 'floatLayer', 'toast', 'loadingMask', 'btnTalk', 'talkLabel', 'phraseStrip',
+      'drawer', 'drawerTitle', 'drawerSub', 'drawerBody', 'btnCloseDrawer', 'taskDot',
+      'memeModal', 'btnCloseMeme', 'memeCanvas', 'memeTop', 'memeBottom', 'btnRetakeMeme', 'btnSaveMeme',
+      'resultModal', 'resBadge', 'resTitle', 'resDesc', 'resReward', 'btnResClose', 'btnResRetry'
+    ].forEach(function (id) { dom[id] = $(id); });
+  }
+
+  function init() {
+    LN.Save.load();
+    LN.Save.onChange(function () {
+      updateHud();
+      if (activeTab === 'skins') renderDrawerContent();
+    });
+    cacheDom();
+    LN.Audio.setMuted(!!LN.Save.data.muted);
+    dom.btnMute.textContent = LN.Save.data.muted ? '🔇' : '🔊';
+
+    LN.Stage3D.init(dom.gameCanvas);
+    LN.Stage3D.applyScene(LN.Save.data.scene);
+    bindEvents();
+    pickNextWeakZone();
+    updateHud();
+    refreshTaskDot();
+
+    applySkinById(LN.Save.data.skin).then(function () {
+      LN.ready = true;
+    });
+    global.requestAnimationFrame(frame);
+  }
+
+  LN.Game = {
+    interactZone: interactZone,
+    useInstantProp: useInstantProp,
+    triggerFinale: triggerFinale,
+    triggerPhraseMimic: triggerPhraseMimic,
+    openDrawer: openDrawer,
+    applySkinById: applySkinById,
+    startChallenge: startChallenge,
+    get meter() { return meter; },
+    get level() { return level; },
+    get finaleTimer() { return finaleTimer; },
+    get zoneRepeat() { return zoneRepeat; },
+    get weakZone() { return weakZone; }
   };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })(window);

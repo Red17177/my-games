@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#9fc4ea" />
+  <title>奶蛙快跑 · 雪林大冒险 3D</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="snowrun-app">
+    <canvas id="canvas" aria-label="奶蛙快跑 3D 游戏画布"></canvas>
+
+    <!-- 雪怪贴背危险结霜闪烁罩 -->
+    <div id="dangerOverlay" class="danger-overlay hidden" aria-hidden="true">
+      <div class="danger-badge">❄️ 暴走大雪怪贴背喘气中！千万别再擦撞！</div>
+    </div>
+
+    <!-- 中央演出/生态切换/狂笑横幅 -->
+    <div id="centerBanner" class="center-banner hidden" aria-live="polite">
+      <div id="bannerTitle" class="banner-title"></div>
+      <div id="bannerSub" class="banner-sub"></div>
+    </div>
+
+    <!-- 局内加分/震碎浮动提示层 -->
+    <div id="floatLayer" class="float-layer" aria-hidden="true"></div>
+
+    <!-- 全局轻提示 -->
+    <div id="toast" class="toast hidden" role="status"></div>
+    <div id="fpsBadge" class="fps-badge hidden">60 FPS</div>
+
+    <!-- 局内 HUD -->
+    <header id="hud" class="hud hidden" aria-label="游戏状态栏">
+      <div class="hud-left">
+        <div class="hud-stats">
+          <div class="stat-pill score-pill">
+            <span class="label">得分</span>
+            <strong id="hudScore">0</strong>
+          </div>
+          <div class="stat-pill dist-pill">
+            <span class="label">距离</span>
+            <strong id="hudDist">0m</strong>
+          </div>
+          <div class="stat-pill coin-pill">
+            <span>🪙</span>
+            <strong id="hudCoins">0</strong>
+          </div>
+        </div>
+
+        <div class="hud-meta-row">
+          <span id="hudTerrain" class="hud-terrain snow">普通雪道</span>
+          <div id="hudPowers" class="hud-powers"></div>
+        </div>
+
+        <div id="rageBox" class="rage-box">
+          <div id="rageLabel" class="rage-label">狂笑暴走 0 / 1000</div>
+          <div class="rage-track"><div id="rageFill" class="rage-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button type="button" id="btnHudMute" class="icon-btn" title="静音开关 (M)" aria-label="静音开关">🔊</button>
+        <button type="button" id="btnHudRestart" class="icon-btn" title="快速重开 (R)" aria-label="快速重开">↻</button>
+        <button type="button" id="btnHudPause" class="icon-btn" title="暂停 (P/Esc)" aria-label="暂停">⏸</button>
+      </div>
+    </header>
+
+    <!-- 首页叠层（背景实时渲染奶蛙偷吃烤红薯雪林营地） -->
+    <section id="menuOverlay" class="menu-overlay" aria-label="主界面">
+      <div class="menu-top">
+        <div class="menu-top-left">
+          <a class="pill-btn back-btn" href="../../index.html" title="返回游戏合集大厅">← 大厅</a>
+          <div class="currency-pill" title="总金币"><span>🪙</span><strong id="menuCoins">0</strong></div>
+          <div class="currency-pill" title="雪地烤红薯（复活道具）"><span>🍠</span><strong id="menuPotatoes">1</strong></div>
+        </div>
+        <div class="menu-top-right">
+          <button type="button" id="btnMenuMute" class="icon-btn" title="静音开关">🔊</button>
+          <button type="button" id="btnMenuSettings" class="icon-btn" title="游戏设置">⚙️</button>
+        </div>
+      </div>
+
+      <div class="menu-hero">
+        <div class="hero-badge">东北雪林探险 × 真实踩雪解压</div>
+        <h1 class="hero-title">奶蛙快跑</h1>
+        <p id="menuSkinTag" class="hero-sub">当前：奶蛙（初始）</p>
+        <p id="menuBest" class="hero-best">最高 0 分</p>
+      </div>
+
+      <div class="menu-bottom">
+        <div class="menu-actions-main">
+          <button type="button" id="btnStart" class="btn-start">
+            <span>🔥 偷吃红薯 · 开跑！</span>
+          </button>
+        </div>
+        <div class="menu-actions-sub">
+          <button type="button" id="btnWardrobe" class="btn-sub">🧥 换装衣橱</button>
+          <button type="button" id="btnMissions" class="btn-sub">
+            📋 任务签到
+            <span id="missionDot" class="red-dot hidden"></span>
+          </button>
+          <button type="button" id="btnMenuLb" class="btn-sub">🏆 排行榜</button>
+        </div>
+        <div class="control-tip">电脑：A/D 或 ←/→ 变道 · W/↑/空格 跳砸雪窝 · S/↓ 滑铲犁雪沟 ｜ 手机：上下左右滑屏</div>
+      </div>
+    </section>
+
+    <!-- 3D 换装衣橱 & 雪痕印记弹窗（与舞台共享主 3D 视窗旋转展示） -->
+    <section id="wardrobeModal" class="wardrobe-overlay hidden" role="dialog" aria-modal="true" aria-label="换装衣橱">
+      <div class="wardrobe-top">
+        <button type="button" id="btnWardrobeClose" class="pill-btn">← 返回</button>
+        <div class="wardrobe-tabs">
+          <button type="button" id="tabSkins" class="tab-btn active">🐸 角色皮肤</button>
+          <button type="button" id="tabPrints" class="tab-btn">👣 雪痕印记</button>
+        </div>
+        <div class="currency-pill"><span>🪙</span><strong id="wardrobeCoins">0</strong></div>
+      </div>
+
+      <!-- 中部透明拖拽区域用于 360° 旋转 3D 奶蛙模型 -->
+      <div id="wardrobeDragZone" class="wardrobe-drag">
+        <div class="drag-hint">↔ 左右拖动可 360° 旋转模型</div>
+        <div id="wardrobeLoading" class="wardrobe-loading hidden">正在加载 3D 骨骼建模…</div>
+      </div>
+
+      <div class="wardrobe-panel">
+        <div id="skinPanel">
+          <div class="skin-head">
+            <div class="skin-title-wrap">
+              <span id="skinRarity" class="rarity-tag">初始</span>
+              <h2 id="skinName">奶蛙</h2>
+              <span id="skinIndex" class="skin-idx">1 / 5</span>
+            </div>
+            <button type="button" id="btnLaughTest" class="pill-btn laugh-btn">🔊 试听笑声</button>
+          </div>
+          <p id="skinDesc" class="skin-desc"></p>
+          <div id="skinProgressWrap" class="skin-progress hidden">
+            <div class="prog-track"><div id="skinProgressFill" class="prog-fill"></div></div>
+            <div id="skinProgressText" class="prog-text"></div>
+          </div>
+          <div class="skin-controls">
+            <button type="button" id="btnSkinPrev" class="arrow-btn" aria-label="上一套皮肤">‹</button>
+            <button type="button" id="btnSkinAction" class="btn-primary">穿戴出战</button>
+            <button type="button" id="btnSkinNext" class="arrow-btn" aria-label="下一套皮肤">›</button>
+          </div>
+          <div id="skinStrip" class="skin-strip"></div>
+        </div>
+
+        <div id="printPanel" class="hidden">
+          <p class="print-hint">雪痕印记全部由踩雪、暴走与探索成就免费解锁，金币专心留给皮肤！</p>
+          <div id="printList" class="print-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 每日签到 & 每日任务弹窗 -->
+    <div id="missionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="每日签到与任务">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <h2>📋 每日签到与林场任务</h2>
+          <button type="button" id="btnMissionClose" class="close-btn">✕</button>
+        </div>
+        <div class="login-section">
+          <div class="section-sub">连续七日签到（第 7 天加赠 2 个烤红薯）</div>
+          <div id="loginStrip" class="login-strip"></div>
+          <button type="button" id="btnClaimLogin" class="btn-primary full-btn">领取今日签到奖励</button>
+        </div>
+        <div class="mission-section">
+          <div class="section-sub">今日挑战（全部领完再赠 1 个烤红薯）</div>
+          <div id="missionList" class="mission-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 设置弹窗 -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="游戏设置">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>⚙️ 游戏设置</h2>
+          <button type="button" id="btnSettingsClose" class="close-btn">✕</button>
+        </div>
+        <div class="settings-list">
+          <label class="set-row">
+            <span>背景音乐</span>
+            <input type="range" id="rngMusic" min="0" max="100" value="60" />
+          </label>
+          <label class="set-row">
+            <span>踩雪与大笑音效</span>
+            <input type="range" id="rngSfx" min="0" max="100" value="90" />
+          </label>
+          <label class="set-row">
+            <span>画面品质</span>
+            <select id="selQuality">
+              <option value="auto">智能自动</option>
+              <option value="high">高清阴影</option>
+              <option value="low">流畅省电</option>
+            </select>
+          </label>
+          <label class="set-row">
+            <span>震屏反馈</span>
+            <input type="checkbox" id="chkShake" checked />
+          </label>
+          <label class="set-row">
+            <span>显示 FPS 帧率</span>
+            <input type="checkbox" id="chkFps" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="暂停">
+      <div class="modal-card">
+        <div class="modal-badge">PAUSED</div>
+        <h2 class="modal-title">喘口气歇歇脚</h2>
+        <div class="modal-actions-col">
+          <button type="button" id="btnResume" class="btn-primary">继续快跑</button>
+          <button type="button" id="btnPauseRestart" class="btn-secondary">重新开跑</button>
+          <button type="button" id="btnPauseMenu" class="btn-ghost">返回篝火营地</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 烤红薯复活倒计时弹窗 -->
+    <div id="reviveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="烤红薯复活">
+      <div class="modal-card">
+        <div class="modal-badge warn-badge">被大雪球撵上啦！</div>
+        <h2 class="modal-title">吃口烤红薯原地复活？</h2>
+        <p id="reviveCostText" class="modal-sub"></p>
+        <div class="revive-timer">
+          <div class="revive-track"><div id="reviveBar" class="revive-bar"></div></div>
+          <span id="reviveSec">5s</span>
+        </div>
+        <div class="modal-actions-col">
+          <button type="button" id="btnReviveUse" class="btn-primary">🍠 吃烤红薯复活！</button>
+          <button type="button" id="btnReviveSkip" class="btn-ghost">直接结算</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div id="overModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="本局结算">
+      <div class="modal-card">
+        <div class="over-head">
+          <span class="modal-badge">雪林逃亡结算</span>
+          <span id="overNewBest" class="modal-badge best-badge hidden">★ 破个人纪录！</span>
+        </div>
+        <h2 class="modal-title">大笑奶蛙滚进雪堆啦！</h2>
+        <div class="metrics-grid">
+          <div class="metric-item"><span>本局得分</span><strong id="overScore">0</strong></div>
+          <div class="metric-item"><span>奔跑距离</span><strong id="overDist">0m</strong></div>
+          <div class="metric-item"><span>深雪踩痕</span><strong id="overDeep">0m / 0印</strong></div>
+          <div class="metric-item"><span>狂笑暴走</span><strong id="overRage">0次</strong></div>
+          <div class="metric-item"><span>本局金币</span><strong id="overCoins">+0</strong></div>
+          <div class="metric-item"><span>个人最高</span><strong id="overBest">0 分</strong></div>
+        </div>
+        <div id="overGoalBox" class="goal-box">
+          <div id="overGoalText" class="goal-text"></div>
+          <div class="prog-track"><div id="overGoalFill" class="prog-fill"></div></div>
+        </div>
+        <p id="overNotice" class="over-notice hidden"></p>
+        <div class="modal-actions-row">
+          <button type="button" id="btnOverRestart" class="btn-primary">再来一局</button>
+          <button type="button" id="btnOverLb" class="btn-secondary">🏆 排行榜</button>
+        </div>
+        <div class="modal-actions-row foot-row">
+          <button type="button" id="btnOverMenu" class="btn-ghost">返回营地</button>
+          <a class="btn-ghost link-btn" href="../../index.html">← 大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 游戏内排行榜弹窗 -->
+    <div id="lbModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="奶蛙快跑排行榜">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <div>
+            <h2>🏆 奶蛙快跑 · 雪林战绩榜</h2>
+            <span id="lbCloudTag" class="cloud-tag">🌐 全服实时榜</span>
+          </div>
+          <button type="button" id="btnLbClose" class="close-btn">✕</button>
+        </div>
+        <div class="lb-nick-row">
+          <input type="text" id="lbNickInput" maxlength="16" placeholder="输入你的昵称" />
+          <button type="button" id="btnLbNickSave" class="pill-btn">保存昵称</button>
+        </div>
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr><th>名次</th><th>玩家</th><th>距离 / 皮肤 / 暴走</th><th>得分</th></tr>
+            </thead>
+            <tbody id="lbRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局排行榜同步模块（大厅约定） -->
+  <script src="../../player-store.js?v=202612v5"></script>
+  <!-- 3D 引擎与加载器 -->
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/GLTFLoader.js"></script>
+  <script src="./vendor/SkeletonUtils.js"></script>
+  <!-- 内嵌大笑音频（兼容 file://） -->
+  <script src="./assets/finale-laugh.js"></script>
+  <!-- 游戏核心模块 -->
+  <script src="./js/config.js"></script>
+  <script src="./js/save.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/models.js"></script>
+  <script src="./js/snow-canvas.js"></script>
+  <script src="./js/effects.js"></script>
+  <script src="./js/world.js"></script>
+  <script src="./js/input.js"></script>
+  <script src="./js/game.js"></script>
+</body>
+</html>
