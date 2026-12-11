@@ -1184,6 +1184,45 @@ body {
   color: var(--text-muted);
 }
 
+.killed-by-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 4px auto 10px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.24) 0%, rgba(245, 158, 11, 0.22) 100%);
+  border: 1px solid rgba(255, 212, 71, 0.52);
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.18);
+  color: #fff3c4;
+  font-size: clamp(12px, 3vw, 14px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+
+.killed-by-icon {
+  flex: 0 0 auto;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.killed-by-text {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 550px), (max-height: 520px) {
+  .killed-by-banner {
+    margin: 2px auto 8px;
+    padding: 4px 11px;
+    font-size: 12px;
+  }
+}
+
 /* ==========================================================================
    开始界面专属样式
    ========================================================================== */

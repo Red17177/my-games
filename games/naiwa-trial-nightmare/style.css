@@ -2595,6 +2595,45 @@ body {
   margin-bottom: 10px;
 }
 
+.result-card .killed-by-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 4px auto 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(225, 29, 72, 0.30) 100%);
+  border: 1px solid rgba(244, 114, 182, 0.58);
+  box-shadow: 0 0 14px rgba(192, 38, 211, 0.24), inset 0 1px 0 rgba(255, 228, 250, 0.16);
+  color: #ffe4f2;
+  font-size: clamp(12px, 2.9vw, 14px);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+}
+
+.result-card .killed-by-icon {
+  flex: 0 0 auto;
+  font-size: 1em;
+  line-height: 1;
+}
+
+.result-card .killed-by-text {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 550px), (max-height: 520px) {
+  .result-card .killed-by-banner {
+    margin: 2px auto 6px;
+    padding: 4px 11px;
+    font-size: 12px;
+  }
+}
+
 .result-card .result-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -208,7 +208,11 @@
       KNOCKBACK_SPREAD_RATIO: 0.65,
       KNOCKBACK_POP_MIN: 200,
       KNOCKBACK_POP_MAX: 380,
-      KNOCKBACK_COOLDOWN: 0.14
+      KNOCKBACK_COOLDOWN: 0.14,
+      LIMB_LOOSEN_HITS: 3,
+      LIMB_LOOSEN_HEAVY_SPEED: 380,
+      LIMB_LOOSE_STIFFNESS: 0.42,
+      LIMB_STUCK_SEC: 0.35
     },
 
     // 计分与连击系统
@@ -235,13 +239,15 @@
       BASE_SPEED_FACTOR: 1.35,
       BONE_CRACK_SPEED: 315,
       HEAVY_IMPACT_SPEED: 380,
+      LIMB_SLOWMO_SPEED: 580,       // 四肢 0.8x 部位仅超高速才允许慢镜
       HIT_COOLDOWN_PER_PART: 0.25,
 
       // 材质额外倍率
       MATERIAL_MULTIPLIERS: {
         concrete: 1.0,
+        wood: 0.95,
         metal: 1.25,
-        glass: 1.15,
+        glass: 1.35,
         barrel: 1.3,
         sharp: 1.65,
         bike: 1.4
@@ -249,12 +255,18 @@
 
       // 专项事件加分
       BONUS: {
-        SHARP_CRIT: 1800,         // 尖锐物暴击加分
-        BIKE_FOLLOWUP: 3000,      // 爱车补刀 +3000
-        CHAIN_OBJECT: 1200,       // 连锁物体撞击 +1200
-        MUTUAL_EXPLOSION: 5000,   // 人车同归爆炸 +5000
-        GLASS_SHATTER: 650,       // 撞碎玻璃幕墙
-        BARREL_EXPLODE: 2000      // 爆破油桶/气罐
+        SHARP_CRIT: 1800,           // 尖锐物暴击加分
+        BIKE_FOLLOWUP: 3000,        // 爱车补刀 +3000
+        CHAIN_OBJECT: 1200,         // 连锁物体撞击 +1200
+        WOOD_SHATTER: 500,          // 撞碎木板/木箱
+        GLASS_SHATTER: 1800,        // 撞碎玻璃幕墙
+        GLASS_STREAK_WINDOW: 1.5,   // 连续破玻时间窗（秒）
+        GLASS_STREAK_STEP: 900,     // 连续破玻步进加分
+        BARREL_EXPLODE: 2800,       // 爆破油桶/气罐
+        MUTUAL_EXPLOSION: 6000,     // 人车同归爆炸 +6000
+        MULTI_BLAST_WINDOW: 2.5,    // 多重连环爆炸时间窗（秒）
+        MULTI_BLAST_STEP_BONUS: 4000, // 多重连环爆炸步进加分
+        MULTI_BLAST_MULTS: [1.0, 1.5, 2.0, 2.5] // 多重爆炸倍率表
       },
 
       // 连击倍率窗：1.3s，范围 x1 ~ x8

@@ -14,7 +14,7 @@
   var HITSTOP_COOLDOWN = 0.45;
   var SLOWMO_SCALE = 0.24;
   var SLOWMO_DURATION = 0.55;
-  var SLOWMO_COOLDOWN = 1.25;
+  var SLOWMO_COOLDOWN = 1.95;
   var SETTLE_WAIT_SEC = 7.0;
   var SETTLE_COUNTDOWN_SHOW_SEC = 1.5;
   var SETTLE_RIDER_SPEED_THRESHOLD = 28;
@@ -253,17 +253,23 @@
       var bonus = sc.BONUS || {};
       var comboCfg = sc.COMBO || {};
       var mats = sc.MATERIAL_MULTIPLIERS || {};
+      var blastMults = (Array.isArray(bonus.MULTI_BLAST_MULTS) && bonus.MULTI_BLAST_MULTS.length)
+        ? bonus.MULTI_BLAST_MULTS
+        : [1.0, 1.5, 2.0, 2.5];
       return {
         minImpactSpeed: typeof sc.MIN_IMPACT_SPEED === 'number' ? sc.MIN_IMPACT_SPEED : 110,
         baseSpeedFactor: typeof sc.BASE_SPEED_FACTOR === 'number' ? sc.BASE_SPEED_FACTOR : 1.35,
         boneCrackSpeed: typeof sc.BONE_CRACK_SPEED === 'number' ? sc.BONE_CRACK_SPEED : 315,
         heavyImpactSpeed: typeof sc.HEAVY_IMPACT_SPEED === 'number' ? sc.HEAVY_IMPACT_SPEED : 380,
+        limbSlowMoSpeed: typeof sc.LIMB_SLOWMO_SPEED === 'number'
+          ? sc.LIMB_SLOWMO_SPEED
+          : (typeof sc.limbSlowMoSpeed === 'number' ? sc.limbSlowMoSpeed : 580),
         hitCooldownPerPart: typeof sc.HIT_COOLDOWN_PER_PART === 'number' ? sc.HIT_COOLDOWN_PER_PART : 0.14,
         materials: {
           concrete: typeof mats.concrete === 'number' ? mats.concrete : 1.0,
           metal: typeof mats.metal === 'number' ? mats.metal : 1.25,
           wood: typeof mats.wood === 'number' ? mats.wood : 0.95,
-          glass: typeof mats.glass === 'number' ? mats.glass : 1.15,
+          glass: typeof mats.glass === 'number' ? mats.glass : 1.35,
           barrel: typeof mats.barrel === 'number' ? mats.barrel : 1.3,
           sharp: typeof mats.sharp === 'number' ? mats.sharp : 1.65,
           bike: typeof mats.bike === 'number' ? mats.bike : 1.4,
@@ -272,10 +278,16 @@
         bonus: {
           sharpCrit: typeof bonus.SHARP_CRIT === 'number' ? bonus.SHARP_CRIT : 1800,
           bikeFollowup: typeof bonus.BIKE_FOLLOWUP === 'number' ? bonus.BIKE_FOLLOWUP : 3000,
-          chainObject: typeof bonus.CHAIN_OBJECT === 'number' ? bonus.CHAIN_OBJECT : 1200,
-          mutualExplosion: typeof bonus.MUTUAL_EXPLOSION === 'number' ? bonus.MUTUAL_EXPLOSION : 5000,
-          glassShatter: typeof bonus.GLASS_SHATTER === 'number' ? bonus.GLASS_SHATTER : 650,
-          barrelExplode: typeof bonus.BARREL_EXPLODE === 'number' ? bonus.BARREL_EXPLODE : 2000
+          chainObject: Math.max(1200, typeof bonus.CHAIN_OBJECT === 'number' ? bonus.CHAIN_OBJECT : 1200),
+          woodShatter: typeof bonus.WOOD_SHATTER === 'number' ? Math.max(500, bonus.WOOD_SHATTER) : 500,
+          glassShatter: typeof bonus.GLASS_SHATTER === 'number' ? bonus.GLASS_SHATTER : 1800,
+          glassStreakWindow: typeof bonus.GLASS_STREAK_WINDOW === 'number' ? bonus.GLASS_STREAK_WINDOW : 1.5,
+          glassStreakStep: typeof bonus.GLASS_STREAK_STEP === 'number' ? bonus.GLASS_STREAK_STEP : 900,
+          barrelExplode: typeof bonus.BARREL_EXPLODE === 'number' ? Math.max(2800, bonus.BARREL_EXPLODE) : 2800,
+          mutualExplosion: typeof bonus.MUTUAL_EXPLOSION === 'number' ? Math.max(6000, bonus.MUTUAL_EXPLOSION) : 6000,
+          multiBlastWindow: typeof bonus.MULTI_BLAST_WINDOW === 'number' ? bonus.MULTI_BLAST_WINDOW : 2.5,
+          multiBlastStepBonus: typeof bonus.MULTI_BLAST_STEP_BONUS === 'number' ? bonus.MULTI_BLAST_STEP_BONUS : 4000,
+          multiBlastMults: blastMults
         },
         comboWindow: typeof comboCfg.WINDOW === 'number' ? comboCfg.WINDOW : 1.3,
         comboMin: typeof comboCfg.MIN_MULT === 'number' ? comboCfg.MIN_MULT : 1,
@@ -300,6 +312,12 @@
         chainHits: 0,
         explosionsHit: 0,
         explosionsTriggered: 0,
+        blastChainCount: 0,
+        blastChainTimer: 0,
+        glassChainCount: 0,
+        glassChainTimer: 0,
+        shoeLostL: false,
+        shoeLostR: false,
         mutualExplosion: false,
         overloadEject: false,
         perfectEject: false,
@@ -623,7 +641,11 @@
     }
 
     function triggerSlowMo(reason, withHitStop) {
-      var isExplosion = reason === 'mutual_explosion' || reason === 'explosion' || reason === 'explosion_hit';
+      var isExplosion = reason === 'mutual_explosion' ||
+        reason === 'explosion' ||
+        reason === 'explosion_hit' ||
+        reason === 'blast_chain' ||
+        reason === 'chain_explosion';
       var wantHitStop = Boolean(withHitStop) ||
         isExplosion ||
         reason === 'bike_followup' ||
@@ -796,6 +818,26 @@
       return add;
     }
 
+    function resolveMovableMass(ev) {
+      var mVal = Number(ev && ev.movableMass);
+      if (isFinite(mVal) && mVal > 0) {
+        return mVal < 16 ? (mVal * 12) : mVal;
+      }
+      if (world && Array.isArray(world.movables) && ev && ev.movableId !== undefined) {
+        for (var idx = 0; idx < world.movables.length; idx++) {
+          var mv = world.movables[idx];
+          if (mv && mv.id === ev.movableId && typeof mv.mass === 'number' && mv.mass > 0) {
+            return mv.mass < 16 ? (mv.mass * 12) : mv.mass;
+          }
+        }
+      }
+      var kind = ev && ev.kind ? String(ev.kind) : '';
+      if (kind === 'boulder' || kind === 'container') return 120;
+      if (kind === 'steel_beam' || kind === 'girder' || kind === 'minecart' || kind === 'pallet_swing') return 90;
+      if (kind === 'barrel' || kind === 'cylinder') return 45;
+      return 45;
+    }
+
     function handlePhysicsEvents(events) {
       if (!events || !events.length || !run) return;
       var scCfg = getScoringConfig();
@@ -807,6 +849,36 @@
         if (!ev || !ev.type) continue;
 
         forwardEventToRenderer(ev);
+
+        if (ev.type === 'shoe_lost') {
+          var rawSide = String(ev.side || '').toLowerCase();
+          var isBothShoe = Boolean(ev.both) || rawSide === 'both' || rawSide === 'lr' || rawSide === 'rl';
+          var isLeftShoe = rawSide === 'l' || rawSide === 'left';
+          var shoeFeedText = '';
+          if (isBothShoe) {
+            if (!run.shoeLostL || !run.shoeLostR) {
+              run.shoeLostL = true;
+              run.shoeLostR = true;
+              shoeFeedText = '双鞋齐飞';
+            }
+          } else if (isLeftShoe) {
+            if (!run.shoeLostL) {
+              var hadRightShoe = run.shoeLostR;
+              run.shoeLostL = true;
+              shoeFeedText = hadRightShoe ? '双鞋齐飞' : '左鞋飞脱';
+            }
+          } else {
+            if (!run.shoeLostR) {
+              var hadLeftShoe = run.shoeLostL;
+              run.shoeLostR = true;
+              shoeFeedText = hadLeftShoe ? '双鞋齐飞' : '右鞋飞脱';
+            }
+          }
+          if (shoeFeedText) {
+            pushHitFeedEntry(shoeFeedText, 'normal');
+          }
+          continue;
+        }
 
         if (ev.type === 'auto_eject_overload') {
           run.overloadEject = true;
@@ -886,8 +958,14 @@
 
         if (ev.type === 'breakable_shatter') {
           if (audio) {
-            if (ev.material === 'glass' && typeof audio.playGlassShatter === 'function') {
-              audio.playGlassShatter(0.95);
+            if (ev.material === 'glass') {
+              if (typeof audio.playGlassShatter === 'function') {
+                audio.playGlassShatter(0.95);
+              } else if (typeof audio.playImpact === 'function') {
+                audio.playImpact(0.8, false);
+              }
+            } else if (typeof audio.playWoodBreak === 'function') {
+              audio.playWoodBreak(clamp((Number(ev.force) || 260) / 360, 0.55, 1.1));
             } else if (typeof audio.playImpact === 'function') {
               audio.playImpact(0.8, false);
             }
@@ -898,19 +976,53 @@
           if (run.scoringActive) {
             if (ev.material === 'glass') {
               run.glassBroken += 1;
-              bumpCombo(scCfg);
-              var gPts = addScorePoints(scCfg.bonus.glassShatter, 'chain');
-              pushPopup('碎玻璃 +' + gPts, ev.x, ev.y, { color: '#ffffff' });
-              pushHitFeedEntry('玻璃大碎裂 +' + gPts, 'chain');
-              if (ev.large || (Number(ev.shards) || 0) >= 16) {
+              if (run.glassChainTimer > 0) {
+                run.glassChainCount += 1;
+              } else {
+                run.glassChainCount = 1;
+              }
+              run.glassChainTimer = scCfg.bonus.glassStreakWindow;
+              var glassCombo = bumpCombo(scCfg);
+              var glassStreakExtra = Math.max(0, run.glassChainCount - 1) * scCfg.bonus.glassStreakStep;
+              var glassComboFactor = 1 + Math.max(0, glassCombo - 1) * 0.25;
+              var rawGlassPts = Math.round((scCfg.bonus.glassShatter + glassStreakExtra) * glassComboFactor);
+              var gPts = addScorePoints(rawGlassPts, 'chain');
+              var glassPopupText = run.glassChainCount === 2
+                ? ('【玻璃二连穿】 +' + gPts)
+                : (run.glassChainCount === 3
+                  ? ('【玻璃三连穿】 +' + gPts)
+                  : (run.glassChainCount >= 4
+                    ? ('【玻璃' + run.glassChainCount + '连穿】 +' + gPts)
+                    : ('碎玻璃 +' + gPts)));
+              var glassFeedText = run.glassChainCount === 2
+                ? ('玻璃二连穿 +' + gPts)
+                : (run.glassChainCount === 3
+                  ? ('玻璃三连穿 +' + gPts)
+                  : (run.glassChainCount >= 4
+                    ? ('玻璃' + run.glassChainCount + '连穿 +' + gPts)
+                    : ('玻璃大碎裂 +' + gPts)));
+              pushPopup(glassPopupText, ev.x, ev.y, {
+                color: run.glassChainCount >= 2 ? '#ffd426' : '#ffffff',
+                big: run.glassChainCount >= 2,
+                kind: 'chain'
+              });
+              pushHitFeedEntry(glassFeedText, 'chain');
+              if (ev.large || (Number(ev.shards) || 0) >= 16 || run.glassChainCount >= 3) {
                 triggerSlowMo('glass_shatter');
               }
-              schedulePeakPolaroid(gPts, ev.x, ev.y, '玻璃爆裂', false);
+              schedulePeakPolaroid(
+                gPts,
+                ev.x,
+                ev.y,
+                run.glassChainCount >= 2 ? ('玻璃' + run.glassChainCount + '连穿') : '玻璃爆裂',
+                false
+              );
             } else {
               run.woodBroken += 1;
-              var wPts = addScorePoints(300, 'chain');
-              pushPopup('木障粉碎 +' + wPts, ev.x, ev.y, { color: '#f5c518' });
-              pushHitFeedEntry('木障粉碎 +' + wPts, 'chain');
+              bumpCombo(scCfg);
+              var wPts = addScorePoints(scCfg.bonus.woodShatter, 'chain');
+              pushPopup('木板撞断 +' + wPts, ev.x, ev.y, { color: '#f5c518', kind: 'chain' });
+              pushHitFeedEntry('木板撞断 +' + wPts, 'chain');
             }
           }
           continue;
@@ -954,18 +1066,34 @@
           if (run.scoringActive && (run.movableBonusCd[mKey] || 0) <= 0) {
             run.movableBonusCd[mKey] = 0.55;
             run.chainHits += 1;
-            bumpCombo(scCfg);
-            var chainPts = addScorePoints(scCfg.bonus.chainObject, 'chain');
-            pushPopup('【连锁祸端 +' + chainPts + '】', ev.x, ev.y - 16, {
-              color: '#ffd426',
+            var movCombo = bumpCombo(scCfg);
+            var movSpeed = Math.max(0, Number(ev.speed) || Number(ev.force) || 0);
+            var movMass = resolveMovableMass(ev);
+            var baseChain = Math.max(1200, scCfg.bonus.chainObject || 1200);
+            var impulseBonus = clamp(Math.round(movSpeed * movMass * 0.06), 0, 8000);
+            var movComboFactor = 1 + Math.max(0, movCombo - 1) * 0.35;
+            var rawChainPts = Math.round((baseChain + impulseBonus) * movComboFactor);
+            var chainPts = addScorePoints(rawChainPts, 'chain');
+            var isHeavyCrush = chainPts >= 1800 || impulseBonus >= 550;
+            var movPopupText = isHeavyCrush
+              ? ('【重物暴砸 +' + chainPts + '】')
+              : ('【连锁祸端 +' + chainPts + '】');
+            pushPopup(movPopupText, ev.x, ev.y - 16, {
+              color: isHeavyCrush ? '#ff7a18' : '#ffd426',
               big: true,
               kind: 'chain'
             });
-            pushHitFeedEntry('可动物重砸 +' + chainPts, 'chain');
-            if ((Number(ev.speed) || 0) >= 220) {
+            pushHitFeedEntry((isHeavyCrush ? '重物暴砸 +' : '可动物重砸 +') + chainPts, 'chain');
+            if (movSpeed >= 220) {
               triggerSlowMo('chain_heavy');
             }
-            schedulePeakPolaroid(chainPts + Math.round(Number(ev.speed) || 0), ev.x, ev.y, '连锁重物砸中', false);
+            schedulePeakPolaroid(
+              chainPts + Math.round(movSpeed),
+              ev.x,
+              ev.y,
+              isHeavyCrush ? '重物暴砸定格' : '连锁重物砸中',
+              chainPts >= 3200
+            );
           }
           continue;
         }
@@ -976,6 +1104,14 @@
           }
           addShake(24);
           run.explosionsTriggered += 1;
+
+          // 连环爆破计数（2.5s 模拟时间窗口，在 decayRunTimers 中按模拟时间衰减）
+          if (run.blastChainTimer > 0) {
+            run.blastChainCount += 1;
+          } else {
+            run.blastChainCount = 1;
+          }
+          run.blastChainTimer = scCfg.bonus.multiBlastWindow;
 
           // 检查骑手是否在爆炸波及范围内
           var rCenter = getRiderCenter(world ? world.rider : null);
@@ -993,33 +1129,65 @@
             if (hitRider) {
               run.mutualExplosion = true;
               run.explosionsHit += 1;
-              bumpCombo(scCfg);
-              var mutualPts = addScorePoints(scCfg.bonus.mutualExplosion, 'special');
-              pushPopup('【人车同归 +' + mutualPts + '】', ev.x, ev.y - 26, {
+            }
+            var blastCombo = bumpCombo(scCfg);
+            var blastComboFactor = 1 + Math.max(0, blastCombo - 1) * 0.25;
+            var blastBase = hitRider ? scCfg.bonus.mutualExplosion : scCfg.bonus.barrelExplode;
+            var multTable = scCfg.bonus.multiBlastMults;
+            var chainIdx = Math.min(multTable.length - 1, Math.max(0, run.blastChainCount - 1));
+            var chainMult = Number(multTable[chainIdx]) || 1.0;
+            var chainLevel = Math.max(0, run.blastChainCount - 1);
+            var chainExtra = chainLevel * scCfg.bonus.multiBlastStepBonus;
+            var rawBlastPts = Math.round(blastBase * blastComboFactor * chainMult + chainExtra);
+            var blastPts = addScorePoints(rawBlastPts, 'special');
+
+            if (run.blastChainCount >= 2) {
+              var isSuperChain = run.blastChainCount >= 3;
+              var blastPopup = isSuperChain
+                ? ('【超级连环爆破！】 +' + blastPts)
+                : ('【二连爆破！】 +' + blastPts);
+              var blastFeed = isSuperChain
+                ? ('超级连环爆破 x' + run.blastChainCount + ' +' + blastPts)
+                : ('二连爆破 +' + blastPts);
+              pushPopup(blastPopup, ev.x, ev.y - 28, {
+                color: '#ff2a2a',
+                big: true,
+                kind: 'explosion',
+                duration: 1.6
+              });
+              pushHitFeedEntry(blastFeed, 'explosion');
+              triggerSlowMo('blast_chain', true);
+              schedulePeakPolaroid(
+                blastPts + 3000 * chainLevel,
+                ev.x,
+                ev.y,
+                isSuperChain ? '超级连环爆破定格' : '二连爆破定格',
+                true
+              );
+            } else if (hitRider) {
+              pushPopup('【人车同归 +' + blastPts + '】', ev.x, ev.y - 26, {
                 color: '#ff2a2a',
                 big: true,
                 kind: 'explosion',
                 duration: 1.5
               });
-              pushHitFeedEntry('爆炸·人车同归 +' + mutualPts, 'explosion');
+              pushHitFeedEntry('爆炸·人车同归 +' + blastPts, 'explosion');
               triggerSlowMo('mutual_explosion', true);
-              schedulePeakPolaroid(mutualPts + 2500, ev.x, ev.y, '人车同归大爆炸', true);
+              schedulePeakPolaroid(blastPts + 2500, ev.x, ev.y, '人车同归大爆炸', true);
             } else {
-              bumpCombo(scCfg);
-              var expPts = addScorePoints(scCfg.bonus.barrelExplode, 'special');
-              pushPopup('【高压引爆 +' + expPts + '】', ev.x, ev.y - 20, {
+              pushPopup('【高压引爆 +' + blastPts + '】', ev.x, ev.y - 20, {
                 color: '#ffd426',
                 big: true,
                 kind: 'explosion'
               });
-              pushHitFeedEntry('剧烈爆炸 +' + expPts, 'explosion');
+              pushHitFeedEntry('剧烈爆炸 +' + blastPts, 'explosion');
               if (blastDist <= blastRadius * 1.8) {
                 triggerSlowMo('explosion', true);
               }
-              schedulePeakPolaroid(expPts, ev.x, ev.y, '连环爆破现场', false);
+              schedulePeakPolaroid(blastPts, ev.x, ev.y, '连环爆破现场', false);
             }
-          } else if (hitRider) {
-            triggerSlowMo('explosion', true);
+          } else if (hitRider || run.blastChainCount >= 2) {
+            triggerSlowMo(run.blastChainCount >= 2 ? 'blast_chain' : 'explosion', true);
           }
           continue;
         }
@@ -1096,10 +1264,17 @@
           addShake(clamp(speed / 48, 3, 15));
 
           // 爆炸直击、高额连环撞击、头/脊柱重击或尖锐物重击触发 0.06s 顿帧 + 0.55s 慢动作
+          // 低倍率四肢（elbow/hand/knee/foot）低中速或仅因高连击分不触发慢镜，仅超高速或尖锐/爆炸重击允许慢镜
+          var isLowLimb = normPart === 'elbow' || normPart === 'hand' || normPart === 'knee' || normPart === 'foot';
+          var limbSlowMoMin = scCfg.limbSlowMoSpeed || 580;
+          var allowHitSlowMo = isLowLimb
+            ? (speed >= limbSlowMoMin || (isSharp && speed >= 170))
+            : (isHeavyImpact || (isHeadOrSpine && speed >= 260) || (isSharp && speed >= 170) || totalGain >= 1500);
+
           if (ev.material === 'explosion') {
             blastCameraTimer = Math.max(blastCameraTimer, 3.0);
             triggerSlowMo('explosion_hit', true);
-          } else if (isHeavyImpact || (isHeadOrSpine && speed >= 260) || (isSharp && speed >= 170) || totalGain >= 1500) {
+          } else if (allowHitSlowMo) {
             var heavyComboHitStop = totalGain >= 1500 || (isHeavyImpact && run.combo >= 2) || (isSharp && speed >= 210);
             triggerSlowMo('heavy_hit', heavyComboHitStop);
           }
@@ -1676,6 +1851,18 @@
         run.comboTimer = Math.max(0, run.comboTimer - dt);
         if (run.comboTimer <= 0) {
           run.combo = 1;
+        }
+      }
+      if (run.blastChainTimer > 0) {
+        run.blastChainTimer = Math.max(0, run.blastChainTimer - dt);
+        if (run.blastChainTimer <= 0) {
+          run.blastChainCount = 0;
+        }
+      }
+      if (run.glassChainTimer > 0) {
+        run.glassChainTimer = Math.max(0, run.glassChainTimer - dt);
+        if (run.glassChainTimer <= 0) {
+          run.glassChainCount = 0;
         }
       }
       if (run.bikeFollowupCd > 0) {

@@ -51,6 +51,8 @@
   var player = null;
   var grantedRelicLocks = {};
   var nextSkillProjId = 1;
+  var lastDamageSource = null;
+  var killedBy = null;
 
   // 技能运行时实体与计时器
   var skillState = {
@@ -742,6 +744,7 @@
     resetJoystick();
     grantedRelicLocks = {};
     nextSkillProjId = 1;
+    resetDeathCause();
 
     player = createFreshPlayer(cb.startingSkill);
     skillState.orbitAngle = 0;
@@ -782,6 +785,73 @@
   /* ========================================================================
      3. 玩家受击、治疗、神装与经验升级
      ======================================================================== */
+  function sanitizeKillerPart(raw) {
+    if (raw == null) return '';
+    var s = String(raw).replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var low = s.toLowerCase();
+    if (low === 'undefined' || low === 'null' || low === 'nan') return '';
+    s = s.replace(/^(?:阶段|中立|中期大|终极|禁忌终极|深渊终极|兄弟)?\s*(?:Boss|彩蛋)\s*[·：:]\s*/i, '').trim();
+    if (!/[\u4e00-\u9fff]/.test(s)) return '';
+    return s;
+  }
+
+  function normalizeDamageSource(source) {
+    if (!source) return null;
+    if (typeof source === 'string') {
+      var onlyName = sanitizeKillerPart(source);
+      return onlyName ? { name: onlyName, skill: '' } : null;
+    }
+    var name = sanitizeKillerPart(source.name || source.sourceName || source.ownerName);
+    var skill = sanitizeKillerPart(source.skill || source.sourceSkill || source.skillName);
+    if (!name) return null;
+    if (skill && skill === name) skill = '';
+    return { name: name, skill: skill };
+  }
+
+  function resetDeathCause() {
+    lastDamageSource = null;
+    killedBy = null;
+  }
+
+  function recordDamageSource(source, isFatal) {
+    var norm = normalizeDamageSource(source);
+    if (norm) {
+      lastDamageSource = { name: norm.name, skill: norm.skill };
+    }
+    if (isFatal && !killedBy) {
+      if (norm) {
+        killedBy = { name: norm.name, skill: norm.skill };
+      } else if (lastDamageSource) {
+        killedBy = { name: lastDamageSource.name, skill: lastDamageSource.skill };
+      } else {
+        killedBy = { name: '战场流弹', skill: '' };
+      }
+    }
+  }
+
+  function getKilledBy() {
+    return killedBy ? { name: killedBy.name, skill: killedBy.skill } : null;
+  }
+
+  function getLastDamageSource() {
+    return lastDamageSource ? { name: lastDamageSource.name, skill: lastDamageSource.skill } : null;
+  }
+
+  function formatKillerText(source) {
+    var src = normalizeDamageSource(source)
+      || normalizeDamageSource(killedBy)
+      || normalizeDamageSource(lastDamageSource);
+    if (!src || !src.name) return '被【战场流弹】击败';
+    if (src.skill) {
+      var withSkill = '被【' + src.name + ' · ' + src.skill + '】击败';
+      if (withSkill.length <= 16) return withSkill;
+      var compact = '被【' + src.name + '·' + src.skill + '】击败';
+      if (compact.length <= 16) return compact;
+    }
+    return '被【' + src.name + '】击败';
+  }
+
   function healPlayer(amount) {
     if (!player || player.dead || amount <= 0) return;
     player.hp = Math.min(player.maxHp, player.hp + amount);
@@ -822,11 +892,16 @@
       return false;
     }
 
+    var sourceInfo = opts ? (opts.source || {
+      name: opts.sourceName || opts.ownerName || '',
+      skill: opts.sourceSkill || opts.skill || opts.skillName || ''
+    }) : null;
     var pierce = opts && opts.pierceDrRatio > 0 ? Math.min(1, opts.pierceDrRatio) : 0;
     var effectiveDr = player.damageReduce * (1 - pierce);
     var finalDmg = Math.max(1, Math.round(rawAmount * (1 - effectiveDr)));
     if (runStats) runStats.totalDamageTaken += Math.min(player.hp, finalDmg);
     player.hp = Math.max(0, player.hp - finalDmg);
+    recordDamageSource(sourceInfo, player.hp <= 0);
     player.invulnTimer = player.invulnDuration;
     player.hitFlash = 0.16;
     player.vignetteTimer = 0.24;
@@ -2800,6 +2875,12 @@
     getSkillSlotStates: getSkillSlotStates,
     healPlayer: healPlayer,
     damagePlayer: damagePlayer,
+    takePlayerDamage: damagePlayer,
+    recordDamageSource: recordDamageSource,
+    resetDeathCause: resetDeathCause,
+    getKilledBy: getKilledBy,
+    getLastDamageSource: getLastDamageSource,
+    formatKillerText: formatKillerText,
     applyRelic: applyRelic,
     grantRelic: grantRelic,
     hasRelic: hasRelic,

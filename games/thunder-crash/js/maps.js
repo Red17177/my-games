@@ -248,14 +248,14 @@
     var bSlopeY2 = 480;
     solids.push(solidSlopeTop(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 36, { material: 'concrete', extend: 8 }));
 
-    // Movable Group 1: 3 oil barrels stacked on top of stair-top slope
+    // Movable Group 1: 3 oil barrels stacked on top of stair-top slope (2 explosive for chain blast)
     var barrelR = 22;
     var bPos1 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.25, barrelR + 1);
     var bPos2 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.58, barrelR + 1);
     var bPos3 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.42, barrelR * 2.85 + 2);
-    movables.push(makeMovable('barrel', bPos1.x, bPos1.y, 44, 44, barrelR, 2.4));
+    movables.push(makeMovable('barrel', bPos1.x, bPos1.y, 44, 44, barrelR, 2.4, { explosive: true }));
     movables.push(makeMovable('barrel', bPos2.x, bPos2.y, 44, 44, barrelR, 2.4));
-    movables.push(makeMovable('barrel', bPos3.x, bPos3.y, 44, 44, barrelR, 2.4));
+    movables.push(makeMovable('barrel', bPos3.x, bPos3.y, 44, 44, barrelR, 2.4, { explosive: true }));
 
     // Thin wooden safety kickboard holding the barrels until impacted
     var kickPos = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.84, 19);
@@ -281,6 +281,9 @@
     // Movable Group 2: Construction hand trolley parked on mid-level landing
     movables.push(makeMovable('trolley', 1705, 736 - 21 - 1, 84, 42, 21, 4.2));
 
+    // Breakable glass safety partition at mid-level landing exit (hp: 20)
+    solids.push(solidBox(1796, 592, 16, 144, { material: 'glass', breakable: true, hp: 20 }));
+
     // Staircase #2 (7 steps down-right: 1872,766 -> 2292,990)
     buildStaircase(solids, 1872, 766, 7, 60, 32, 1, 'concrete');
 
@@ -289,6 +292,8 @@
     solids.push(solidBox(2516, 860, 38, 362, { material: 'concrete' }));
     // Rubberized corner deflector kicks tumblers left onto Staircase #3
     solids.push(solidBeam(2512, 920, 2470, 1168, 22, { material: 'metal', bounce: 0.72 }));
+    // Breakable glass partition on switchback landing leading into Staircase #3 (hp: 22)
+    solids.push(solidBox(2310, 1044, 16, 136, { material: 'glass', breakable: true, hp: 22 }));
 
     // Staircase #3 (switchback 8 steps down-left: 2240,1180 -> 1760,1436)
     buildStaircase(solids, 2240, 1180, 8, 60, 32, -1, 'concrete');
@@ -330,6 +335,8 @@
     solids.push(solidBeam(820, 1480, 980, 1522, 20, { material: 'metal' }));
     solids.push(solidBeam(1210, 1524, 1380, 1490, 20, { material: 'metal' }));
     solids.push(solidBeam(1420, 1510, 1570, 1510, 18, { material: 'wood', breakable: true, hp: 34 }));
+    // Breakable glass rain canopy across central scaffolding drop below Staircase #3 exit (3 panes, hp: 22)
+    buildGlassPanels(solids, 1590, 1575, 1990, 1595, 3, 16, 22);
     solids.push(solidBeam(2040, 1492, 2210, 1532, 20, { material: 'metal' }));
     solids.push(solidBeam(2460, 1532, 2640, 1488, 20, { material: 'metal' }));
     solids.push(solidBeam(2780, 1440, 2960, 1490, 18, { material: 'wood', breakable: true, hp: 32 }));
@@ -497,6 +504,11 @@
       hp: 20
     });
 
+    // Suspended miner observation gallery glass windows above minecart ramp (4 continuous breakable panes, hp: 22)
+    solids.push(solidBox(1412, 782, 28, 20, { material: 'metal' }));
+    buildGlassPanels(solids, 1440, 790, 1960, 910, 4, 16, 22);
+    solids.push(solidBox(1960, 902, 28, 20, { material: 'metal' }));
+
     // Breakable wooden barricade at lower end of minecart ramp
     var barPos = onSlopePos(railX1, railY1, railX2, railY2, 0.90, 38);
     solids.push({
@@ -509,6 +521,11 @@
       breakable: true,
       hp: 42
     });
+
+    // Flat steel catch platform behind wooden barricade holding 2 explosive targets for runaway minecart
+    solids.push(solidBox(2140, 1185, 132, 28, { material: 'metal' }));
+    movables.push(makeMovable('barrel', 2178, 1185 - 22 - 1, 44, 44, 22, 2.4, { explosive: true }));
+    movables.push(makeMovable('cylinder', 2232, 1185 - 32 - 1, 28, 64, 22, 2.0, { explosive: true }));
 
     // Lower-left quarry wooden gallery holding 2 extra wooden crates
     solids.push(solidSlopeTop(720, 1445, 960, 1445, 26, { material: 'wood', extend: 6 }));
@@ -545,6 +562,11 @@
     solids.push(solidSlopeTop(2000, 2074, 2680, 1720, 56, { material: 'concrete', extend: 14 }));
     solids.push(solidSlopeTop(2680, 1720, 3344, 1280, 56, { material: 'concrete', extend: 14 }));
     solids.push(solidBox(1400, 2074, 620, 64, { material: 'concrete' }));
+
+    // Breakable timber staging deck at deep valley funnel drop holding 2 explosive targets for chain blasts
+    solids.push(solidBox(1630, 1966, 170, 18, { material: 'wood', breakable: true, hp: 22 }));
+    movables.push(makeMovable('barrel', 1682, 1966 - 22 - 1, 44, 44, 22, 2.4, { explosive: true }));
+    movables.push(makeMovable('cylinder', 1744, 1966 - 32 - 1, 28, 64, 22, 2.0, { explosive: true }));
 
     // Bottom jagged quarry spikes (sharp: true)
     var spireAngles = [-0.16, 0.12, -0.10, 0.18, -0.06, 0.14, -0.18, 0.10, -0.12];
@@ -619,8 +641,8 @@
 
     // Warehouse upper roof frame + DOUBLE-LAYER breakable glass skylight
     solids.push(solidBox(1150, 312, 92, 32, { material: 'metal' }));
-    buildGlassPanels(solids, 1242, 324, 2162, 384, 4, 16, 24);
-    buildGlassPanels(solids, 1262, 392, 2162, 452, 4, 16, 24);
+    buildGlassPanels(solids, 1242, 324, 2162, 384, 4, 16, 18);
+    buildGlassPanels(solids, 1262, 392, 2162, 452, 4, 16, 20);
     solids.push(solidBox(2162, 376, 300, 32, { material: 'metal' }));
 
     // 2nd-Floor Steel Mezzanine inside warehouse (catches high-route skylight crashes)
@@ -633,8 +655,8 @@
     movables.push(makeMovable('crate', 1812, 740 - 79 - 1, 52, 52, 26, 1.8));
 
     // Breakable glass office/warehouse partitions on 2nd floor
-    solids.push(solidBox(2034, 580, 16, 160, { material: 'glass', breakable: true, hp: 25 }));
-    solids.push(solidBox(2224, 580, 16, 160, { material: 'glass', breakable: true, hp: 25 }));
+    solids.push(solidBox(2034, 580, 16, 160, { material: 'glass', breakable: true, hp: 20 }));
+    solids.push(solidBox(2224, 580, 16, 160, { material: 'glass', breakable: true, hp: 20 }));
 
     // Mid-Level Steel Loading Ramp (medium-speed viaduct drops land right here!)
     solids.push(solidSlopeTop(900, 992, 1260, 1020, 28, { material: 'metal', extend: 8 }));
@@ -664,6 +686,30 @@
       hp: 16
     });
 
+    // Mid-level breakable glass baffles along loading ramp for high-speed chain-shatter flow
+    var midGlass1 = onSlopePos(rampX1, rampY1, rampX2, rampY2, 0.52, 76);
+    var midGlass2 = onSlopePos(rampX1, rampY1, rampX2, rampY2, 0.78, 76);
+    solids.push({
+      x: midGlass1.x,
+      y: midGlass1.y,
+      w: 16,
+      h: 150,
+      angle: midGlass1.angle,
+      material: 'glass',
+      breakable: true,
+      hp: 18
+    });
+    solids.push({
+      x: midGlass2.x,
+      y: midGlass2.y,
+      w: 16,
+      h: 150,
+      angle: midGlass2.angle,
+      material: 'glass',
+      breakable: true,
+      hp: 20
+    });
+
     // Movable Group 3: 3 Red High-Pressure Gas Cylinders (explosive: true) at ramp foot
     // Runaway trolley slams straight into them for a chain-reaction blast!
     var cylY = 1276 - 32 - 1;
@@ -672,13 +718,13 @@
     movables.push(makeMovable('cylinder', 2498, cylY, 28, 64, 22, 2.0, { explosive: true }));
 
     // Breakable glass partition right behind the gas cylinders
-    solids.push(solidBox(2568, 1106, 16, 170, { material: 'glass', breakable: true, hp: 24 }));
+    solids.push(solidBox(2568, 1106, 16, 170, { material: 'glass', breakable: true, hp: 20 }));
 
     // Right-side warehouse steel inspection catwalk + dense breakable glass dividers
     solids.push(solidBox(2680, 1040, 440, 26, { material: 'metal' }));
-    solids.push(solidBox(2756, 890, 16, 150, { material: 'glass', breakable: true, hp: 24 }));
-    solids.push(solidBox(2900, 890, 16, 150, { material: 'glass', breakable: true, hp: 24 }));
-    solids.push(solidBox(3044, 890, 16, 150, { material: 'glass', breakable: true, hp: 24 }));
+    solids.push(solidBox(2756, 890, 16, 150, { material: 'glass', breakable: true, hp: 19 }));
+    solids.push(solidBox(2900, 890, 16, 150, { material: 'glass', breakable: true, hp: 19 }));
+    solids.push(solidBox(3044, 890, 16, 150, { material: 'glass', breakable: true, hp: 20 }));
 
     // 2 High-Speed Industrial Exhaust Fans (rotors)
     rotors.push({

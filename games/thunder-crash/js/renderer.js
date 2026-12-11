@@ -1698,47 +1698,104 @@
     }
 
     function spawnGlassShards(x, y, count) {
-      var n = count || 18;
+      var n = (typeof count === 'number' && count > 0) ? count : Math.round(randRange(28, 34));
+      var shardPalette = ['#ffffff', '#eafaff', '#bceeff', '#87e2ff', '#d6f5ff'];
       for (var i = 0; i < n; i++) {
         var a = randRange(0, TWO_PI);
-        var sp = randRange(90, 420);
+        var sp = randRange(130, 520);
         pushParticle({
           kind: 'shard',
-          x: x + randRange(-14, 14),
-          y: y + randRange(-14, 14),
+          x: x + randRange(-18, 18),
+          y: y + randRange(-18, 18),
           vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp - randRange(40, 140),
-          size: randRange(5, 13),
+          vy: Math.sin(a) * sp - randRange(55, 185),
+          size: randRange(5.5, 14.5),
+          angle: randRange(0, TWO_PI),
+          omega: randRange(-20, 20),
+          color: shardPalette[i % shardPalette.length],
+          stroke: (i % 4 === 0) ? '#3b7c96' : '#245269',
+          glintEdge: true,
+          gravity: 840,
+          drag: 0.992,
+          age: 0,
+          life: randRange(0.55, 1.2)
+        });
+      }
+
+      // 冰白 / 青蓝高光闪片（晶莹闪烁，与木板彻底拉开质感）
+      var glintCount = Math.round(randRange(10, 14));
+      for (var g = 0; g < glintCount; g++) {
+        var ga = randRange(0, TWO_PI);
+        var gsp = randRange(160, 480);
+        var isIceWhite = (g % 2 === 0);
+        pushParticle({
+          kind: 'glint',
+          x: x + randRange(-16, 16),
+          y: y + randRange(-16, 16),
+          vx: Math.cos(ga) * gsp,
+          vy: Math.sin(ga) * gsp - randRange(60, 190),
+          size: randRange(4.5, 9.5),
           angle: randRange(0, TWO_PI),
           omega: randRange(-14, 14),
-          color: i % 3 === 0 ? '#ffffff' : '#bfe8fa',
-          stroke: '#1e3a4c',
-          gravity: 880,
+          color: isIceWhite ? '#ffffff' : '#7ae9ff',
+          stroke: isIceWhite ? '#b8f3ff' : '#ffffff',
+          twinkle: randRange(22, 36),
+          phase: randRange(0, TWO_PI),
+          gravity: 520,
+          drag: 0.965,
           age: 0,
-          life: randRange(0.55, 1.15)
+          life: randRange(0.35, 0.78)
         });
       }
     }
 
     function spawnWoodSplinters(x, y, count) {
-      var n = count || 14;
+      var n = (typeof count === 'number' && count > 0) ? count : 18;
+      var woodPalette = ['#c69052', '#a86e37', '#8a5526', '#72431c'];
+      // 棕色长条木刺：偏低沉弹飞速度 + 稍重下坠感
       for (var i = 0; i < n; i++) {
         var a = randRange(0, TWO_PI);
-        var sp = randRange(80, 360);
+        var sp = randRange(45, 205);
         pushParticle({
           kind: 'splinter',
-          x: x + randRange(-12, 12),
-          y: y + randRange(-12, 12),
+          pointed: true,
+          x: x + randRange(-16, 16),
+          y: y + randRange(-16, 16),
           vx: Math.cos(a) * sp,
-          vy: Math.sin(a) * sp - randRange(50, 150),
-          size: randRange(8, 17),
+          vy: Math.sin(a) * sp - randRange(22, 92),
+          size: randRange(13, 26),
+          thickness: randRange(2.4, 4.4),
           angle: randRange(0, TWO_PI),
-          omega: randRange(-16, 16),
-          color: i % 2 === 0 ? INK.woodBase : INK.woodDark,
-          stroke: INK.black,
-          gravity: 960,
+          omega: randRange(-10, 10),
+          color: woodPalette[i % woodPalette.length],
+          stroke: '#3a220e',
+          gravity: 1120,
+          drag: 0.975,
           age: 0,
           life: randRange(0.55, 1.05)
+        });
+      }
+
+      // 暖棕色木屑尘烟（低速扩散，柔和粉尘感）
+      var dustPalette = ['#c99c6b', '#b38452', '#996d40'];
+      for (var d = 0; d < 8; d++) {
+        var da = randRange(0, TWO_PI);
+        var dsp = randRange(22, 95);
+        pushParticle({
+          kind: 'cloud',
+          x: x + randRange(-14, 14),
+          y: y + randRange(-14, 14),
+          vx: Math.cos(da) * dsp,
+          vy: Math.sin(da) * dsp - randRange(10, 42),
+          size: randRange(9, 17),
+          grow: randRange(24, 38),
+          alphaScale: randRange(0.42, 0.54),
+          color: dustPalette[d % dustPalette.length],
+          stroke: null,
+          gravity: -18,
+          drag: 0.92,
+          age: 0,
+          life: randRange(0.48, 0.86)
         });
       }
     }
@@ -1883,28 +1940,82 @@
       screenFlash.color = '#fff4cc';
     }
 
-    function launchFlyingShoe(world) {
-      if (state.shoeLost || !world || !world.rider || !world.rider.nodes) return;
-      state.shoeLost = true;
-      var rc = getRiderCenter(world.rider);
-      var foot = world.rider.nodes.footR || rc;
-      flyingShoes.push({
-        x: foot.x,
-        y: foot.y,
-        vx: (foot.vx || 0) * 0.7 + randRange(-180, 220),
-        vy: (foot.vy || 0) * 0.5 - randRange(240, 380),
-        angle: randRange(0, TWO_PI),
-        omega: randRange(-16, 16),
-        color: INK.redBright,
-        soleColor: INK.white,
-        age: 0,
-        life: 3.5
-      });
+    function normalizeShoeSide(side) {
+      if (side === 'L' || side === 'left' || side === 'l') return 'L';
+      if (side === 'R' || side === 'right' || side === 'r') return 'R';
+      if (side === 'both' || side === 'BOTH' || side === 'LR' || side === 'RL') return 'both';
+      return 'R';
+    }
+
+    function mergeShoeLost(a, b) {
+      var hasL = (a === 'L' || a === 'both' || b === 'L' || b === 'both');
+      var hasR = (a === 'R' || a === 'both' || a === true || b === 'R' || b === 'both' || b === true);
+      if (hasL && hasR) return 'both';
+      if (hasL) return 'L';
+      if (hasR) return 'R';
+      return false;
+    }
+
+    function launchFlyingShoe(world, side, ev) {
+      var reqSide = normalizeShoeSide(side);
+      var lostL = (state.shoeLost === 'L' || state.shoeLost === 'both');
+      var lostR = (state.shoeLost === 'R' || state.shoeLost === 'both' || state.shoeLost === true);
+      var sidesToLaunch = [];
+      if ((reqSide === 'L' || reqSide === 'both') && !lostL) {
+        sidesToLaunch.push('L');
+        lostL = true;
+      }
+      if ((reqSide === 'R' || reqSide === 'both') && !lostR) {
+        sidesToLaunch.push('R');
+        lostR = true;
+      }
+      if (!sidesToLaunch.length) return;
+
+      state.shoeLost = (lostL && lostR) ? 'both' : (lostL ? 'L' : 'R');
+
+      var activeWorld = world || state.lastWorld;
+      var rider = activeWorld && activeWorld.rider ? activeWorld.rider : null;
+      var nodes = rider && rider.nodes ? rider.nodes : null;
+      var rc = rider ? getRiderCenter(rider) : { x: 0, y: 0, vx: 0, vy: 0 };
+      var evHasPos = ev && typeof ev.x === 'number' && typeof ev.y === 'number';
+      var isDual = sidesToLaunch.length === 2;
+
+      for (var i = 0; i < sidesToLaunch.length; i++) {
+        var s = sidesToLaunch[i];
+        var foot = nodes ? (s === 'L' ? (nodes.footL || nodes.kneeL) : (nodes.footR || nodes.kneeR)) : null;
+        var dirSign = (s === 'L') ? -1 : 1;
+        var sx = foot ? foot.x : (evHasPos ? (ev.x + (isDual ? dirSign * 10 : 0)) : (rc.x + dirSign * 8));
+        var sy = foot ? foot.y : (evHasPos ? ev.y : (rc.y + 12));
+        var baseVx = (foot && typeof foot.vx === 'number')
+          ? foot.vx
+          : ((ev && typeof ev.vx === 'number') ? ev.vx : (rc.vx || 0));
+        var baseVy = (foot && typeof foot.vy === 'number')
+          ? foot.vy
+          : ((ev && typeof ev.vy === 'number') ? ev.vy : (rc.vy || 0));
+        var spreadVx = isDual ? dirSign * randRange(120, 240) : randRange(-180, 220);
+        var kickVy = isDual ? randRange(260, 410) : randRange(240, 380);
+        var spin = isDual ? dirSign * randRange(11, 19) : randRange(-17, 17);
+
+        flyingShoes.push({
+          side: s,
+          x: sx,
+          y: sy,
+          vx: baseVx * 0.7 + spreadVx,
+          vy: baseVy * 0.5 - kickVy,
+          angle: randRange(0, TWO_PI),
+          omega: spin,
+          color: s === 'L' ? INK.red : INK.redBright,
+          soleColor: s === 'L' ? '#f2f4f7' : INK.white,
+          age: 0,
+          life: 3.5
+        });
+      }
     }
 
     function emitEventFX(ev, world, scoreHint) {
       if (!ev || !ev.type) return;
-      var rc = world && world.rider ? getRiderCenter(world.rider) : { x: 0, y: 0 };
+      var activeWorld = world || state.lastWorld;
+      var rc = activeWorld && activeWorld.rider ? getRiderCenter(activeWorld.rider) : { x: 0, y: 0 };
       var x = typeof ev.x === 'number' ? ev.x : rc.x;
       var y = typeof ev.y === 'number' ? ev.y : rc.y;
 
@@ -1930,7 +2041,6 @@
             if (force >= 360 || isSharp) {
               state.xrayFlash = Math.max(state.xrayFlash, 0.22);
               triggerImpactLines(0.55, 0.18, x, y);
-              launchFlyingShoe(world);
             }
           }
           state.faceMode = 'pain';
@@ -1941,23 +2051,56 @@
           break;
         }
 
+        case 'shoe_lost': {
+          launchFlyingShoe(activeWorld, ev.side || 'R', ev);
+          if (scoreHint) {
+            addFloatingText(x, y - 18, scoreHint, 'normal');
+          }
+          break;
+        }
+
         case 'breakable_shatter': {
           if (ev.material === 'wood') {
-            spawnWoodSplinters(x, y, 16);
+            spawnWoodSplinters(x, y, 18);
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 8,
+              maxR: 54,
+              color: '#9a6a3a',
+              lineWidth: 3.0,
+              alphaScale: 0.72,
+              age: 0,
+              life: 0.22
+            });
+            triggerShake(6, 0.16);
           } else {
-            spawnGlassShards(x, y, 20);
+            spawnGlassShards(x, y, Math.round(randRange(28, 34)));
+            // 更亮的纯白主冲击圈 + 冰青蓝次冲击圈
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 10,
+              maxR: 88,
+              color: '#ffffff',
+              lineWidth: 5.2,
+              alphaScale: 1.0,
+              age: 0,
+              life: 0.25
+            });
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 7,
+              maxR: 62,
+              color: '#8ce8ff',
+              lineWidth: 2.8,
+              alphaScale: 0.92,
+              age: 0,
+              life: 0.20
+            });
+            triggerShake(7.5, 0.18);
           }
-          pushShockwave({
-            x: x,
-            y: y,
-            r: 8,
-            maxR: 68,
-            color: ev.material === 'wood' ? INK.woodDark : '#7bd4f5',
-            lineWidth: 3,
-            age: 0,
-            life: 0.24
-          });
-          triggerShake(7, 0.18);
           if (scoreHint) {
             addFloatingText(x, y - 20, scoreHint, 'normal');
           }
@@ -1980,7 +2123,6 @@
           state.xrayFlash = Math.max(state.xrayFlash, 0.28);
           state.faceMode = 'pain';
           state.faceTimer = 0.8;
-          launchFlyingShoe(world);
           triggerShake(13, 0.28);
           triggerImpactLines(0.75, 0.24, x, y);
           pushHitFeed(scoreHint || '爱车补刀!', 'bike');
@@ -2018,7 +2160,6 @@
           state.faceMode = 'charred';
           state.faceTimer = 3.0;
           state.xrayFlash = Math.max(state.xrayFlash, 0.32);
-          launchFlyingShoe(world);
           if (scoreHint) {
             addFloatingText(x, y - 34, scoreHint, 'explosion');
           }
@@ -2646,8 +2787,9 @@
         for (var s = 0; s < shockwaves.length; s++) {
           var sw = shockwaves[s];
           var alpha = clamp(1 - sw.age / sw.life, 0, 1);
+          var swAlphaScale = typeof sw.alphaScale === 'number' ? sw.alphaScale : 0.85;
           c.save();
-          c.globalAlpha = alpha * 0.85;
+          c.globalAlpha = clamp(alpha * swAlphaScale, 0, 1);
           c.strokeStyle = sw.color;
           c.lineWidth = Math.max(1.2, sw.lineWidth * alpha);
           c.beginPath();
@@ -2745,21 +2887,64 @@
         } else if (p.kind === 'shard') {
           var sSz = p.size;
           c.beginPath();
-          c.moveTo(-sSz * 0.5, -sSz * 0.25);
-          c.lineTo(sSz * 0.55, -sSz * 0.1);
-          c.lineTo(sSz * 0.1, sSz * 0.48);
+          c.moveTo(-sSz * 0.55, -sSz * 0.24);
+          c.lineTo(sSz * 0.58, -sSz * 0.08);
+          c.lineTo(sSz * 0.08, sSz * 0.50);
           c.closePath();
           c.fillStyle = p.color;
           c.fill();
-          c.strokeStyle = p.stroke || INK.black;
-          c.lineWidth = 1.2;
-          c.stroke();
-        } else if (p.kind === 'splinter') {
-          c.fillStyle = p.color;
-          c.fillRect(-p.size * 0.5, -2.2, p.size, 4.4);
+          if (p.glintEdge) {
+            c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            c.lineWidth = 1.0;
+            c.beginPath();
+            c.moveTo(-sSz * 0.42, -sSz * 0.16);
+            c.lineTo(sSz * 0.42, -sSz * 0.04);
+            c.stroke();
+          }
           c.strokeStyle = p.stroke || INK.black;
           c.lineWidth = 1.1;
-          c.strokeRect(-p.size * 0.5, -2.2, p.size, 4.4);
+          c.stroke();
+        } else if (p.kind === 'glint') {
+          // 冰白 / 青蓝高光闪片（菱形闪烁星芒）
+          var twinkle = 0.55 + 0.45 * Math.sin(p.age * (p.twinkle || 28) + (p.phase || 0));
+          var gSz = p.size * (0.75 + 0.45 * twinkle);
+          c.globalAlpha = clamp(alphaP * (0.65 + 0.35 * twinkle), 0, 1);
+          c.beginPath();
+          c.moveTo(0, -gSz);
+          c.lineTo(gSz * 0.32, 0);
+          c.lineTo(0, gSz);
+          c.lineTo(-gSz * 0.32, 0);
+          c.closePath();
+          c.fillStyle = p.color || '#ffffff';
+          c.fill();
+          c.strokeStyle = p.stroke || '#9eeeff';
+          c.lineWidth = 0.9;
+          c.stroke();
+        } else if (p.kind === 'splinter') {
+          if (p.pointed) {
+            // 棕色长条尖锐木刺（修长不规则两头削尖）
+            var wHalf = p.size * 0.5;
+            var hHalf = (p.thickness || 3.2) * 0.5;
+            c.beginPath();
+            c.moveTo(-wHalf, 0);
+            c.lineTo(-wHalf * 0.62, -hHalf);
+            c.lineTo(wHalf * 0.58, -hHalf * 0.85);
+            c.lineTo(wHalf, hHalf * 0.12);
+            c.lineTo(wHalf * 0.54, hHalf);
+            c.lineTo(-wHalf * 0.66, hHalf * 0.88);
+            c.closePath();
+            c.fillStyle = p.color;
+            c.fill();
+            c.strokeStyle = p.stroke || '#3a220e';
+            c.lineWidth = 1.05;
+            c.stroke();
+          } else {
+            c.fillStyle = p.color;
+            c.fillRect(-p.size * 0.5, -2.2, p.size, 4.4);
+            c.strokeStyle = p.stroke || INK.black;
+            c.lineWidth = 1.1;
+            c.strokeRect(-p.size * 0.5, -2.2, p.size, 4.4);
+          }
         } else if (p.kind === 'spark') {
           c.strokeStyle = p.color;
           c.lineWidth = 2.0;
@@ -3124,7 +3309,7 @@
             time: state.time,
             tucking: Boolean(rider.tucking),
             xrayFlash: cleanMode ? 0 : (state.xrayFlash > 0 ? clamp(state.xrayFlash / 0.25, 0, 1) : 0),
-            shoeLost: state.shoeLost,
+            shoeLost: mergeShoeLost(state.shoeLost, rider.shoeLost),
             faceMode: state.faceMode || undefined
           };
           if (sprites && typeof sprites.drawRagdoll === 'function') {

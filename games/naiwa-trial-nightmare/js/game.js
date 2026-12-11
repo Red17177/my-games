@@ -138,7 +138,7 @@
       'controlHint',
       'startModal', 'weaponPickerGrid', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
       'pauseModal', 'pauseTimeVal', 'pauseKillsVal', 'pauseBuildSummary', 'btnResume', 'btnPauseRestart',
-      'resultModal', 'resultBadge', 'resultTitle', 'resultSub',
+      'resultModal', 'resultBadge', 'resultTitle', 'killedByBanner', 'killedByText', 'resultSub',
       'victoryLaughStage', 'victoryLaughCanvas',
       'finalTimeVal', 'finalLevelVal', 'finalKillsVal', 'finalZodiacVal', 'finalEasterVal',
       'finalBestTimeVal', 'finalUidVal', 'finalRankVal', 'resultBuildTags',
@@ -666,6 +666,10 @@
     if (dom.alertBanner) dom.alertBanner.classList.remove('glitch-crack', 'fake-win');
     if (dom.alertBanner) dom.alertBanner.classList.add('hidden');
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
+    if (dom.killedByBanner) dom.killedByBanner.classList.add('hidden');
+    if (global.NaiwaSkills && global.NaiwaSkills.resetDeathCause) {
+      global.NaiwaSkills.resetDeathCause();
+    }
     if (dom.midBossBar) {
       dom.midBossBar.classList.add('hidden');
       dom.midBossBar.classList.remove('phase-2');
@@ -1009,6 +1013,10 @@
       curP.fakeCelebrateTimer = 0;
     }
     if (dom.victoryLaughStage) dom.victoryLaughStage.classList.add('hidden');
+    if (dom.killedByBanner) dom.killedByBanner.classList.add('hidden');
+    if (global.NaiwaSkills && global.NaiwaSkills.resetDeathCause) {
+      global.NaiwaSkills.resetDeathCause();
+    }
     if (dom.rageVignette) dom.rageVignette.classList.remove('active');
     if (dom.controlHint) dom.controlHint.classList.add('hidden');
     if (minimapCanvas && minimapCtx) {
@@ -1153,6 +1161,22 @@
                   ? '你在 ' + formatTime(elapsedSec) + ' 提前踢馆硬刚全图暴走并击溃了双阶段大笑奶蛙，堪称绝世猛蛙！'
                   : '你撑过了十二生肖奶黄围猎并击溃了双阶段狂暴大笑奶蛙，堪称草地传说！')
               : '大笑奶蛙正在屏幕外拍着肚皮狂笑，调整技能构筑与彩蛋路线再来复仇！')));
+    }
+
+    if (dom.killedByBanner) {
+      if (effectiveVictory) {
+        dom.killedByBanner.classList.add('hidden');
+      } else {
+        var killerLine = (global.NaiwaSkills && global.NaiwaSkills.formatKillerText)
+          ? global.NaiwaSkills.formatKillerText()
+          : '被【战场流弹】击败';
+        if (dom.killedByText) {
+          dom.killedByText.textContent = killerLine;
+        } else {
+          dom.killedByBanner.textContent = killerLine;
+        }
+        dom.killedByBanner.classList.remove('hidden');
+      }
     }
 
     if (dom.finalTimeVal) dom.finalTimeVal.textContent = elapsedSec.toFixed(1) + ' 秒';

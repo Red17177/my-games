@@ -683,44 +683,197 @@
 
   // ---------- 6. 玻璃脆裂 ----------
   function playGlassShatter(intensity) {
-    if (!canPlay('glass', 85)) return;
+    // 缩短冷却防止高速连穿多块玻璃时吞音
+    if (!canPlay('glass', 35)) return;
     var out = getOutputNode();
     if (!out) return;
 
     var now = ctx.currentTime;
-    var power = clamp(Number(intensity) || 0.85, 0.2, 1.2);
+    var power = clamp(Number(intensity) || 0.9, 0.25, 1.35);
 
     if (noiseBuffer) {
-      var src = ctx.createBufferSource();
-      src.buffer = noiseBuffer;
+      // 1) 瞬态高频爆裂尖峰：第一时间穿透低频撞击闷响
+      var crackSrc = ctx.createBufferSource();
+      crackSrc.buffer = noiseBuffer;
+      var crackBp = ctx.createBiquadFilter();
+      crackBp.type = 'bandpass';
+      crackBp.frequency.setValueAtTime(5200 + Math.random() * 900, now);
+      crackBp.Q.setValueAtTime(1.4, now);
+      var crackGain = ctx.createGain();
+      crackGain.gain.setValueAtTime(0.001, now);
+      crackGain.gain.linearRampToValueAtTime(0.42 * power, now + 0.002);
+      crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+      crackSrc.connect(crackBp);
+      crackBp.connect(crackGain);
+      crackGain.connect(out);
+      crackSrc.start(now, Math.random() * 1.1, 0.085);
+
+      // 2) 高频“哗啦”碎裂噪浪：高通+高频提亮，保证清脆透亮
+      var washSrc = ctx.createBufferSource();
+      washSrc.buffer = noiseBuffer;
       var hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(2600, now);
+      hp.frequency.setValueAtTime(3400, now);
+      var shelf = ctx.createBiquadFilter();
+      shelf.type = 'highshelf';
+      shelf.frequency.setValueAtTime(5800, now);
+      shelf.gain.setValueAtTime(5.5, now);
       var ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.24 * power, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      src.connect(hp);
-      hp.connect(ng);
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.38 * power, now + 0.004);
+      ng.gain.exponentialRampToValueAtTime(0.095 * power, now + 0.095);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
+      washSrc.connect(hp);
+      hp.connect(shelf);
+      shelf.connect(ng);
       ng.connect(out);
-      src.start(now);
-      src.stop(now + 0.24);
+      washSrc.start(now, Math.random() * 1.1, 0.33);
     }
 
-    var shardCount = 7;
+    // 3) 密集清脆玻璃碎粒泛音（14 颗错落高频叮铃，前密后疏形成“哗啦”散落感）
+    var shardCount = 14;
     for (var i = 0; i < shardCount; i++) {
-      var delay = i * 0.022 + Math.random() * 0.02;
+      var isBurst = i < 6;
+      var delay = isBurst
+        ? i * 0.009 + Math.random() * 0.008
+        : 0.052 + (i - 6) * 0.022 + Math.random() * 0.018;
       var t0 = now + delay;
+      var baseFreq = isBurst
+        ? (3400 + Math.random() * 4800)
+        : (2900 + Math.random() * 5800);
+      var dur = isBurst
+        ? (0.068 + Math.random() * 0.048)
+        : (0.082 + Math.random() * 0.072);
+      var peak = (isBurst ? (0.145 + Math.random() * 0.075) : (0.095 + Math.random() * 0.055)) * power;
+
       var osc = ctx.createOscillator();
       var g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(2500 + Math.random() * 4200, t0);
+      osc.type = (i % 3 === 0) ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(baseFreq, t0);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * (0.97 + Math.random() * 0.05), t0 + dur);
       g.gain.setValueAtTime(0.001, t0);
-      g.gain.linearRampToValueAtTime((0.08 + Math.random() * 0.05) * power, t0 + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.075 + Math.random() * 0.06);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.0018);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
       osc.connect(g);
       g.connect(out);
       osc.start(t0);
-      osc.stop(t0 + 0.15);
+      osc.stop(t0 + dur + 0.015);
+
+      // 前 5 颗主碎粒叠加非谐玻璃泛音，强化晶莹脆响
+      if (i < 5) {
+        var ot = ctx.createOscillator();
+        var og = ctx.createGain();
+        var otFreq = clamp(baseFreq * (1.58 + Math.random() * 0.42), 4500, 12500);
+        var otDur = dur * 0.62;
+        ot.type = 'sine';
+        ot.frequency.setValueAtTime(otFreq, t0);
+        og.gain.setValueAtTime(0.001, t0);
+        og.gain.linearRampToValueAtTime(peak * 0.55, t0 + 0.0015);
+        og.gain.exponentialRampToValueAtTime(0.001, t0 + otDur);
+        ot.connect(og);
+        og.connect(out);
+        ot.start(t0);
+        ot.stop(t0 + otDur + 0.012);
+      }
+    }
+  }
+
+  // ---------- 6.5 木板折断“咔嚓”（干脆中低频木质共振 + 干裂噪声） ----------
+  function playWoodBreak(intensity) {
+    if (!canPlay('wood', 40)) return;
+    var out = getOutputNode();
+    if (!out) return;
+
+    var now = ctx.currentTime;
+    var power = clamp(Number(intensity) || 0.9, 0.25, 1.3);
+
+    // 1) 短促木质腔体共振（中低频实木“咚/梆”基频 + 空心木板二阶模态）
+    var bodyBase = 175 + Math.random() * 48;
+    var bodyOsc = ctx.createOscillator();
+    var bodyFilter = ctx.createBiquadFilter();
+    var bodyGain = ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(bodyBase * 1.25, now);
+    bodyOsc.frequency.exponentialRampToValueAtTime(bodyBase * 0.58, now + 0.068);
+    bodyFilter.type = 'bandpass';
+    bodyFilter.frequency.setValueAtTime(340, now);
+    bodyFilter.Q.setValueAtTime(2.1, now);
+    bodyGain.gain.setValueAtTime(0.001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.46 * power, now + 0.0025);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.082);
+    bodyOsc.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    bodyGain.connect(out);
+    bodyOsc.start(now);
+    bodyOsc.stop(now + 0.09);
+
+    var knockOsc = ctx.createOscillator();
+    var knockGain = ctx.createGain();
+    var knockFreq = 450 + Math.random() * 130;
+    knockOsc.type = 'triangle';
+    knockOsc.frequency.setValueAtTime(knockFreq, now);
+    knockOsc.frequency.exponentialRampToValueAtTime(knockFreq * 0.62, now + 0.044);
+    knockGain.gain.setValueAtTime(0.001, now);
+    knockGain.gain.linearRampToValueAtTime(0.24 * power, now + 0.002);
+    knockGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    knockOsc.connect(knockGain);
+    knockGain.connect(out);
+    knockOsc.start(now);
+    knockOsc.stop(now + 0.056);
+
+    // 2) 两段式干裂折断噪声（“咔-嚓”纤维撕裂感，聚焦 700~1900Hz 避开玻璃高频段）
+    if (noiseBuffer) {
+      var cracks = [
+        { delay: 0, freq: 880 + Math.random() * 200, q: 1.7, dur: 0.046, vol: 0.44 * power },
+        { delay: 0.018 + Math.random() * 0.012, freq: 1380 + Math.random() * 340, q: 2.1, dur: 0.056, vol: 0.36 * power },
+        { delay: 0.044 + Math.random() * 0.016, freq: 1020 + Math.random() * 280, q: 2.6, dur: 0.036, vol: 0.22 * power }
+      ];
+
+      for (var i = 0; i < cracks.length; i++) {
+        var c = cracks[i];
+        var t0 = now + c.delay;
+        var src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        var bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(c.freq, t0);
+        bp.Q.setValueAtTime(c.q, t0);
+
+        var lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(2400, t0);
+
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime(c.vol, t0 + 0.0018);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + c.dur);
+
+        src.connect(bp);
+        bp.connect(lp);
+        lp.connect(g);
+        g.connect(out);
+        src.start(t0, Math.random() * 1.1, c.dur + 0.015);
+      }
+    }
+
+    // 3) 零星木块弹跳短促闷敲（低中频，与玻璃高音叮铃形成鲜明对比）
+    var chipCount = 3;
+    for (var j = 0; j < chipCount; j++) {
+      var chipT = now + 0.048 + j * 0.028 + Math.random() * 0.015;
+      var chipOsc = ctx.createOscillator();
+      var chipGain = ctx.createGain();
+      var chipFreq = 310 + Math.random() * 240;
+      chipOsc.type = 'sine';
+      chipOsc.frequency.setValueAtTime(chipFreq, chipT);
+      chipOsc.frequency.exponentialRampToValueAtTime(chipFreq * 0.72, chipT + 0.026);
+      chipGain.gain.setValueAtTime(0.001, chipT);
+      chipGain.gain.linearRampToValueAtTime((0.12 - j * 0.025) * power, chipT + 0.0015);
+      chipGain.gain.exponentialRampToValueAtTime(0.001, chipT + 0.03);
+      chipOsc.connect(chipGain);
+      chipGain.connect(out);
+      chipOsc.start(chipT);
+      chipOsc.stop(chipT + 0.036);
     }
   }
 
@@ -973,6 +1126,7 @@
     playBoneCrack: playBoneCrack,
     playMetalClang: playMetalClang,
     playGlassShatter: playGlassShatter,
+    playWoodBreak: playWoodBreak,
     playBarrelRoll: playBarrelRoll,
     playExplosion: playExplosion,
 

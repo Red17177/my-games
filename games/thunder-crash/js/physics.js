@@ -112,6 +112,17 @@
     PART_HIT_COOLDOWN: 0.25,
     MIN_RAGDOLL_HIT_SPEED: 145,
     MIN_RAGDOLL_SHARP_SPEED: 95,
+    LIMB_LOOSEN_HITS: 3,
+    LIMB_LOOSEN_HEAVY_SPEED: 380,
+    LIMB_LOOSE_STIFFNESS: 0.42,
+    LIMB_STUCK_SEC: 0.35,
+    LIMB_STUCK_SOFT_STIFFNESS: 0.32,
+    LIMB_STUCK_SOFT_DURATION: 0.28,
+    LIMB_STUCK_UNSTUCK_IMPULSE: 130,
+    GLASS_RIDER_BREAK_SPEED: 85,
+    GLASS_RIDER_VEL_RETAIN: 0.96,
+    WOOD_RIDER_BREAK_SPEED: 155,
+    WOOD_RIDER_VEL_RETAIN: 0.76,
 
     // Breakables & Explosives (420px blast radius + massive Verlet velocity injection)
     CYLINDER_FUSE: 0.7,
@@ -238,7 +249,15 @@
       knockPopMin: pickNum('KNOCKBACK_POP_MIN', CONSTANTS.RAGDOLL_KNOCK_POP_MIN),
       knockPopMax: pickNum('KNOCKBACK_POP_MAX', CONSTANTS.RAGDOLL_KNOCK_POP_MAX),
       knockCooldown: pickNum('KNOCKBACK_COOLDOWN', CONSTANTS.RAGDOLL_KNOCK_COOLDOWN),
-      settleSpeed: pickNum('SETTLE_SPEED_THRESHOLD', 24)
+      settleSpeed: pickNum('SETTLE_SPEED_THRESHOLD', 24),
+      limbLoosenHits: Math.max(1, Math.round(pickNum('LIMB_LOOSEN_HITS', CONSTANTS.LIMB_LOOSEN_HITS))),
+      limbLoosenHeavySpeed: pickNum('LIMB_LOOSEN_HEAVY_SPEED', CONSTANTS.LIMB_LOOSEN_HEAVY_SPEED),
+      limbLooseStiffness: clamp(pickNum('LIMB_LOOSE_STIFFNESS', CONSTANTS.LIMB_LOOSE_STIFFNESS), 0.15, 0.98),
+      limbStuckSec: Math.max(0.05, pickNum('LIMB_STUCK_SEC', CONSTANTS.LIMB_STUCK_SEC)),
+      glassRiderBreakSpeed: pickNum('GLASS_RIDER_BREAK_SPEED', CONSTANTS.GLASS_RIDER_BREAK_SPEED),
+      glassRiderVelRetain: clamp(pickNum('GLASS_RIDER_VEL_RETAIN', CONSTANTS.GLASS_RIDER_VEL_RETAIN), 0.5, 1.0),
+      woodRiderBreakSpeed: pickNum('WOOD_RIDER_BREAK_SPEED', CONSTANTS.WOOD_RIDER_BREAK_SPEED),
+      woodRiderVelRetain: clamp(pickNum('WOOD_RIDER_VEL_RETAIN', CONSTANTS.WOOD_RIDER_VEL_RETAIN), 0.3, 1.0)
     };
   }
 
@@ -935,7 +954,9 @@
           vy: 0,
           r: spec.r,
           mass: spec.mass,
-          invMass: 1 / spec.mass
+          invMass: 1 / spec.mass,
+          stuckTimer: 0,
+          unstuckCd: 0
         };
         nodes[name] = node;
         nodeList.push(node);
@@ -946,12 +967,19 @@
         var aName = BONE_LINKS[b][0];
         var bName = BONE_LINKS[b][1];
         var d = hypot(nodes[aName].x - nodes[bName].x, nodes[aName].y - nodes[bName].y);
+        var lowerLimbSide = (bName === 'kneeL' || bName === 'footL')
+          ? 'L'
+          : ((bName === 'kneeR' || bName === 'footR') ? 'R' : null);
         bones.push({
           a: nodes[aName],
           b: nodes[bName],
           aName: aName,
           bName: bName,
-          restLen: clamp(d, 8, 48)
+          restLen: clamp(d, 8, 48),
+          stiffness: 0.98,
+          baseStiffness: 0.98,
+          stuckSoftTimer: 0,
+          lowerLimbSide: lowerLimbSide
         });
       }
 
@@ -964,6 +992,12 @@
         nodes: nodes,
         nodeList: nodeList,
         bones: bones,
+        shoeLost: null,
+        shoeLostSides: { L: false, R: false },
+        lowerLimbDamage: {
+          L: { hits: 0, heavy: false, hitCd: 0 },
+          R: { hits: 0, heavy: false, hitCd: 0 }
+        },
         tucking: false,
         twitchCooldown: 0,
         twitchCount: 0,
@@ -978,7 +1012,7 @@
     // ---- Breakable Helper ----
     function damageBreakableSolid(solid, impactForce, by, hitX, hitY) {
       if (!solid.breakable || solid.broken) return false;
-      var threshold = solid.material === 'glass' ? 28 : 48;
+      var threshold = solid.material === 'glass' ? 24 : 48;
       if (impactForce < threshold) return false;
       solid.hp -= impactForce;
       if (solid.hp <= 0) {
@@ -1000,6 +1034,87 @@
         return true;
       }
       return false;
+    }
+
+    // ---- Lower-Limb Damage / Shoe-Lost & Limb Helpers ----
+    function getLowerLimbSide(nodeName) {
+      if (nodeName === 'kneeL' || nodeName === 'footL') return 'L';
+      if (nodeName === 'kneeR' || nodeName === 'footR') return 'R';
+      return null;
+    }
+
+    function isLimbNode(nodeName) {
+      return nodeName === 'footL' || nodeName === 'footR' ||
+             nodeName === 'kneeL' || nodeName === 'kneeR' ||
+             nodeName === 'handL' || nodeName === 'handR' ||
+             nodeName === 'elbowL' || nodeName === 'elbowR';
+    }
+
+    function loosenLowerLimbSide(side, reason) {
+      var rider = world.rider;
+      if (!rider || (side !== 'L' && side !== 'R')) return;
+      if (!rider.shoeLostSides) {
+        rider.shoeLostSides = { L: false, R: false };
+      }
+      if (rider.shoeLostSides[side]) return;
+
+      var ragCfg = getRagdollConfig();
+      var looseStiff = ragCfg.limbLooseStiffness;
+
+      rider.shoeLostSides[side] = true;
+      rider.shoeLost = (rider.shoeLostSides.L && rider.shoeLostSides.R) ? 'both' : side;
+
+      for (var i = 0; i < rider.bones.length; i++) {
+        var bone = rider.bones[i];
+        if (bone.lowerLimbSide === side) {
+          bone.baseStiffness = looseStiff;
+          bone.stiffness = Math.min(bone.stiffness, looseStiff);
+        }
+      }
+
+      var footNode = (rider.nodes && rider.nodes[side === 'L' ? 'footL' : 'footR']) || rider.com;
+      pushEvent({
+        type: 'shoe_lost',
+        side: side,
+        x: footNode.x,
+        y: footNode.y,
+        vx: footNode.vx || 0,
+        vy: footNode.vy || 0,
+        reason: reason || 'impact'
+      });
+    }
+
+    function recordLowerLimbImpact(node, impactSpd, fromExplosion) {
+      var rider = world.rider;
+      if (!rider || !node) return;
+      var side = getLowerLimbSide(node.name);
+      if (!side) return;
+      if (rider.shoeLostSides && rider.shoeLostSides[side]) return;
+
+      var ragCfg = getRagdollConfig();
+      var dmg = rider.lowerLimbDamage[side];
+      if (fromExplosion) {
+        dmg.heavy = true;
+        loosenLowerLimbSide(side, 'explosion');
+        return;
+      }
+
+      var spd = impactSpd || 0;
+      if (spd >= ragCfg.limbLoosenHeavySpeed) {
+        dmg.heavy = true;
+        dmg.hits += 1;
+        loosenLowerLimbSide(side, 'heavy');
+        return;
+      }
+
+      var limits = getScoringLimits();
+      if (spd >= limits.minHitSpeed && dmg.hitCd <= 0) {
+        dmg.hits += 1;
+        dmg.hitCd = 0.16;
+        if (dmg.hits >= ragCfg.limbLoosenHits) {
+          loosenLowerLimbSide(side, 'hits');
+        }
+      }
     }
 
     // ---- Explosive Ignition & Detonation ----
@@ -1026,6 +1141,14 @@
       var effRadius = Math.max(radius || 0, expCfg.radius);
       var effPower = Math.max(power || 0, expCfg.radialMax);
 
+      // If rider is still seated and caught in blast, force eject BEFORE pushing explosion event
+      if (world.rider.seated) {
+        var distBike = hypot(world.bike.x - ex, world.bike.y - ey);
+        if (distBike < effRadius * 1.05) {
+          ejectRiderInternal('explosion', { powerMult: 0.35, noRecoil: source === 'bike' });
+        }
+      }
+
       pushEvent({
         type: 'explosion',
         source: source || 'explosion',
@@ -1034,14 +1157,6 @@
         radius: effRadius,
         power: effPower
       });
-
-      // If rider is still seated and caught in blast, force eject first
-      if (world.rider.seated) {
-        var distBike = hypot(world.bike.x - ex, world.bike.y - ey);
-        if (distBike < effRadius * 1.05) {
-          ejectRiderInternal('explosion', { powerMult: 0.35, noRecoil: source === 'bike' });
-        }
-      }
 
       // 1. Blast breakable solids in radius
       for (var i = 0; i < world.solids.length; i++) {
@@ -1111,6 +1226,7 @@
               maxForce = nodeForce;
               bestNode = node;
             }
+            recordLowerLimbImpact(node, nodeForce, true);
           }
         }
         updateRiderCOM();
@@ -2286,18 +2402,30 @@
       b.y -= oy * b.invMass;
     }
 
-    function solveRagdollConstraintsOnce(rider, nodes) {
+    function solveRagdollConstraintsOnce(rider, nodes, ragCfg) {
       for (var b = 0; b < rider.bones.length; b++) {
         var bone = rider.bones[b];
-        solveDistanceConstraint(bone.a, bone.b, bone.restLen, 0.98, false, false);
+        var baseS = typeof bone.stiffness === 'number' ? bone.stiffness : 0.98;
+        var effStiff = bone.stuckSoftTimer > 0
+          ? Math.min(baseS, CONSTANTS.LIMB_STUCK_SOFT_STIFFNESS)
+          : baseS;
+        solveDistanceConstraint(bone.a, bone.b, bone.restLen, effStiff, false, false);
       }
+
+      var looseStiff = ragCfg ? ragCfg.limbLooseStiffness : CONSTANTS.LIMB_LOOSE_STIFFNESS;
+      var hipKneeLStiff = (rider.shoeLostSides && rider.shoeLostSides.L)
+        ? Math.min(0.85, looseStiff)
+        : 0.85;
+      var hipKneeRStiff = (rider.shoeLostSides && rider.shoeLostSides.R)
+        ? Math.min(0.85, looseStiff)
+        : 0.85;
 
       // Anti-collapse structural constraints (head-hip, neck-elbow, hip-knee + silhouette guards)
       solveDistanceConstraint(nodes.head, nodes.hip, 36, 0.78, true, false);
       solveDistanceConstraint(nodes.neck, nodes.elbowL, 15, 0.85, true, false);
       solveDistanceConstraint(nodes.neck, nodes.elbowR, 15, 0.85, true, false);
-      solveDistanceConstraint(nodes.hip, nodes.kneeL, 17, 0.85, true, false);
-      solveDistanceConstraint(nodes.hip, nodes.kneeR, 17, 0.85, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.kneeL, 17, hipKneeLStiff, true, false);
+      solveDistanceConstraint(nodes.hip, nodes.kneeR, 17, hipKneeRStiff, true, false);
       solveDistanceConstraint(nodes.head, nodes.elbowL, 18, 0.38, true, false);
       solveDistanceConstraint(nodes.head, nodes.elbowR, 18, 0.38, true, false);
       solveDistanceConstraint(nodes.hip, nodes.elbowL, 18, 0.35, true, false);
@@ -2389,6 +2517,23 @@
       if (rider.twitchCooldown > 0) {
         rider.twitchCooldown = Math.max(0, rider.twitchCooldown - subDt);
       }
+      if (rider.lowerLimbDamage) {
+        if (rider.lowerLimbDamage.L.hitCd > 0) {
+          rider.lowerLimbDamage.L.hitCd = Math.max(0, rider.lowerLimbDamage.L.hitCd - subDt);
+        }
+        if (rider.lowerLimbDamage.R.hitCd > 0) {
+          rider.lowerLimbDamage.R.hitCd = Math.max(0, rider.lowerLimbDamage.R.hitCd - subDt);
+        }
+      }
+      for (var bs = 0; bs < rider.bones.length; bs++) {
+        var bItem = rider.bones[bs];
+        if (bItem.stuckSoftTimer > 0) {
+          bItem.stuckSoftTimer = Math.max(0, bItem.stuckSoftTimer - subDt);
+          if (bItem.stuckSoftTimer <= 0) {
+            bItem.stiffness = bItem.baseStiffness;
+          }
+        }
+      }
 
       var prevDt = world._lastSubDt || subDt;
       var dtRatio = prevDt > 1e-6 ? clamp(subDt / prevDt, 0.2, 2.5) : 1;
@@ -2397,6 +2542,13 @@
       // 1. Time-corrected Verlet integration (lively air flow at mid/high speed, normal damping at low speed)
       for (var i = 0; i < list.length; i++) {
         var n = list[i];
+        if (n.unstuckCd > 0) {
+          n.unstuckCd = Math.max(0, n.unstuckCd - subDt);
+        }
+        n._solidContactCount = 0;
+        n._solidNx = 0;
+        n._solidNy = 0;
+        n._solidPen = 0;
         var rawVx = (n.x - n.oldX) / prevDt;
         var rawVy = (n.y - n.oldY) / prevDt;
         var nodeSpd = hypot(rawVx, rawVy);
@@ -2416,7 +2568,7 @@
       var postIters = 3;
       var preIters = Math.max(4, totalIters - postIters);
       for (var iter = 0; iter < preIters; iter++) {
-        solveRagdollConstraintsOnce(rider, nodes);
+        solveRagdollConstraintsOnce(rider, nodes, ragCfg);
       }
 
       // 3. Collisions for each ragdoll node
@@ -2440,20 +2592,45 @@
           var vn = curVx * hit.nx + curVy * hit.ny;
           var impactSpd = -vn;
 
-          if (s.breakable && impactSpd > 140) {
-            if (damageBreakableSolid(s, impactSpd * 0.34, 'rider', hit.contactX, hit.contactY)) {
-              emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.material === 'glass' || s.sharp, s.material, 'solid', hit.nx, hit.ny);
-              curVx *= 0.85;
-              curVy *= 0.85;
-              setNodeVerletVelocity(nd, curVx, curVy, subDt);
-              continue;
+          if (s.breakable) {
+            var isGlass = s.material === 'glass';
+            var isWood = s.material === 'wood';
+            var breakThresh = isGlass
+              ? ragCfg.glassRiderBreakSpeed
+              : (isWood ? ragCfg.woodRiderBreakSpeed : 140);
+            if (impactSpd > breakThresh) {
+              var forceScale = isGlass ? 0.52 : (isWood ? 0.36 : 0.34);
+              if (damageBreakableSolid(s, impactSpd * forceScale, 'rider', hit.contactX, hit.contactY)) {
+                recordLowerLimbImpact(nd, impactSpd, false);
+                emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, Boolean(s.sharp), s.material, 'solid', hit.nx, hit.ny);
+                var velRetain = isGlass
+                  ? ragCfg.glassRiderVelRetain
+                  : (isWood ? ragCfg.woodRiderVelRetain : 0.85);
+                curVx *= velRetain;
+                curVy *= velRetain;
+                setNodeVerletVelocity(nd, curVx, curVy, subDt);
+                for (var biRet = 0; biRet < list.length; biRet++) {
+                  var rNode = list[biRet];
+                  if (rNode === nd) continue;
+                  var rVx0 = (rNode.x - rNode.oldX) / subDt;
+                  var rVy0 = (rNode.y - rNode.oldY) / subDt;
+                  setNodeVerletVelocity(rNode, rVx0 * velRetain, rVy0 * velRetain, subDt);
+                }
+                continue;
+              }
             }
           }
+
+          nd._solidContactCount += 1;
+          nd._solidNx += hit.nx;
+          nd._solidNy += hit.ny;
+          if (hit.penetration > nd._solidPen) nd._solidPen = hit.penetration;
 
           nd.x += hit.nx * hit.penetration;
           nd.y += hit.ny * hit.penetration;
 
           if (vn < 0) {
+            recordLowerLimbImpact(nd, impactSpd, false);
             emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
 
             var e = 0;
@@ -2529,6 +2706,7 @@
 
           if (rvn < 0) {
             var rImpact = -rvn;
+            recordLowerLimbImpact(nd, rImpact, false);
             emitRagdollHit(nd, rhit.contactX, rhit.contactY, rImpact, rot.sharp, 'metal', 'rotor', rhit.nx, rhit.ny);
             var re = Math.max(ragCfg.bounceMax, 0.65);
             var rtx = -rhit.ny;
@@ -2613,6 +2791,8 @@
               igniteMovable(m);
             }
 
+            recordLowerLimbImpact(nd, mImpact, false);
+
             if (mImpact >= limits.minHitSpeed) {
               emitRagdollHit(nd, mhit.contactX, mhit.contactY, mImpact, false, m.kind, m.kind, mhit.nx, mhit.ny);
               if ((world._movableHitRiderCd[m.id] || 0) <= 0) {
@@ -2625,7 +2805,9 @@
                   x: mhit.contactX,
                   y: mhit.contactY,
                   force: mImpact,
-                  speed: mImpact
+                  speed: mImpact,
+                  movableMass: m.mass,
+                  movableSpeed: movSpeed
                 });
               }
             }
@@ -2679,8 +2861,10 @@
                 setNodeVerletVelocity(nd, curVx, curVy, subDt);
               }
 
+              recordLowerLimbImpact(nd, bImpact, false);
+
               if (bImpact >= limits.minHitSpeed) {
-                emitRagdollHit(nd, bhit.contactX, bhit.contactY, bImpact, false, 'metal', 'bike', bhit.nx, bhit.ny);
+                emitRagdollHit(nd, bhit.contactX, bhit.contactY, bImpact, false, 'bike', 'bike', bhit.nx, bhit.ny);
                 if (world._bikeHitRiderCd <= 0) {
                   world._bikeHitRiderCd = limits.partCooldown;
                   pushEvent({
@@ -2702,7 +2886,7 @@
       // 4. Post-collision anti-pancake skeleton projection + surface radius push-out
       // Preserves post-bounce velocity while guaranteeing crisp human proportions & zero ground flattening
       for (var pIter = 0; pIter < postIters; pIter++) {
-        solveRagdollConstraintsOnce(rider, nodes);
+        solveRagdollConstraintsOnce(rider, nodes, ragCfg);
 
         for (var pk = 0; pk < list.length; pk++) {
           var pnd = list[pk];
@@ -2711,6 +2895,10 @@
             if (ps.broken) continue;
             var phit = circleVsOBB(pnd.x, pnd.y, pnd.r, ps);
             if (!phit) continue;
+            pnd._solidContactCount += 1;
+            pnd._solidNx += phit.nx;
+            pnd._solidNy += phit.ny;
+            if (phit.penetration > pnd._solidPen) pnd._solidPen = phit.penetration;
             var pushX = phit.nx * phit.penetration;
             var pushY = phit.ny * phit.penetration;
             pnd.x += pushX;
@@ -2720,6 +2908,64 @@
             pnd.ox = pnd.oldX;
             pnd.oy = pnd.oldY;
           }
+        }
+      }
+
+      // 4.5. Limb anti-snag: if a foot/limb node stays wedged against solids >= limbStuckSec (0.35s),
+      // temporarily soften connected bones and apply a gentle normal push to prevent hanging deadlocks
+      var stuckThresh = ragCfg.limbStuckSec;
+      for (var sk = 0; sk < list.length; sk++) {
+        var snd = list[sk];
+        if (!isLimbNode(snd.name)) continue;
+
+        if (snd._solidContactCount > 0) {
+          var sVx = (snd.x - snd.oldX) / subDt;
+          var sVy = (snd.y - snd.oldY) / subDt;
+          var sSpd = hypot(sVx, sVy);
+          var nLen = hypot(snd._solidNx, snd._solidNy);
+          var snx = nLen > 1e-4 ? (snd._solidNx / nLen) : 0;
+          var sny = nLen > 1e-4 ? (snd._solidNy / nLen) : -1;
+
+          var boneStretched = false;
+          for (var sb = 0; sb < rider.bones.length; sb++) {
+            var sbone = rider.bones[sb];
+            if (sbone.a === snd || sbone.b === snd) {
+              var curBLen = hypot(sbone.a.x - sbone.b.x, sbone.a.y - sbone.b.y);
+              if (Math.abs(curBLen - sbone.restLen) > sbone.restLen * 0.08) {
+                boneStretched = true;
+                break;
+              }
+            }
+          }
+
+          var isSnagged = snd._solidContactCount >= 2 ||
+            snd._solidPen > 0.5 ||
+            sny > -0.82 ||
+            boneStretched ||
+            rider.com.speed > ragCfg.settleSpeed;
+
+          if (sSpd < 65 && isSnagged) {
+            snd.stuckTimer += subDt;
+            if (snd.stuckTimer >= stuckThresh && snd.unstuckCd <= 0) {
+              for (var sb2 = 0; sb2 < rider.bones.length; sb2++) {
+                var softBone = rider.bones[sb2];
+                if (softBone.a === snd || softBone.b === snd) {
+                  softBone.stuckSoftTimer = CONSTANTS.LIMB_STUCK_SOFT_DURATION;
+                  softBone.stiffness = Math.min(softBone.baseStiffness, CONSTANTS.LIMB_STUCK_SOFT_STIFFNESS);
+                }
+              }
+              snd.x += snx * 2.0;
+              snd.y += sny * 2.0;
+              var pushSpd = CONSTANTS.LIMB_STUCK_UNSTUCK_IMPULSE;
+              setNodeVerletVelocity(snd, sVx + snx * pushSpd, sVy + sny * pushSpd, subDt);
+              snd.stuckTimer = 0;
+              snd.unstuckCd = 0.25;
+            }
+          } else {
+            snd.stuckTimer = Math.max(0, snd.stuckTimer - subDt * 3);
+          }
+        } else {
+          snd.stuckTimer = Math.max(0, snd.stuckTimer - subDt * 3);
         }
       }
 
@@ -2960,6 +3206,7 @@
           x: world.rider.com.x,
           y: world.rider.com.y,
           speed: world.rider.com.speed,
+          shoeLost: world.rider.shoeLost,
           tucking: false,
           twitchCooldown: world.rider.twitchCooldown,
           twitchCount: world.rider.twitchCount || 0,
