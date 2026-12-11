@@ -10,6 +10,27 @@
     'kneeL', 'footL', 'kneeR', 'footR'
   ];
 
+  var CORE7_NODE_NAMES = [
+    'head', 'neck', 'hip',
+    'elbowL', 'elbowR', 'kneeL', 'kneeR'
+  ];
+
+  var CRUSH_CORE_NODES = {
+    head: true,
+    neck: true,
+    hip: true
+  };
+
+  var HIGHLIGHT_TIER_FALLBACK = {
+    aerial_fireworks: 'T0',
+    double_crush: 'T0',
+    midair_reunion: 'T1',
+    revive_ambush: 'T1',
+    multi_spin_slam: 'T2',
+    pinball_bounce: 'T2',
+    glass_chain: 'T2'
+  };
+
   var BONE_LINKS = [
     ['head', 'neck'],
     ['neck', 'hip'],
@@ -291,6 +312,59 @@
       cornerBounce: pickNum('DETACHED_CORNER_BOUNCE', CONSTANTS.BIKE_DETACHED_CORNER_BOUNCE),
       rollDrag: pickNum('DETACHED_ROLL_DRAG', CONSTANTS.BIKE_DETACHED_ROLL_DRAG)
     };
+  }
+
+  function getHighlightsConfig() {
+    var root = (global && global.TCConfig && global.TCConfig.HIGHLIGHTS) ? global.TCConfig.HIGHLIGHTS : null;
+    var p = (root && root.PARAMS) ? root.PARAMS : null;
+    var meta = (root && root.META) ? root.META : null;
+    function pickNum(obj, key, fallback) {
+      return (obj && typeof obj[key] === 'number' && isFinite(obj[key])) ? obj[key] : fallback;
+    }
+    return {
+      twitchLockSec: pickNum(root, 'TWITCH_LOCK_SEC', 1.40),
+      meta: meta,
+
+      // midair_reunion / aerial_fireworks
+      midairMinAirSec: pickNum(p, 'MIDAIR_MIN_AIR_SEC', 0.16),
+      midairObjMinSpeed: pickNum(p, 'MIDAIR_OBJ_MIN_SPEED', 160),
+      midairPalletMinSpeed: pickNum(p, 'MIDAIR_PALLET_MIN_SPEED', 260),
+      midairMinRelSpeed: pickNum(p, 'MIDAIR_MIN_REL_SPEED', 240),
+      midairMinApproachSpeed: pickNum(p, 'MIDAIR_MIN_APPROACH_SPEED', 180),
+      midairCooldown: pickNum(p, 'MIDAIR_COOLDOWN', 0.85),
+
+      // double_crush
+      doubleCrushWindow: pickNum(p, 'DOUBLE_CRUSH_WINDOW', 0.16),
+      doubleCrushMinSpeed: pickNum(p, 'DOUBLE_CRUSH_MIN_SPEED', 210),
+      doubleCrushMaxDot: pickNum(p, 'DOUBLE_CRUSH_MAX_DOT', -0.55),
+      doubleCrushDynMinSpeed: pickNum(p, 'DOUBLE_CRUSH_DYN_MIN_SPEED', 130),
+      doubleCrushCooldown: pickNum(p, 'DOUBLE_CRUSH_COOLDOWN', 1.20),
+      doubleCrushMaxMergedSpeed: pickNum(p, 'DOUBLE_CRUSH_MAX_MERGED_SPEED', 1800),
+
+      // revive_ambush
+      reviveStillSpeed: pickNum(p, 'REVIVE_STILL_SPEED', 32),
+      reviveStillSec: pickNum(p, 'REVIVE_STILL_SEC', 1.40),
+      reviveMinImpactSpeed: pickNum(p, 'REVIVE_MIN_IMPACT_SPEED', 190),
+
+      // multi_spin_slam
+      spinMinTurns: pickNum(p, 'SPIN_MIN_TURNS', 2.0),
+      spinSlamMinSpeed: pickNum(p, 'SPIN_SLAM_MIN_SPEED', 280),
+
+      // pinball_bounce
+      pinballWindow: pickNum(p, 'PINBALL_WINDOW', 0.75),
+      pinballMinSpeed: pickNum(p, 'PINBALL_MIN_SPEED', 185),
+      pinballMaxDot: pickNum(p, 'PINBALL_MAX_DOT', -0.10),
+      pinballCooldown: pickNum(p, 'PINBALL_COOLDOWN', 0.65),
+      pinballZoneRadius: pickNum(p, 'PINBALL_ZONE_RADIUS', 160),
+      pinballZoneDecaySec: pickNum(p, 'PINBALL_ZONE_DECAY_SEC', 3.0)
+    };
+  }
+
+  function resolveHighlightTier(hlCfg, id) {
+    if (hlCfg && hlCfg.meta && hlCfg.meta[id] && hlCfg.meta[id].tier) {
+      return hlCfg.meta[id].tier;
+    }
+    return HIGHLIGHT_TIER_FALLBACK[id] || 'T2';
   }
 
   function materialRestitution(mat, explicitBounce) {
@@ -736,7 +810,11 @@
       removed: false,
       anchorX: anchorX,
       anchorY: anchorY,
-      ropeLen: ropeLen
+      ropeLen: ropeLen,
+      _airTime: 0,
+      _wasDisturbed: false,
+      _externallyDisturbed: false,
+      _hadStaticContact: false
     };
   }
 
@@ -784,6 +862,10 @@
       _knockbackCd: {},
       _terrainBounceCd: 0,
       _bikeDamageCd: 0,
+      _midairCooldowns: {},
+      _doubleCrushCd: 0,
+      _pinballCd: 0,
+      _pinballZones: [],
       _lastSubDt: CONSTANTS.MAX_SUBSTEP_DT
     };
 
@@ -811,6 +893,10 @@
       world._knockbackCd = {};
       world._terrainBounceCd = 0;
       world._bikeDamageCd = 0;
+      world._midairCooldowns = {};
+      world._doubleCrushCd = 0;
+      world._pinballCd = 0;
+      world._pinballZones = [];
       world._lastSubDt = CONSTANTS.MAX_SUBSTEP_DT;
 
       var bounds = src.bounds || {};
@@ -931,7 +1017,8 @@
         inPerfectZone: false,
         chargeZone: 'idle',
         isCharging: false,
-        throttleActive: false
+        throttleActive: false,
+        _airTime: 0
       };
 
       // Init rider (seated)
@@ -979,6 +1066,7 @@
           stiffness: 0.98,
           baseStiffness: 0.98,
           stuckSoftTimer: 0,
+          straddleTimer: 0,
           lowerLimbSide: lowerLimbSide
         });
       }
@@ -1004,7 +1092,14 @@
         twitchMaxUses: twitchLim.maxUses,
         twitchRemaining: twitchLim.maxUses,
         outOfBounds: false,
-        com: { x: start.x, y: start.y - 20, vx: 0, vy: 0, speed: 0 }
+        com: { x: start.x, y: start.y - 20, vx: 0, vy: 0, speed: 0 },
+        _airTime: 0,
+        _stillTimer: 0,
+        _twitchLockTimer: 0,
+        _airSpinSigned: 0,
+        _prevTorsoAngle: null,
+        _crushHistory: [],
+        _pinballChain: []
       };
       updateRiderCOM();
     }
@@ -1115,6 +1210,204 @@
           loosenLowerLimbSide(side, 'hits');
         }
       }
+    }
+
+    // ---- Highlight Detectors (Physical Set-Pieces) ----
+    function tryTriggerReviveAmbush(partName, x, y, speed, source, hlCfg) {
+      var rider = world.rider;
+      if (!rider || rider.seated) return false;
+      if (rider._twitchLockTimer > 0) return false;
+      if (rider._stillTimer < hlCfg.reviveStillSec) return false;
+      if (speed < hlCfg.reviveMinImpactSpeed) return false;
+
+      rider._stillTimer = 0;
+      pushEvent({
+        type: 'highlight',
+        id: 'revive_ambush',
+        tier: resolveHighlightTier(hlCfg, 'revive_ambush'),
+        x: x,
+        y: y,
+        speed: speed,
+        part: partName || 'hip',
+        bodyPart: partName || 'hip',
+        source: source || 'dynamic'
+      });
+      return true;
+    }
+
+    function recordCoreCrushImpact(nd, x, y, speed, nx, ny, sourceId, isDynamic, dynSpeed, hlCfg) {
+      var rider = world.rider;
+      if (!rider || rider.seated || !nd || !CRUSH_CORE_NODES[nd.name]) return false;
+      if (speed < hlCfg.doubleCrushMinSpeed) return false;
+
+      var nLen = hypot(nx || 0, ny || 0);
+      var unx = nLen > 1e-5 ? nx / nLen : 0;
+      var uny = nLen > 1e-5 ? ny / nLen : -1;
+
+      var hist = rider._crushHistory;
+      if (!hist) {
+        hist = [];
+        rider._crushHistory = hist;
+      }
+      var now = world.time;
+      var win = hlCfg.doubleCrushWindow;
+      var writeIdx = 0;
+      for (var i = 0; i < hist.length; i++) {
+        if (now - hist[i].time <= win) {
+          hist[writeIdx++] = hist[i];
+        }
+      }
+      hist.length = writeIdx;
+
+      if (world._doubleCrushCd <= 0) {
+        var bestMatch = null;
+        for (var j = 0; j < hist.length; j++) {
+          var prev = hist[j];
+          if (prev.sourceId === sourceId) continue;
+          var dot = prev.nx * unx + prev.ny * uny;
+          if (dot > hlCfg.doubleCrushMaxDot) continue;
+          var hasFastDyn = (prev.isDynamic && prev.dynSpeed >= hlCfg.doubleCrushDynMinSpeed) ||
+                           (isDynamic && dynSpeed >= hlCfg.doubleCrushDynMinSpeed);
+          if (!hasFastDyn) continue;
+          if (!bestMatch || prev.speed > bestMatch.speed) {
+            bestMatch = prev;
+          }
+        }
+        if (bestMatch) {
+          var mergedSpeed = Math.min(hlCfg.doubleCrushMaxMergedSpeed, bestMatch.speed + speed);
+          world._doubleCrushCd = hlCfg.doubleCrushCooldown;
+          hist.length = 0;
+          pushEvent({
+            type: 'highlight',
+            id: 'double_crush',
+            tier: resolveHighlightTier(hlCfg, 'double_crush'),
+            x: (bestMatch.x + x) * 0.5,
+            y: (bestMatch.y + y) * 0.5,
+            speed: mergedSpeed,
+            mergedSpeed: mergedSpeed,
+            part: nd.name,
+            bodyPart: nd.name,
+            sources: [bestMatch.sourceId, sourceId]
+          });
+          return true;
+        }
+      }
+
+      hist.push({
+        time: now,
+        x: x,
+        y: y,
+        speed: speed,
+        nx: unx,
+        ny: uny,
+        sourceId: sourceId,
+        isDynamic: Boolean(isDynamic),
+        dynSpeed: dynSpeed || 0,
+        part: nd.name
+      });
+      if (hist.length > 16) {
+        hist.shift();
+      }
+      return false;
+    }
+
+    function recordPinballImpact(nd, x, y, speed, nx, ny, hlCfg) {
+      var rider = world.rider;
+      if (!rider || rider.seated || !nd) return false;
+      if (rider._twitchLockTimer > 0) return false;
+      if (speed < hlCfg.pinballMinSpeed) return false;
+
+      var nLen = hypot(nx || 0, ny || 0);
+      var unx = nLen > 1e-5 ? nx / nLen : 0;
+      var uny = nLen > 1e-5 ? ny / nLen : -1;
+
+      var chain = rider._pinballChain;
+      if (!chain) {
+        chain = [];
+        rider._pinballChain = chain;
+      }
+      var now = world.time;
+      var win = hlCfg.pinballWindow;
+      while (chain.length > 0 && (now - chain[0].time) > win) {
+        chain.shift();
+      }
+
+      if (chain.length === 0) {
+        chain.push({ time: now, x: x, y: y, speed: speed, nx: unx, ny: uny, part: nd.name });
+        return false;
+      }
+
+      var last = chain[chain.length - 1];
+      var dtSinceLast = now - last.time;
+      var dot = last.nx * unx + last.ny * uny;
+
+      if (dot <= hlCfg.pinballMaxDot) {
+        // Require >1 substep gap so a simultaneous multi-node crush on 1 substep never mimics 3 bounces
+        if (dtSinceLast < 0.012) {
+          return false;
+        }
+        chain.push({ time: now, x: x, y: y, speed: speed, nx: unx, ny: uny, part: nd.name });
+      } else {
+        // Same-surface multi-node cluster within 60ms keeps the chain intact; later non-reversing bounce resets
+        if (dtSinceLast <= 0.06) {
+          if (speed > last.speed) {
+            last.speed = speed;
+          }
+          return false;
+        }
+        chain.length = 0;
+        chain.push({ time: now, x: x, y: y, speed: speed, nx: unx, ny: uny, part: nd.name });
+        return false;
+      }
+
+      if (chain.length >= 3 && world._pinballCd <= 0) {
+        // Prune expired zones (> 3.0s)
+        var zones = world._pinballZones;
+        var zWrite = 0;
+        for (var zi = 0; zi < zones.length; zi++) {
+          if (now - zones[zi].lastTime <= hlCfg.pinballZoneDecaySec) {
+            zones[zWrite++] = zones[zi];
+          }
+        }
+        zones.length = zWrite;
+
+        var matchedZone = null;
+        for (var zj = 0; zj < zones.length; zj++) {
+          if (hypot(x - zones[zj].x, y - zones[zj].y) <= hlCfg.pinballZoneRadius) {
+            matchedZone = zones[zj];
+            break;
+          }
+        }
+
+        var zoneCount;
+        if (matchedZone) {
+          matchedZone.count += 1;
+          matchedZone.lastTime = now;
+          zoneCount = matchedZone.count;
+        } else {
+          zones.push({ x: x, y: y, count: 1, lastTime: now });
+          zoneCount = 1;
+        }
+
+        world._pinballCd = hlCfg.pinballCooldown;
+        chain.length = 0;
+
+        if (zoneCount <= 2) {
+          pushEvent({
+            type: 'highlight',
+            id: 'pinball_bounce',
+            tier: resolveHighlightTier(hlCfg, 'pinball_bounce'),
+            x: x,
+            y: y,
+            speed: speed,
+            part: nd.name,
+            bodyPart: nd.name,
+            zoneCount: zoneCount
+          });
+          return true;
+        }
+      }
+      return false;
     }
 
     // ---- Explosive Ignition & Detonation ----
@@ -1231,6 +1524,17 @@
         }
         updateRiderCOM();
 
+        if (bestNode) {
+          tryTriggerReviveAmbush(
+            bestNode.name,
+            bestNode.x,
+            bestNode.y,
+            maxForce,
+            source || 'explosion',
+            getHighlightsConfig()
+          );
+        }
+
         var expLimits = getScoringLimits();
         if (bestNode && maxForce >= expLimits.minHitSpeed && (world._hitCooldowns[bestNode.name] || 0) <= 0) {
           world._hitCooldowns[bestNode.name] = expLimits.partCooldown;
@@ -1260,6 +1564,8 @@
         var mdy = m.y - ey;
         var mdist = hypot(mdx, mdy);
         if (mdist < effRadius + m.r) {
+          m._wasDisturbed = true;
+          m._externallyDisturbed = true;
           var mt = clamp(1 - mdist / (effRadius + m.r), 0, 1);
           var mfall = 0.2 + 0.8 * Math.pow(mt, 0.6);
           var mnx = mdist > 1e-4 ? mdx / mdist : (k % 2 === 0 ? 0.5 : -0.5);
@@ -1471,6 +1777,13 @@
       rider.ejectReason = reason || 'manual';
       rider.tucking = false;
       rider.twitchCooldown = 0;
+      rider._airTime = 0;
+      rider._stillTimer = 0;
+      rider._twitchLockTimer = 0;
+      rider._airSpinSigned = 0;
+      rider._prevTorsoAngle = Math.atan2(nodes.neck.y - nodes.hip.y, nodes.neck.x - nodes.hip.x);
+      rider._crushHistory = [];
+      rider._pinballChain = [];
       bike.isCharging = false;
       bike.chargeTime = 0;
       bike.chargeRatio = 0;
@@ -1543,6 +1856,10 @@
         node.vx = vx;
         node.vy = vy;
       }
+      rider._airTime = 0;
+      rider._stillTimer = 0;
+      rider._airSpinSigned = 0;
+      rider._prevTorsoAngle = null;
       updateRiderCOM();
     }
 
@@ -1617,6 +1934,13 @@
       kneeL.oldY += py * lowerDv * subDt;
       kneeR.oldX += px * lowerDv * subDt;
       kneeR.oldY += py * lowerDv * subDt;
+
+      var hlCfg = getHighlightsConfig();
+      rider._stillTimer = 0;
+      rider._airSpinSigned = 0;
+      rider._prevTorsoAngle = Math.atan2(neck.y - hip.y, neck.x - hip.x);
+      rider._twitchLockTimer = hlCfg.twitchLockSec;
+      if (rider._pinballChain) rider._pinballChain.length = 0;
 
       rider.twitchCount += 1;
       rider.twitchRemaining = Math.max(0, twitchLim.maxUses - rider.twitchCount);
@@ -1911,6 +2235,7 @@
 
       // Chassis body collisions (3 circles along hull)
       var detachedBikeCfg = getBikeDetachedConfig();
+      var bikeHullStaticContact = false;
       var c2 = Math.cos(bike.angle);
       var s2 = Math.sin(bike.angle);
       var hullPts = [
@@ -1945,6 +2270,8 @@
               continue;
             }
           }
+
+          bikeHullStaticContact = true;
 
           bike.x += chit.nx * chit.penetration;
           bike.y += chit.ny * chit.penetration;
@@ -2047,6 +2374,13 @@
         bike.y = world.bounds.height + 700;
         bike.vy = 0;
         bike.vx *= 0.9;
+        bikeHullStaticContact = true;
+      }
+
+      if (!bike.grounded && !bikeHullStaticContact) {
+        bike._airTime = (bike._airTime || 0) + subDt;
+      } else {
+        bike._airTime = 0;
       }
     }
 
@@ -2071,6 +2405,13 @@
           m.vy *= 0.84;
           return;
         }
+      }
+
+      if (solidRef) {
+        m._hadStaticContact = true;
+      } else {
+        m._wasDisturbed = true;
+        m._externallyDisturbed = true;
       }
 
       m.x += hit.nx * hit.penetration;
@@ -2109,7 +2450,7 @@
         m.vy += ty * jt * m.invMass;
         m.omega += rct * jt * m.invInertia;
 
-        if (m.explosive && impactSpd > 185) {
+        if (m.explosive && impactSpd > 185 && (world.time >= 0.8 || m._externallyDisturbed)) {
           igniteMovable(m);
         }
       }
@@ -2192,7 +2533,16 @@
       b.omega -= rbCrossT * jt * b.invInertia;
 
       var impactSpd = -vn;
-      if (impactSpd > 155) {
+      var pairExternal = Boolean(a._externallyDisturbed || b._externallyDisturbed);
+      if (pairExternal) {
+        a._externallyDisturbed = true;
+        b._externallyDisturbed = true;
+      }
+      if (pairExternal || impactSpd >= 25 || world.time >= 0.8) {
+        a._wasDisturbed = true;
+        b._wasDisturbed = true;
+      }
+      if (impactSpd > 155 && (world.time >= 0.8 || pairExternal)) {
         if (a.explosive) igniteMovable(a);
         if (b.explosive) igniteMovable(b);
       }
@@ -2242,6 +2592,8 @@
       bike.omega -= rbN * jn * bike.invInertia;
 
       var impactSpd = -vn;
+      m._wasDisturbed = true;
+      m._externallyDisturbed = true;
       if (m.explosive && impactSpd > 140) {
         igniteMovable(m);
       }
@@ -2310,6 +2662,7 @@
         }
 
         syncMovableTrig(m);
+        m._hadStaticContact = false;
 
         for (var s = 0; s < world.solids.length; s++) {
           var sol = world.solids[s];
@@ -2334,6 +2687,7 @@
           m.y = world.bounds.height + 700;
           m.vy = 0;
           m.vx *= 0.85;
+          m._hadStaticContact = true;
         }
       }
 
@@ -2346,6 +2700,19 @@
           resolveMovablePair(ma, mb);
           syncMovableTrig(ma);
           syncMovableTrig(mb);
+        }
+      }
+
+      for (var u = 0; u < list.length; u++) {
+        var mu = list[u];
+        if (mu.removed) continue;
+        if (mu._hadStaticContact) {
+          mu._airTime = 0;
+        } else {
+          mu._airTime = (mu._airTime || 0) + subDt;
+        }
+        if (!mu._wasDisturbed && hypot(mu.vx, mu.vy) >= 150) {
+          mu._wasDisturbed = true;
         }
       }
     }
@@ -2409,6 +2776,9 @@
         var effStiff = bone.stuckSoftTimer > 0
           ? Math.min(baseS, CONSTANTS.LIMB_STUCK_SOFT_STIFFNESS)
           : baseS;
+        if (bone.straddleTimer > 0) {
+          effStiff = Math.min(effStiff, 0.12);
+        }
         solveDistanceConstraint(bone.a, bone.b, bone.restLen, effStiff, false, false);
       }
 
@@ -2511,11 +2881,15 @@
       var nodes = rider.nodes;
       var list = rider.nodeList;
       var ragCfg = getRagdollConfig();
+      var hlCfg = getHighlightsConfig();
 
       // Tuck/limp physical toggle completely removed to prevent in-place key-spam scoring
       rider.tucking = false;
       if (rider.twitchCooldown > 0) {
         rider.twitchCooldown = Math.max(0, rider.twitchCooldown - subDt);
+      }
+      if (rider._twitchLockTimer > 0) {
+        rider._twitchLockTimer = Math.max(0, rider._twitchLockTimer - subDt);
       }
       if (rider.lowerLimbDamage) {
         if (rider.lowerLimbDamage.L.hitCd > 0) {
@@ -2533,6 +2907,9 @@
             bItem.stiffness = bItem.baseStiffness;
           }
         }
+        if (bItem.straddleTimer > 0) {
+          bItem.straddleTimer = Math.max(0, bItem.straddleTimer - subDt);
+        }
       }
 
       var prevDt = world._lastSubDt || subDt;
@@ -2549,6 +2926,11 @@
         n._solidNx = 0;
         n._solidNy = 0;
         n._solidPen = 0;
+        n._sharpContact = false;
+        n._contactSolid = null;
+        n._contactNx = 0;
+        n._contactNy = 0;
+        n._straddleNode = false;
         var rawVx = (n.x - n.oldX) / prevDt;
         var rawVy = (n.y - n.oldY) / prevDt;
         var nodeSpd = hypot(rawVx, rawVy);
@@ -2561,6 +2943,15 @@
         n.oy = n.oldY;
         n.x += vxStep;
         n.y += vyStep + world.gravity * subDt * subDt;
+        n._preVx = (n.x - n.oldX) / subDt;
+        n._preVy = (n.y - n.oldY) / subDt;
+      }
+      for (var bsMark = 0; bsMark < rider.bones.length; bsMark++) {
+        var bm = rider.bones[bsMark];
+        if (bm.straddleTimer > 0) {
+          bm.a._straddleNode = true;
+          bm.b._straddleNode = true;
+        }
       }
 
       // 2. Pre-collision skeleton + anti-collapse solver passes
@@ -2576,6 +2967,7 @@
       var bike = world.bike;
       var canBikeHitRider = (world.time - rider.ejectTime) >= CONSTANTS.BIKE_HIT_GRACE_TIME;
       var bikeOBB = canBikeHitRider ? makeOBB(bike.x, bike.y, 78, 38, bike.angle) : null;
+      var substepBestSolidImpact = null;
 
       for (var k = 0; k < list.length; k++) {
         var nd = list[k];
@@ -2624,17 +3016,48 @@
           nd._solidContactCount += 1;
           nd._solidNx += hit.nx;
           nd._solidNy += hit.ny;
+          if (s.sharp) nd._sharpContact = true;
+          if (!nd._contactSolid || hit.penetration > nd._solidPen) {
+            nd._contactSolid = s;
+            nd._contactNx = hit.nx;
+            nd._contactNy = hit.ny;
+          }
           if (hit.penetration > nd._solidPen) nd._solidPen = hit.penetration;
 
           nd.x += hit.nx * hit.penetration;
           nd.y += hit.ny * hit.penetration;
 
           if (vn < 0) {
-            recordLowerLimbImpact(nd, impactSpd, false);
-            emitRagdollHit(nd, hit.contactX, hit.contactY, impactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
+            var preVn = nd._preVx * hit.nx + nd._preVy * hit.ny;
+            var preImpactSpd = Math.max(0, -preVn);
+            var isSharpRestJitter = Boolean(
+              s.sharp && (
+                (nd._straddleNode && rider.com.speed < 65) ||
+                (rider.com.speed < 55 && preImpactSpd < 130) ||
+                (rider.com.speed < 65 && preImpactSpd < 55 && impactSpd > preImpactSpd + 45)
+              )
+            );
+            var isConstraintPhantom = Boolean(
+              isSharpRestJitter ||
+              (nd._straddleNode && impactSpd > preImpactSpd + 35)
+            );
+            var scoreImpactSpd = isSharpRestJitter ? 0 : (isConstraintPhantom ? preImpactSpd : impactSpd);
+
+            recordLowerLimbImpact(nd, scoreImpactSpd, false);
+            emitRagdollHit(nd, hit.contactX, hit.contactY, scoreImpactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
+            recordCoreCrushImpact(nd, hit.contactX, hit.contactY, scoreImpactSpd, hit.nx, hit.ny, 'solid_' + s.id, false, 0, hlCfg);
+            recordPinballImpact(nd, hit.contactX, hit.contactY, scoreImpactSpd, hit.nx, hit.ny, hlCfg);
+            if (!substepBestSolidImpact || scoreImpactSpd > substepBestSolidImpact.speed) {
+              substepBestSolidImpact = {
+                x: hit.contactX,
+                y: hit.contactY,
+                speed: scoreImpactSpd,
+                part: nd.name
+              };
+            }
 
             var e = 0;
-            if (impactSpd >= lowSpdThresh) {
+            if (!isConstraintPhantom && impactSpd >= lowSpdThresh) {
               var spdT = clamp((impactSpd - lowSpdThresh) / 420, 0, 1);
               var livelyBounce = ragCfg.bounceMin + (ragCfg.bounceMax - ragCfg.bounceMin) * spdT;
               e = s.bounce > 0.72 ? Math.max(livelyBounce, s.bounce) : livelyBounce;
@@ -2642,20 +3065,22 @@
 
             var tx = -hit.ny;
             var ty = hit.nx;
-            var vt = curVx * tx + curVy * ty;
-            var totalSpd = hypot(curVx, curVy);
+            var effVx = isConstraintPhantom ? nd._preVx : curVx;
+            var effVy = isConstraintPhantom ? nd._preVy : curVy;
+            var vt = effVx * tx + effVy * ty;
+            var totalSpd = hypot(effVx, effVy);
             var baseFric = totalSpd < lowSpdThresh ? ragCfg.fricLow : ragCfg.fricHigh;
             var fric = clamp(baseFric * (0.65 + s.friction * 0.9), 0.04, 0.86);
             if (s.sharp) fric = Math.min(0.92, fric + 0.25);
 
-            var newVn = -vn * e;
+            var newVn = isConstraintPhantom ? 0 : (-vn * e);
             var newVt = vt * (1 - fric);
             curVx = hit.nx * newVn + tx * newVt;
             curVy = hit.ny * newVn + ty * newVt;
             setNodeVerletVelocity(nd, curVx, curVy, subDt);
 
             // Coupled whole-body elastic rebound on mid/high-speed terrain hits so multi-node constraints don't absorb the bounce
-            if (e > 0 && impactSpd >= lowSpdThresh && world._terrainBounceCd <= 0) {
+            if (!isConstraintPhantom && e > 0 && impactSpd >= lowSpdThresh && world._terrainBounceCd <= 0) {
               var comVn = rider.com.vx * hit.nx + rider.com.vy * hit.ny;
               if (comVn < -lowSpdThresh) {
                 world._terrainBounceCd = 0.09;
@@ -2706,8 +3131,12 @@
 
           if (rvn < 0) {
             var rImpact = -rvn;
+            var rSurfSpd = hypot(rSurfX, rSurfY);
             recordLowerLimbImpact(nd, rImpact, false);
             emitRagdollHit(nd, rhit.contactX, rhit.contactY, rImpact, rot.sharp, 'metal', 'rotor', rhit.nx, rhit.ny);
+            recordCoreCrushImpact(nd, rhit.contactX, rhit.contactY, rImpact, rhit.nx, rhit.ny, 'rotor_' + rot.id, true, rSurfSpd, hlCfg);
+            tryTriggerReviveAmbush(nd.name, rhit.contactX, rhit.contactY, rImpact, 'rotor', hlCfg);
+            recordPinballImpact(nd, rhit.contactX, rhit.contactY, rImpact, rhit.nx, rhit.ny, hlCfg);
             var re = Math.max(ragCfg.bounceMax, 0.65);
             var rtx = -rhit.ny;
             var rty = rhit.nx;
@@ -2759,6 +3188,84 @@
 
           if (mvn < 0) {
             var mImpact = -mvn;
+            var movSpeed = hypot(vmx, vmy);
+            var movCenterSpeed = hypot(m.vx, m.vy);
+            var movObjSpd = Math.max(movSpeed, movCenterSpeed);
+            var mRelSpeed = hypot(relVx, relVy);
+            var wasDisturbedBefore = Boolean(m._wasDisturbed);
+            m._wasDisturbed = true;
+            m._externallyDisturbed = true;
+
+            // T0/T1: midair_reunion / aerial_fireworks
+            var midairKey = 'mov_' + m.id;
+            var movActiveAir = (m._airTime >= hlCfg.midairMinAirSec) && (
+              m.kind === 'pallet_swing'
+                ? (movObjSpd >= hlCfg.midairPalletMinSpeed)
+                : (wasDisturbedBefore && movObjSpd >= hlCfg.midairObjMinSpeed)
+            );
+            var triggeredAerialFireworks = false;
+            if (
+              rider._airTime >= hlCfg.midairMinAirSec &&
+              movActiveAir &&
+              mRelSpeed >= hlCfg.midairMinRelSpeed &&
+              mImpact >= hlCfg.midairMinApproachSpeed &&
+              (world._midairCooldowns[midairKey] || 0) <= 0
+            ) {
+              world._midairCooldowns[midairKey] = hlCfg.midairCooldown;
+              if (m.explosive && !m.exploded && !m.removed) {
+                triggeredAerialFireworks = true;
+                m.exploded = true;
+                m.removed = true;
+                pushEvent({
+                  type: 'highlight',
+                  id: 'aerial_fireworks',
+                  tier: resolveHighlightTier(hlCfg, 'aerial_fireworks'),
+                  x: mhit.contactX,
+                  y: mhit.contactY,
+                  speed: mRelSpeed,
+                  relSpeed: mRelSpeed,
+                  approachSpeed: mImpact,
+                  part: nd.name,
+                  bodyPart: nd.name,
+                  source: m.kind,
+                  movableId: m.id
+                });
+                triggerExplosion(
+                  m.x,
+                  m.y,
+                  CONSTANTS.CYLINDER_EXPLOSION_RADIUS,
+                  CONSTANTS.CYLINDER_EXPLOSION_POWER,
+                  m.kind,
+                  m
+                );
+                curVx = (nd.x - nd.oldX) / subDt;
+                curVy = (nd.y - nd.oldY) / subDt;
+              } else {
+                pushEvent({
+                  type: 'highlight',
+                  id: 'midair_reunion',
+                  tier: resolveHighlightTier(hlCfg, 'midair_reunion'),
+                  x: mhit.contactX,
+                  y: mhit.contactY,
+                  speed: mRelSpeed,
+                  relSpeed: mRelSpeed,
+                  approachSpeed: mImpact,
+                  part: nd.name,
+                  bodyPart: nd.name,
+                  source: m.kind,
+                  movableId: m.id
+                });
+              }
+            }
+
+            if (triggeredAerialFireworks) {
+              continue;
+            }
+
+            recordCoreCrushImpact(nd, mhit.contactX, mhit.contactY, mImpact, mhit.nx, mhit.ny, 'mov_' + m.id, true, movObjSpd, hlCfg);
+            tryTriggerReviveAmbush(nd.name, mhit.contactX, mhit.contactY, mImpact, m.kind, hlCfg);
+            recordPinballImpact(nd, mhit.contactX, mhit.contactY, mImpact, mhit.nx, mhit.ny, hlCfg);
+
             var rmN = rmx * mhit.ny - rmy * mhit.nx;
             var mDenom = invTotal + rmN * rmN * m.invInertia;
             var me = Math.max(ragCfg.bounceMin, m.bounce);
@@ -2775,7 +3282,6 @@
             m.omega -= rmN * mj * m.invInertia;
             syncMovableTrig(m);
 
-            var movSpeed = hypot(vmx, vmy);
             if (mImpact >= 35 || movSpeed >= 60) {
               var effImpact = Math.max(mImpact, movSpeed);
               applyTorsoSpreadKnockback(nd, mMomDvx, mMomDvy, mFallbackVx, mFallbackVy, effImpact, 'mov_' + m.id, ragCfg, subDt);
@@ -2833,6 +3339,40 @@
 
             if (bvn < 0) {
               var bImpact = -bvn;
+              var bikeSpdNow = hypot(vbx, vby);
+              var bikeCenterSpd = hypot(bike.vx, bike.vy);
+              var bikeObjSpd = Math.max(bikeSpdNow, bikeCenterSpd);
+              var bRelSpeed = hypot(brvx, brvy);
+
+              // T0/T1: midair_reunion with airborne bike
+              if (
+                rider._airTime >= hlCfg.midairMinAirSec &&
+                bike._airTime >= hlCfg.midairMinAirSec &&
+                bikeObjSpd >= hlCfg.midairObjMinSpeed &&
+                bRelSpeed >= hlCfg.midairMinRelSpeed &&
+                bImpact >= hlCfg.midairMinApproachSpeed &&
+                (world._midairCooldowns.bike || 0) <= 0
+              ) {
+                world._midairCooldowns.bike = hlCfg.midairCooldown;
+                pushEvent({
+                  type: 'highlight',
+                  id: 'midair_reunion',
+                  tier: resolveHighlightTier(hlCfg, 'midair_reunion'),
+                  x: bhit.contactX,
+                  y: bhit.contactY,
+                  speed: bRelSpeed,
+                  relSpeed: bRelSpeed,
+                  approachSpeed: bImpact,
+                  part: nd.name,
+                  bodyPart: nd.name,
+                  source: 'bike'
+                });
+              }
+
+              recordCoreCrushImpact(nd, bhit.contactX, bhit.contactY, bImpact, bhit.nx, bhit.ny, 'bike', true, bikeObjSpd, hlCfg);
+              tryTriggerReviveAmbush(nd.name, bhit.contactX, bhit.contactY, bImpact, 'bike', hlCfg);
+              recordPinballImpact(nd, bhit.contactX, bhit.contactY, bImpact, bhit.nx, bhit.ny, hlCfg);
+
               var nMass = nd.mass * 5.2;
               var nInv = 1 / nMass;
               var rbN = rbx * bhit.ny - rby * bhit.nx;
@@ -2849,7 +3389,6 @@
               bike.vy -= bhit.ny * bj * bike.invMass;
               bike.omega -= rbN * bj * bike.invInertia;
 
-              var bikeSpdNow = hypot(vbx, vby);
               if (bImpact >= 35 || bikeSpdNow >= 60) {
                 var effBikeImpact = Math.max(bImpact, bikeSpdNow);
                 applyTorsoSpreadKnockback(nd, bMomDvx, bMomDvy, bFallbackVx, bFallbackVy, effBikeImpact, 'bike_hull', ragCfg, subDt);
@@ -2885,6 +3424,10 @@
 
       // 4. Post-collision anti-pancake skeleton projection + surface radius push-out
       // Preserves post-bounce velocity while guaranteeing crisp human proportions & zero ground flattening
+      for (var pSave = 0; pSave < list.length; pSave++) {
+        list[pSave]._postStartX = list[pSave].x;
+        list[pSave]._postStartY = list[pSave].y;
+      }
       for (var pIter = 0; pIter < postIters; pIter++) {
         solveRagdollConstraintsOnce(rider, nodes, ragCfg);
 
@@ -2898,6 +3441,12 @@
             pnd._solidContactCount += 1;
             pnd._solidNx += phit.nx;
             pnd._solidNy += phit.ny;
+            if (ps.sharp) pnd._sharpContact = true;
+            if (!pnd._contactSolid || phit.penetration > pnd._solidPen) {
+              pnd._contactSolid = ps;
+              pnd._contactNx = phit.nx;
+              pnd._contactNy = phit.ny;
+            }
             if (phit.penetration > pnd._solidPen) pnd._solidPen = phit.penetration;
             var pushX = phit.nx * phit.penetration;
             var pushY = phit.ny * phit.penetration;
@@ -2910,9 +3459,86 @@
           }
         }
       }
+      // If resting against sharp spikes, keep post-constraint projection purely positional so it never injects phantom velocity into next substep
+      if (rider.com.speed < 55) {
+        for (var pDamp = 0; pDamp < list.length; pDamp++) {
+          var pd = list[pDamp];
+          if (pd._sharpContact || pd._straddleNode) {
+            var projDx = pd.x - pd._postStartX;
+            var projDy = pd.y - pd._postStartY;
+            pd.oldX += projDx * 0.85;
+            pd.oldY += projDy * 0.85;
+            pd.ox = pd.oldX;
+            pd.oy = pd.oldY;
+          }
+        }
+      }
 
-      // 4.5. Limb anti-snag: if a foot/limb node stays wedged against solids >= limbStuckSec (0.35s),
-      // temporarily soften connected bones and apply a gentle normal push to prevent hanging deadlocks
+      // 4.4. Straddle anti-infinite-jitter: if a bone straddles opposite faces of a thin solid/spike
+      // (or its midpoint cuts through a sharp spike), soften it briefly and gently translate both endpoints
+      // along the upward/spike-tip direction (preserving Verlet velocity without injecting phantom speed)
+      for (var stIdx = 0; stIdx < rider.bones.length; stIdx++) {
+        var stBone = rider.bones[stIdx];
+        var stA = stBone.a;
+        var stB = stBone.b;
+        var stDist = hypot(stA.x - stB.x, stA.y - stB.y);
+        var straddleSolid = null;
+
+        if (
+          stA._contactSolid &&
+          stA._contactSolid === stB._contactSolid &&
+          (stA._contactNx * stB._contactNx + stA._contactNy * stB._contactNy) < -0.35 &&
+          stDist > stBone.restLen * 1.08
+        ) {
+          straddleSolid = stA._contactSolid;
+        } else if (stA._sharpContact || stB._sharpContact || stDist > stBone.restLen * 1.05) {
+          var stMidX = (stA.x + stB.x) * 0.5;
+          var stMidY = (stA.y + stB.y) * 0.5;
+          for (var spCheck = 0; spCheck < world.solids.length; spCheck++) {
+            var spSol = world.solids[spCheck];
+            if (spSol.broken || !spSol.sharp) continue;
+            if (circleVsOBB(stMidX, stMidY, 2.0, spSol)) {
+              straddleSolid = spSol;
+              break;
+            }
+          }
+        }
+
+        if (straddleSolid) {
+          stBone.straddleTimer = 0.35;
+          stA._straddleNode = true;
+          stB._straddleNode = true;
+
+          // Slide sideways off the spike tip toward the rider's COM side so both endpoints land on one side
+          var sideRefX = (rider.com.x - straddleSolid.x);
+          if (Math.abs(sideRefX) < 3) {
+            sideRefX = ((stA.x + stB.x) * 0.5) - straddleSolid.x;
+          }
+          var sideSign = sideRefX >= 0 ? 1 : -1;
+          var slideX = sideSign * 0.85;
+          var slideY = -0.52;
+          var slideStep = 3.2;
+          stA.x += slideX * slideStep;
+          stA.y += slideY * slideStep;
+          stA.oldX += slideX * slideStep;
+          stA.oldY += slideY * slideStep;
+          stB.x += slideX * slideStep;
+          stB.y += slideY * slideStep;
+          stB.oldX += slideX * slideStep;
+          stB.oldY += slideY * slideStep;
+
+          // Strongly damp high-frequency constraint oscillation on straddling endpoints
+          var stAVx = ((stA.x - stA.oldX) / subDt) * 0.25;
+          var stAVy = ((stA.y - stA.oldY) / subDt) * 0.25;
+          var stBVx = ((stB.x - stB.oldX) / subDt) * 0.25;
+          var stBVy = ((stB.y - stB.oldY) / subDt) * 0.25;
+          setNodeVerletVelocity(stA, stAVx, stAVy, subDt);
+          setNodeVerletVelocity(stB, stBVx, stBVy, subDt);
+        }
+      }
+
+      // 4.5. Limb anti-snag: if a foot/limb node stays wedged against solids >= limbStuckSec (0.35s)
+      // while the rider is still moving or suspended by the limb, soften connected bones and nudge free
       var stuckThresh = ragCfg.limbStuckSec;
       for (var sk = 0; sk < list.length; sk++) {
         var snd = list[sk];
@@ -2938,11 +3564,14 @@
             }
           }
 
-          var isSnagged = snd._solidContactCount >= 2 ||
+          var bodyStillMoving = rider.com.speed > ragCfg.settleSpeed;
+          var limbHangingBody = snd.y < rider.com.y - 6 && boneStretched;
+          var isSnagged = (bodyStillMoving || limbHangingBody) && (
+            snd._solidContactCount >= 2 ||
             snd._solidPen > 0.5 ||
             sny > -0.82 ||
-            boneStretched ||
-            rider.com.speed > ragCfg.settleSpeed;
+            boneStretched
+          );
 
           if (sSpd < 65 && isSnagged) {
             snd.stuckTimer += subDt;
@@ -2954,10 +3583,23 @@
                   softBone.stiffness = Math.min(softBone.baseStiffness, CONSTANTS.LIMB_STUCK_SOFT_STIFFNESS);
                 }
               }
-              snd.x += snx * 2.0;
-              snd.y += sny * 2.0;
+              var pushNx = snx;
+              var pushNy = sny;
               var pushSpd = CONSTANTS.LIMB_STUCK_UNSTUCK_IMPULSE;
-              setNodeVerletVelocity(snd, sVx + snx * pushSpd, sVy + sny * pushSpd, subDt);
+              if (snd._sharpContact) {
+                // On sharp spikes: lift upward with speed strictly below the 95 px/s sharp-hit threshold
+                pushNx = snx * 0.35;
+                pushNy = Math.min(sny, -0.9);
+                var pLen = hypot(pushNx, pushNy);
+                if (pLen > 1e-4) {
+                  pushNx /= pLen;
+                  pushNy /= pLen;
+                }
+                pushSpd = Math.min(pushSpd, 72);
+              }
+              snd.x += pushNx * 2.0;
+              snd.y += pushNy * 2.0;
+              setNodeVerletVelocity(snd, sVx + pushNx * pushSpd, sVy + pushNy * pushSpd, subDt);
               snd.stuckTimer = 0;
               snd.unstuckCd = 0.25;
             }
@@ -2995,6 +3637,73 @@
       }
 
       updateRiderCOM();
+
+      // 6. Highlight state tracking: rider._airTime, multi_spin_slam, rider._stillTimer
+      var anyNodeSolidContact = false;
+      for (var ac = 0; ac < list.length; ac++) {
+        if (list[ac]._solidContactCount > 0) {
+          anyNodeSolidContact = true;
+          break;
+        }
+      }
+
+      var curTorsoAngle = Math.atan2(nodes.neck.y - nodes.hip.y, nodes.neck.x - nodes.hip.x);
+      if (anyNodeSolidContact) {
+        if (rider._airSpinSigned !== 0) {
+          var spinTurns = Math.abs(rider._airSpinSigned) / TWO_PI;
+          if (
+            rider._twitchLockTimer <= 0 &&
+            spinTurns >= hlCfg.spinMinTurns &&
+            substepBestSolidImpact &&
+            substepBestSolidImpact.speed >= hlCfg.spinSlamMinSpeed
+          ) {
+            pushEvent({
+              type: 'highlight',
+              id: 'multi_spin_slam',
+              tier: resolveHighlightTier(hlCfg, 'multi_spin_slam'),
+              x: substepBestSolidImpact.x,
+              y: substepBestSolidImpact.y,
+              speed: substepBestSolidImpact.speed,
+              impactSpd: substepBestSolidImpact.speed,
+              turns: spinTurns,
+              part: substepBestSolidImpact.part,
+              bodyPart: substepBestSolidImpact.part
+            });
+          }
+        }
+        rider._airTime = 0;
+        rider._airSpinSigned = 0;
+        rider._prevTorsoAngle = curTorsoAngle;
+      } else {
+        rider._airTime = (rider._airTime || 0) + subDt;
+        if (rider._twitchLockTimer <= 0) {
+          if (typeof rider._prevTorsoAngle === 'number' && isFinite(rider._prevTorsoAngle)) {
+            var dTorsoAng = normalizeAngle(curTorsoAngle - rider._prevTorsoAngle);
+            rider._airSpinSigned = (rider._airSpinSigned || 0) + dTorsoAng;
+          }
+        } else {
+          rider._airSpinSigned = 0;
+        }
+        rider._prevTorsoAngle = curTorsoAngle;
+      }
+
+      if (rider._twitchLockTimer > 0) {
+        rider._stillTimer = 0;
+      } else {
+        var core7MaxSpd = 0;
+        for (var c7 = 0; c7 < CORE7_NODE_NAMES.length; c7++) {
+          var cnd = nodes[CORE7_NODE_NAMES[c7]];
+          if (!cnd) continue;
+          var cSpd = hypot(cnd.vx || 0, cnd.vy || 0);
+          if (cSpd > core7MaxSpd) core7MaxSpd = cSpd;
+        }
+        if (core7MaxSpd < hlCfg.reviveStillSpeed && rider._airTime < 0.08) {
+          rider._stillTimer = (rider._stillTimer || 0) + subDt;
+        } else {
+          rider._stillTimer = 0;
+        }
+      }
+
       rider.outOfBounds = rider.com.y > world.bounds.height + 160 ||
                           rider.com.x < -120 ||
                           rider.com.x > world.bounds.width + 200;
@@ -3010,6 +3719,12 @@
       }
       if (world._terrainBounceCd > 0) {
         world._terrainBounceCd = Math.max(0, world._terrainBounceCd - subDt);
+      }
+      if (world._doubleCrushCd > 0) {
+        world._doubleCrushCd = Math.max(0, world._doubleCrushCd - subDt);
+      }
+      if (world._pinballCd > 0) {
+        world._pinballCd = Math.max(0, world._pinballCd - subDt);
       }
       var hk = Object.keys(world._hitCooldowns);
       for (var i = 0; i < hk.length; i++) {
@@ -3028,6 +3743,12 @@
         var kkey = kk[k];
         world._knockbackCd[kkey] -= subDt;
         if (world._knockbackCd[kkey] <= 0) delete world._knockbackCd[kkey];
+      }
+      var mac = Object.keys(world._midairCooldowns);
+      for (var ma = 0; ma < mac.length; ma++) {
+        var makey = mac[ma];
+        world._midairCooldowns[makey] -= subDt;
+        if (world._midairCooldowns[makey] <= 0) delete world._midairCooldowns[makey];
       }
     }
 

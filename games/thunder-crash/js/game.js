@@ -230,6 +230,11 @@
       combo: -1,
       comboClass: '',
       comboBarPct: -1,
+      highlightMultText: '',
+      highlightMultVisible: false,
+      highlightMultClass: '',
+      encoreVisible: false,
+      encoreText: '',
       touchPhase: '',
       leftLabel: '',
       endRoundLocked: false,
@@ -295,10 +300,70 @@
       };
     }
 
+    function getHighlightConfig() {
+      var cfg = getConfig();
+      var hl = cfg && cfg.HIGHLIGHTS ? cfg.HIGHLIGHTS : {};
+      var p = hl.PARAMS || {};
+      var defaultMultTable = {
+        aerial_fireworks: [0.45, 0.18, 0.08],
+        double_crush: [0.35, 0.14, 0.06],
+        midair_reunion: [0.30, 0.12, 0.05],
+        revive_ambush: [0.22, 0.10, 0.04],
+        multi_spin_slam: [0.08],
+        pinball_bounce: [0.08],
+        glass_chain: [0.08]
+      };
+      var defaultMeta = {
+        aerial_fireworks: { tier: 'T0', name: '空中放烟花' },
+        double_crush: { tier: 'T0', name: '双层夹击' },
+        midair_reunion: { tier: 'T1', name: '天命重逢' },
+        revive_ambush: { tier: 'T1', name: '诈尸补刀' },
+        multi_spin_slam: { tier: 'T2', name: '人形电风扇' },
+        pinball_bounce: { tier: 'T2', name: '滚筒洗衣机' },
+        glass_chain: { tier: 'T2', name: '破窗速通' }
+      };
+      var pinBonuses = (Array.isArray(p.PINBALL_BONUSES) && p.PINBALL_BONUSES.length >= 2)
+        ? p.PINBALL_BONUSES
+        : [600, 200];
+      var pinSteps = (Array.isArray(p.PINBALL_COMBO_STEPS) && p.PINBALL_COMBO_STEPS.length >= 2)
+        ? p.PINBALL_COMBO_STEPS
+        : [2, 1];
+      return {
+        maxGlobalMult: typeof hl.MAX_GLOBAL_MULT === 'number' ? hl.MAX_GLOBAL_MULT : 2.60,
+        multTable: hl.MULT_TABLE || defaultMultTable,
+        meta: hl.META || defaultMeta,
+        defaultMeta: defaultMeta,
+        midairCritMatMult: typeof p.MIDAIR_CRIT_MAT_MULT === 'number' ? p.MIDAIR_CRIT_MAT_MULT : 1.85,
+        fireworksCritMatMult: typeof p.FIREWORKS_CRIT_MAT_MULT === 'number' ? p.FIREWORKS_CRIT_MAT_MULT : 2.20,
+        doubleCrushMaxMergedSpeed: typeof p.DOUBLE_CRUSH_MAX_MERGED_SPEED === 'number' ? p.DOUBLE_CRUSH_MAX_MERGED_SPEED : 1800,
+        encoreDuration: typeof p.ENCORE_DURATION === 'number' ? p.ENCORE_DURATION : 3.5,
+        encoreComboRatio: typeof p.ENCORE_COMBO_RATIO === 'number' ? p.ENCORE_COMBO_RATIO : 0.65,
+        encoreLocalMult: typeof p.ENCORE_LOCAL_MULT === 'number' ? p.ENCORE_LOCAL_MULT : 1.25,
+        spinMultMax: typeof p.SPIN_MULT_MAX === 'number' ? p.SPIN_MULT_MAX : 2.60,
+        pinballBonuses: pinBonuses,
+        pinballComboSteps: pinSteps,
+        shatterMomentumSec: typeof p.SHATTER_MOMENTUM_SEC === 'number' ? p.SHATTER_MOMENTUM_SEC : 1.6,
+        shatterMomentumBase: typeof p.SHATTER_MOMENTUM_BASE === 'number' ? p.SHATTER_MOMENTUM_BASE : 1.15,
+        shatterMomentumStep: typeof p.SHATTER_MOMENTUM_STEP === 'number' ? p.SHATTER_MOMENTUM_STEP : 0.10,
+        shatterMomentumMax: typeof p.SHATTER_MOMENTUM_MAX === 'number' ? p.SHATTER_MOMENTUM_MAX : 1.45,
+        shatterHardHitSpeed: typeof p.SHATTER_HARD_HIT_SPEED === 'number' ? p.SHATTER_HARD_HIT_SPEED : 180
+      };
+    }
+
     function createFreshRunStats() {
       return {
         scoringActive: false,
+        rawScore: 0,
         score: 0,
+        highlightMult: 1.0,
+        highlightCounts: {},
+        highlightOrder: [],
+        highlightHighestTier: '',
+        encoreTimer: 0,
+        shatterMomentumTimer: 0,
+        shatterMomentumMult: 1.0,
+        breakableChainCount: 0,
+        breakableChainTimer: 0,
         combo: 1,
         maxCombo: 1,
         comboTimer: 0,
@@ -640,22 +705,37 @@
       }
     }
 
+    function emitHighlightFxToRenderer(ev) {
+      if (!renderer || !ev) return;
+      try {
+        if (typeof renderer.emitEventFX === 'function') {
+          renderer.emitEventFX(ev, world, null);
+        } else {
+          forwardEventToRenderer(ev);
+        }
+      } catch (_err) {
+        // noop
+      }
+    }
+
     function triggerSlowMo(reason, withHitStop) {
       var isExplosion = reason === 'mutual_explosion' ||
         reason === 'explosion' ||
         reason === 'explosion_hit' ||
         reason === 'blast_chain' ||
         reason === 'chain_explosion';
+      var isHighlightPriority = reason === 'highlight_t0' || reason === 'highlight_t1';
       var wantHitStop = Boolean(withHitStop) ||
         isExplosion ||
+        reason === 'highlight_t0' ||
         reason === 'bike_followup' ||
         reason === 'chain_heavy';
 
-      if (slowMoCooldown > 0 && !isExplosion) {
+      if (slowMoCooldown > 0 && !isExplosion && !isHighlightPriority) {
         return false;
       }
 
-      if (wantHitStop && (isExplosion || hitStopCooldown <= 0)) {
+      if (wantHitStop && (isExplosion || isHighlightPriority || hitStopCooldown <= 0)) {
         hitStopTimer = Math.max(hitStopTimer, HITSTOP_DURATION);
         hitStopCooldown = HITSTOP_COOLDOWN;
         pendingSlowMoDuration = Math.max(pendingSlowMoDuration, SLOWMO_DURATION);
@@ -803,11 +883,23 @@
       return run.combo;
     }
 
+    function recomputeFinalScore() {
+      if (!run) return 0;
+      run.score = Math.round(run.rawScore * run.highlightMult);
+      return run.score;
+    }
+
     function addScorePoints(points, category) {
       if (!run || !run.scoringActive) return 0;
-      var add = Math.max(0, Math.round(points));
+      var hlCfg = getHighlightConfig();
+      var scaled = Number(points) || 0;
+      if (run.encoreTimer > 0) {
+        scaled *= hlCfg.encoreLocalMult;
+      }
+      var add = Math.max(0, Math.round(scaled));
       if (add <= 0) return 0;
-      run.score += add;
+      run.rawScore += add;
+      recomputeFinalScore();
       if (category === 'chain') {
         run.chainBonus += add;
       } else if (category === 'bike') {
@@ -816,6 +908,84 @@
         run.specialBonus += add;
       }
       return add;
+    }
+
+    function getHighlightMeta(id) {
+      var hlCfg = getHighlightConfig();
+      var key = String(id || '');
+      var m = (hlCfg.meta && hlCfg.meta[key]) || (hlCfg.defaultMeta && hlCfg.defaultMeta[key]);
+      if (m) {
+        return { tier: String(m.tier || 'T2').toUpperCase(), name: String(m.name || key) };
+      }
+      return { tier: 'T2', name: key || '名场面' };
+    }
+
+    function getTierPriority(tier) {
+      var t = String(tier || '').toUpperCase();
+      if (t === 'T0') return 3;
+      if (t === 'T1') return 2;
+      if (t === 'T2') return 1;
+      return 0;
+    }
+
+    function applyHighlightMult(id) {
+      var hlCfg = getHighlightConfig();
+      var key = String(id || '');
+      var meta = getHighlightMeta(key);
+      if (!run || !key) {
+        return {
+          id: key,
+          tier: meta.tier,
+          name: meta.name,
+          count: 0,
+          isFirst: false,
+          delta: 0,
+          mult: run ? run.highlightMult : 1.0,
+          capped: false
+        };
+      }
+      var prevCount = run.highlightCounts[key] || 0;
+      run.highlightCounts[key] = prevCount + 1;
+      if (prevCount === 0) {
+        run.highlightOrder.push(key);
+      }
+
+      var table = hlCfg.multTable && hlCfg.multTable[key];
+      var rawDelta = 0;
+      if (Array.isArray(table) && prevCount < table.length) {
+        rawDelta = Math.max(0, Number(table[prevCount]) || 0);
+      }
+
+      var beforeMult = run.highlightMult;
+      var nextMult = Math.min(hlCfg.maxGlobalMult, Math.round((beforeMult + rawDelta) * 10000) / 10000);
+      var appliedDelta = Math.max(0, Math.round((nextMult - beforeMult) * 10000) / 10000);
+      run.highlightMult = nextMult;
+
+      if (getTierPriority(meta.tier) > getTierPriority(run.highlightHighestTier)) {
+        run.highlightHighestTier = meta.tier;
+      }
+
+      recomputeFinalScore();
+      return {
+        id: key,
+        tier: meta.tier,
+        name: meta.name,
+        count: prevCount + 1,
+        isFirst: prevCount === 0,
+        delta: appliedDelta,
+        mult: run.highlightMult,
+        capped: run.highlightMult >= hlCfg.maxGlobalMult - 1e-6
+      };
+    }
+
+    function getTotalHighlightTriggers() {
+      if (!run || !run.highlightCounts) return 0;
+      var keys = Object.keys(run.highlightCounts);
+      var total = 0;
+      for (var i = 0; i < keys.length; i++) {
+        total += Number(run.highlightCounts[keys[i]]) || 0;
+      }
+      return total;
     }
 
     function resolveMovableMass(ev) {
@@ -841,8 +1011,11 @@
     function handlePhysicsEvents(events) {
       if (!events || !events.length || !run) return;
       var scCfg = getScoringConfig();
+      var hlCfg = getHighlightConfig();
       var cfg = getConfig();
       var audio = getAudio();
+      var stepHitBaseByPart = {};
+      var lastStepHitBase = 0;
 
       for (var i = 0; i < events.length; i++) {
         var ev = events[i];
@@ -1024,6 +1197,238 @@
               pushPopup('木板撞断 +' + wPts, ev.x, ev.y, { color: '#f5c518', kind: 'chain' });
               pushHitFeedEntry('木板撞断 +' + wPts, 'chain');
             }
+
+            // 破窗速通 & 破势余威（对玻璃/木板统一计数，只增不削）
+            if (run.breakableChainTimer > 0) {
+              run.breakableChainCount += 1;
+            } else {
+              run.breakableChainCount = 1;
+            }
+            run.breakableChainTimer = scCfg.bonus.glassStreakWindow;
+
+            if (run.breakableChainCount >= 2) {
+              run.comboTimer = scCfg.comboWindow;
+              run.shatterMomentumTimer = hlCfg.shatterMomentumSec;
+              var momentumStep = Math.max(0, run.breakableChainCount - 2);
+              run.shatterMomentumMult = Math.min(
+                hlCfg.shatterMomentumMax,
+                Math.round((hlCfg.shatterMomentumBase + momentumStep * hlCfg.shatterMomentumStep) * 100) / 100
+              );
+              if ((run.highlightCounts.glass_chain || 0) === 0) {
+                var gcRes = applyHighlightMult('glass_chain');
+                emitHighlightFxToRenderer({
+                  type: 'highlight',
+                  id: 'glass_chain',
+                  tier: 'T2',
+                  x: ev.x,
+                  y: ev.y,
+                  count: run.breakableChainCount
+                });
+                pushPopup('【' + gcRes.name + '】 ×' + gcRes.mult.toFixed(2), ev.x, ev.y - 24, {
+                  color: '#7ae9ff',
+                  big: true,
+                  kind: 't2'
+                });
+                pushHitFeedEntry(
+                  gcRes.name + ' ×' + gcRes.mult.toFixed(2) + ' · 破势×' + run.shatterMomentumMult.toFixed(2),
+                  't2'
+                );
+              }
+            }
+          }
+          continue;
+        }
+
+        if (ev.type === 'highlight') {
+          if (!run.scoringActive) continue;
+          var hlId = String(ev.id || ev.kind || '').toLowerCase();
+
+          if (hlId === 'aerial_fireworks' || hlId === 'midair_reunion') {
+            var isFireworks = hlId === 'aerial_fireworks';
+            var relSpd = Math.max(Number(ev.relSpeed) || Number(ev.speed) || 0, scCfg.minImpactSpeed);
+            var hlPart = String(ev.part || ev.bodyPart || 'torso');
+            var hlNormPart = normalizePartName(hlPart);
+            var hlBodyMult = cfg && typeof cfg.getBodyMultiplier === 'function'
+              ? cfg.getBodyMultiplier(hlNormPart)
+              : 1.0;
+            var hlMatMult = isFireworks ? hlCfg.fireworksCritMatMult : hlCfg.midairCritMatMult;
+            var hlCombo = bumpCombo(scCfg);
+            var hlBase = Math.round(relSpd * scCfg.baseSpeedFactor * hlBodyMult * hlMatMult * hlCombo);
+            if (run.shatterMomentumTimer > 0 && run.shatterMomentumMult > 1.0 && relSpd >= hlCfg.shatterHardHitSpeed) {
+              hlBase = Math.round(hlBase * run.shatterMomentumMult);
+              run.shatterMomentumTimer = 0;
+              run.shatterMomentumMult = 1.0;
+            }
+            var hlPts = addScorePoints(hlBase, 'special');
+            run.hitCount += 1;
+            var hlRes = applyHighlightMult(hlId);
+            var hlTone = isFireworks ? 't0' : 't1';
+            var hlMultStr = '×' + hlRes.mult.toFixed(2);
+            if (audio) {
+              if (typeof audio.playSharpCrit === 'function') audio.playSharpCrit(1.05);
+              if (typeof audio.playBoneCrack === 'function') audio.playBoneCrack(1.0);
+            }
+            addShake(isFireworks ? 20 : 15);
+            if (isFireworks) {
+              blastCameraTimer = Math.max(blastCameraTimer, 2.6);
+            }
+            triggerSlowMo(isFireworks ? 'highlight_t0' : 'highlight_t1', true);
+            pushPopup('【' + hlRes.name + '】 ' + hlMultStr + ' +' + hlPts, ev.x, ev.y - 26, {
+              color: isFireworks ? '#ff2a2a' : '#ff7a18',
+              big: true,
+              kind: hlTone,
+              duration: 1.55
+            });
+            pushHitFeedEntry(hlRes.name + ' ' + hlMultStr + ' +' + hlPts, hlTone);
+            schedulePeakPolaroid(
+              hlPts + (isFireworks ? 4000 : 3200),
+              ev.x,
+              ev.y,
+              hlRes.name + ' · ' + hlMultStr,
+              true
+            );
+            continue;
+          }
+
+          if (hlId === 'double_crush') {
+            var crushSpd = clamp(
+              Number(ev.mergedSpeed) || Number(ev.speed) || 0,
+              scCfg.minImpactSpeed,
+              hlCfg.doubleCrushMaxMergedSpeed
+            );
+            var dcPart = String(ev.part || ev.bodyPart || 'torso');
+            var dcNormPart = normalizePartName(dcPart);
+            var dcBodyMult = cfg && typeof cfg.getBodyMultiplier === 'function'
+              ? cfg.getBodyMultiplier(dcNormPart)
+              : 1.0;
+            var dcCombo = bumpCombo(scCfg);
+            var dcBase = Math.round(crushSpd * scCfg.baseSpeedFactor * dcBodyMult * 1.5 * dcCombo);
+            if (run.shatterMomentumTimer > 0 && run.shatterMomentumMult > 1.0 && crushSpd >= hlCfg.shatterHardHitSpeed) {
+              dcBase = Math.round(dcBase * run.shatterMomentumMult);
+              run.shatterMomentumTimer = 0;
+              run.shatterMomentumMult = 1.0;
+            }
+            var dcPts = addScorePoints(dcBase, 'special');
+            run.hitCount += 1;
+            var dcRes = applyHighlightMult('double_crush');
+            var dcMultStr = '×' + dcRes.mult.toFixed(2);
+            if (audio) {
+              if (typeof audio.playBoneCrack === 'function') audio.playBoneCrack(1.1);
+              if (typeof audio.playMetalClang === 'function') audio.playMetalClang(1.0);
+            }
+            addShake(18);
+            triggerSlowMo('highlight_t0', true);
+            pushPopup('【' + dcRes.name + '】 ' + dcMultStr + ' +' + dcPts, ev.x, ev.y - 26, {
+              color: '#ff2a2a',
+              big: true,
+              kind: 't0',
+              duration: 1.55
+            });
+            pushHitFeedEntry(dcRes.name + ' ' + dcMultStr + ' +' + dcPts, 't0');
+            schedulePeakPolaroid(dcPts + 3800, ev.x, ev.y, dcRes.name + ' · ' + dcMultStr, true);
+            continue;
+          }
+
+          if (hlId === 'revive_ambush') {
+            var revivedCombo = clamp(
+              Math.round(run.maxCombo * hlCfg.encoreComboRatio),
+              2,
+              scCfg.comboMax
+            );
+            run.combo = Math.max(run.combo, revivedCombo);
+            run.comboTimer = scCfg.comboWindow;
+            if (run.combo > run.maxCombo) {
+              run.maxCombo = run.combo;
+            }
+            run.encoreTimer = Math.max(run.encoreTimer, hlCfg.encoreDuration);
+            var rvRes = applyHighlightMult('revive_ambush');
+            var rvMultStr = '×' + rvRes.mult.toFixed(2);
+            if (audio) {
+              if (typeof audio.playComboTick === 'function') audio.playComboTick(run.combo);
+              if (typeof audio.playSharpCrit === 'function') audio.playSharpCrit(0.85);
+            }
+            addShake(12);
+            triggerSlowMo('highlight_t1', false);
+            pushPopup('【' + rvRes.name + '】 ENCORE ' + rvMultStr, ev.x, ev.y - 24, {
+              color: '#ff7a18',
+              big: true,
+              kind: 't1',
+              duration: 1.5
+            });
+            pushHitFeedEntry(rvRes.name + ' · Combo x' + run.combo + ' ' + rvMultStr, 't1');
+            schedulePeakPolaroid(
+              Math.max(2200, Math.round(run.rawScore * 0.15)),
+              ev.x,
+              ev.y,
+              rvRes.name + ' · ' + rvMultStr,
+              true
+            );
+            continue;
+          }
+
+          if (hlId === 'multi_spin_slam') {
+            var spinTurns = Math.max(2, Number(ev.turns) || 2);
+            var spinMult = Math.min(
+              hlCfg.spinMultMax,
+              1.0 + 0.60 * Math.pow(Math.max(0, spinTurns - 1), 0.72)
+            );
+            var spPart = String(ev.part || ev.bodyPart || 'torso');
+            var spNormPart = normalizePartName(spPart);
+            var spBodyMult = cfg && typeof cfg.getBodyMultiplier === 'function'
+              ? cfg.getBodyMultiplier(spNormPart)
+              : 1.0;
+            var slamSpd = Math.max(Number(ev.impactSpd) || Number(ev.speed) || 0, scCfg.minImpactSpeed);
+            var matchedBase = stepHitBaseByPart[spPart] || lastStepHitBase || 0;
+            var spinRefBase = matchedBase > 0
+              ? matchedBase
+              : Math.round(slamSpd * scCfg.baseSpeedFactor * spBodyMult * scCfg.materials.concrete * Math.max(1, run.combo));
+            var spinExtraRaw = Math.max(0, Math.round(spinRefBase * (spinMult - 1)));
+            var spinExtra = addScorePoints(spinExtraRaw, 'special');
+            var spRes = applyHighlightMult('multi_spin_slam');
+            if (audio && typeof audio.playBoneCrack === 'function') {
+              audio.playBoneCrack(0.95);
+            }
+            addShake(10);
+            pushPopup(
+              '【' + spRes.name + ' ' + spinTurns.toFixed(1) + '圈】 ×' + spinMult.toFixed(2) + (spinExtra > 0 ? (' +' + spinExtra) : ''),
+              ev.x,
+              ev.y - 22,
+              { color: '#ffd426', big: true, kind: 't2' }
+            );
+            pushHitFeedEntry(
+              spRes.name + ' ' + spinTurns.toFixed(1) + '圈 ×' + spinMult.toFixed(2) + (spinExtra > 0 ? (' +' + spinExtra) : ''),
+              't2'
+            );
+            continue;
+          }
+
+          if (hlId === 'pinball_bounce') {
+            var zc = Math.max(1, Number(ev.zoneCount) || 1);
+            var pbComboStep = zc === 1
+              ? (Number(hlCfg.pinballComboSteps[0]) || 2)
+              : (Number(hlCfg.pinballComboSteps[1]) || 1);
+            var pbBonusRaw = zc === 1
+              ? (Number(hlCfg.pinballBonuses[0]) || 600)
+              : (Number(hlCfg.pinballBonuses[1]) || 200);
+            var prevCombo = run.comboTimer > 0 ? run.combo : 1;
+            run.combo = Math.min(scCfg.comboMax, prevCombo + pbComboStep);
+            run.comboTimer = scCfg.comboWindow;
+            if (run.combo > run.maxCombo) {
+              run.maxCombo = run.combo;
+            }
+            var pbPts = addScorePoints(pbBonusRaw, 'chain');
+            var pbRes = applyHighlightMult('pinball_bounce');
+            if (audio && typeof audio.playComboTick === 'function') {
+              audio.playComboTick(run.combo);
+            }
+            addShake(8);
+            pushPopup('【' + pbRes.name + '】 Combo+' + pbComboStep + ' +' + pbPts, ev.x, ev.y - 20, {
+              color: '#ffd426',
+              big: true,
+              kind: 't2'
+            });
+            pushHitFeedEntry(pbRes.name + ' Combo+' + pbComboStep + ' +' + pbPts, 't2');
+            continue;
           }
           continue;
         }
@@ -1215,6 +1620,13 @@
 
           var comboMult = bumpCombo(scCfg);
           var basePts = Math.round(speed * scCfg.baseSpeedFactor * bodyMult * matMult * comboMult);
+          if (run.shatterMomentumTimer > 0 && run.shatterMomentumMult > 1.0 && speed >= hlCfg.shatterHardHitSpeed) {
+            basePts = Math.round(basePts * run.shatterMomentumMult);
+            run.shatterMomentumTimer = 0;
+            run.shatterMomentumMult = 1.0;
+          }
+          stepHitBaseByPart[partKey] = basePts;
+          lastStepHitBase = basePts;
           var gained = addScorePoints(basePts, 'base');
           run.hitCount += 1;
 
@@ -1234,7 +1646,7 @@
               big: true,
               kind: 'crit'
             });
-            pushHitFeedEntry('尖锐物重击 +' + (gained + critBonus), 'crit');
+            pushHitFeedEntry('尖锐暴击 +' + (gained + critBonus), 'crit');
             if (audio && typeof audio.playSharpCrit === 'function') {
               audio.playSharpCrit(clamp(speed / 360, 0.55, 1.1));
             }
@@ -1398,6 +1810,9 @@
       saveRecords(records);
 
       // 接入 PlayroomStore 云端排行榜（仅上传本局新成绩，绝不回传旧缓存）
+      var highlightTotalCount = getTotalHighlightTriggers();
+      var roundedRawScore = Math.max(0, Math.round(run.rawScore));
+      var finalHighlightMult = Number((run.highlightMult || 1.0).toFixed(2));
       if (totalScore > 0 && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
         try {
           var res = global.PlayroomStore.submitScore(GAME_ID, totalScore, {
@@ -1409,6 +1824,9 @@
             chainBonus: run.chainBonus,
             bikeBonus: run.bikeBonus,
             specialBonus: run.specialBonus,
+            rawScore: roundedRawScore,
+            highlightMult: finalHighlightMult,
+            highlightCount: highlightTotalCount,
             badge: mapName + ' · ' + title
           });
           if (res && res.isPersonalBest) {
@@ -1438,6 +1856,32 @@
       if (dom.resultChainBonus) dom.resultChainBonus.textContent = '+' + formatInt(run.chainBonus);
       if (dom.resultBikeBonus) dom.resultBikeBonus.textContent = '+' + formatInt(run.bikeBonus);
       if (dom.resultSpecialBonus) dom.resultSpecialBonus.textContent = '+' + formatInt(run.specialBonus);
+      if (dom.resultMultSummary) {
+        dom.resultMultSummary.textContent = formatInt(roundedRawScore) + ' × ' + finalHighlightMult.toFixed(2);
+      }
+      if (dom.resultHighlightBadges && typeof document !== 'undefined') {
+        dom.resultHighlightBadges.innerHTML = '';
+        var hlOrder = Array.isArray(run.highlightOrder) ? run.highlightOrder : [];
+        if (hlOrder.length === 0) {
+          dom.resultHighlightBadges.classList.add('is-empty');
+          var emptyBadge = document.createElement('span');
+          emptyBadge.className = 'highlight-badge is-empty';
+          emptyBadge.textContent = '本局暂未触发名场面';
+          dom.resultHighlightBadges.appendChild(emptyBadge);
+        } else {
+          dom.resultHighlightBadges.classList.remove('is-empty');
+          for (var hi = 0; hi < hlOrder.length; hi++) {
+            var hId = hlOrder[hi];
+            var hMeta = getHighlightMeta(hId);
+            var hCnt = run.highlightCounts[hId] || 1;
+            var tierCls = hMeta.tier === 'T0' ? 'tier-t0' : (hMeta.tier === 'T1' ? 'tier-t1' : 'tier-t2');
+            var badgeEl = document.createElement('span');
+            badgeEl.className = 'highlight-badge ' + tierCls;
+            badgeEl.textContent = hMeta.name + (hCnt > 1 ? (' ×' + hCnt) : '');
+            dom.resultHighlightBadges.appendChild(badgeEl);
+          }
+        }
+      }
       if (dom.resultNewBest) {
         dom.resultNewBest.classList.toggle('hidden', !isNewBest);
       }
@@ -1698,6 +2142,11 @@
       hudCache.combo = -1;
       hudCache.comboClass = '';
       hudCache.comboBarPct = -1;
+      hudCache.highlightMultText = '';
+      hudCache.highlightMultVisible = false;
+      hudCache.highlightMultClass = '';
+      hudCache.encoreVisible = false;
+      hudCache.encoreText = '';
       hudCache.touchPhase = '';
       hudCache.leftLabel = '';
       hudCache.endRoundLocked = false;
@@ -1758,6 +2207,61 @@
       if (force || barPct !== hudCache.comboBarPct) {
         hudCache.comboBarPct = barPct;
         if (dom.hudComboBar) dom.hudComboBar.style.width = barPct + '%';
+      }
+
+      // 2b. 名场面全局倍率胶囊 #hudHighlightMult（脏检查，不空刷 DOM）
+      var hlCfg = getHighlightConfig();
+      var hlMultVal = run.scoringActive ? (run.highlightMult || 1.0) : 1.0;
+      var hlVisible = run.scoringActive && hlMultVal > 1.0001;
+      var hlText = '×' + hlMultVal.toFixed(2);
+      var hlCls = '';
+      if (hlVisible) {
+        if (hlMultVal >= hlCfg.maxGlobalMult - 1e-6) {
+          hlCls = 'is-max';
+        } else if (run.highlightHighestTier === 'T0' || hlMultVal >= 1.70) {
+          hlCls = 'is-t0';
+        } else if (run.highlightHighestTier === 'T1' || hlMultVal >= 1.25) {
+          hlCls = 'is-t1';
+        }
+      }
+      if (force || hlVisible !== hudCache.highlightMultVisible || hlText !== hudCache.highlightMultText || hlCls !== hudCache.highlightMultClass) {
+        var multChanged = hlText !== hudCache.highlightMultText;
+        hudCache.highlightMultVisible = hlVisible;
+        hudCache.highlightMultText = hlText;
+        hudCache.highlightMultClass = hlCls;
+        if (dom.hudHighlightMult) {
+          dom.hudHighlightMult.textContent = hlText;
+          dom.hudHighlightMult.classList.toggle('hidden', !hlVisible);
+          dom.hudHighlightMult.classList.toggle('is-t1', hlCls === 'is-t1');
+          dom.hudHighlightMult.classList.toggle('is-t0', hlCls === 'is-t0');
+          dom.hudHighlightMult.classList.toggle('is-max', hlCls === 'is-max');
+          if (hlVisible && multChanged && !force) {
+            dom.hudHighlightMult.classList.remove('is-pop');
+            if (typeof dom.hudHighlightMult.offsetWidth === 'number') {
+              void dom.hudHighlightMult.offsetWidth;
+            }
+            dom.hudHighlightMult.classList.add('is-pop');
+          } else if (!hlVisible) {
+            dom.hudHighlightMult.classList.remove('is-pop');
+          }
+        }
+      }
+
+      // 2c. 返场加演状态条 #hudEncoreBadge（脏检查，按 0.1s 精度刷新）
+      var encoreActive = run.scoringActive && run.encoreTimer > 0;
+      var encoreSecLabel = encoreActive ? (Math.ceil(run.encoreTimer * 10) / 10).toFixed(1) : '';
+      var encoreText = encoreActive
+        ? ('ENCORE · 返场加演 ×' + hlCfg.encoreLocalMult.toFixed(2) + ' (' + encoreSecLabel + 's)')
+        : '';
+      if (force || encoreActive !== hudCache.encoreVisible || encoreText !== hudCache.encoreText) {
+        hudCache.encoreVisible = encoreActive;
+        hudCache.encoreText = encoreText;
+        if (dom.hudEncoreBadge) {
+          dom.hudEncoreBadge.classList.toggle('hidden', !encoreActive);
+          if (encoreActive) {
+            dom.hudEncoreBadge.textContent = encoreText;
+          }
+        }
       }
 
       // 3. 底部双触屏钮骑车 / 跳车双态同步（跳车后左键为「结束本轮」，前 0.9s 半透明锁定；静止满 1.5s 动态显示清爽倒计时）
@@ -1863,6 +2367,21 @@
         run.glassChainTimer = Math.max(0, run.glassChainTimer - dt);
         if (run.glassChainTimer <= 0) {
           run.glassChainCount = 0;
+        }
+      }
+      if (run.encoreTimer > 0) {
+        run.encoreTimer = Math.max(0, run.encoreTimer - dt);
+      }
+      if (run.shatterMomentumTimer > 0) {
+        run.shatterMomentumTimer = Math.max(0, run.shatterMomentumTimer - dt);
+        if (run.shatterMomentumTimer <= 0) {
+          run.shatterMomentumMult = 1.0;
+        }
+      }
+      if (run.breakableChainTimer > 0) {
+        run.breakableChainTimer = Math.max(0, run.breakableChainTimer - dt);
+        if (run.breakableChainTimer <= 0) {
+          run.breakableChainCount = 0;
         }
       }
       if (run.bikeFollowupCd > 0) {
@@ -2183,6 +2702,9 @@
         map: currentMap,
         mapId: currentMapId,
         score: run && run.scoringActive ? run.score : 0,
+        rawScore: run && run.scoringActive ? run.rawScore : 0,
+        highlightMult: run && run.scoringActive ? run.highlightMult : 1.0,
+        encoreActive: Boolean(run && run.scoringActive && run.encoreTimer > 0),
         combo: run && run.scoringActive ? run.combo : 1,
         comboTimer: run ? run.comboTimer : 0,
         comboWindow: getScoringConfig().comboWindow,
@@ -3018,6 +3540,8 @@
       dom.hitFeed = document.getElementById('hitFeed');
       dom.hudMapBadge = document.getElementById('hudMapBadge');
       dom.hudScore = document.getElementById('hudScore');
+      dom.hudHighlightMult = document.getElementById('hudHighlightMult');
+      dom.hudEncoreBadge = document.getElementById('hudEncoreBadge');
       dom.hudComboWrap = document.getElementById('hudComboWrap');
       dom.hudCombo = document.getElementById('hudCombo');
       dom.hudComboBar = document.getElementById('hudComboBar');
@@ -3058,6 +3582,8 @@
       dom.resultChainBonus = document.getElementById('resultChainBonus');
       dom.resultBikeBonus = document.getElementById('resultBikeBonus');
       dom.resultSpecialBonus = document.getElementById('resultSpecialBonus');
+      dom.resultMultSummary = document.getElementById('resultMultSummary');
+      dom.resultHighlightBadges = document.getElementById('resultHighlightBadges');
       dom.btnResultRestart = document.getElementById('btnResultRestart');
       dom.btnResultMaps = document.getElementById('btnResultMaps');
       dom.btnResultLeaderboard = document.getElementById('btnResultLeaderboard');
@@ -3085,6 +3611,16 @@
         phase: phase,
         mapId: currentMapId,
         score: run && run.scoringActive ? run.score : 0,
+        rawScore: run && run.scoringActive ? run.rawScore : 0,
+        highlightMult: run ? run.highlightMult : 1.0,
+        highlightCounts: run ? Object.assign({}, run.highlightCounts) : {},
+        highlightOrder: run ? run.highlightOrder.slice() : [],
+        highlightCount: getTotalHighlightTriggers(),
+        encoreTimer: run ? run.encoreTimer : 0,
+        shatterMomentumTimer: run ? run.shatterMomentumTimer : 0,
+        shatterMomentumMult: run ? run.shatterMomentumMult : 1.0,
+        breakableChainCount: run ? run.breakableChainCount : 0,
+        breakableChainTimer: run ? run.breakableChainTimer : 0,
         combo: run && run.scoringActive ? run.combo : 1,
         maxCombo: run ? run.maxCombo : 1,
         hitCount: run ? run.hitCount : 0,

@@ -183,6 +183,7 @@
     };
     if (extra) {
       if (extra.explosive) m.explosive = true;
+      if (typeof extra.angle === 'number') m.angle = round(extra.angle, 4);
       if (typeof extra.anchorX === 'number') m.anchorX = round(extra.anchorX, 2);
       if (typeof extra.anchorY === 'number') m.anchorY = round(extra.anchorY, 2);
     }
@@ -241,34 +242,28 @@
       hp: 22
     }));
 
-    // Entry staging slope to Staircase #1 (holds 3 oil barrels + breakable kickboard)
-    var bSlopeX1 = 940;
-    var bSlopeY1 = 446;
-    var bSlopeX2 = 1110;
-    var bSlopeY2 = 480;
-    solids.push(solidSlopeTop(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 36, { material: 'concrete', extend: 8 }));
+    // Entry staging deck to Staircase #1: flat barrel pad (x = 940..1080, top y = 446)
+    // followed by a short transition ramp into Staircase #1 ((1080,446) -> (1110,480))
+    var padX = 940;
+    var padTopY = 446;
+    var padW = 140;
+    solids.push(solidBox(padX, padTopY, padW, 36, { material: 'concrete' }));
+    solids.push(solidSlopeTop(padX + padW, padTopY, 1110, 480, 36, { material: 'concrete', extend: 0 }));
 
-    // Movable Group 1: 3 oil barrels stacked on top of stair-top slope (2 explosive for chain blast)
+    // Movable Group 1: 3 oil barrels stacked flat and centered on the horizontal pad (2 explosive for chain blast)
     var barrelR = 22;
-    var bPos1 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.25, barrelR + 1);
-    var bPos2 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.58, barrelR + 1);
-    var bPos3 = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.42, barrelR * 2.85 + 2);
-    movables.push(makeMovable('barrel', bPos1.x, bPos1.y, 44, 44, barrelR, 2.4, { explosive: true }));
-    movables.push(makeMovable('barrel', bPos2.x, bPos2.y, 44, 44, barrelR, 2.4));
-    movables.push(makeMovable('barrel', bPos3.x, bPos3.y, 44, 44, barrelR, 2.4, { explosive: true }));
+    var barrelBottomY = padTopY - barrelR;
+    var barrelTopY = barrelBottomY - barrelR * 2;
+    movables.push(makeMovable('barrel', 974, barrelBottomY, 44, 44, barrelR, 2.4, { explosive: true, angle: 0 }));
+    movables.push(makeMovable('barrel', 1020, barrelBottomY, 44, 44, barrelR, 2.4, { angle: 0 }));
+    movables.push(makeMovable('barrel', 997, barrelTopY, 44, 44, barrelR, 2.4, { explosive: true, angle: 0 }));
 
-    // Thin wooden safety kickboard holding the barrels until impacted
-    var kickPos = onSlopePos(bSlopeX1, bSlopeY1, bSlopeX2, bSlopeY2, 0.84, 19);
-    solids.push({
-      x: kickPos.x,
-      y: kickPos.y,
-      w: 14,
-      h: 36,
-      angle: kickPos.angle,
+    // Breakable wooden safety kickboard at right edge of pad (blocks idle slip, shatters on impact)
+    solids.push(solidBox(1054, padTopY - 56, 14, 56, {
       material: 'wood',
       breakable: true,
       hp: 18
-    });
+    }));
 
     // Lower Route: 3 Staggered Long Concrete Staircases
     // Staircase #1 (8 steps down-right: 1110,480 -> 1590,736)

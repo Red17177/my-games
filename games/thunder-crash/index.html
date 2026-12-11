@@ -30,6 +30,7 @@
           </div>
           <div class="hud-score-row">
             <span id="hudScore" class="hud-score-value">0</span>
+            <span id="hudHighlightMult" class="hud-highlight-mult hidden">×1.00</span>
             <div id="hudComboWrap" class="hud-combo-wrap" data-combo="1">
               <span id="hudCombo" class="hud-combo-badge">x1</span>
               <div class="hud-combo-track" aria-hidden="true">
@@ -37,6 +38,7 @@
               </div>
             </div>
           </div>
+          <div id="hudEncoreBadge" class="hud-encore-badge hidden">ENCORE · 返场加演 ×1.25</div>
         </div>
         <div id="hitFeed" class="hit-feed" aria-live="polite" aria-atomic="false"></div>
       </div>
@@ -310,7 +312,13 @@
                 <dt>暴击 / 爆炸加分</dt>
                 <dd id="resultSpecialBonus">+0</dd>
               </div>
+              <div class="stat-row">
+                <dt>底分 × 名场面倍率</dt>
+                <dd id="resultMultSummary" class="stat-accent-yellow">0 × 1.00</dd>
+              </div>
             </dl>
+
+            <div id="resultHighlightBadges" class="highlight-badge-strip"></div>
 
             <div class="result-actions">
               <button id="btnResultRestart" class="btn btn-primary" type="button">再来一摔</button>

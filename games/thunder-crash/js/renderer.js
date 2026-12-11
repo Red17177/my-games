@@ -1403,6 +1403,15 @@
 
     function resolveHitFeedTone(styleOrColor, text) {
       var s = typeof styleOrColor === 'string' ? styleOrColor.toLowerCase() : '';
+      if (s === 't0' || s === 'is-t0') {
+        return 't0';
+      }
+      if (s === 't1' || s === 'is-t1') {
+        return 't1';
+      }
+      if (s === 't2' || s === 'is-t2') {
+        return 't2';
+      }
       if (s === 'sharp' || s === 'crit' || s === 'overload' || s === 'explosion' ||
           s === 'bike' || s === 'bike_hit_rider' || s === '#ff2a2a' || s === '#e53935') {
         return 'crit';
@@ -1587,12 +1596,7 @@
       if (text === null || text === undefined || text === '') return;
       var rawStr = String(text);
 
-      // 1. 所有中文伤情/事件词条一律分流至左上角 #hitFeed，绝不绘制在火柴人或场景上
-      if (/[\u4e00-\u9fa5]/.test(rawStr)) {
-        pushHitFeed(rawStr, styleOrColor);
-      }
-
-      // 2. 场景飘字仅对高额重击显示小号纯数字（如 +2400）
+      // 1. 场景飘字仅对高额重击显示小号纯数字（如 +2400）；左上角 #hitFeed 由 game.js 单一入口写入，避免重复播报
       var points = extractNumericPoints(rawStr);
       if (!points || points < FLOATING_HEAVY_THRESHOLD) {
         return;
@@ -1608,7 +1612,17 @@
       var stroke = INK.black;
       var scale = 0.96;
 
-      if (styleOrColor === 'sharp' || styleOrColor === 'crit') {
+      var lowStyle = typeof styleOrColor === 'string' ? styleOrColor.toLowerCase() : '';
+      if (lowStyle === 't0' || lowStyle === 'is-t0') {
+        color = INK.redBright;
+        scale = 1.12;
+      } else if (lowStyle === 't1' || lowStyle === 'is-t1') {
+        color = INK.orange;
+        scale = 1.06;
+      } else if (lowStyle === 't2' || lowStyle === 'is-t2') {
+        color = INK.yellowBright;
+        scale = 1.02;
+      } else if (styleOrColor === 'sharp' || styleOrColor === 'crit') {
         color = INK.redBright;
         scale = 1.04;
       } else if (styleOrColor === 'bike' || styleOrColor === 'bike_hit_rider' || styleOrColor === 'perfect') {
@@ -2125,7 +2139,6 @@
           state.faceTimer = 0.8;
           triggerShake(13, 0.28);
           triggerImpactLines(0.75, 0.24, x, y);
-          pushHitFeed(scoreHint || '爱车补刀!', 'bike');
           if (scoreHint) {
             addFloatingText(x, y - 28, scoreHint, 'bike');
           }
@@ -2148,7 +2161,6 @@
           state.faceMode = 'pain';
           state.faceTimer = 0.65;
           triggerShake(9, 0.22);
-          pushHitFeed(scoreHint || '连锁撞击!', 'chain');
           if (scoreHint) {
             addFloatingText(x, y - 24, scoreHint, 'chain');
           }
@@ -2180,7 +2192,6 @@
           });
           triggerShake(10, 0.24);
           triggerImpactLines(0.65, 0.22, x, y);
-          pushHitFeed('过载弹飞!', 'overload');
           break;
         }
 
@@ -2197,7 +2208,6 @@
             life: 0.28
           });
           triggerShake(5, 0.14);
-          pushHitFeed(ev.resonant ? '共鸣最佳弹射!' : '最佳弹射!', 'perfect');
           break;
         }
 
@@ -2218,7 +2228,6 @@
         }
 
         case 'cylinder_hiss': {
-          pushHitFeed('高压泄漏!', 'chain');
           break;
         }
 
@@ -2239,6 +2248,134 @@
             age: 0,
             life: 0.18
           });
+          break;
+        }
+
+        case 'highlight': {
+          var hlKey = String(ev.kind || ev.id || ev.key || ev.highlight || '').toLowerCase();
+          var rawTier = ev.tier ? String(ev.tier).toUpperCase() : '';
+          if (rawTier !== 'T0' && rawTier !== 'T1' && rawTier !== 'T2') {
+            var hlMeta = global.TCConfig && global.TCConfig.HIGHLIGHTS && global.TCConfig.HIGHLIGHTS.META
+              ? global.TCConfig.HIGHLIGHTS.META[hlKey]
+              : null;
+            if (hlMeta && hlMeta.tier) {
+              rawTier = String(hlMeta.tier).toUpperCase();
+            } else if (hlKey === 'aerial_fireworks' || hlKey === 'double_crush' || hlKey === 'midair_reunion') {
+              rawTier = 'T0';
+            } else if (hlKey === 'revive_ambush') {
+              rawTier = 'T1';
+            } else {
+              rawTier = 'T2';
+            }
+          }
+
+          if (rawTier === 'T0') {
+            // T0（aerial_fireworks / double_crush / midair_reunion）：强漫画星芒 + 红金双层冲击波 + 强震屏 + 短时速度线 + xrayFlash 闪烁 + 高对比轻闪屏
+            spawnComicBurst(x, y, 88, INK.redBright, INK.yellowBright, 14);
+            spawnComicBurst(x, y, 56, INK.yellowBright, INK.white, 10);
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 12,
+              maxR: 168,
+              color: INK.redBright,
+              lineWidth: 6.0,
+              alphaScale: 0.95,
+              age: 0,
+              life: 0.36
+            });
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 8,
+              maxR: 118,
+              color: INK.yellowBright,
+              lineWidth: 4.2,
+              alphaScale: 0.95,
+              age: 0,
+              life: 0.26
+            });
+            spawnImpactSparks(x, y, 420, true, INK.yellowBright);
+            spawnImpactSparks(x, y, 260, true, INK.redBright);
+            triggerShake(16, 0.34);
+            triggerImpactLines(0.90, 0.28, x, y);
+            state.xrayFlash = Math.max(state.xrayFlash, 0.30);
+            screenFlash.alpha = Math.max(screenFlash.alpha, 0.24);
+            screenFlash.color = '#fff8dc';
+            if (state.faceMode !== 'charred') {
+              state.faceMode = 'pain';
+              state.faceTimer = Math.max(state.faceTimer, 0.75);
+            }
+            if (scoreHint) {
+              addFloatingText(x, y - 30, scoreHint, 't0');
+            }
+          } else if (rawTier === 'T1') {
+            // T1（revive_ambush 等）：橙金冲击波 + 漫画星芒 + 中等震屏 + xrayFlash
+            spawnComicBurst(x, y, 60, INK.orange, INK.yellowBright, 12);
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 10,
+              maxR: 122,
+              color: INK.orange,
+              lineWidth: 4.8,
+              alphaScale: 0.92,
+              age: 0,
+              life: 0.30
+            });
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 7,
+              maxR: 84,
+              color: INK.yellowBright,
+              lineWidth: 3.2,
+              alphaScale: 0.90,
+              age: 0,
+              life: 0.22
+            });
+            spawnImpactSparks(x, y, 300, true, INK.yellowBright);
+            triggerShake(10.5, 0.24);
+            state.xrayFlash = Math.max(state.xrayFlash, 0.24);
+            if (state.faceMode !== 'charred') {
+              state.faceMode = 'pain';
+              state.faceTimer = Math.max(state.faceTimer, 0.60);
+            }
+            if (scoreHint) {
+              addFloatingText(x, y - 26, scoreHint, 't1');
+            }
+          } else {
+            // T2（multi_spin_slam / pinball_bounce / glass_chain）：黄白或冰青简洁冲击波 + 火花 + 轻震屏
+            var isIceCyan = hlKey === 'glass_chain';
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 8,
+              maxR: 86,
+              color: isIceCyan ? '#7ae9ff' : INK.yellowBright,
+              lineWidth: 3.8,
+              alphaScale: 0.90,
+              age: 0,
+              life: 0.24
+            });
+            pushShockwave({
+              x: x,
+              y: y,
+              r: 6,
+              maxR: 58,
+              color: INK.white,
+              lineWidth: 2.2,
+              alphaScale: 0.85,
+              age: 0,
+              life: 0.18
+            });
+            spawnImpactSparks(x, y, 260, true, isIceCyan ? '#8ce8ff' : INK.yellowBright);
+            spawnImpactSparks(x, y, 180, true, INK.white);
+            triggerShake(6.5, 0.16);
+            if (scoreHint) {
+              addFloatingText(x, y - 22, scoreHint, 't2');
+            }
+          }
           break;
         }
       }

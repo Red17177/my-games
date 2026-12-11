@@ -278,6 +278,85 @@
       }
     },
 
+    // 名场面高光统一数据源（供 physics.js / game.js / renderer.js 读取；只增不削）
+    HIGHLIGHTS: {
+      MAX_GLOBAL_MULT: 2.60,
+      TWITCH_LOCK_SEC: 1.40,
+
+      // 全局倍率递增表（按单局同类型触发次数衰减）
+      MULT_TABLE: {
+        aerial_fireworks: [0.45, 0.18, 0.08],
+        double_crush: [0.35, 0.14, 0.06],
+        midair_reunion: [0.30, 0.12, 0.05],
+        revive_ambush: [0.22, 0.10, 0.04],
+        multi_spin_slam: [0.08],
+        pinball_bounce: [0.08],
+        glass_chain: [0.08]
+      },
+
+      // 7 类高光分级与中文展示名
+      META: {
+        aerial_fireworks: { tier: 'T0', name: '空中放烟花' },
+        double_crush: { tier: 'T0', name: '双层夹击' },
+        midair_reunion: { tier: 'T1', name: '天命重逢' },
+        revive_ambush: { tier: 'T1', name: '诈尸补刀' },
+        multi_spin_slam: { tier: 'T2', name: '人形电风扇' },
+        pinball_bounce: { tier: 'T2', name: '滚筒洗衣机' },
+        glass_chain: { tier: 'T2', name: '破窗速通' }
+      },
+
+      // 各名场面判定阈值与增益参数
+      PARAMS: {
+        // 空中放烟花 / 天命重逢
+        MIDAIR_MIN_AIR_SEC: 0.16,
+        MIDAIR_OBJ_MIN_SPEED: 160,
+        MIDAIR_PALLET_MIN_SPEED: 260,
+        MIDAIR_MIN_REL_SPEED: 240,
+        MIDAIR_MIN_APPROACH_SPEED: 180,
+        MIDAIR_COOLDOWN: 0.85,
+        MIDAIR_CRIT_MAT_MULT: 1.85,
+        FIREWORKS_CRIT_MAT_MULT: 2.20,
+
+        // 双层夹击
+        DOUBLE_CRUSH_WINDOW: 0.16,
+        DOUBLE_CRUSH_MIN_SPEED: 210,
+        DOUBLE_CRUSH_MAX_DOT: -0.55,
+        DOUBLE_CRUSH_DYN_MIN_SPEED: 130,
+        DOUBLE_CRUSH_COOLDOWN: 1.20,
+        DOUBLE_CRUSH_MAX_MERGED_SPEED: 1800,
+
+        // 诈尸补刀 / 安可返场
+        REVIVE_STILL_SPEED: 32,
+        REVIVE_STILL_SEC: 1.40,
+        REVIVE_MIN_IMPACT_SPEED: 190,
+        ENCORE_DURATION: 3.5,
+        ENCORE_COMBO_RATIO: 0.65,
+        ENCORE_LOCAL_MULT: 1.25,
+
+        // 人形电风扇
+        SPIN_MIN_TURNS: 2.0,
+        SPIN_SLAM_MIN_SPEED: 280,
+        SPIN_MULT_MAX: 2.60,
+
+        // 滚筒洗衣机
+        PINBALL_WINDOW: 0.75,
+        PINBALL_MIN_SPEED: 185,
+        PINBALL_MAX_DOT: -0.10,
+        PINBALL_COOLDOWN: 0.65,
+        PINBALL_ZONE_RADIUS: 160,
+        PINBALL_ZONE_DECAY_SEC: 3.0,
+        PINBALL_BONUSES: [600, 200],
+        PINBALL_COMBO_STEPS: [2, 1],
+
+        // 破窗速通 / 碎裂动量
+        SHATTER_MOMENTUM_SEC: 1.6,
+        SHATTER_MOMENTUM_BASE: 1.15,
+        SHATTER_MOMENTUM_STEP: 0.10,
+        SHATTER_MOMENTUM_MAX: 1.45,
+        SHATTER_HARD_HIT_SPEED: 180
+      }
+    },
+
     // 3 张地图元数据
     MAPS: [
       {
