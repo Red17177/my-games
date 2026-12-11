@@ -2,7 +2,7 @@
    《奶蛙危机》游戏主循环、全端输入、升级三选一与战绩系统 (js/game.js)
    - 60 FPS 帧率钳制 + dt <= 0.05s 防切屏瞬移 + visibilitychange 自动休眠
    - 移动端 DPR 上限 1.5 / 桌面端上限 2.0，零高斯模糊开销
-   - 开局全屏实时演示场景 + WASD/虚拟摇杆 + 战术翻滚 + 自动/手动瞄准
+   - 开局全屏实时演示场景 + WASD/左摇杆移动 + 右摇杆360°瞄准开火 + 战术翻滚 + 一键横屏
    - 独立本地档案键 'naiwa_crisis_records_v1' + PlayroomStore.submitScore('naiwa-crisis', ...)
    - 全局挂载于 window.CrisisGame，严禁 ES Module
    ========================================================================== */
@@ -21,8 +21,7 @@
     rollInvuln: 0.28,
     hitInvuln: 0.55,
     pickupRadius: 72,
-    magnetRadius: 155,
-    autoAimRange: 640
+    magnetRadius: 155
   };
 
   var LOCAL_RECORD_KEY = 'naiwa_crisis_records_v1';
@@ -70,7 +69,13 @@
     upgradeStacks: {}
   };
 
-  // 输入状态
+  // 移动端横屏状态（支持原生 orientation.lock + CSS 90° 虚拟横屏双保险）
+  var virtualLandscape = false;
+  var nativeLandscapeLocked = false;
+  var resizeTimer1 = 0;
+  var resizeTimer2 = 0;
+
+  // 输入状态（纯手动瞄准：桌面鼠标 / 触屏右手 360° 瞄准开火摇杆）
   var keys = {};
   var mouse = {
     screenX: 640,
@@ -80,8 +85,8 @@
     down: false,
     hasMoved: false
   };
-  var autoAimEnabled = isCoarsePointer;
-  var touchFireHeld = false;
+  var lastTouchInputMs = 0;
+  var aimSource = isCoarsePointer ? 'stick' : 'mouse';
   var joystick = {
     active: false,
     pointerId: null,
@@ -89,6 +94,25 @@
     originY: 0,
     dx: 0,
     dy: 0
+  };
+  var FIRE_STICK_MAX_R = 34;
+  var FIRE_STICK_DEADZONE = 0.22;
+  var fireStick = {
+    active: false,
+    pointerId: null,
+    downX: 0,
+    downY: 0,
+    dx: 0,
+    dy: 0,
+    mag: 0,
+    lastValidMag: 0,
+    angle: 0,
+    hasDragged: false,
+    isAiming: false,
+    weaponIdOnDown: null,
+    pendingRelease: false,
+    firedWhileHeld: false,
+    downMs: 0
   };
 
   // 开局实时演示状态
@@ -220,15 +244,45 @@
     html += '<div class="result-metrics" style="max-height:52dvh;overflow-y:auto;">';
 
     var medals = ['🥇', '🥈', '🥉'];
+    var escapeCrisisHtml = function (str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    };
+    var formatCrisisSubInfo = function (row) {
+      var m = (row && row.meta) || {};
+      if (row && row.isCloud) {
+        var rawBadge = String(row.badge || m.badge || '').trim();
+        if (!rawBadge || rawBadge === '--') return '';
+        var pipeIdx = rawBadge.indexOf('|');
+        if (pipeIdx !== -1) {
+          var left = rawBadge.slice(0, pipeIdx).trim();
+          var right = rawBadge.slice(pipeIdx + 1).trim();
+          if (left === '10/10全通') left = '👑10/10全通';
+          if (left && left !== '--' && right && right !== '--') {
+            return '[' + left + ' · ' + right + ']';
+          }
+          var single = (left && left !== '--') ? left : ((right && right !== '--') ? right : '');
+          return single ? ('[' + single + ']') : '';
+        }
+        return '[' + rawBadge + ']';
+      }
+      var tag = m.cleared ? '👑全通关' : ('第 ' + (m.wave || 1) + ' 轮');
+      var kills = m.kills || 0;
+      return '[' + tag + ' · ' + kills + '杀]';
+    };
     for (var i = 0; i < 10; i++) {
       var item = rows[i];
       var rankLabel = i < 3 ? (medals[i] + ' #' + (i + 1)) : ('#' + (i + 1));
       if (item) {
-        var meta = item.meta || {};
-        var tag = meta.cleared ? '👑全通关' : ('第 ' + (meta.wave || 1) + ' 轮');
-        var kills = meta.kills || 0;
+        var subInfo = formatCrisisSubInfo(item);
+        var subHtml = subInfo
+          ? (' <em style="color:#ffd447;font-style:normal;font-size:11px;">' + escapeCrisisHtml(subInfo) + '</em>')
+          : '';
         html += '<div class="metric-row" style="padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06);">';
-        html += '<span><strong>' + rankLabel + '</strong> ' + (item.nickname || nick) + ' <em style="color:#ffd447;font-style:normal;font-size:11px;">[' + tag + ' · ' + kills + '杀]</em></span>';
+        html += '<span><strong>' + rankLabel + '</strong> ' + escapeCrisisHtml(item.nickname || nick) + subHtml + '</span>';
         html += '<strong style="color:#4ade80;">' + item.score + ' 分</strong>';
         html += '</div>';
       } else {
@@ -243,7 +297,7 @@
 
     card.innerHTML = html;
     overlay.appendChild(card);
-    document.body.appendChild(overlay);
+    (dom.app || document.body).appendChild(overlay);
 
     var closeFn = function () { overlay.remove(); };
     var b1 = document.getElementById('btnCloseCrisisLb');
@@ -253,13 +307,63 @@
   }
 
   /* ========================================================================
-     2. 画布自适应与 DPR 限制（移动端 <= 1.5，桌面 <= 2.0）
+     2. 画布自适应、DPR 限制与一键横屏切换（原生 orientation.lock + CSS 90° 兜底）
      ======================================================================== */
+
+  function isPhysicalPortrait() {
+    var vw = global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960;
+    var vh = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540;
+    return vh > vw;
+  }
+
+  function isFullscreenActive() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function getStageCssSize() {
+    var vw = Math.max(1, Math.round(global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280));
+    var vh = Math.max(1, Math.round(global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720));
+
+    // 优先读取未受 transform 旋转影响的真实布局宽高 clientWidth / clientHeight
+    var host = dom.app || canvas;
+    var cw = host && host.clientWidth ? Math.round(host.clientWidth) : 0;
+    var ch = host && host.clientHeight ? Math.round(host.clientHeight) : 0;
+
+    if (cw >= 120 && ch >= 120) {
+      return { width: cw, height: ch };
+    }
+    if (virtualLandscape) {
+      return { width: Math.max(vw, vh), height: Math.min(vw, vh) };
+    }
+    return { width: vw, height: vh };
+  }
+
+  function clientToStagePoint(clientX, clientY) {
+    var host = dom.app || canvas;
+    if (!host) {
+      return { x: clientX, y: clientY };
+    }
+    var rect = host.getBoundingClientRect();
+    var rw = Math.max(1, rect.width);
+    var rh = Math.max(1, rect.height);
+    if (virtualLandscape) {
+      // CSS 顺时针旋转 90° 后的屏幕坐标逆映射回舞台逻辑坐标系
+      return {
+        x: ((clientY - rect.top) / rh) * viewW,
+        y: (1 - (clientX - rect.left) / rw) * viewH
+      };
+    }
+    return {
+      x: ((clientX - rect.left) / rw) * viewW,
+      y: ((clientY - rect.top) / rh) * viewH
+    };
+  }
 
   function resizeCanvas() {
     if (!canvas) return;
-    viewW = Math.max(320, global.innerWidth || 1280);
-    viewH = Math.max(240, global.innerHeight || 720);
+    var size = getStageCssSize();
+    viewW = Math.max(320, size.width);
+    viewH = Math.max(240, size.height);
     var rawDpr = global.devicePixelRatio || 1;
     var maxDpr = isCoarsePointer ? 1.5 : 2.0;
     var dpr = Math.min(maxDpr, Math.max(1, rawDpr));
@@ -269,6 +373,183 @@
     ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    updateCamera(0.016, true);
+  }
+
+  function updateOrientationUI() {
+    var portrait = isPhysicalPortrait();
+
+    // 若设备已真实旋转为横屏，自动退出 CSS 90° 虚拟横屏避免双重旋转
+    if (!portrait && virtualLandscape) {
+      virtualLandscape = false;
+      if (dom.app) dom.app.classList.remove('is-virtual-landscape');
+    }
+
+    var active = Boolean(virtualLandscape || nativeLandscapeLocked || isFullscreenActive());
+    if (dom.btnLandscape) {
+      dom.btnLandscape.classList.toggle('is-active', active);
+      dom.btnLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+      dom.btnLandscape.title = active ? '退出横屏 / 全屏' : '切换横屏';
+    }
+  }
+
+  function scheduleResizePass() {
+    resizeCanvas();
+    updateOrientationUI();
+    if (resizeTimer1) {
+      global.clearTimeout(resizeTimer1);
+      resizeTimer1 = 0;
+    }
+    if (resizeTimer2) {
+      global.clearTimeout(resizeTimer2);
+      resizeTimer2 = 0;
+    }
+    resizeTimer1 = global.setTimeout(function () {
+      resizeTimer1 = 0;
+      resizeCanvas();
+      updateOrientationUI();
+    }, 120);
+    resizeTimer2 = global.setTimeout(function () {
+      resizeTimer2 = 0;
+      resizeCanvas();
+      updateOrientationUI();
+    }, 350);
+  }
+
+  function applyVirtualLandscape(enable) {
+    virtualLandscape = Boolean(enable);
+    if (dom.app) {
+      dom.app.classList.toggle('is-virtual-landscape', virtualLandscape);
+    }
+    updateOrientationUI();
+    scheduleResizePass();
+  }
+
+  function tryExitNativeLandscape() {
+    try {
+      if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+        global.screen.orientation.unlock();
+      }
+    } catch (_err1) {}
+    try {
+      if (isFullscreenActive()) {
+        var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (typeof exitFn === 'function') {
+          var p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      }
+    } catch (_err2) {}
+  }
+
+  function toggleLandscapeMode() {
+    clearAllTouchInputs();
+    if (global.CrisisAudio) global.CrisisAudio.unlock();
+
+    if (virtualLandscape) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      applyVirtualLandscape(false);
+      return;
+    }
+
+    if (nativeLandscapeLocked || isFullscreenActive()) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      updateOrientationUI();
+      scheduleResizePass();
+      return;
+    }
+
+    // 已处于真实横屏时仅尝试进入全屏，绝不再次旋转 90° 变成竖屏
+    if (!isPhysicalPortrait()) {
+      try {
+        var docEl0 = document.documentElement;
+        var reqFs0 = docEl0 && (docEl0.requestFullscreen || docEl0.webkitRequestFullscreen);
+        if (typeof reqFs0 === 'function') {
+          var p0 = reqFs0.call(docEl0);
+          if (p0 && typeof p0.then === 'function') {
+            p0.then(function () {
+              updateOrientationUI();
+              scheduleResizePass();
+            }).catch(function () {
+              updateOrientationUI();
+            });
+          }
+        }
+      } catch (_errFs0) {}
+      updateOrientationUI();
+      scheduleResizePass();
+      return;
+    }
+
+    // 竖屏状态：优先尝试全屏 + orientation.lock('landscape')，不支持或被拒时自动降级为 CSS 90° 虚拟横屏
+    var settledFallback = false;
+    function fallbackToVirtual() {
+      if (settledFallback) return;
+      settledFallback = true;
+      if (!isPhysicalPortrait()) {
+        nativeLandscapeLocked = true;
+        applyVirtualLandscape(false);
+      } else {
+        nativeLandscapeLocked = false;
+        applyVirtualLandscape(true);
+      }
+    }
+
+    var canLock = Boolean(
+      global.screen &&
+      global.screen.orientation &&
+      typeof global.screen.orientation.lock === 'function'
+    );
+
+    if (!canLock) {
+      fallbackToVirtual();
+      return;
+    }
+
+    function attemptOrientationLock() {
+      try {
+        var lockPromise = global.screen.orientation.lock('landscape');
+        if (lockPromise && typeof lockPromise.then === 'function') {
+          lockPromise.then(function () {
+            global.setTimeout(function () {
+              if (!isPhysicalPortrait()) {
+                settledFallback = true;
+                nativeLandscapeLocked = true;
+                updateOrientationUI();
+                scheduleResizePass();
+              } else {
+                fallbackToVirtual();
+              }
+            }, 160);
+          }).catch(function () {
+            fallbackToVirtual();
+          });
+        } else {
+          global.setTimeout(fallbackToVirtual, 160);
+        }
+      } catch (_errLock) {
+        fallbackToVirtual();
+      }
+    }
+
+    try {
+      var docEl = document.documentElement;
+      var reqFs = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+      if (typeof reqFs === 'function') {
+        var fsRes = reqFs.call(docEl);
+        if (fsRes && typeof fsRes.then === 'function') {
+          fsRes.then(attemptOrientationLock).catch(attemptOrientationLock);
+        } else {
+          attemptOrientationLock();
+        }
+      } else {
+        attemptOrientationLock();
+      }
+    } catch (_errFs) {
+      attemptOrientationLock();
     }
   }
 
@@ -532,8 +813,7 @@
     if (stats.pendingLevelUps <= 0) return;
     stats.pendingLevelUps -= 1;
     gameState = 'LEVELUP';
-    mouse.down = false;
-    touchFireHeld = false;
+    clearAllInputs();
 
     if (global.CrisisAudio) {
       global.CrisisAudio.playLevelUp();
@@ -692,10 +972,7 @@
     if (global.CrisisEnemies) global.CrisisEnemies.reset(player, ctxObj);
 
     gameState = 'PLAYING';
-    mouse.down = false;
-    touchFireHeld = false;
-    joystick.active = false;
-    if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+    clearAllInputs();
 
     if (dom.startModal) dom.startModal.classList.add('hidden');
     if (dom.levelUpModal) dom.levelUpModal.classList.add('hidden');
@@ -769,47 +1046,96 @@
     return { x: mx, y: my };
   }
 
-  function findAutoAimTarget() {
-    var maxRange = PLAYER_CFG.autoAimRange || 640;
-    var bestTarget = null;
-    var bestScore = Infinity;
+  function isReleaseTriggerWeapon(def) {
+    if (!def) return false;
+    return def.type === 'grenade' || def.type === 'place_barrel' || def.type === 'place_wall' || def.autoFire === false;
+  }
 
-    var enemies = global.CrisisEnemies ? global.CrisisEnemies.getEnemies() : [];
-    for (var i = 0; i < enemies.length; i++) {
-      var e = enemies[i];
-      if (!e || e.dead || e.hp <= 0) continue;
-      var d = Math.hypot(e.x - player.x, e.y - player.y);
-      if (d > maxRange) continue;
-      // 优先锁定无静态墙遮挡的目标，其次 Boss 略微加权
-      var blocked = global.CrisisMap ? global.CrisisMap.segmentHitsStaticCover(player.x, player.y, e.x, e.y, 4) : false;
-      var weight = d + (blocked ? 260 : 0) - (e.isBoss ? 55 : 0);
-      if (weight < bestScore) {
-        bestScore = weight;
-        bestTarget = { x: e.x, y: e.y };
-      }
+  function computeFireStickThrowDist(def, mag) {
+    var minR = (def && def.minRange) || 110;
+    var maxR = (def && def.maxRange) || 520;
+    if (mag <= FIRE_STICK_DEADZONE) {
+      return Math.round(minR + (maxR - minR) * 0.52);
     }
+    var norm = clamp((mag - FIRE_STICK_DEADZONE) / Math.max(0.01, 1 - FIRE_STICK_DEADZONE), 0, 1);
+    return Math.round(minR + (maxR - minR) * (0.25 + norm * 0.75));
+  }
 
-    // 若敌人紧贴场内可引爆红可乐罐，优先瞄准红可乐罐引爆连锁！
-    if (global.CrisisMap && enemies.length > 0) {
-      var barrels = global.CrisisMap.getBarrels();
-      for (var b = 0; b < barrels.length; b++) {
-        var br = barrels[b];
-        if (!br.alive || br.detonating) continue;
-        var bd = Math.hypot(br.x - player.x, br.y - player.y);
-        if (bd > maxRange * 0.85) continue;
-        var blockedB = global.CrisisMap.segmentHitsStaticCover(player.x, player.y, br.x, br.y, 4);
-        if (blockedB) continue;
-        for (var j = 0; j < enemies.length; j++) {
-          var em = enemies[j];
-          if (!em || em.dead || em.hp <= 0) continue;
-          if (Math.hypot(em.x - br.x, em.y - br.y) <= 155) {
-            return { x: br.x, y: br.y };
-          }
-        }
-      }
+  function getFireTargetPointForAngle(def, angle, mag) {
+    var dist = 260;
+    if (def && def.type === 'grenade') {
+      dist = computeFireStickThrowDist(def, mag || 0);
+    } else if (def && (def.type === 'place_barrel' || def.type === 'place_wall')) {
+      dist = (def.placeRange || 120) + 20;
     }
+    return {
+      x: player.x + Math.cos(angle) * dist,
+      y: player.y + Math.sin(angle) * dist
+    };
+  }
 
-    return bestTarget;
+  function resetFireStickVisuals() {
+    if (dom.btnTouchFire) {
+      dom.btnTouchFire.classList.remove('pressed', 'is-dragging', 'is-aiming', 'is-primed');
+    }
+    if (dom.fireStickKnob) {
+      dom.fireStickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  }
+
+  function cancelFireStick() {
+    fireStick.active = false;
+    fireStick.pointerId = null;
+    fireStick.dx = 0;
+    fireStick.dy = 0;
+    fireStick.mag = 0;
+    fireStick.lastValidMag = 0;
+    fireStick.hasDragged = false;
+    fireStick.isAiming = false;
+    fireStick.weaponIdOnDown = null;
+    fireStick.pendingRelease = false;
+    fireStick.firedWhileHeld = false;
+    fireStick.downMs = 0;
+    resetFireStickVisuals();
+  }
+
+  function cancelMoveJoystick() {
+    joystick.active = false;
+    joystick.pointerId = null;
+    joystick.dx = 0;
+    joystick.dy = 0;
+    if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+    if (dom.joystickKnob) {
+      dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  }
+
+  function clearAllTouchInputs() {
+    cancelMoveJoystick();
+    cancelFireStick();
+  }
+
+  function clearAllInputs() {
+    keys = {};
+    mouse.down = false;
+    clearAllTouchInputs();
+  }
+
+  function getAimPreviewState() {
+    if (gameState !== 'PLAYING' || !fireStick.active || player.hp <= 0) {
+      return null;
+    }
+    var def = global.CrisisWeapons ? global.CrisisWeapons.getCurrentWeapon() : null;
+    if (!def) return null;
+    var previewAngle = fireStick.hasDragged ? fireStick.angle : (player.aimAngle || 0);
+    var previewMag = fireStick.hasDragged ? fireStick.lastValidMag : 0;
+    return {
+      active: true,
+      angle: previewAngle,
+      hasDragged: fireStick.hasDragged,
+      pendingRelease: fireStick.pendingRelease,
+      throwDist: def.type === 'grenade' ? computeFireStickThrowDist(def, previewMag) : 0
+    };
   }
 
   function updatePlayer(dt) {
@@ -817,6 +1143,14 @@
     if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt * 5);
     if (player.invertTimer > 0) player.invertTimer = Math.max(0, player.invertTimer - dt);
     if (player.rollCdTimer > 0) player.rollCdTimer = Math.max(0, player.rollCdTimer - dt);
+
+    // 若按住开火摇杆期间武器发生变化（如击败Boss解锁自动切换或弹药耗尽回切），安全取消待发射态
+    if (fireStick.active && global.CrisisWeapons) {
+      var activeWid = global.CrisisWeapons.getCurrentWeaponId();
+      if (fireStick.weaponIdOnDown && activeWid !== fireStick.weaponIdOnDown) {
+        cancelFireStick();
+      }
+    }
 
     if (player.rollTimer > 0) {
       player.rollTimer = Math.max(0, player.rollTimer - dt);
@@ -841,36 +1175,62 @@
       global.CrisisMap.resolveCircleObstacleCollision(player);
     }
 
-    // 更新瞄准点（自动瞄准 vs 鼠标瞄准 vs 摇杆前向兜底）
+    // 纯手动瞄准：右手开火摇杆优先级最高 > 桌面鼠标自由瞄准 > 移动端未触右摇杆时朝移动方向
     mouse.worldX = mouse.screenX + camera.x;
     mouse.worldY = mouse.screenY + camera.y;
 
-    var aimTargetX = mouse.worldX;
-    var aimTargetY = mouse.worldY;
-    if (autoAimEnabled) {
-      var autoTarget = findAutoAimTarget();
-      if (autoTarget) {
-        aimTargetX = autoTarget.x;
-        aimTargetY = autoTarget.y;
-      } else if (player.isMoving) {
-        aimTargetX = player.x + player.vx;
-        aimTargetY = player.y + player.vy;
+    var curWeapon = global.CrisisWeapons ? global.CrisisWeapons.getCurrentWeapon() : null;
+    var aimTargetX = player.x + Math.cos(player.aimAngle || 0) * 260;
+    var aimTargetY = player.y + Math.sin(player.aimAngle || 0) * 260;
+
+    if (fireStick.active) {
+      if (fireStick.hasDragged) {
+        player.aimAngle = fireStick.angle;
       }
-    } else if (!mouse.hasMoved && player.isMoving) {
-      aimTargetX = player.x + player.vx;
-      aimTargetY = player.y + player.vy;
+      var stickPt = getFireTargetPointForAngle(
+        curWeapon,
+        fireStick.hasDragged ? fireStick.angle : (player.aimAngle || 0),
+        fireStick.hasDragged ? fireStick.lastValidMag : 0
+      );
+      aimTargetX = stickPt.x;
+      aimTargetY = stickPt.y;
+    } else if (aimSource === 'mouse' && mouse.hasMoved) {
+      aimTargetX = mouse.worldX;
+      aimTargetY = mouse.worldY;
+      var adx = aimTargetX - player.x;
+      var ady = aimTargetY - player.y;
+      if (Math.hypot(adx, ady) > 2) {
+        player.aimAngle = Math.atan2(ady, adx);
+      }
+    } else if (player.isMoving) {
+      player.aimAngle = Math.atan2(player.vy, player.vx);
+      var movePt = getFireTargetPointForAngle(curWeapon, player.aimAngle, 0);
+      aimTargetX = movePt.x;
+      aimTargetY = movePt.y;
     }
 
-    var adx = aimTargetX - player.x;
-    var ady = aimTargetY - player.y;
-    if (Math.hypot(adx, ady) > 2) {
-      player.aimAngle = Math.atan2(ady, adx);
-    }
+    // 分武器开火逻辑：
+    // 1) 触屏右摇杆：手雷/可乐罐/布丁墙（pendingRelease=true）拖动期间绝不连发，仅在 pointerup 瞬间投掷/放置 1 次；
+    //    枪械/激光炮拖动超过死区立即持续瞄准连射，或在原地长按 >180ms 沿当前朝向连射（原地轻点则在 pointerup 触发 1 发）。
+    // 2) 桌面鼠标左键 / 键盘 J 键保持原生自由瞄准开火。
+    if (global.CrisisWeapons) {
+      var wantDesktopFire = mouse.down || !!keys.KeyJ;
+      var wantStickAutoFire = false;
+      if (fireStick.active && !fireStick.pendingRelease && !isReleaseTriggerWeapon(curWeapon)) {
+        var heldMs = performance.now() - (fireStick.downMs || 0);
+        if (fireStick.mag > FIRE_STICK_DEADZONE || heldMs >= 180) {
+          wantStickAutoFire = true;
+        }
+      }
 
-    // 射击 / 放置判断
-    var wantFire = mouse.down || touchFireHeld || !!keys.KeyJ;
-    if (wantFire && global.CrisisWeapons) {
-      global.CrisisWeapons.tryFire(player, aimTargetX, aimTargetY, buildCombatContext());
+      if (wantStickAutoFire) {
+        var firedStick = global.CrisisWeapons.tryFire(player, aimTargetX, aimTargetY, buildCombatContext());
+        if (firedStick) {
+          fireStick.firedWhileHeld = true;
+        }
+      } else if (wantDesktopFire) {
+        global.CrisisWeapons.tryFire(player, aimTargetX, aimTargetY, buildCombatContext());
+      }
     }
   }
 
@@ -921,8 +1281,7 @@
   function togglePause() {
     if (gameState === 'PLAYING') {
       gameState = 'PAUSED';
-      mouse.down = false;
-      touchFireHeld = false;
+      clearAllInputs();
       if (global.CrisisAudio) global.CrisisAudio.pauseLoopingAudio();
       if (dom.pauseWaveVal && global.CrisisEnemies) {
         dom.pauseWaveVal.textContent = '第 ' + global.CrisisEnemies.getWaveNumber() + ' / 10 轮';
@@ -964,8 +1323,7 @@
   function finishGame(isVictory) {
     if (gameState === 'GAMEOVER' || gameState === 'VICTORY') return;
     gameState = isVictory ? 'VICTORY' : 'GAMEOVER';
-    mouse.down = false;
-    touchFireHeld = false;
+    clearAllInputs();
 
     if (global.CrisisAudio) {
       global.CrisisAudio.stopLaugh();
@@ -1150,18 +1508,27 @@
         dom.touchRollCd.classList.add('hidden');
       }
     }
+
+    syncFireStickWeaponUI();
   }
 
-  function syncAutoAimButtons() {
-    if (dom.btnAutoAimDesktop) {
-      dom.btnAutoAimDesktop.classList.toggle('active', autoAimEnabled);
-      dom.btnAutoAimDesktop.title = autoAimEnabled ? '自动瞄准：开启 (Q)' : '自动瞄准：关闭 (Q)';
+  function syncFireStickWeaponUI() {
+    if (!dom.fireStickIcon && !dom.fireStickLabel) return;
+    var def = global.CrisisWeapons ? global.CrisisWeapons.getCurrentWeapon() : null;
+    var nextIcon = (def && def.icon) ? def.icon : '🧋';
+    var nextLabel = '开火';
+    if (def && isReleaseTriggerWeapon(def)) {
+      if (fireStick.active && fireStick.pendingRelease) {
+        nextLabel = def.type === 'grenade' ? '松手扔' : '松手放';
+      } else {
+        nextLabel = def.type === 'grenade' ? '投掷' : '放置';
+      }
     }
-    if (dom.btnTouchAutoAim) {
-      dom.btnTouchAutoAim.classList.toggle('active', autoAimEnabled);
-      dom.btnTouchAutoAim.setAttribute('aria-pressed', autoAimEnabled ? 'true' : 'false');
-      var lbl = dom.btnTouchAutoAim.querySelector('.touch-btn-lbl');
-      if (lbl) lbl.textContent = autoAimEnabled ? '自瞄开' : '手动瞄';
+    if (dom.fireStickIcon && dom.fireStickIcon.textContent !== nextIcon) {
+      dom.fireStickIcon.textContent = nextIcon;
+    }
+    if (dom.fireStickLabel && dom.fireStickLabel.textContent !== nextLabel) {
+      dom.fireStickLabel.textContent = nextLabel;
     }
   }
 
@@ -1170,12 +1537,26 @@
      ======================================================================== */
 
   function bindEvents() {
-    global.addEventListener('resize', resizeCanvas);
+    global.addEventListener('resize', scheduleResizePass);
+    global.addEventListener('orientationchange', scheduleResizePass);
+    document.addEventListener('fullscreenchange', function () {
+      updateOrientationUI();
+      scheduleResizePass();
+    });
+    document.addEventListener('webkitfullscreenchange', function () {
+      updateOrientationUI();
+      scheduleResizePass();
+    });
+
+    global.addEventListener('blur', function () {
+      clearAllInputs();
+      syncFireStickWeaponUI();
+    });
 
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
-        mouse.down = false;
-        touchFireHeld = false;
+        clearAllInputs();
+        syncFireStickWeaponUI();
         if (global.CrisisAudio) global.CrisisAudio.pauseLoopingAudio();
       } else {
         lastFrameMs = performance.now();
@@ -1220,13 +1601,13 @@
       if (code === 'Space') {
         e.preventDefault();
         triggerRoll();
-      } else if (code === 'KeyQ') {
-        autoAimEnabled = !autoAimEnabled;
-        syncAutoAimButtons();
-        showBanner('AIM', autoAimEnabled ? '已切换：智能自动瞄准' : '已切换：鼠标自由瞄准', '', 'supply');
       } else if (code >= 'Digit1' && code <= 'Digit7') {
         var slotNum = Number(code.replace('Digit', ''));
-        if (global.CrisisWeapons) global.CrisisWeapons.switchBySlot(slotNum);
+        if (global.CrisisWeapons) {
+          if (fireStick.active) cancelFireStick();
+          global.CrisisWeapons.switchBySlot(slotNum);
+          syncFireStickWeaponUI();
+        }
       }
     });
 
@@ -1236,18 +1617,24 @@
 
     // 鼠标瞄准、开火、右键翻滚、滚轮切武器
     canvas.addEventListener('mousemove', function (e) {
-      mouse.screenX = e.clientX;
-      mouse.screenY = e.clientY;
+      if (Date.now() - lastTouchInputMs < 600) return;
+      var pt = clientToStagePoint(e.clientX, e.clientY);
+      mouse.screenX = pt.x;
+      mouse.screenY = pt.y;
       mouse.hasMoved = true;
+      aimSource = 'mouse';
     });
 
     canvas.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouchInputMs < 600) return;
       if (global.CrisisAudio) global.CrisisAudio.unlock();
       if (gameState !== 'PLAYING') return;
       if (e.button === 0) {
-        mouse.screenX = e.clientX;
-        mouse.screenY = e.clientY;
+        var pt = clientToStagePoint(e.clientX, e.clientY);
+        mouse.screenX = pt.x;
+        mouse.screenY = pt.y;
         mouse.hasMoved = true;
+        aimSource = 'mouse';
         mouse.down = true;
       } else if (e.button === 2) {
         triggerRoll();
@@ -1264,7 +1651,9 @@
 
     global.addEventListener('wheel', function (e) {
       if (gameState !== 'PLAYING' || !global.CrisisWeapons) return;
+      if (fireStick.active) cancelFireStick();
       global.CrisisWeapons.cycleWeapon(e.deltaY > 0 ? 1 : -1);
+      syncFireStickWeaponUI();
     }, { passive: true });
 
     // 底部 7 槽零食武器快捷栏点击/触控切换
@@ -1280,102 +1669,223 @@
           btn.addEventListener('click', function () {
             if (global.CrisisAudio) global.CrisisAudio.unlock();
             if (gameState === 'PLAYING' && global.CrisisWeapons) {
+              if (fireStick.active) cancelFireStick();
               global.CrisisWeapons.switchWeapon(wid);
+              syncFireStickWeaponUI();
             }
           });
         })(btns[i]);
       }
     }
 
-    // 移动端左下动态虚拟摇杆（左半屏下半区触控激活）
+    // 移动端左下动态虚拟摇杆（独立 joystick.pointerId，左半屏下半区触控激活）
     canvas.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse') return;
+      lastTouchInputMs = Date.now();
       if (global.CrisisAudio) global.CrisisAudio.unlock();
       if (dom.app) dom.app.classList.add('touch-enabled');
       if (gameState !== 'PLAYING') return;
+      if (e.pointerId === fireStick.pointerId) return;
 
-      if (!joystick.active && e.clientX < viewW * 0.52 && e.clientY > viewH * 0.25) {
+      var pt = clientToStagePoint(e.clientX, e.clientY);
+      if (!joystick.active && pt.x < viewW * 0.54 && pt.y > viewH * 0.22) {
         joystick.active = true;
         joystick.pointerId = e.pointerId;
-        joystick.originX = e.clientX;
-        joystick.originY = e.clientY;
+        joystick.originX = pt.x;
+        joystick.originY = pt.y;
         joystick.dx = 0;
         joystick.dy = 0;
+        aimSource = 'stick';
 
         if (dom.touchJoystick && dom.joystickBase && dom.joystickKnob) {
           dom.touchJoystick.classList.remove('hidden');
-          dom.joystickBase.style.left = e.clientX + 'px';
-          dom.joystickBase.style.top = e.clientY + 'px';
+          dom.joystickBase.style.left = pt.x.toFixed(1) + 'px';
+          dom.joystickBase.style.top = pt.y.toFixed(1) + 'px';
           dom.joystickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
         }
       }
     });
 
-    global.addEventListener('pointermove', function (e) {
-      if (!joystick.active || e.pointerId !== joystick.pointerId) return;
-      var maxR = 46;
-      var rawDx = e.clientX - joystick.originX;
-      var rawDy = e.clientY - joystick.originY;
-      var dist = Math.hypot(rawDx, rawDy);
-      var clamped = Math.min(maxR, dist);
-      var ang = Math.atan2(rawDy, rawDx);
-      var kx = dist > 0.1 ? Math.cos(ang) * clamped : 0;
-      var ky = dist > 0.1 ? Math.sin(ang) * clamped : 0;
-
-      joystick.dx = kx / maxR;
-      joystick.dy = ky / maxR;
-      if (dom.joystickKnob) {
-        dom.joystickKnob.style.transform = 'translate3d(' + kx.toFixed(1) + 'px, ' + ky.toFixed(1) + 'px, 0px)';
-      }
-    });
-
-    var endJoystick = function (e) {
-      if (!joystick.active || e.pointerId !== joystick.pointerId) return;
-      joystick.active = false;
-      joystick.pointerId = null;
-      joystick.dx = 0;
-      joystick.dy = 0;
-      if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
-    };
-    global.addEventListener('pointerup', endJoystick);
-    global.addEventListener('pointercancel', endJoystick);
-
-    // 移动端右下按键：开火 / 翻滚 / 自瞄
+    // 移动端右下 360° 瞄准开火摇杆（独立 fireStick.pointerId，多指互不抢占）
     if (dom.btnTouchFire) {
       dom.btnTouchFire.addEventListener('pointerdown', function (e) {
         e.preventDefault();
+        e.stopPropagation();
+        lastTouchInputMs = Date.now();
+        if (dom.app) dom.app.classList.add('touch-enabled');
         if (global.CrisisAudio) global.CrisisAudio.unlock();
-        touchFireHeld = true;
-        dom.btnTouchFire.classList.add('pressed');
+        if (gameState !== 'PLAYING' || player.hp <= 0) return;
+        if (fireStick.active || e.pointerId === joystick.pointerId) return;
+
+        var pt = clientToStagePoint(e.clientX, e.clientY);
+        var curDef = global.CrisisWeapons ? global.CrisisWeapons.getCurrentWeapon() : null;
+        var releaseMode = isReleaseTriggerWeapon(curDef);
+
+        fireStick.active = true;
+        fireStick.pointerId = e.pointerId;
+        fireStick.downX = pt.x;
+        fireStick.downY = pt.y;
+        fireStick.dx = 0;
+        fireStick.dy = 0;
+        fireStick.mag = 0;
+        fireStick.lastValidMag = 0;
+        fireStick.angle = player.aimAngle || 0;
+        fireStick.hasDragged = false;
+        fireStick.isAiming = false;
+        fireStick.weaponIdOnDown = curDef ? curDef.id : null;
+        fireStick.pendingRelease = releaseMode;
+        fireStick.firedWhileHeld = false;
+        fireStick.downMs = performance.now();
+        aimSource = 'stick';
+
+        dom.btnTouchFire.classList.add('pressed', 'is-dragging');
+        if (releaseMode) {
+          dom.btnTouchFire.classList.add('is-primed');
+        }
+        if (dom.fireStickKnob) {
+          dom.fireStickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
+        }
+        syncFireStickWeaponUI();
       });
-      var stopTouchFire = function () {
-        touchFireHeld = false;
-        dom.btnTouchFire.classList.remove('pressed');
-      };
-      dom.btnTouchFire.addEventListener('pointerup', stopTouchFire);
-      dom.btnTouchFire.addEventListener('pointercancel', stopTouchFire);
     }
 
+    global.addEventListener('pointermove', function (e) {
+      if (joystick.active && e.pointerId === joystick.pointerId) {
+        lastTouchInputMs = Date.now();
+        var jPt = clientToStagePoint(e.clientX, e.clientY);
+        var maxR = 46;
+        var rawDx = jPt.x - joystick.originX;
+        var rawDy = jPt.y - joystick.originY;
+        var dist = Math.hypot(rawDx, rawDy);
+        var clamped = Math.min(maxR, dist);
+        var ang = Math.atan2(rawDy, rawDx);
+        var kx = dist > 0.1 ? Math.cos(ang) * clamped : 0;
+        var ky = dist > 0.1 ? Math.sin(ang) * clamped : 0;
+
+        joystick.dx = kx / maxR;
+        joystick.dy = ky / maxR;
+        if (dom.joystickKnob) {
+          dom.joystickKnob.style.transform = 'translate3d(' + kx.toFixed(1) + 'px, ' + ky.toFixed(1) + 'px, 0px)';
+        }
+      }
+
+      if (fireStick.active && e.pointerId === fireStick.pointerId) {
+        lastTouchInputMs = Date.now();
+        if (gameState !== 'PLAYING' || player.hp <= 0) {
+          cancelFireStick();
+          syncFireStickWeaponUI();
+          return;
+        }
+        var fPt = clientToStagePoint(e.clientX, e.clientY);
+        var fRawDx = fPt.x - fireStick.downX;
+        var fRawDy = fPt.y - fireStick.downY;
+        var fDist = Math.hypot(fRawDx, fRawDy);
+        var fClamped = Math.min(FIRE_STICK_MAX_R, fDist);
+        var fAng = fDist > 0.1 ? Math.atan2(fRawDy, fRawDx) : fireStick.angle;
+        var fKx = fDist > 0.1 ? Math.cos(fAng) * fClamped : 0;
+        var fKy = fDist > 0.1 ? Math.sin(fAng) * fClamped : 0;
+        var fMag = fClamped / FIRE_STICK_MAX_R;
+
+        fireStick.dx = fKx / FIRE_STICK_MAX_R;
+        fireStick.dy = fKy / FIRE_STICK_MAX_R;
+        fireStick.mag = fMag;
+
+        if (dom.fireStickKnob) {
+          dom.fireStickKnob.style.transform = 'translate3d(' + fKx.toFixed(1) + 'px, ' + fKy.toFixed(1) + 'px, 0px)';
+        }
+
+        if (fMag > FIRE_STICK_DEADZONE) {
+          fireStick.hasDragged = true;
+          fireStick.isAiming = true;
+          fireStick.angle = fAng;
+          fireStick.lastValidMag = fMag;
+          player.aimAngle = fAng;
+          aimSource = 'stick';
+          if (dom.btnTouchFire) dom.btnTouchFire.classList.add('is-aiming');
+          if (dom.fireStickDir) {
+            dom.fireStickDir.style.transform = 'rotate(' + fAng.toFixed(4) + 'rad)';
+          }
+        } else {
+          fireStick.isAiming = false;
+          if (dom.btnTouchFire && !(fireStick.pendingRelease && fireStick.hasDragged)) {
+            dom.btnTouchFire.classList.remove('is-aiming');
+          }
+        }
+      }
+    });
+
+    global.addEventListener('pointerup', function (e) {
+      if (joystick.active && e.pointerId === joystick.pointerId) {
+        cancelMoveJoystick();
+      }
+
+      if (fireStick.active && e.pointerId === fireStick.pointerId) {
+        lastTouchInputMs = Date.now();
+        // 关键：在复位回中清零之前，先锁定松手前最后一次有效摇杆方向与力度！
+        var wasPendingRelease = fireStick.pendingRelease;
+        var downWeaponId = fireStick.weaponIdOnDown;
+        var hadDragged = fireStick.hasDragged;
+        var hadFiredWhileHeld = fireStick.firedWhileHeld;
+        var releaseAngle = hadDragged ? fireStick.angle : (player.aimAngle || 0);
+        var releaseMag = hadDragged ? fireStick.lastValidMag : 0;
+
+        cancelFireStick();
+
+        if (gameState === 'PLAYING' && player.hp > 0 && global.CrisisWeapons) {
+          var curWid = global.CrisisWeapons.getCurrentWeaponId();
+          if (!downWeaponId || curWid === downWeaponId) {
+            var curDef = global.CrisisWeapons.getCurrentWeapon();
+            if (wasPendingRelease) {
+              // 手雷 / 可乐罐 / 布丁墙：松手瞬间精准投掷或放置 1 次
+              player.aimAngle = releaseAngle;
+              var relPt = getFireTargetPointForAngle(curDef, releaseAngle, releaseMag);
+              global.CrisisWeapons.tryFire(player, relPt.x, relPt.y, buildCombatContext());
+            } else if (!hadFiredWhileHeld && !hadDragged) {
+              // 枪械 / 激光炮：原地轻点未拖过死区，按角色当前朝向开火 1 次
+              var tapPt = getFireTargetPointForAngle(curDef, player.aimAngle || 0, 0);
+              global.CrisisWeapons.tryFire(player, tapPt.x, tapPt.y, buildCombatContext());
+            }
+          }
+        }
+
+        syncFireStickWeaponUI();
+      }
+    });
+
+    global.addEventListener('pointercancel', function (e) {
+      if (joystick.active && e.pointerId === joystick.pointerId) {
+        cancelMoveJoystick();
+      }
+      if (fireStick.active && e.pointerId === fireStick.pointerId) {
+        // pointercancel 安全取消本次待发射状态，绝不吞弹药或卡死连发
+        cancelFireStick();
+        syncFireStickWeaponUI();
+      }
+    });
+
+    // 移动端右下翻滚按键（与左右双摇杆完全独立）
     if (dom.btnTouchRoll) {
       dom.btnTouchRoll.addEventListener('pointerdown', function (e) {
         e.preventDefault();
+        e.stopPropagation();
+        lastTouchInputMs = Date.now();
+        if (dom.app) dom.app.classList.add('touch-enabled');
         if (global.CrisisAudio) global.CrisisAudio.unlock();
+        dom.btnTouchRoll.classList.add('pressed');
         triggerRoll();
       });
-    }
-
-    if (dom.btnTouchAutoAim) {
-      dom.btnTouchAutoAim.addEventListener('click', function () {
-        autoAimEnabled = !autoAimEnabled;
-        syncAutoAimButtons();
-      });
+      var clearRollPressed = function () {
+        if (dom.btnTouchRoll) dom.btnTouchRoll.classList.remove('pressed');
+      };
+      dom.btnTouchRoll.addEventListener('pointerup', clearRollPressed);
+      dom.btnTouchRoll.addEventListener('pointercancel', clearRollPressed);
+      dom.btnTouchRoll.addEventListener('pointerleave', clearRollPressed);
     }
 
     // 顶部功能按钮 & 弹窗按钮
-    if (dom.btnAutoAimDesktop) {
-      dom.btnAutoAimDesktop.addEventListener('click', function () {
-        autoAimEnabled = !autoAimEnabled;
-        syncAutoAimButtons();
+    if (dom.btnLandscape) {
+      dom.btnLandscape.addEventListener('click', function () {
+        toggleLandscapeMode();
       });
     }
 
@@ -1399,6 +1909,7 @@
 
     if (dom.btnResultMenu) {
       dom.btnResultMenu.addEventListener('click', function () {
+        clearAllInputs();
         if (dom.resultModal) dom.resultModal.classList.add('hidden');
         if (dom.startModal) dom.startModal.classList.remove('hidden');
         gameState = 'TITLE';
@@ -1477,7 +1988,8 @@
         camera: camera,
         time: worldTime,
         shakeX: shakeX,
-        shakeY: shakeY
+        shakeY: shakeY,
+        aimPreview: getAimPreviewState()
       });
       if (minimapCtx && minimapCanvas) {
         global.CrisisRenderer.renderMinimap(minimapCtx, minimapCanvas.width, minimapCanvas.height, player);
@@ -1489,7 +2001,8 @@
     var ids = [
       'app', 'gameCanvas', 'damageVignette', 'bossVignette',
       'joystickZone', 'touchJoystick', 'joystickBase', 'joystickKnob',
-      'touchActions', 'btnTouchAutoAim', 'btnTouchRoll', 'touchRollCd', 'btnTouchFire',
+      'touchActions', 'btnTouchRoll', 'touchRollCd',
+      'btnTouchFire', 'fireStickDir', 'fireStickKnob', 'fireStickIcon', 'fireStickLabel',
       'hudExpFill', 'hudExpText', 'hudKills', 'hudScore', 'hudLevelBadge',
       'hudHpText', 'hudHpDelayed', 'hudHpFill',
       'hudComboBox', 'hudComboCount', 'hudComboMult', 'hudComboBar',
@@ -1497,7 +2010,7 @@
       'bossBar', 'bossPhaseBadge', 'bossName', 'bossHpText', 'bossHpDelayed', 'bossHpFill', 'bossMetaLine',
       'finalTrioRow', 'subBossHippo', 'subBossHippoHp', 'subBossHippoFill',
       'subBossDaishu', 'subBossDaishuHp', 'subBossDaishuFill',
-      'btnAutoAimDesktop', 'btnMute', 'btnPause', 'minimapWrap', 'minimapCanvas',
+      'btnLandscape', 'btnMute', 'btnPause', 'minimapWrap', 'minimapCanvas',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
       'weaponBar', 'controlHint',
       'startModal', 'startBestScore', 'startBestWave', 'startClears', 'btnStartGame', 'btnStartBoard',
@@ -1518,7 +2031,7 @@
 
     resizeCanvas();
     bindEvents();
-    syncAutoAimButtons();
+    updateOrientationUI();
     refreshStartScreenRecords();
     setupTitleDemo();
     updateHud();
@@ -1536,6 +2049,7 @@
   global.CrisisGame = {
     startNewGame: startNewGame,
     togglePause: togglePause,
+    toggleLandscape: toggleLandscapeMode,
     getState: function () { return gameState; },
     getPlayer: function () { return player; },
     getStats: function () { return stats; }

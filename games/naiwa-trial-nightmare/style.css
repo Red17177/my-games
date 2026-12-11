@@ -77,16 +77,17 @@ body {
 .game-shell {
   --hud-exp-height: 16px;
   --hud-top: 22px;
-  --hud-gutter: 10px;
+  --hud-gutter: 9px;
   --hud-bottom: 10px;
   --hud-gap: 12px;
   --hud-left-min: 250px;
   --hud-clock-min: 76px;
   --hud-map-size: 118px;
+  --hud-right-width: var(--hud-map-size);
   --hud-boss-width: min(clamp(135px, 22vw, 210px),
-    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-map-size) - 3 * var(--hud-gap))));
+    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-right-width) - 3 * var(--hud-gap))));
   --hud-columns: minmax(var(--hud-left-min), 1fr) minmax(var(--hud-clock-min), 32vw)
-    var(--hud-boss-width) var(--hud-map-size);
+    var(--hud-boss-width) var(--hud-right-width);
 
   position: fixed;
   inset: 0;
@@ -863,47 +864,75 @@ body {
   background: linear-gradient(90deg, #f59e0b, #fef08a);
 }
 
-/* ---------- 右上角：功能按钮 + 半透明圆角小地图 ---------- */
+/* ---------- 右上角：功能按钮（噩梦暗紫雷暴风格）+ 半透明圆角小地图 ---------- */
 
 .hud-right {
   grid-area: 1 / 4;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .hud-right-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-right: -2px;
 }
 
 .hud-icon-btn {
   pointer-events: auto;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  border: 1px solid var(--panel-border);
-  background: var(--forest-panel);
-  color: var(--cream-white);
-  font-size: 15px;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(192, 132, 252, 0.48);
+  background: linear-gradient(160deg, rgba(44, 15, 74, 0.88) 0%, rgba(18, 6, 34, 0.92) 100%);
+  color: #f5e8ff;
+  font-size: 14.5px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
-  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  box-shadow: 0 4px 12px rgba(9, 2, 20, 0.46), inset 0 1px 0 rgba(233, 213, 255, 0.16);
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
 }
 
 .hud-icon-btn:hover,
 .hud-icon-btn:active {
-  border-color: var(--clay-gold);
-  background: rgba(34, 54, 36, 0.94);
+  border-color: #e879f9;
+  background: linear-gradient(160deg, rgba(76, 22, 118, 0.94) 0%, rgba(32, 10, 56, 0.96) 100%);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.42), 0 4px 12px rgba(9, 2, 20, 0.48);
   transform: translateY(-1px);
+}
+
+.hud-landscape-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.hud-btn-landscape.is-active {
+  border-color: #f0abfc;
+  background: linear-gradient(145deg, rgba(147, 51, 234, 0.94) 0%, rgba(190, 24, 93, 0.90) 100%);
+  color: #fffdf8;
+  box-shadow: 0 0 13px rgba(232, 121, 249, 0.58), inset 0 1px 0 rgba(255, 245, 255, 0.34);
+}
+
+.hud-btn-landscape.is-active:hover,
+.hud-btn-landscape.is-active:active {
+  border-color: #fbcfe8;
+  box-shadow: 0 0 16px rgba(244, 114, 182, 0.68), inset 0 1px 0 rgba(255, 250, 255, 0.42);
 }
 
 .minimap-wrap {
@@ -1568,10 +1597,11 @@ body {
   .game-shell {
     --hud-exp-height: 14px;
     --hud-top: 20px;
-    --hud-gutter: 8px;
+    --hud-gutter: 7px;
     --hud-bottom: 8px;
     --hud-left-min: 220px;
     --hud-map-size: 90px;
+    --hud-right-width: 90px;
   }
 
   .exp-bar-label {
@@ -1684,14 +1714,20 @@ body {
 
   /* 右上角小按钮与小地图 */
   .hud-right-actions {
-    gap: 5px;
+    gap: 4px;
+    margin-right: -2px;
   }
 
   .hud-icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border-radius: 9px;
     font-size: 13px;
+  }
+
+  .hud-landscape-icon {
+    width: 15px;
+    height: 15px;
   }
 
   .minimap-wrap {
@@ -1808,17 +1844,38 @@ body {
 /* 窄屏时为计时器和左右两侧控件保留空间。 */
 @media (max-width: 580px) {
   .game-shell {
-    --hud-left-min: 212px;
+    --hud-gap: 9px;
+    --hud-left-min: 204px;
     --hud-map-size: 74px;
+    --hud-right-width: 82px;
+  }
+
+  .hud-right-actions {
+    gap: 3px;
+    margin-right: -2px;
+  }
+
+  .hud-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  .hud-landscape-icon {
+    width: 14px;
+    height: 14px;
   }
 }
 
 @media (max-width: 520px) {
   .game-shell {
-    --hud-gap: 10px;
-    --hud-left-min: 148px;
-    --hud-clock-min: 66px;
+    --hud-gutter: 6px;
+    --hud-gap: 8px;
+    --hud-left-min: 142px;
+    --hud-clock-min: 58px;
     --hud-map-size: 58px;
+    --hud-right-width: 76px;
   }
 
   .hud-left-row,
@@ -1879,13 +1936,20 @@ body {
   }
 
   .hud-right-actions {
-    gap: 4px;
+    gap: 3px;
+    margin-right: -2px;
   }
 
   .hud-icon-btn {
-    width: 26px;
-    height: 26px;
-    font-size: 12px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font-size: 11px;
+  }
+
+  .hud-landscape-icon {
+    width: 13px;
+    height: 13px;
   }
 
   /* 窄屏优先显示文字末尾的 Boss 本名。 */
@@ -1928,8 +1992,23 @@ body {
 
 @media (max-width: 360px) {
   .game-shell {
-    --hud-left-min: 132px;
-    --hud-map-size: 56px;
+    --hud-gutter: 5px;
+    --hud-gap: 6px;
+    --hud-left-min: 126px;
+    --hud-clock-min: 36px;
+    --hud-map-size: 54px;
+    --hud-right-width: 73px;
+  }
+
+  .hud-icon-btn {
+    width: 23px;
+    height: 23px;
+    font-size: 10.5px;
+  }
+
+  .hud-landscape-icon {
+    width: 12.5px;
+    height: 12.5px;
   }
 
   .back-hall-btn,
@@ -1992,8 +2071,9 @@ body {
   .game-shell {
     --hud-exp-height: 12px;
     --hud-top: 20px;
-    --hud-gutter: 10px;
+    --hud-gutter: 8px;
     --hud-bottom: 5px;
+    --hud-gap: 10px;
   }
 
   .exp-bar-label {
@@ -2126,11 +2206,21 @@ body {
     gap: 4px;
   }
 
+  .hud-right-actions {
+    gap: 4px;
+    margin-right: -2px;
+  }
+
   .hud-icon-btn {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 12px;
+  }
+
+  .hud-landscape-icon {
+    width: 14px;
+    height: 14px;
   }
 
   .minimap-wrap {
@@ -2187,13 +2277,15 @@ body {
 @media (min-width: 581px) and (max-height: 540px) and (orientation: landscape) {
   .game-shell {
     --hud-map-size: 80px;
+    --hud-right-width: 84px;
   }
 }
 
 @media (max-width: 360px) and (max-height: 540px) and (orientation: landscape) {
   .game-shell {
-    --hud-left-min: 126px;
+    --hud-left-min: 122px;
     --hud-map-size: 52px;
+    --hud-right-width: 73px;
   }
 }
 
@@ -2733,4 +2825,197 @@ body {
 
 .boss-bar-panel.naige-bar.phase-2 .boss-hp-fill {
   background: linear-gradient(90deg, #0ea5e9 0%, #bae6fd 50%, #fef08a 100%);
+}
+
+/* ==========================================================================
+   CSS 90° 虚拟横屏舞台兜底（不支持 screen.orientation.lock 的竖屏设备）
+   ========================================================================== */
+
+.game-shell.is-virtual-landscape {
+  --safe-top: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-bottom, 0px);
+
+  --hud-exp-height: 12px;
+  --hud-top: 18px;
+  --hud-gutter: 8px;
+  --hud-bottom: 5px;
+  --hud-gap: 10px;
+  --hud-left-min: 196px;
+  --hud-clock-min: 72px;
+  --hud-map-size: 78px;
+  --hud-right-width: 84px;
+  --hud-boss-width: min(clamp(135px, 24%, 210px),
+    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-right-width) - 3 * var(--hud-gap))));
+  --hud-columns: minmax(var(--hud-left-min), 1fr) minmax(var(--hud-clock-min), 26%)
+    var(--hud-boss-width) var(--hud-right-width);
+
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100vh;
+  height: 100vw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+.game-shell.is-virtual-landscape::after {
+  content: none !important;
+  display: none !important;
+}
+
+.game-shell.is-virtual-landscape .exp-bar-label {
+  font-size: 9px;
+}
+
+.game-shell.is-virtual-landscape .wave-label {
+  display: none;
+}
+
+.game-shell.is-virtual-landscape .timer-capsule {
+  flex-direction: row;
+  align-items: center;
+  margin-left: 0;
+}
+
+.game-shell.is-virtual-landscape .timer-main {
+  flex-direction: row;
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .timer-digits {
+  font-size: 12.5px;
+}
+
+.game-shell.is-virtual-landscape .timer-target {
+  font-size: 9px;
+}
+
+.game-shell.is-virtual-landscape .hud-left {
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .hud-left-row {
+  gap: 4px;
+}
+
+.game-shell.is-virtual-landscape .back-hall-btn {
+  padding: 3px 7px;
+  font-size: 10px;
+  border-radius: 8px;
+}
+
+.game-shell.is-virtual-landscape .mini-stat-pill {
+  padding: 2px 6px;
+  font-size: 10px;
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .player-status-card {
+  width: 176px;
+  padding: 3px 7px 3px 5px;
+  gap: 5px;
+  border-radius: 10px;
+}
+
+.game-shell.is-virtual-landscape .skill-slot {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.game-shell.is-virtual-landscape .skill-slot.passive,
+.game-shell.is-virtual-landscape .skill-slot.relic {
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+  border-radius: 5px;
+}
+
+.game-shell.is-virtual-landscape .hud-right {
+  gap: 4px;
+}
+
+.game-shell.is-virtual-landscape .hud-right-actions {
+  gap: 4px;
+  margin-right: -2px;
+}
+
+.game-shell.is-virtual-landscape .hud-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.game-shell.is-virtual-landscape .hud-landscape-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.game-shell.is-virtual-landscape .minimap-wrap {
+  border-radius: 10px;
+}
+
+.game-shell.is-virtual-landscape .alert-banner {
+  max-width: min(520px, calc(100% - 24px));
+}
+
+.game-shell.is-virtual-landscape .control-hint {
+  margin-bottom: 4px;
+}
+
+.game-shell.is-virtual-landscape .joystick-zone {
+  width: 40%;
+  right: auto;
+  height: clamp(128px, 46%, 200px);
+  bottom: calc(var(--safe-bottom) + 6px);
+  padding: 0 0 10px 16px;
+}
+
+.game-shell.is-virtual-landscape .joystick-base {
+  width: 96px;
+  height: 96px;
+  margin-left: -48px;
+  margin-top: -48px;
+}
+
+.game-shell.is-virtual-landscape .joystick-knob {
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+}
+
+.game-shell.is-virtual-landscape .modal-card {
+  max-height: calc(100% - 24px - var(--safe-top) - var(--safe-bottom));
+  padding: 14px 16px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-cards-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-card {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  padding: 10px 9px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-icon-circle {
+  width: 44px;
+  height: 44px;
+  margin: 8px 0 6px;
+  font-size: 24px;
+}
+
+.game-shell.is-virtual-landscape .poster-stage-window {
+  min-height: 16%;
 }

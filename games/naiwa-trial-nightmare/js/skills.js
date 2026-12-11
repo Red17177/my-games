@@ -107,6 +107,7 @@
      1. DOM 缓存与输入绑定（键盘 + 动态触屏摇杆）
      ======================================================================== */
   function cacheDom() {
+    dom.appShell = document.getElementById('app');
     dom.canvas = document.getElementById('gameCanvas');
     dom.touchJoystick = document.getElementById('touchJoystick');
     dom.joystickBase = document.getElementById('joystickBase');
@@ -143,6 +144,22 @@
     joystick.vx = 0;
     joystick.vy = 0;
     hideJoystickVisual();
+  }
+
+  function toStageCoords(clientX, clientY) {
+    var shell = dom.appShell || document.getElementById('app');
+    if (shell && shell.classList.contains('is-virtual-landscape')) {
+      var rect = shell.getBoundingClientRect();
+      var rw = Math.max(1, rect.width);
+      var rh = Math.max(1, rect.height);
+      var lw = shell.clientWidth || rh;
+      var lh = shell.clientHeight || rw;
+      return {
+        x: ((clientY - rect.top) / rh) * lw,
+        y: (1 - (clientX - rect.left) / rw) * lh
+      };
+    }
+    return { x: clientX, y: clientY };
   }
 
   function isInteractiveTarget(el) {
@@ -212,10 +229,11 @@
       }
 
       if (!joystick.active) {
+        var startPt = toStageCoords(e.clientX, e.clientY);
         joystick.active = true;
         joystick.pointerId = e.pointerId;
-        joystick.originX = e.clientX;
-        joystick.originY = e.clientY;
+        joystick.originX = startPt.x;
+        joystick.originY = startPt.y;
         joystick.dx = 0;
         joystick.dy = 0;
         joystick.vx = 0;
@@ -226,8 +244,9 @@
 
     global.addEventListener('pointermove', function (e) {
       if (!joystick.active || e.pointerId !== joystick.pointerId) return;
-      var rawDx = e.clientX - joystick.originX;
-      var rawDy = e.clientY - joystick.originY;
+      var movePt = toStageCoords(e.clientX, e.clientY);
+      var rawDx = movePt.x - joystick.originX;
+      var rawDy = movePt.y - joystick.originY;
       var dist = Math.hypot(rawDx, rawDy);
       if (dist > JOYSTICK_MAX_DIST) {
         joystick.dx = (rawDx / dist) * JOYSTICK_MAX_DIST;

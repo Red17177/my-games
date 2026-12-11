@@ -108,6 +108,7 @@
           self.selectedStageIdx = parseInt(this.getAttribute('data-stage'), 10) || 0;
         });
       }
+      this._bindStagePickerDragScroll();
     }
 
     if (this.dom.unitDock) {
@@ -129,6 +130,78 @@
         });
       }
     }
+  };
+
+  // PC 端选关条：鼠标按住左右拖拽滚动（>6px 阈值防误触切关）+ 滚轮转横向滚动
+  NaiwaWarGame.prototype._bindStagePickerDragScroll = function () {
+    var picker = this.dom.stagePicker;
+    if (!picker || picker.dataset.dragScrollBound === '1') return;
+    picker.dataset.dragScrollBound = '1';
+
+    var DRAG_THRESHOLD = 6;
+    var isDown = false;
+    var moved = false;
+    var startX = 0;
+    var startScrollLeft = 0;
+    var suppressClickUntil = 0;
+
+    picker.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      if (picker.scrollWidth <= picker.clientWidth + 1) return;
+      isDown = true;
+      moved = false;
+      startX = e.clientX;
+      startScrollLeft = picker.scrollLeft;
+    });
+
+    global.addEventListener('mousemove', function (e) {
+      if (!isDown) return;
+      var dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) > DRAG_THRESHOLD) {
+        moved = true;
+        picker.classList.add('is-dragging');
+      }
+      if (moved) {
+        e.preventDefault();
+        picker.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    var finishDrag = function () {
+      if (!isDown) return;
+      isDown = false;
+      picker.classList.remove('is-dragging');
+      if (moved) {
+        suppressClickUntil = Date.now() + 120;
+        moved = false;
+      }
+    };
+
+    global.addEventListener('mouseup', finishDrag);
+    global.addEventListener('blur', finishDrag);
+
+    picker.addEventListener(
+      'click',
+      function (e) {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true
+    );
+
+    picker.addEventListener(
+      'wheel',
+      function (e) {
+        if (picker.scrollWidth <= picker.clientWidth + 1) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          picker.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
   };
 
   NaiwaWarGame.prototype.resize = function () {

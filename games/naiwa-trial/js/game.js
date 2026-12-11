@@ -23,6 +23,13 @@
   var viewH = 540;
   var camScale = 1;
   var dpr = 1;
+  var virtualLandscape = false;
+  var nativeLandscapeLocked = false;
+  var resizeTimer1 = 0;
+  var resizeTimer2 = 0;
+  var landscapeTransitionUntil = 0;
+  var lastStageRawW = 0;
+  var lastStageRawH = 0;
 
   // 游戏状态：'menu' | 'playing' | 'levelup' | 'paused' | 'gameover' | 'victory'
   var state = 'menu';
@@ -130,7 +137,7 @@
       'triBrotherRow', 'brotherNiulaiBar', 'brotherNiulaiFill', 'brotherNiulaiHpText', 'brotherNiulaiFrenzy',
       'brotherDaishuBar', 'brotherDaishuFill', 'brotherDaishuHpText', 'brotherDaishuFrenzy',
       'activeBossChips',
-      'btnMute', 'btnPause',
+      'btnLandscape', 'btnMute', 'btnPause',
       'alertBanner', 'alertBadge', 'alertTitle', 'alertSub',
       'controlHint',
       'startModal', 'weaponPickerGrid', 'startBestTime', 'startClears', 'startBestKills', 'btnStartGame', 'btnStartBoard',
@@ -144,6 +151,7 @@
     for (var i = 0; i < ids.length; i++) {
       dom[ids[i]] = document.getElementById(ids[i]);
     }
+    dom.appShell = document.getElementById('app');
     var finalDivider = dom.finalBossBar && dom.finalBossBar.querySelector('.boss-phase-divider');
     if (finalDivider) {
       var finalCfg = global.NaiwaConfig.FINAL_BOSS;
@@ -159,10 +167,48 @@
     }
   }
 
+  function isPhysicalPortrait() {
+    var w = global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960;
+    var h = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540;
+    return h > w;
+  }
+
+  function isFullscreenActive() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    );
+  }
+
+  function getStageCssSize() {
+    var vw = Math.max(320, Math.round(global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960));
+    var vh = Math.max(240, Math.round(global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540));
+
+    // 优先读取不受 CSS rotate(90deg) 影响的布局宽高 clientWidth / clientHeight
+    var host = dom.appShell || canvas;
+    var cw = host && host.clientWidth ? Math.round(host.clientWidth) : 0;
+    var ch = host && host.clientHeight ? Math.round(host.clientHeight) : 0;
+    if (cw >= 120 && ch >= 120) {
+      return { width: cw, height: ch };
+    }
+    if (virtualLandscape) {
+      return { width: Math.max(vw, vh), height: Math.min(vw, vh) };
+    }
+    return { width: vw, height: vh };
+  }
+
   function resizeCanvas() {
     if (!canvas) return;
-    var rawW = Math.max(320, global.innerWidth || document.documentElement.clientWidth || 960);
-    var rawH = Math.max(240, global.innerHeight || document.documentElement.clientHeight || 540);
+    var stageSize = getStageCssSize();
+    var rawW = Math.max(320, stageSize.width);
+    var rawH = Math.max(240, stageSize.height);
+    var sizeShifted = lastStageRawW > 0 && lastStageRawH > 0 &&
+      (Math.abs(rawW - lastStageRawW) > 36 || Math.abs(rawH - lastStageRawH) > 36);
+    lastStageRawW = rawW;
+    lastStageRawH = rawH;
+
     dpr = Math.min(global.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
 
     // 手机横屏（宽大于高且屏幕高度较小）微调摄像机缩放系数，视野更开阔、实体比例更舒服
@@ -182,13 +228,19 @@
 
     if (minimapCanvas && minimapCtx) {
       var rect = minimapCanvas.getBoundingClientRect();
-      var mw = Math.max(76, Math.round(rect.width || 118));
-      var mh = Math.max(76, Math.round(rect.height || 118));
+      var rawMw = minimapCanvas.clientWidth || (virtualLandscape ? rect.height : rect.width) || 118;
+      var rawMh = minimapCanvas.clientHeight || (virtualLandscape ? rect.width : rect.height) || 118;
+      var mw = Math.max(48, Math.round(rawMw));
+      var mh = Math.max(48, Math.round(rawMh));
       if (minimapCanvas.width !== Math.round(mw * dpr) || minimapCanvas.height !== Math.round(mh * dpr)) {
         minimapCanvas.width = Math.round(mw * dpr);
         minimapCanvas.height = Math.round(mh * dpr);
       }
       minimapCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    if (sizeShifted && global.NaiwaSkills && global.NaiwaSkills.resetJoystick) {
+      global.NaiwaSkills.resetJoystick();
     }
 
     // 尺寸/横竖屏切换后及时校正镜头边界，避免视口越界
@@ -199,6 +251,7 @@
     } else {
       cam.x = clamp(cam.x, 0, Math.max(0, dims.width - viewW));
       cam.y = clamp(cam.y, 0, Math.max(0, dims.height - viewH));
+      renderMinimap();
     }
   }
 
@@ -209,13 +262,84 @@
     dom.btnMute.title = muted ? '已静音（点击开启）' : '音效已开启（点击静音）';
   }
 
+  function updateLandscapeButtonUI() {
+    var portrait = isPhysicalPortrait();
+    // 设备已真实旋转为横屏时，自动退出 CSS 90° 虚拟横屏，避免双重旋转
+    if (!portrait && virtualLandscape) {
+      virtualLandscape = false;
+      if (dom.appShell) dom.appShell.classList.remove('is-virtual-landscape');
+    }
+
+    var active = Boolean(virtualLandscape || nativeLandscapeLocked || isFullscreenActive());
+    if (dom.btnLandscape) {
+      dom.btnLandscape.classList.toggle('is-active', active);
+      dom.btnLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+      var tip = active ? '退出横屏' : '一键切换横屏';
+      dom.btnLandscape.title = tip;
+      dom.btnLandscape.setAttribute('aria-label', tip);
+    }
+  }
+
+  function scheduleResizePass(resetTouch) {
+    if (resetTouch && global.NaiwaSkills && global.NaiwaSkills.resetJoystick) {
+      global.NaiwaSkills.resetJoystick();
+    }
+    updateLandscapeButtonUI();
+    resizeCanvas();
+    if (resizeTimer1) {
+      global.clearTimeout(resizeTimer1);
+      resizeTimer1 = 0;
+    }
+    if (resizeTimer2) {
+      global.clearTimeout(resizeTimer2);
+      resizeTimer2 = 0;
+    }
+    resizeTimer1 = global.setTimeout(function () {
+      resizeTimer1 = 0;
+      updateLandscapeButtonUI();
+      resizeCanvas();
+    }, 120);
+    resizeTimer2 = global.setTimeout(function () {
+      resizeTimer2 = 0;
+      updateLandscapeButtonUI();
+      resizeCanvas();
+    }, 350);
+  }
+
+  function applyVirtualLandscape(enable) {
+    virtualLandscape = Boolean(enable);
+    if (dom.appShell) {
+      dom.appShell.classList.toggle('is-virtual-landscape', virtualLandscape);
+    }
+    updateLandscapeButtonUI();
+    scheduleResizePass(true);
+  }
+
+  function tryExitNativeLandscape() {
+    try {
+      if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+        global.screen.orientation.unlock();
+      }
+    } catch (e1) {}
+    try {
+      if (isFullscreenActive()) {
+        var exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (typeof exitFn === 'function') {
+          var p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      }
+    } catch (e2) {}
+  }
+
   function lockLandscapeOrientation() {
     try {
       if (global.screen && global.screen.orientation && typeof global.screen.orientation.lock === 'function') {
         var lockPromise = global.screen.orientation.lock('landscape');
         if (lockPromise && typeof lockPromise.then === 'function') {
           lockPromise.then(function () {
-            setTimeout(resizeCanvas, 80);
+            if (!isPhysicalPortrait()) nativeLandscapeLocked = true;
+            scheduleResizePass(true);
           }).catch(function () {});
         }
       }
@@ -223,17 +347,18 @@
   }
 
   function tryEnterLandscapeFullscreen() {
+    landscapeTransitionUntil = Date.now() + 900;
     var fsHandled = false;
     try {
       var docEl = document.documentElement;
       var reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
-      if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (reqFs && !isFullscreenActive()) {
         var fsPromise = reqFs.call(docEl);
         if (fsPromise && typeof fsPromise.then === 'function') {
           fsHandled = true;
           fsPromise.then(function () {
             lockLandscapeOrientation();
-            setTimeout(resizeCanvas, 80);
+            scheduleResizePass(true);
           }, function () {
             lockLandscapeOrientation();
           });
@@ -243,6 +368,119 @@
 
     if (!fsHandled) {
       lockLandscapeOrientation();
+    }
+  }
+
+  function toggleLandscapeMode() {
+    landscapeTransitionUntil = Date.now() + 900;
+    if (global.NaiwaSkills && global.NaiwaSkills.resetJoystick) {
+      global.NaiwaSkills.resetJoystick();
+    }
+
+    if (virtualLandscape) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      applyVirtualLandscape(false);
+      return;
+    }
+
+    if (nativeLandscapeLocked || isFullscreenActive()) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      scheduleResizePass(true);
+      return;
+    }
+
+    // 已经处于真实横屏时，仅尝试进入全屏并锁定横屏，绝不误旋 90° 成竖屏
+    if (!isPhysicalPortrait()) {
+      try {
+        var docEl0 = document.documentElement;
+        var reqFs0 = docEl0 && (docEl0.requestFullscreen || docEl0.webkitRequestFullscreen || docEl0.mozRequestFullScreen || docEl0.msRequestFullscreen);
+        if (typeof reqFs0 === 'function') {
+          var p0 = reqFs0.call(docEl0);
+          if (p0 && typeof p0.then === 'function') {
+            p0.then(function () {
+              nativeLandscapeLocked = true;
+              lockLandscapeOrientation();
+              scheduleResizePass(true);
+            }).catch(function () {
+              lockLandscapeOrientation();
+              scheduleResizePass(true);
+            });
+            return;
+          }
+        }
+      } catch (e0) {}
+      lockLandscapeOrientation();
+      scheduleResizePass(true);
+      return;
+    }
+
+    // 竖屏状态：优先尝试全屏 + screen.orientation.lock('landscape')，不支持或被拒时安全降级为 CSS 90° 虚拟横屏
+    var settledFallback = false;
+    function fallbackToVirtual() {
+      if (settledFallback) return;
+      settledFallback = true;
+      if (!isPhysicalPortrait()) {
+        nativeLandscapeLocked = true;
+        applyVirtualLandscape(false);
+      } else {
+        nativeLandscapeLocked = false;
+        applyVirtualLandscape(true);
+      }
+    }
+
+    var canLock = Boolean(
+      global.screen &&
+      global.screen.orientation &&
+      typeof global.screen.orientation.lock === 'function'
+    );
+
+    if (!canLock) {
+      fallbackToVirtual();
+      return;
+    }
+
+    function attemptOrientationLock() {
+      try {
+        var lockPromise = global.screen.orientation.lock('landscape');
+        if (lockPromise && typeof lockPromise.then === 'function') {
+          lockPromise.then(function () {
+            global.setTimeout(function () {
+              if (!isPhysicalPortrait()) {
+                settledFallback = true;
+                nativeLandscapeLocked = true;
+                scheduleResizePass(true);
+              } else {
+                fallbackToVirtual();
+              }
+            }, 160);
+          }).catch(function () {
+            fallbackToVirtual();
+          });
+        } else {
+          global.setTimeout(fallbackToVirtual, 160);
+        }
+      } catch (errLock) {
+        fallbackToVirtual();
+      }
+    }
+
+    try {
+      var docEl = document.documentElement;
+      var reqFs = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen);
+      if (typeof reqFs === 'function') {
+        var fsRes = reqFs.call(docEl);
+        if (fsRes && typeof fsRes.then === 'function') {
+          fsRes.then(attemptOrientationLock).catch(attemptOrientationLock);
+        } else {
+          attemptOrientationLock();
+        }
+      } else {
+        attemptOrientationLock();
+      }
+    } catch (errFs) {
+      attemptOrientationLock();
     }
   }
 
@@ -285,23 +523,50 @@
 
   function bindUIEvents() {
     initWeaponPicker();
-    global.addEventListener('resize', resizeCanvas);
+    function onFullscreenChanged() {
+      if (!isFullscreenActive() && nativeLandscapeLocked) {
+        nativeLandscapeLocked = false;
+        try {
+          if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+            global.screen.orientation.unlock();
+          }
+        } catch (e) {}
+      }
+      scheduleResizePass(true);
+    }
+
+    global.addEventListener('resize', function () {
+      scheduleResizePass(false);
+    });
     global.addEventListener('orientationchange', function () {
-      setTimeout(resizeCanvas, 120);
+      scheduleResizePass(true);
     });
-    document.addEventListener('fullscreenchange', function () {
-      setTimeout(resizeCanvas, 80);
-    });
-    document.addEventListener('webkitfullscreenchange', function () {
-      setTimeout(resizeCanvas, 80);
-    });
+    if (global.visualViewport && typeof global.visualViewport.addEventListener === 'function') {
+      global.visualViewport.addEventListener('resize', function () {
+        scheduleResizePass(false);
+      });
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChanged);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChanged);
     try {
       if (global.screen && global.screen.orientation && typeof global.screen.orientation.addEventListener === 'function') {
         global.screen.orientation.addEventListener('change', function () {
-          setTimeout(resizeCanvas, 100);
+          scheduleResizePass(true);
         });
       }
     } catch (e) {}
+
+    if (dom.btnLandscape) {
+      dom.btnLandscape.addEventListener('click', function (e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        if (global.NaiwaAudio) {
+          if (global.NaiwaAudio.unlock) global.NaiwaAudio.unlock();
+          if (global.NaiwaAudio.playUiClick) global.NaiwaAudio.playUiClick();
+        }
+        if (dom.btnLandscape.blur) dom.btnLandscape.blur();
+        toggleLandscapeMode();
+      });
+    }
 
     if (dom.btnStartGame) {
       dom.btnStartGame.addEventListener('click', function () {
@@ -377,8 +642,9 @@
       });
     }
 
-    // 快捷键 P / Esc 暂停或恢复
+    // 快捷键 P / Esc 暂停或恢复（全屏/横屏切换瞬间忽略 Esc 防止误触发暂停）
     global.addEventListener('keydown', function (e) {
+      if (e.code === 'Escape' && Date.now() < landscapeTransitionUntil) return;
       if (e.code === 'KeyP' || e.code === 'Escape') {
         if (state === 'playing') {
           e.preventDefault();
@@ -1855,6 +2121,7 @@
     loadRecords();
     resizeCanvas();
     syncMuteButton();
+    updateLandscapeButtonUI();
     refreshStartRecordsUI();
     bindUIEvents();
 
@@ -1881,6 +2148,7 @@
     pauseGame: pauseGame,
     resumeGame: resumeGame,
     backToMenu: backToMenu,
+    toggleLandscape: toggleLandscapeMode,
     showRelicBadge: showRelicBadge,
     syncLeftHudSkillFrames: syncLeftHudSkillFrames,
     getState: function () { return state; },

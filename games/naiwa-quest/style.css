@@ -1071,6 +1071,10 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .poster-top-stack {
@@ -1139,6 +1143,11 @@ body {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .stage-card {
@@ -1153,9 +1162,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  touch-action: pan-y;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.stage-card * {
+  touch-action: pan-y;
 }
 
 .stage-card:hover {
@@ -1443,6 +1457,31 @@ body {
   }
 }
 
+@media (max-height: 560px) {
+  .modal-backdrop.poster-modal {
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+
+  .poster-stage-window {
+    min-height: 10px;
+  }
+
+  .stage-cards-grid {
+    max-height: min(38dvh, 185px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .poster-bottom-dock {
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @media (max-height: 460px) {
   .poster-top-bar {
     padding: 6px 12px;
@@ -1486,8 +1525,17 @@ body {
 
   .stage-cards-grid {
     grid-template-columns: 1fr;
-    max-height: 34dvh;
+    max-height: min(36dvh, 240px);
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .poster-bottom-dock {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
   .touch-action-cluster {

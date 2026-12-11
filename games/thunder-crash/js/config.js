@@ -250,7 +250,9 @@
         glass: 1.35,
         barrel: 1.3,
         sharp: 1.65,
-        bike: 1.4
+        bike: 1.4,
+        trampoline: 1.1,
+        boulder: 1.25
       },
 
       // 专项事件加分
@@ -357,7 +359,7 @@
       }
     },
 
-    // 3 张地图元数据
+    // 5 张地图元数据
     MAPS: [
       {
         id: 'rooftop',
@@ -382,6 +384,22 @@
         tag: '立体撞击',
         desc: '集装箱层叠 · 玻璃幕墙 · 钢梁夹击',
         accent: '#111317'
+      },
+      {
+        id: 'trampoline',
+        code: 'SITE-04',
+        name: '弹射测试场',
+        tag: '蹦床接力',
+        desc: '工业蹦床 · 高空玻璃 · 弹簧反冲',
+        accent: '#f5c518'
+      },
+      {
+        id: 'boulder',
+        code: 'SITE-05',
+        name: '巨石碾压峡谷',
+        tag: '巨球追击',
+        desc: '超巨石球 · 木闸放石 · 陡道碾压',
+        accent: '#e53935'
       }
     ],
 

@@ -30,8 +30,7 @@
     rollInvuln: 0.28,
     hitInvuln: 0.55,
     pickupRadius: 72,
-    magnetRadius: 155,
-    autoAimRange: 640
+    magnetRadius: 155
   };
 
   var COMBO = {

@@ -78,15 +78,18 @@ body {
   --hud-exp-height: 16px;
   --hud-top: 22px;
   --hud-gutter: 10px;
+  --hud-right-gutter: 6px;
   --hud-bottom: 10px;
   --hud-gap: 12px;
   --hud-left-min: 250px;
   --hud-clock-min: 76px;
   --hud-map-size: 118px;
+  --hud-actions-width: 112px;
+  --hud-right-size: max(var(--hud-map-size), var(--hud-actions-width));
   --hud-boss-width: min(clamp(135px, 22vw, 210px),
-    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-map-size) - 3 * var(--hud-gap))));
+    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-right-size) - 3 * var(--hud-gap))));
   --hud-columns: minmax(var(--hud-left-min), 1fr) minmax(var(--hud-clock-min), 32vw)
-    var(--hud-boss-width) var(--hud-map-size);
+    var(--hud-boss-width) var(--hud-right-size);
 
   position: fixed;
   inset: 0;
@@ -97,12 +100,26 @@ body {
   grid-template-columns: var(--hud-columns);
   grid-template-rows: minmax(0, 1fr);
   column-gap: var(--hud-gap);
-  padding: calc(var(--safe-top) + var(--hud-top)) calc(var(--safe-right) + var(--hud-gutter))
+  padding: calc(var(--safe-top) + var(--hud-top)) calc(var(--safe-right) + var(--hud-right-gutter))
     calc(var(--safe-bottom) + var(--hud-bottom)) calc(var(--safe-left) + var(--hud-gutter));
   overflow: hidden;
   touch-action: none;
   user-select: none;
   background: radial-gradient(circle at center, #5e9744 0%, #3d6c31 100%);
+}
+
+/* CSS 90° 虚拟横屏兜底（不支持 screen.orientation.lock 的设备一键旋转） */
+.game-shell.is-virtual-landscape {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100vh;
+  height: 100vw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
 }
 
 #gameCanvas {
@@ -629,6 +646,7 @@ body {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  padding-right: 2px;
   pointer-events: none;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
@@ -871,24 +889,30 @@ body {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  min-width: 0;
 }
 
 .hud-right-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 5px;
 }
 
 .hud-icon-btn {
   pointer-events: auto;
+  flex: 0 0 auto;
   width: 34px;
   height: 34px;
+  padding: 0;
   border-radius: 11px;
   border: 1px solid var(--panel-border);
   background: var(--forest-panel);
   color: var(--cream-white);
   font-size: 15px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -896,7 +920,7 @@ body {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
-  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .hud-icon-btn:hover,
@@ -904,6 +928,24 @@ body {
   border-color: var(--clay-gold);
   background: rgba(34, 54, 36, 0.94);
   transform: translateY(-1px);
+}
+
+.hud-landscape-svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  transition: transform 0.18s ease;
+}
+
+.hud-landscape-btn.is-active {
+  border-color: var(--clay-gold);
+  background: rgba(54, 62, 26, 0.9);
+  color: var(--clay-light);
+  box-shadow: 0 0 0 1px rgba(255, 212, 71, 0.34), 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+.hud-landscape-btn.is-active .hud-landscape-svg {
+  transform: rotate(-8deg) scale(1.04);
 }
 
 .minimap-wrap {
@@ -1608,9 +1650,11 @@ body {
     --hud-exp-height: 14px;
     --hud-top: 20px;
     --hud-gutter: 8px;
+    --hud-right-gutter: 5px;
     --hud-bottom: 8px;
     --hud-left-min: 220px;
     --hud-map-size: 90px;
+    --hud-actions-width: 90px;
   }
 
   .exp-bar-label {
@@ -1723,14 +1767,19 @@ body {
 
   /* 右上角小按钮与小地图 */
   .hud-right-actions {
-    gap: 5px;
+    gap: 3px;
   }
 
   .hud-icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border-radius: 9px;
     font-size: 13px;
+  }
+
+  .hud-landscape-svg {
+    width: 15px;
+    height: 15px;
   }
 
   .minimap-wrap {
@@ -1847,17 +1896,36 @@ body {
 /* 窄屏时为计时器和左右两侧控件保留空间。 */
 @media (max-width: 580px) {
   .game-shell {
-    --hud-left-min: 212px;
+    --hud-left-min: 204px;
     --hud-map-size: 74px;
+    --hud-actions-width: 84px;
+  }
+
+  .hud-right-actions {
+    gap: 3px;
+  }
+
+  .hud-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  .hud-landscape-svg {
+    width: 14px;
+    height: 14px;
   }
 }
 
 @media (max-width: 520px) {
   .game-shell {
-    --hud-gap: 10px;
-    --hud-left-min: 148px;
-    --hud-clock-min: 66px;
+    --hud-right-gutter: 4px;
+    --hud-gap: 8px;
+    --hud-left-min: 144px;
+    --hud-clock-min: 62px;
     --hud-map-size: 58px;
+    --hud-actions-width: 78px;
   }
 
   .hud-left-row,
@@ -1918,13 +1986,19 @@ body {
   }
 
   .hud-right-actions {
-    gap: 4px;
+    gap: 3px;
   }
 
   .hud-icon-btn {
-    width: 26px;
-    height: 26px;
-    font-size: 12px;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font-size: 11.5px;
+  }
+
+  .hud-landscape-svg {
+    width: 13px;
+    height: 13px;
   }
 
   /* 窄屏优先显示文字末尾的 Boss 本名。 */
@@ -1967,8 +2041,27 @@ body {
 
 @media (max-width: 360px) {
   .game-shell {
-    --hud-left-min: 132px;
+    --hud-gutter: 6px;
+    --hud-right-gutter: 4px;
+    --hud-left-min: 128px;
     --hud-map-size: 56px;
+    --hud-actions-width: 73px;
+  }
+
+  .hud-right-actions {
+    gap: 2px;
+  }
+
+  .hud-icon-btn {
+    width: 23px;
+    height: 23px;
+    border-radius: 7px;
+    font-size: 11px;
+  }
+
+  .hud-landscape-svg {
+    width: 12px;
+    height: 12px;
   }
 
   .back-hall-btn,
@@ -2032,7 +2125,9 @@ body {
     --hud-exp-height: 12px;
     --hud-top: 20px;
     --hud-gutter: 10px;
+    --hud-right-gutter: 6px;
     --hud-bottom: 5px;
+    --hud-actions-width: 89px;
   }
 
   .exp-bar-label {
@@ -2165,11 +2260,20 @@ body {
     gap: 4px;
   }
 
+  .hud-right-actions {
+    gap: 4px;
+  }
+
   .hud-icon-btn {
-    width: 28px;
-    height: 28px;
+    width: 27px;
+    height: 27px;
     border-radius: 8px;
-    font-size: 12.5px;
+    font-size: 12px;
+  }
+
+  .hud-landscape-svg {
+    width: 14px;
+    height: 14px;
   }
 
   .minimap-wrap {
@@ -2234,6 +2338,180 @@ body {
     --hud-left-min: 126px;
     --hud-map-size: 52px;
   }
+}
+
+/* CSS 90° 虚拟横屏态紧凑布局：以容器百分比替代 vw/dvh，避免竖屏媒体查询导致 HUD 与摇杆错位 */
+.game-shell.is-virtual-landscape {
+  --hud-exp-height: 12px;
+  --hud-top: 20px;
+  --hud-gutter: 10px;
+  --hud-right-gutter: 6px;
+  --hud-bottom: 5px;
+  --hud-gap: 10px;
+  --hud-left-min: 204px;
+  --hud-clock-min: 74px;
+  --hud-map-size: 78px;
+  --hud-actions-width: 89px;
+  --hud-right-size: max(var(--hud-map-size), var(--hud-actions-width));
+  --hud-boss-width: min(clamp(130px, 22%, 210px),
+    max(0px, calc(100% - var(--hud-left-min) - var(--hud-clock-min) - var(--hud-right-size) - 3 * var(--hud-gap))));
+  --hud-columns: minmax(var(--hud-left-min), 1fr) minmax(var(--hud-clock-min), 28%)
+    var(--hud-boss-width) var(--hud-right-size);
+}
+
+.game-shell.is-virtual-landscape::after {
+  display: none !important;
+}
+
+.game-shell.is-virtual-landscape .wave-label {
+  display: none;
+}
+
+.game-shell.is-virtual-landscape .timer-capsule {
+  flex-direction: row;
+  align-items: baseline;
+}
+
+.game-shell.is-virtual-landscape .timer-main {
+  flex-direction: row;
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .timer-digits {
+  font-size: 12.5px;
+}
+
+.game-shell.is-virtual-landscape .hud-left {
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .hud-left-row {
+  gap: 4px;
+}
+
+.game-shell.is-virtual-landscape .back-hall-btn {
+  padding: 3px 7px;
+  font-size: 10px;
+  border-radius: 8px;
+}
+
+.game-shell.is-virtual-landscape .mini-stat-pill {
+  padding: 2px 6px;
+  font-size: 10px;
+  gap: 3px;
+}
+
+.game-shell.is-virtual-landscape .player-status-card {
+  width: 176px;
+  padding: 3px 7px 3px 5px;
+  gap: 5px;
+  border-radius: 10px;
+}
+
+.game-shell.is-virtual-landscape .level-badge {
+  min-width: 34px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+.game-shell.is-virtual-landscape .skill-slot {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.game-shell.is-virtual-landscape .skill-slot.passive,
+.game-shell.is-virtual-landscape .skill-slot.relic {
+  width: 20px;
+  height: 20px;
+  font-size: 10.5px;
+  border-radius: 5px;
+}
+
+.game-shell.is-virtual-landscape .hud-right {
+  gap: 4px;
+}
+
+.game-shell.is-virtual-landscape .hud-right-actions {
+  gap: 4px;
+}
+
+.game-shell.is-virtual-landscape .hud-icon-btn {
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.game-shell.is-virtual-landscape .hud-landscape-svg {
+  width: 14px;
+  height: 14px;
+}
+
+.game-shell.is-virtual-landscape .minimap-wrap {
+  border-radius: 10px;
+}
+
+.game-shell.is-virtual-landscape .alert-banner {
+  max-width: calc(100% - 24px);
+}
+
+.game-shell.is-virtual-landscape .joystick-zone {
+  left: 10px;
+  right: auto;
+  width: 42%;
+  bottom: 6px;
+  height: clamp(128px, 46%, 200px);
+  padding: 0 0 10px 16px;
+}
+
+.game-shell.is-virtual-landscape .joystick-base {
+  width: 96px;
+  height: 96px;
+  margin-left: -48px;
+  margin-top: -48px;
+}
+
+.game-shell.is-virtual-landscape .joystick-knob {
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+}
+
+.game-shell.is-virtual-landscape .control-hint {
+  margin-bottom: 4px;
+}
+
+.game-shell.is-virtual-landscape .modal-card {
+  max-height: calc(100% - 20px);
+  padding: 14px 16px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-cards-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-card {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  padding: 10px 9px;
+}
+
+.game-shell.is-virtual-landscape .upgrade-icon-circle {
+  width: 44px;
+  height: 44px;
+  margin: 8px 0 6px;
+  font-size: 24px;
+}
+
+.game-shell.is-virtual-landscape .poster-stage-window {
+  min-height: 12%;
 }
 
 /* ==========================================================================

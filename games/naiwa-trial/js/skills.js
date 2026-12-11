@@ -107,6 +107,7 @@
      1. DOM 缓存与输入绑定（键盘 + 动态触屏摇杆）
      ======================================================================== */
   function cacheDom() {
+    dom.appShell = document.getElementById('app');
     dom.canvas = document.getElementById('gameCanvas');
     dom.touchJoystick = document.getElementById('touchJoystick');
     dom.joystickBase = document.getElementById('joystickBase');
@@ -148,6 +149,21 @@
   function isInteractiveTarget(el) {
     if (!el || !el.closest) return false;
     return !!el.closest('button, a, .modal-backdrop, .hud-icon-btn, .back-hall-btn');
+  }
+
+  function getLocalPointerCoords(e) {
+    if (dom.appShell && dom.appShell.classList.contains('is-virtual-landscape')) {
+      var rect = dom.appShell.getBoundingClientRect();
+      var rw = Math.max(1, rect.width);
+      var rh = Math.max(1, rect.height);
+      var localW = dom.appShell.clientWidth || rh;
+      var localH = dom.appShell.clientHeight || rw;
+      return {
+        x: ((e.clientY - rect.top) / rh) * localW,
+        y: ((rect.right - e.clientX) / rw) * localH
+      };
+    }
+    return { x: e.clientX, y: e.clientY };
   }
 
   function bindInputListeners() {
@@ -212,10 +228,11 @@
       }
 
       if (!joystick.active) {
+        var ptDown = getLocalPointerCoords(e);
         joystick.active = true;
         joystick.pointerId = e.pointerId;
-        joystick.originX = e.clientX;
-        joystick.originY = e.clientY;
+        joystick.originX = ptDown.x;
+        joystick.originY = ptDown.y;
         joystick.dx = 0;
         joystick.dy = 0;
         joystick.vx = 0;
@@ -226,8 +243,9 @@
 
     global.addEventListener('pointermove', function (e) {
       if (!joystick.active || e.pointerId !== joystick.pointerId) return;
-      var rawDx = e.clientX - joystick.originX;
-      var rawDy = e.clientY - joystick.originY;
+      var ptMove = getLocalPointerCoords(e);
+      var rawDx = ptMove.x - joystick.originX;
+      var rawDy = ptMove.y - joystick.originY;
       var dist = Math.hypot(rawDx, rawDy);
       if (dist > JOYSTICK_MAX_DIST) {
         joystick.dx = (rawDx / dist) * JOYSTICK_MAX_DIST;

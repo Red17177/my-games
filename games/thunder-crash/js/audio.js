@@ -980,6 +980,71 @@
     playMetalClang(0.65 * power);
   }
 
+  // ---------- 蹦床弹性反馈（轻快上滑正弦波 + 轻微金属弹簧余震） ----------
+  function playTrampolineBounce(intensity) {
+    if (!canPlay('trampolineBounce', 75)) return;
+    var out = getOutputNode();
+    if (!out) return;
+
+    var now = ctx.currentTime;
+    var power = clamp(Number(intensity) || 0.75, 0.25, 1.2);
+
+    // 1. 轻快有弹性的频率上滑正弦波
+    var mainOsc = ctx.createOscillator();
+    var mainGain = ctx.createGain();
+    mainOsc.type = 'sine';
+    var startFreq = 142 + power * 36;
+    var peakFreq = 350 + power * 175;
+    var tailFreq = 255 + power * 90;
+    mainOsc.frequency.setValueAtTime(startFreq, now);
+    mainOsc.frequency.exponentialRampToValueAtTime(peakFreq, now + 0.085);
+    mainOsc.frequency.exponentialRampToValueAtTime(tailFreq, now + 0.25);
+
+    mainGain.gain.setValueAtTime(0.001, now);
+    mainGain.gain.linearRampToValueAtTime(0.24 * power, now + 0.008);
+    mainGain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+
+    mainOsc.connect(mainGain);
+    mainGain.connect(out);
+    mainOsc.start(now);
+    mainOsc.stop(now + 0.29);
+
+    // 2. 轻微金属弹簧余震（高频三角波 + 快速颤音 LFO）
+    var springOsc = ctx.createOscillator();
+    var springLfo = ctx.createOscillator();
+    var springLfoGain = ctx.createGain();
+    var springFilter = ctx.createBiquadFilter();
+    var springGain = ctx.createGain();
+
+    springOsc.type = 'triangle';
+    springOsc.frequency.setValueAtTime(520 + power * 135, now);
+    springOsc.frequency.exponentialRampToValueAtTime(640 + power * 170, now + 0.16);
+    springOsc.frequency.exponentialRampToValueAtTime(480 + power * 110, now + 0.30);
+
+    springLfo.type = 'sine';
+    springLfo.frequency.setValueAtTime(26, now);
+    springLfoGain.gain.setValueAtTime(24 + power * 14, now);
+
+    springFilter.type = 'highpass';
+    springFilter.frequency.setValueAtTime(580, now);
+    springFilter.Q.setValueAtTime(1.6, now);
+
+    springGain.gain.setValueAtTime(0.001, now);
+    springGain.gain.linearRampToValueAtTime(0.075 * power, now + 0.012);
+    springGain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+
+    springLfo.connect(springLfoGain);
+    springLfoGain.connect(springOsc.frequency);
+    springOsc.connect(springFilter);
+    springFilter.connect(springGain);
+    springGain.connect(out);
+
+    springOsc.start(now);
+    springLfo.start(now);
+    springOsc.stop(now + 0.32);
+    springLfo.stop(now + 0.32);
+  }
+
   // ---------- 辅助反馈：尖锐物暴击 / 连击提示 / 拍立得快门 / 按钮 ----------
   function playSharpCrit(intensity) {
     if (!canPlay('sharpCrit', 75)) return;
@@ -1129,6 +1194,7 @@
     playWoodBreak: playWoodBreak,
     playBarrelRoll: playBarrelRoll,
     playExplosion: playExplosion,
+    playTrampolineBounce: playTrampolineBounce,
 
     playSharpCrit: playSharpCrit,
     playComboTick: playComboTick,

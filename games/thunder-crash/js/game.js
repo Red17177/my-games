@@ -116,7 +116,9 @@
       bestByMap: {
         rooftop: 0,
         quarry: 0,
-        freight: 0
+        freight: 0,
+        trampoline: 0,
+        boulder: 0
       },
       runs: []
     };
@@ -278,6 +280,8 @@
           barrel: typeof mats.barrel === 'number' ? mats.barrel : 1.3,
           sharp: typeof mats.sharp === 'number' ? mats.sharp : 1.65,
           bike: typeof mats.bike === 'number' ? mats.bike : 1.4,
+          trampoline: typeof mats.trampoline === 'number' ? mats.trampoline : 1.1,
+          boulder: typeof mats.boulder === 'number' ? mats.boulder : 1.25,
           explosion: 1.5
         },
         bonus: {
@@ -1120,6 +1124,22 @@
           continue;
         }
 
+        if (ev.type === 'trampoline_bounce') {
+          var bounceSpd = Math.max(0, Number(ev.speed) || Number(ev.force) || Number(ev.impactSpeed) || 0);
+          var bounceInt = typeof ev.intensity === 'number'
+            ? clamp(ev.intensity, 0.25, 1.2)
+            : clamp(bounceSpd > 0 ? bounceSpd / 520 : 0.72, 0.28, 1.15);
+          if (audio) {
+            if (typeof audio.playTrampolineBounce === 'function') {
+              audio.playTrampolineBounce(bounceInt);
+            } else if (typeof audio.playImpact === 'function') {
+              audio.playImpact(bounceInt, false);
+            }
+          }
+          addShake(clamp(bounceInt * 5.5, 2, 7));
+          continue;
+        }
+
         if (ev.type === 'cylinder_hiss') {
           if (audio && typeof audio.playSharpCrit === 'function') {
             audio.playSharpCrit(0.42);
@@ -1891,27 +1911,51 @@
     }
 
     // -------------------- 地图与对局流程 --------------------
+    function isValidMapId(mapId) {
+      if (typeof mapId !== 'string' || !mapId) return false;
+      var cfg = getConfig();
+      if (cfg && Array.isArray(cfg.MAPS) && cfg.MAPS.length > 0) {
+        for (var i = 0; i < cfg.MAPS.length; i++) {
+          if (cfg.MAPS[i] && cfg.MAPS[i].id === mapId) return true;
+        }
+      }
+      if (global.TCMaps && typeof global.TCMaps.list === 'function') {
+        var list = global.TCMaps.list();
+        if (Array.isArray(list)) {
+          for (var j = 0; j < list.length; j++) {
+            if (list[j] && list[j].id === mapId) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function resolveValidMapId(mapId) {
+      return isValidMapId(mapId) ? mapId : 'rooftop';
+    }
+
     function getMapName(mapId) {
-      if (currentMap && currentMap.id === mapId && currentMap.name) {
+      var validId = resolveValidMapId(mapId);
+      if (currentMap && currentMap.id === validId && currentMap.name) {
         return currentMap.name;
       }
       var cfg = getConfig();
       if (cfg && typeof cfg.getMapMeta === 'function') {
-        var meta = cfg.getMapMeta(mapId);
+        var meta = cfg.getMapMeta(validId);
         if (meta && meta.name) return meta.name;
       }
       if (global.TCMaps && typeof global.TCMaps.getMap === 'function') {
-        var m = global.TCMaps.getMap(mapId);
+        var m = global.TCMaps.getMap(validId);
         if (m && m.name) return m.name;
       }
       return '高楼工地天台';
     }
 
     function loadMapWorld(mapId) {
-      var targetId = mapId || currentMapId || 'rooftop';
+      var targetId = resolveValidMapId(mapId || currentMapId);
       if (global.TCMaps && typeof global.TCMaps.getMap === 'function') {
         currentMap = global.TCMaps.getMap(targetId);
-        currentMapId = currentMap.id || targetId;
+        currentMapId = resolveValidMapId((currentMap && currentMap.id) || targetId);
       } else {
         currentMapId = targetId;
         currentMap = {
@@ -1924,6 +1968,11 @@
           movables: [],
           decors: []
         };
+      }
+
+      if (records.lastMapId !== currentMapId) {
+        records.lastMapId = currentMapId;
+        saveRecords(records);
       }
 
       if (global.TCPhysics && typeof global.TCPhysics.createWorld === 'function') {
@@ -1955,11 +2004,10 @@
     }
 
     function startRun(mapId) {
-      if (mapId) {
-        currentMapId = mapId;
-        records.lastMapId = currentMapId;
-        saveRecords(records);
-      }
+      var targetId = resolveValidMapId(mapId || currentMapId);
+      currentMapId = targetId;
+      records.lastMapId = currentMapId;
+      saveRecords(records);
       safeUnlockAudio();
       var audio = getAudio();
       if (audio && typeof audio.stopAllLoops === 'function') {
@@ -2007,11 +2055,14 @@
     }
 
     function selectMap(mapId) {
-      if (!mapId) return;
-      currentMapId = mapId;
-      records.lastMapId = mapId;
+      var validId = resolveValidMapId(mapId);
+      currentMapId = validId;
+      records.lastMapId = validId;
       saveRecords(records);
       updateMapCardsUI();
+      if (dom.hudMapBadge) {
+        dom.hudMapBadge.textContent = getMapName(currentMapId);
+      }
       if (phase === 'menu') {
         loadMapWorld(currentMapId);
         renderFrame(0, 0, []);
@@ -3593,6 +3644,11 @@
       if (initialized) return;
       initialized = true;
       queryDom();
+      currentMapId = resolveValidMapId(currentMapId);
+      if (records.lastMapId !== currentMapId) {
+        records.lastMapId = currentMapId;
+        saveRecords(records);
+      }
       syncTouchDeviceClass(false);
       initRenderer();
       updateOrientationUI();
@@ -3600,6 +3656,7 @@
       updateMuteButtonUI();
       bindDomEvents();
       loadMapWorld(currentMapId);
+      updateMapCardsUI();
       phase = 'menu';
       renderFrame(0, 0, []);
       ensureLoopRunning();

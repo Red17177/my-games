@@ -67,6 +67,34 @@
       nearSil: '#8ca0b5',
       accentSil: '#788ea4',
       haze: 'rgba(232, 241, 248, 0.42)'
+    },
+    trampoline: {
+      skyTop: '#e7ebf0',
+      skyMid: '#f2f4f7',
+      skyBottom: '#f9fafc',
+      grid: 'rgba(48, 56, 68, 0.08)',
+      gridAccent: 'rgba(48, 56, 68, 0.14)',
+      sunFill: 'rgba(255, 252, 232, 0.86)',
+      sunRing: 'rgba(245, 197, 24, 0.28)',
+      farSil: '#d5dce4',
+      midSil: '#c1cbd6',
+      nearSil: '#aab6c4',
+      accentSil: '#93a1b1',
+      haze: 'rgba(245, 247, 250, 0.44)'
+    },
+    boulder: {
+      skyTop: '#cecfcd',
+      skyMid: '#ded7cb',
+      skyBottom: '#ebe2d4',
+      grid: 'rgba(78, 66, 54, 0.075)',
+      gridAccent: 'rgba(78, 66, 54, 0.135)',
+      sunFill: 'rgba(255, 244, 218, 0.72)',
+      sunRing: 'rgba(204, 118, 58, 0.22)',
+      farSil: '#b8b3aa',
+      midSil: '#a19587',
+      nearSil: '#8a7c6d',
+      accentSil: '#736556',
+      haze: 'rgba(232, 223, 209, 0.42)'
     }
   };
 
@@ -380,6 +408,10 @@
       drawQuarryParallax(ctx, w, h, horizonY, cam.x, th);
     } else if (themeName === 'freight') {
       drawFreightParallax(ctx, w, h, horizonY, cam.x, th);
+    } else if (themeName === 'trampoline') {
+      drawTrampolineParallax(ctx, w, h, horizonY, cam.x, th);
+    } else if (themeName === 'boulder') {
+      drawBoulderParallax(ctx, w, h, horizonY, cam.x, th);
     } else {
       drawRooftopParallax(ctx, w, h, horizonY, cam.x, th, time);
     }
@@ -539,6 +571,171 @@
 
       ctx.fillRect(px + 180, deckY - 38, 3, 34);
       ctx.fillRect(px + 180, deckY - 38, 12, 3);
+    }
+  }
+
+  function drawTrampolineParallax(ctx, w, h, horizonY, camX, th) {
+    // 远景工业测试馆桁架屋顶与立柱剪影
+    var farSpan = 560;
+    var farShift = -((camX * 0.08) % farSpan);
+    var roofTopY = horizonY - 220;
+    var roofBotY = horizonY - 184;
+
+    ctx.fillStyle = th.farSil;
+    ctx.fillRect(0, roofTopY, w, 6);
+    ctx.fillRect(0, roofBotY, w, 6);
+
+    ctx.strokeStyle = th.farSil;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (var fx = farShift - farSpan; fx < w + farSpan; fx += farSpan) {
+      // 连续三角桁架斜腹杆
+      var bay = 56;
+      for (var tx = fx; tx < fx + farSpan; tx += bay) {
+        ctx.moveTo(tx, roofBotY + 3);
+        ctx.lineTo(tx + bay * 0.5, roofTopY + 3);
+        ctx.lineTo(tx + bay, roofBotY + 3);
+      }
+      // 远景测试棚立柱与横撑
+      ctx.fillRect(fx + 24, roofBotY, 14, h - roofBotY + 40);
+      ctx.fillRect(fx + 296, roofBotY, 12, h - roofBotY + 40);
+      ctx.fillRect(fx + 38, horizonY - 96, 258, 7);
+    }
+    ctx.stroke();
+
+    // 中景弹力测试标尺立杆 + 高度刻度剪影 + 桁架龙门架
+    var midSpan = 420;
+    var midShift = -((camX * 0.16) % midSpan);
+    for (var mx = midShift - midSpan; mx < w + midSpan; mx += midSpan) {
+      // 左侧竖向弹力测试标尺柱
+      var rulerX = mx + 72;
+      var rulerTop = horizonY - 178;
+      var rulerBot = h + 40;
+      ctx.fillStyle = th.midSil;
+      ctx.fillRect(rulerX, rulerTop, 10, rulerBot - rulerTop);
+
+      // 标尺高度刻度线（大刻度 + 小刻度，突出弹射高度标定感）
+      ctx.fillStyle = th.nearSil;
+      for (var ty = rulerTop + 10; ty < horizonY + 12; ty += 14) {
+        var isMajor = Math.round((ty - rulerTop - 10) / 14) % 3 === 0;
+        var tickW = isMajor ? 22 : 11;
+        ctx.fillRect(rulerX + 10, ty, tickW, isMajor ? 3 : 1.8);
+        if (isMajor) {
+          ctx.fillRect(rulerX - 8, ty, 8, 2.5);
+        }
+      }
+
+      // 标尺顶端工业标定靶环（极低饱和淡黄+浅灰，不抢前景）
+      ctx.strokeStyle = 'rgba(245, 197, 24, 0.24)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rulerX + 5, rulerTop - 14, 11, 0, TWO_PI);
+      ctx.stroke();
+      ctx.fillStyle = th.accentSil;
+      ctx.fillRect(rulerX - 6, rulerTop - 15, 22, 2);
+
+      // 右侧测试桁架门框与斜拉筋
+      var gx = mx + 250;
+      var gTop = horizonY - 134;
+      ctx.fillStyle = th.midSil;
+      ctx.fillRect(gx, gTop, 8, h - gTop + 40);
+      ctx.fillRect(gx + 108, gTop, 8, h - gTop + 40);
+      ctx.fillRect(gx - 8, gTop, 132, 8);
+      ctx.fillRect(gx, gTop + 26, 116, 5);
+
+      ctx.strokeStyle = th.nearSil;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var kx = gx + 8; kx < gx + 108; kx += 25) {
+        var nextKx = Math.min(gx + 108, kx + 25);
+        ctx.moveTo(kx, gTop + 6);
+        ctx.lineTo(nextKx, gTop + 28);
+        ctx.moveTo(nextKx, gTop + 6);
+        ctx.lineTo(kx, gTop + 28);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawBoulderParallax(ctx, w, h, horizonY, camX, th) {
+    // 远景高耸峡谷岩壁剪影（峭壁尖峰 + 陡立断层）
+    var farSpan = 680;
+    var farShift = -((camX * 0.07) % farSpan);
+    ctx.fillStyle = th.farSil;
+    ctx.beginPath();
+    ctx.moveTo(-20, h + 40);
+    for (var fx = farShift - farSpan; fx <= w + farSpan; fx += farSpan) {
+      ctx.lineTo(fx, horizonY - 108);
+      ctx.lineTo(fx + 76, horizonY - 224);
+      ctx.lineTo(fx + 148, horizonY - 246);
+      ctx.lineTo(fx + 216, horizonY - 168);
+      ctx.lineTo(fx + 282, horizonY - 116);
+      ctx.lineTo(fx + 356, horizonY - 238);
+      ctx.lineTo(fx + 432, horizonY - 256);
+      ctx.lineTo(fx + 528, horizonY - 182);
+      ctx.lineTo(fx + 610, horizonY - 134);
+      ctx.lineTo(fx + 680, horizonY - 108);
+    }
+    ctx.lineTo(w + 40, h + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // 中景深矿谷阶梯崖壁 + 巨石矿道拱门与支撑梁剪影
+    var midSpan = 540;
+    var midShift = -((camX * 0.15) % midSpan);
+    ctx.fillStyle = th.midSil;
+    ctx.beginPath();
+    ctx.moveTo(-20, h + 40);
+    for (var mx = midShift - midSpan; mx <= w + midSpan; mx += midSpan) {
+      ctx.lineTo(mx, horizonY - 52);
+      ctx.lineTo(mx + 64, horizonY - 146);
+      ctx.lineTo(mx + 168, horizonY - 154);
+      ctx.lineTo(mx + 224, horizonY - 88);
+      ctx.lineTo(mx + 318, horizonY - 76);
+      ctx.lineTo(mx + 382, horizonY - 168);
+      ctx.lineTo(mx + 474, horizonY - 160);
+      ctx.lineTo(mx + 540, horizonY - 52);
+    }
+    ctx.lineTo(w + 40, h + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // 矿道洞口剪影、支护门架与远景巨石堆叠
+    for (var sx = midShift - midSpan; sx < w + midSpan; sx += midSpan) {
+      // 巨石矿道洞口（暗赭灰深拱）
+      var tunX = sx + 112;
+      var tunBaseY = horizonY + 12;
+      ctx.fillStyle = th.accentSil;
+      ctx.beginPath();
+      ctx.moveTo(tunX - 36, tunBaseY);
+      ctx.lineTo(tunX - 30, tunBaseY - 62);
+      ctx.lineTo(tunX - 14, tunBaseY - 80);
+      ctx.lineTo(tunX + 14, tunBaseY - 80);
+      ctx.lineTo(tunX + 30, tunBaseY - 62);
+      ctx.lineTo(tunX + 36, tunBaseY);
+      ctx.closePath();
+      ctx.fill();
+
+      // 矿道钢木门型支护梁
+      ctx.fillStyle = th.nearSil;
+      ctx.fillRect(tunX - 42, tunBaseY - 88, 9, 96);
+      ctx.fillRect(tunX + 33, tunBaseY - 88, 9, 96);
+      ctx.fillRect(tunX - 48, tunBaseY - 94, 96, 10);
+
+      // 右侧矿谷巨石剪影 + 斜坡放石栈桥
+      ctx.beginPath();
+      ctx.arc(sx + 426, horizonY - 172, 26, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = th.nearSil;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx + 206, horizonY - 104);
+      ctx.lineTo(sx + 344, horizonY - 76);
+      ctx.moveTo(sx + 244, horizonY - 96);
+      ctx.lineTo(sx + 244, horizonY + 20);
+      ctx.moveTo(sx + 306, horizonY - 84);
+      ctx.lineTo(sx + 306, horizonY + 20);
+      ctx.stroke();
     }
   }
 
@@ -797,6 +994,120 @@
       ctx.strokeRect(-hw, -hh, w, h);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.fillRect(-hw + 2, -hh + 2, Math.min(8, w - 4), 2.5);
+    } else if (mat === 'trampoline') {
+      // 专属工业蹦床：黑钢底框 + 底部 Z 字金属弹簧线圈 + 醒目黄黑/红黑弹力跳布顶面 + 两侧锚扣
+      var topH = clamp(h * 0.38, 6, 12);
+      var baseH = clamp(h * 0.25, 4, 8);
+      var anchorW = clamp(w * 0.085, 7, 13);
+      var springTopY = -hh + topH;
+      var springBotY = hh - baseH;
+      var springH = Math.max(4, springBotY - springTopY);
+      var innerLeft = -hw + anchorW + 2;
+      var innerRight = hw - anchorW - 2;
+      var innerSpan = Math.max(10, innerRight - innerLeft);
+
+      // 1. 底部 Z 字金属弹簧线圈（先粗黑描边托底，再绘高亮钢丝折线，背景浅色也极清晰）
+      var springCount = clamp(Math.floor(innerSpan / 24), 2, 10);
+      var coilHalfW = clamp(Math.min(springH * 0.45, (innerSpan / springCount) * 0.28), 3.2, 7.0);
+      var zigs = 3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (var pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? INK.black : '#d5dde7';
+        ctx.lineWidth = pass === 0 ? 3.8 : 1.9;
+        ctx.beginPath();
+        for (var sp = 0; sp < springCount; sp++) {
+          var st = (sp + 0.5) / springCount;
+          var scx = innerLeft + innerSpan * st;
+          ctx.moveTo(scx, springTopY);
+          for (var z = 1; z <= zigs; z++) {
+            var zt = z / (zigs + 1);
+            var side = (z % 2 === 1 ? -1 : 1) * coilHalfW;
+            ctx.lineTo(scx + side, springTopY + springH * zt);
+          }
+          ctx.lineTo(scx, springBotY);
+        }
+        ctx.stroke();
+      }
+
+      // 2. 黑钢底框（厚重炭黑钢座 + 顶沿金属倒角 + 底排铆钉）
+      ctx.fillStyle = '#1b1f26';
+      ctx.fillRect(-hw, springBotY, w, baseH);
+      ctx.fillStyle = '#47505e';
+      ctx.fillRect(-hw + 1, springBotY, w - 2, Math.min(2.2, baseH * 0.35));
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2.0;
+      ctx.strokeRect(-hw, springBotY, w, baseH);
+
+      ctx.fillStyle = '#adb6c2';
+      var footStep = clamp(innerSpan / Math.max(2, springCount), 20, 44);
+      for (var fx = innerLeft + 8; fx < innerRight - 6; fx += footStep) {
+        ctx.fillRect(fx - 1.2, springBotY + baseH * 0.5 - 1.1, 2.4, 2.2);
+      }
+
+      // 3. 醒目黄黑/红黑弹力跳布顶面
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-hw + anchorW * 0.5, -hh, w - anchorW, topH);
+      ctx.clip();
+      ctx.fillStyle = INK.yellowBright;
+      ctx.fillRect(-hw + anchorW * 0.5, -hh, w - anchorW, topH);
+      // 黄黑工业斜纹
+      ctx.fillStyle = INK.black;
+      for (var tx = -hw - topH; tx < hw + topH; tx += 18) {
+        ctx.beginPath();
+        ctx.moveTo(tx, -hh - 1);
+        ctx.lineTo(tx + 8, -hh - 1);
+        ctx.lineTo(tx - topH * 0.75 + 8, -hh + topH + 1);
+        ctx.lineTo(tx - topH * 0.75, -hh + topH + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 中央红黑弹力警示靶区带（进一步与普通黄黑弹性垫一眼区分）
+      var coreW = clamp(w * 0.34, 24, 96);
+      ctx.fillStyle = INK.red;
+      ctx.fillRect(-coreW * 0.5, -hh, coreW, topH);
+      ctx.fillStyle = INK.black;
+      for (var rx = -coreW * 0.5 - topH; rx < coreW * 0.5 + topH; rx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -hh - 1);
+        ctx.lineTo(rx + 6, -hh - 1);
+        ctx.lineTo(rx + topH * 0.75 + 6, -hh + topH + 1);
+        ctx.lineTo(rx + topH * 0.75, -hh + topH + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 跳布顶沿绷紧高光线
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.fillRect(-hw + anchorW * 0.5, -hh + 0.8, w - anchorW, 1.8);
+      ctx.restore();
+
+      ctx.strokeStyle = INK.black;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(-hw + anchorW * 0.5, -hh, w - anchorW, topH);
+
+      // 4. 两侧重型工业锚扣（黑钢卡钳 + 警示红锁扣顶盖 + 亮黄张力销钉）
+      for (var sideIdx = -1; sideIdx <= 1; sideIdx += 2) {
+        var ax = sideIdx < 0 ? -hw : (hw - anchorW);
+        // 锚扣主钢架
+        ctx.fillStyle = '#252b34';
+        ctx.fillRect(ax, -hh - 0.8, anchorW, h + 1.6);
+        // 警示红顶锁扣
+        ctx.fillStyle = INK.red;
+        ctx.fillRect(ax + 1, -hh - 0.5, anchorW - 2, Math.max(4, topH * 0.52));
+        // 锚扣外黑边
+        ctx.strokeStyle = INK.black;
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(ax, -hh - 0.8, anchorW, h + 1.6);
+        // 亮黄张力锚栓销钉
+        ctx.fillStyle = INK.yellowBright;
+        ctx.beginPath();
+        ctx.arc(ax + anchorW * 0.5, springTopY + springH * 0.5, clamp(anchorW * 0.24, 1.8, 3.0), 0, TWO_PI);
+        ctx.fill();
+        ctx.strokeStyle = INK.black;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
     } else if (mat === 'metal' || mat === 'steel') {
       // 工业钢梁：深钢灰底 + 上下翼缘 + 斜撑 + 铆钉
       ctx.fillStyle = INK.metalBase;
@@ -2248,6 +2559,56 @@
             age: 0,
             life: 0.18
           });
+          break;
+        }
+
+        case 'trampoline_bounce': {
+          // 严禁在此调用 pushHitFeed 防止重复播报
+          var bounceForce = ev.force || ev.speed || 220;
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 8,
+            maxR: clamp(bounceForce * 0.24, 54, 94),
+            color: INK.yellowBright,
+            lineWidth: 4.0,
+            alphaScale: 0.92,
+            age: 0,
+            life: 0.24
+          });
+          pushShockwave({
+            x: x,
+            y: y,
+            r: 5,
+            maxR: clamp(bounceForce * 0.16, 36, 64),
+            color: INK.white,
+            lineWidth: 2.4,
+            alphaScale: 0.90,
+            age: 0,
+            life: 0.18
+          });
+          spawnImpactSparks(x, y, clamp(bounceForce * 0.55, 110, 190), true, INK.yellowBright);
+          for (var tb = 0; tb < 4; tb++) {
+            var tba = -HALF_PI + randRange(-1.05, 1.05);
+            var tbsp = randRange(120, 260);
+            pushParticle({
+              kind: 'spark',
+              x: x + randRange(-10, 10),
+              y: y,
+              vx: Math.cos(tba) * tbsp,
+              vy: Math.sin(tba) * tbsp - 35,
+              size: randRange(4.5, 8.5),
+              angle: tba,
+              omega: 0,
+              color: tb % 2 === 0 ? INK.white : INK.yellowBright,
+              stroke: INK.black,
+              gravity: 540,
+              drag: 0.96,
+              age: 0,
+              life: randRange(0.18, 0.34)
+            });
+          }
+          triggerShake(clamp(bounceForce * 0.015, 3.2, 5.4), 0.12);
           break;
         }
 

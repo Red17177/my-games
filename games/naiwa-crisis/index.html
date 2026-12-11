@@ -34,21 +34,21 @@
       </div>
     </div>
 
-    <!-- 移动端右下操作按键群：射击 / 翻滚 / 自动瞄准 -->
+    <!-- 移动端右下操作区：翻滚 + 360° 瞄准开火摇杆 -->
     <div id="touchActions" class="touch-actions" aria-label="触屏战斗操作">
-      <button type="button" id="btnTouchAutoAim" class="touch-btn touch-btn-sm active" aria-pressed="true" title="自动瞄准">
-        <span class="touch-btn-ico">🎯</span>
-        <span class="touch-btn-lbl">自瞄开</span>
-      </button>
       <button type="button" id="btnTouchRoll" class="touch-btn touch-btn-roll" title="翻滚闪避">
         <span class="touch-btn-ico">💨</span>
         <span class="touch-btn-lbl">翻滚</span>
         <span id="touchRollCd" class="touch-btn-cd hidden"></span>
       </button>
-      <button type="button" id="btnTouchFire" class="touch-btn touch-btn-fire" title="按住射击">
-        <span class="touch-btn-ico">🧋</span>
-        <span class="touch-btn-lbl">开火</span>
-      </button>
+      <div id="btnTouchFire" class="fire-stick-base" role="button" tabindex="0" aria-label="360度瞄准开火摇杆" title="拖动360°瞄准开火，轻点朝面朝方向开火">
+        <span class="fire-stick-ring" aria-hidden="true"></span>
+        <span id="fireStickDir" class="fire-stick-dir" aria-hidden="true"></span>
+        <div id="fireStickKnob" class="fire-stick-knob">
+          <span id="fireStickIcon" class="fire-stick-ico">🧋</span>
+          <span id="fireStickLabel" class="fire-stick-lbl">开火</span>
+        </div>
+      </div>
     </div>
 
     <!-- 顶部全宽经验进度条 -->
@@ -151,10 +151,17 @@
           </div>
         </div>
 
-        <!-- 右上：静音 / 暂停 + 小地图 -->
+        <!-- 右上：横屏 / 静音 / 暂停 + 小地图 -->
         <div class="hud-right">
           <div class="hud-right-actions">
-            <button type="button" id="btnAutoAimDesktop" class="hud-icon-btn active" title="切换自动瞄准 (Q)" aria-label="切换自动瞄准">🎯</button>
+            <button type="button" id="btnLandscape" class="hud-icon-btn hud-landscape-btn" title="切换横屏" aria-label="切换横屏" aria-pressed="false">
+              <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="5.5" width="15" height="9.5" rx="2" />
+                <path d="M14.5 9.2v2.1" />
+                <path d="M6.8 2.8a6.8 6.8 0 0 1 6.4 0" />
+                <path d="M12.2 1.6l1.3 1.3-1.6.7" />
+              </svg>
+            </button>
             <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效 (M)" aria-label="切换音效">🔊</button>
             <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
           </div>
@@ -229,8 +236,8 @@
 
       <!-- 操作微提示 -->
       <div id="controlHint" class="control-hint hidden">
-        <span class="hint-pc">WASD 移动 · 鼠标瞄准射击 · Space 翻滚 · 1-7 / 滚轮切武器 · Q 切换自瞄</span>
-        <span class="hint-touch">左手摇杆移动 · 右手开火/翻滚/自瞄 · 点击底部零食栏切武器</span>
+        <span class="hint-pc">WASD 移动 · 鼠标瞄准射击 · Space 翻滚 · 1-7 / 滚轮切武器</span>
+        <span class="hint-touch">左手摇杆移动 · 右手摇杆360°瞄准开火 · 翻滚闪避 · 底部零食栏切武器</span>
       </div>
     </div>
 
@@ -251,7 +258,7 @@
       <div class="poster-stage-window" aria-hidden="true"></div>
 
       <div class="poster-bottom-dock">
-        <div class="poster-tip-row">💻 WASD + 鼠标射击 + 1-7 切武器 + Space 翻滚 · 📱 左摇杆 + 右开火/翻滚 · 🥫 打爆红可乐罐连锁清场！</div>
+        <div class="poster-tip-row">💻 WASD + 鼠标射击 + 1-7 切武器 + Space 翻滚 · 📱 左摇杆移动 + 右摇杆360°瞄准开火/翻滚 · 🥫 打爆红可乐罐连锁清场！</div>
         <div class="modal-actions">
           <button type="button" id="btnStartGame" class="btn-primary btn-lg">开始危机突围！</button>
           <button type="button" id="btnStartBoard" class="btn-secondary">🏆 排行榜</button>

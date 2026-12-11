@@ -30,9 +30,9 @@
       FLAME_SPEED_BURST: 190,
       TUMBLE_DURATION: 1.85,
       TUMBLE_TAP_REDUCE: 0.48,
-      TUMBLE_RECOVER_INVULN: 0.9,
+      TUMBLE_RECOVER_INVULN: 0.2,
       TUMBLE_RECOVER_PUSH: 120,
-      MOUNT_HIT_INVULN: 1.0,
+      MOUNT_HIT_INVULN: 0.15,
       AVALANCHE_START_LAG: 420,
       AVALANCHE_MAX_LAG: 780,
       AVALANCHE_EARLY_DIST_M: 300,
@@ -297,7 +297,7 @@
       state.flameTier = 0;
       state.flameDuration = 0;
     }
-    state.canSmashRocks = state.isFlame || mStats.canSmashRocks;
+    state.canSmashRocks = false;
     state.canSmashCabins = state.flameTier >= 2 || mStats.canSmashCabins;
     state.distance = Math.max(0, (state.x - state.startX) / (cfg.PIXELS_PER_METER || 18));
     return mStats;
@@ -319,7 +319,7 @@
       state.tumbled = false;
       state.tumbleTimer = 0;
       state.tumbleProgress = 1;
-      state.invulnTimer = Math.max(state.invulnTimer, 0.7);
+      state.invulnTimer = Math.max(state.invulnTimer, 0.15);
     }
 
     var role = 'primary';
@@ -481,7 +481,7 @@
   function damageOrTumble(state, reason, events) {
     var cfg = getCfg();
     var outEvents = Array.isArray(events) ? events : null;
-    var hitInvuln = cfg.MOUNT_HIT_INVULN || 1.0;
+    var hitInvuln = cfg.MOUNT_HIT_INVULN || 0.15;
 
     // 无敌保护期间免疫常规障碍撞击；若是不良落地则柔和回正不连环摔倒
     if (state.invulnTimer > 0) {
@@ -646,21 +646,7 @@
     }
 
     if (obstacleType === 'rock' || obstacleType === 'stone' || obstacleType === 'obstacle') {
-      if (state.canSmashRocks || state.isFlame || mStats.canSmashRocks) {
-        state.speed = Math.min(cfg.MAX_BOOST_SPEED, state.speed + 24);
-        state.score += 80 * state.combo;
-        if (outEvents) {
-          outEvents.push({
-            type: 'rock_smash',
-            byFlame: state.isFlame,
-            mount: state.mount,
-            combo: state.combo,
-            x: state.x,
-            y: state.y
-          });
-        }
-        return 'smashed';
-      }
+      return damageOrTumble(state, obstacleType, outEvents);
     }
 
     return damageOrTumble(state, obstacleType, outEvents);
@@ -845,7 +831,7 @@
       if (state.tumbleTimer <= 0) {
         state.tumbled = false;
         state.tumbleProgress = 1;
-        state.invulnTimer = cfg.TUMBLE_RECOVER_INVULN || 0.9;
+        state.invulnTimer = cfg.TUMBLE_RECOVER_INVULN || 0.2;
         state.speed = Math.max(
           state.speed + (cfg.TUMBLE_RECOVER_PUSH || 120),
           cfg.BASE_SPEED * 0.96

@@ -9,6 +9,7 @@
   var MAX_FRAME_DT = 0.05;
   var MIN_RENDER_INTERVAL_MS = 15.5;
   var UNLOCK_STORAGE_KEY = 'naiwa_mario_unlocked_level_v1';
+  var CLEARED_STORAGE_KEY = 'naiwa_mario_cleared_levels_v1';
   var COIN_PICKUP_UPWARD_EXTRA = 22;
   var COIN_PICKUP_SIDE_EXTRA = 12;
   var COIN_PICKUP_DOWN_EXTRA = 6;
@@ -43,6 +44,46 @@
       }
     } catch (e) {}
     return safe;
+  }
+
+  function loadClearedLevels(legacyUnlockedLevel) {
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var map = Object.create(null);
+    var legacy = Math.max(1, Math.min(total, parseInt(legacyUnlockedLevel, 10) || 1));
+    for (var i = 0; i < legacy - 1; i++) {
+      map[i] = true;
+    }
+    try {
+      if (global.localStorage) {
+        var raw = global.localStorage.getItem(CLEARED_STORAGE_KEY);
+        if (raw) {
+          var arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            for (var j = 0; j < arr.length; j++) {
+              var idx = parseInt(arr[j], 10);
+              if (isFinite(idx) && idx >= 0 && idx < total) {
+                map[idx] = true;
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {}
+    return map;
+  }
+
+  function saveClearedLevels(clearedMap) {
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    var list = [];
+    for (var i = 0; i < total; i++) {
+      if (clearedMap && clearedMap[i]) list.push(i);
+    }
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(CLEARED_STORAGE_KEY, JSON.stringify(list));
+      }
+    } catch (e) {}
+    return list;
   }
 
   function unlockLaughAudio() {
@@ -638,6 +679,7 @@
     this.pipeSpawner = NM.Entities.PipeSpawner ? new NM.Entities.PipeSpawner() : null;
 
     this.unlockedLevel = loadUnlockedLevel();
+    this.clearedLevels = loadClearedLevels(this.unlockedLevel);
     this.selectedLevel = 0;
     this.levelIndex = 0;
     this.level = null;
@@ -771,13 +813,15 @@
 
       var dock = startModal.querySelector('.poster-bottom-dock');
       if (dock) {
-        dock.style.touchAction = 'pan-x pan-y';
+        dock.style.touchAction = 'pan-y';
+        dock.style.overflow = 'visible';
       }
       var scrollBody = startModal.querySelector('.start-scroll-body');
       if (scrollBody) {
         scrollBody.style.touchAction = 'pan-y';
         scrollBody.style.overflowY = 'auto';
         scrollBody.style.webkitOverflowScrolling = 'touch';
+        scrollBody.style.overscrollBehavior = 'contain';
       }
       var topBar = startModal.querySelector('.poster-top-bar');
       if (topBar) {
@@ -786,15 +830,17 @@
     }
 
     if (picker) {
-      picker.style.touchAction = 'pan-x pan-y';
+      picker.style.touchAction = 'pan-y';
+      picker.style.overflowY = 'auto';
+      picker.style.overflowX = 'hidden';
       picker.style.webkitOverflowScrolling = 'touch';
       picker.style.overscrollBehavior = 'contain';
       var btns = picker.querySelectorAll('.level-btn');
       btns.forEach(function (btn) {
-        btn.style.touchAction = 'pan-x pan-y';
+        btn.style.touchAction = 'pan-y';
         var kids = btn.querySelectorAll('*');
         kids.forEach(function (el) {
-          el.style.touchAction = 'pan-x pan-y';
+          el.style.touchAction = 'pan-y';
         });
       });
     }
@@ -806,15 +852,27 @@
     });
   };
 
+  // 全关卡自由直选：所有合法关卡均开放进入，不再做逐关硬锁
   NaiwaGame.prototype.isLevelUnlocked = function (idx) {
     var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
     var num = (parseInt(idx, 10) || 0) + 1;
-    return num >= 1 && num <= total && num <= this.unlockedLevel;
+    return num >= 1 && num <= total;
+  };
+
+  NaiwaGame.prototype.isLevelCleared = function (idx) {
+    var safeIdx = parseInt(idx, 10) || 0;
+    return !!(this.clearedLevels && this.clearedLevels[safeIdx]);
   };
 
   NaiwaGame.prototype._unlockNextAfterClear = function (clearedIdx) {
     var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
-    var clearedNum = Math.max(1, Math.min(total, (parseInt(clearedIdx, 10) || 0) + 1));
+    var safeIdx = Math.max(0, Math.min(total - 1, parseInt(clearedIdx, 10) || 0));
+    var clearedNum = safeIdx + 1;
+    if (!this.clearedLevels) this.clearedLevels = Object.create(null);
+    if (!this.clearedLevels[safeIdx]) {
+      this.clearedLevels[safeIdx] = true;
+      saveClearedLevels(this.clearedLevels);
+    }
     var nextUnlocked = Math.max(this.unlockedLevel, Math.min(total, clearedNum + 1));
     if (nextUnlocked !== this.unlockedLevel) {
       this.unlockedLevel = saveUnlockedLevel(nextUnlocked);
@@ -825,17 +883,13 @@
   NaiwaGame.prototype._renderLevelPicker = function () {
     if (!this.dom.levelPicker) return;
     var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
-    var maxUnlockedIdx = Math.max(0, Math.min(total - 1, this.unlockedLevel - 1));
-    if (this.selectedLevel > maxUnlockedIdx) {
-      this.selectedLevel = maxUnlockedIdx;
-    }
+    this.selectedLevel = Math.max(0, Math.min(total - 1, parseInt(this.selectedLevel, 10) || 0));
 
     var self = this;
     var lvBtns = this.dom.levelPicker.querySelectorAll('.level-btn');
     lvBtns.forEach(function (btn) {
       var idx = parseInt(btn.getAttribute('data-level'), 10) || 0;
-      var levelNum = idx + 1;
-      var locked = levelNum > self.unlockedLevel;
+      var cleared = self.isLevelCleared(idx);
 
       var codeEl = btn.querySelector('.lv-code');
       var nameEl = btn.querySelector('.lv-name');
@@ -846,66 +900,52 @@
         btn.dataset.origName = nameEl.textContent;
       }
 
-      var hintEl = btn.querySelector('.lv-lock-hint');
-      if (locked) {
-        if (codeEl && btn.dataset.origCode) {
-          codeEl.textContent = '🔒 ' + btn.dataset.origCode;
-        }
-        if (nameEl && btn.dataset.origName) {
-          nameEl.textContent = btn.dataset.origName;
-        }
-        if (!hintEl) {
-          hintEl = document.createElement('span');
-          hintEl.className = 'lv-lock-hint';
-          btn.appendChild(hintEl);
-        }
-        hintEl.textContent = '通关上一关解锁';
-        hintEl.style.display = 'block';
-        hintEl.style.fontSize = '10px';
-        hintEl.style.fontWeight = '700';
-        hintEl.style.color = '#94a3b8';
-        hintEl.style.lineHeight = '1.15';
-        hintEl.style.marginTop = '1px';
-        hintEl.style.touchAction = 'pan-x pan-y';
-
-        btn.classList.add('locked');
-        btn.classList.remove('active');
-        btn.disabled = true;
-        btn.setAttribute('aria-disabled', 'true');
-        btn.title = '通关上一关解锁';
-        btn.style.opacity = '0.52';
-        btn.style.cursor = 'not-allowed';
-        btn.style.filter = 'grayscale(0.65)';
-        btn.style.background = 'rgba(51, 65, 85, 0.72)';
-        btn.style.borderColor = 'rgba(148, 163, 184, 0.45)';
-        btn.style.color = '#cbd5e1';
-        btn.style.flexDirection = 'column';
-        btn.style.gap = '1px';
-      } else {
-        if (codeEl && btn.dataset.origCode) {
-          codeEl.textContent = btn.dataset.origCode;
-        }
-        if (nameEl && btn.dataset.origName) {
-          nameEl.textContent = btn.dataset.origName;
-        }
-        if (hintEl) {
-          hintEl.style.display = 'none';
-        }
-        btn.classList.remove('locked');
-        btn.classList.toggle('active', idx === self.selectedLevel);
-        btn.disabled = false;
-        btn.setAttribute('aria-disabled', 'false');
-        btn.title = '';
-        btn.style.opacity = '';
-        btn.style.cursor = '';
-        btn.style.filter = '';
-        btn.style.background = '';
-        btn.style.borderColor = '';
-        btn.style.color = '';
-        btn.style.flexDirection = '';
-        btn.style.gap = '';
+      if (codeEl && btn.dataset.origCode) {
+        codeEl.textContent = btn.dataset.origCode;
       }
-      btn.style.touchAction = 'pan-x pan-y';
+      if (nameEl && btn.dataset.origName) {
+        nameEl.textContent = btn.dataset.origName;
+      }
+
+      var hintEl = btn.querySelector('.lv-lock-hint');
+      if (hintEl) {
+        hintEl.style.display = 'none';
+      }
+
+      var clearBadge = btn.querySelector('.lv-clear-badge');
+      if (cleared) {
+        if (!clearBadge) {
+          clearBadge = document.createElement('span');
+          clearBadge.className = 'lv-clear-badge';
+          clearBadge.textContent = '已通关';
+          btn.appendChild(clearBadge);
+        }
+        clearBadge.style.display = '';
+        clearBadge.style.touchAction = 'pan-y';
+      } else if (clearBadge) {
+        clearBadge.style.display = 'none';
+      }
+
+      btn.classList.remove('locked');
+      btn.removeAttribute('data-locked');
+      btn.classList.toggle('cleared', cleared);
+      btn.classList.toggle('active', idx === self.selectedLevel);
+      btn.disabled = false;
+      btn.setAttribute('aria-disabled', 'false');
+      btn.title = cleared ? '已通关（点击直接挑战）' : '';
+      btn.style.opacity = '';
+      btn.style.cursor = '';
+      btn.style.filter = '';
+      btn.style.background = '';
+      btn.style.borderColor = '';
+      btn.style.color = '';
+      btn.style.flexDirection = '';
+      btn.style.gap = '';
+      btn.style.touchAction = 'pan-y';
+      var kids = btn.querySelectorAll('*');
+      kids.forEach(function (el) {
+        el.style.touchAction = 'pan-y';
+      });
     });
   };
 
@@ -1037,17 +1077,14 @@
   NaiwaGame.prototype._bindUI = function () {
     var self = this;
 
-    // 选关按钮（严格校验逐关解锁，禁止点击未解锁关卡）
+    // 选关按钮（全关卡自由直选，开局即可直接挑战任意关卡）
     if (this.dom.levelPicker) {
       var lvBtns = this.dom.levelPicker.querySelectorAll('.level-btn');
       lvBtns.forEach(function (btn) {
         btn.addEventListener('click', function () {
           unlockLaughAudio();
-          var targetIdx = parseInt(btn.getAttribute('data-level'), 10) || 0;
-          if (!self.isLevelUnlocked(targetIdx)) {
-            self._renderLevelPicker();
-            return;
-          }
+          var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+          var targetIdx = Math.max(0, Math.min(total - 1, parseInt(btn.getAttribute('data-level'), 10) || 0));
           self.selectedLevel = targetIdx;
           self._renderLevelPicker();
           self._loadLevel(self.selectedLevel, true);
@@ -1159,7 +1196,8 @@
     this._laughPlayedForClear = false;
     this.state = 'menu';
     this.input.reset();
-    this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
+    var total = NM.Levels && NM.Levels.COUNT ? NM.Levels.COUNT : 7;
+    this.selectedLevel = Math.max(0, Math.min(total - 1, parseInt(this.selectedLevel, 10) || 0));
     this._renderLevelPicker();
     this._loadLevel(this.selectedLevel, true);
     this._syncModals();
@@ -1167,12 +1205,6 @@
 
   NaiwaGame.prototype.startNewRun = function (startLevelIdx) {
     var safeIdx = Math.max(0, Math.min(NM.Levels.COUNT - 1, parseInt(startLevelIdx, 10) || 0));
-    if (!this.isLevelUnlocked(safeIdx)) {
-      this._showBanner('关卡未解锁', '请先按顺序通关上一关！', 1.6);
-      this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
-      this._renderLevelPicker();
-      return false;
-    }
     stopLaughAudio();
     this._laughPlayedForClear = false;
     this.score = 0;
@@ -1185,12 +1217,6 @@
 
   NaiwaGame.prototype.startLevel = function (idx, keepBuffs) {
     var safeIdx = Math.max(0, Math.min(NM.Levels.COUNT - 1, parseInt(idx, 10) || 0));
-    if (!this.isLevelUnlocked(safeIdx)) {
-      this._showBanner('关卡未解锁', '通关上一关后才能进入该关卡！', 1.6);
-      this.selectedLevel = Math.max(0, Math.min(this.unlockedLevel - 1, this.selectedLevel || 0));
-      this._renderLevelPicker();
-      return false;
-    }
 
     stopLaughAudio();
     this._laughPlayedForClear = false;

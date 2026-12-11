@@ -804,10 +804,374 @@
     };
   }
 
+  // =========================================================================
+  // MAP 4: trampoline — 弹射测试场 (3400 x 2200)
+  // =========================================================================
+  function createTrampolineMap() {
+    var W = 3400;
+    var H = 2200;
+    var solids = [];
+    var rotors = [];
+    var movables = [];
+    var decors = [];
+
+    // Outer boundary enclosure (all 4 sides)
+    solids.push(solidBox(0, 0, 44, H, { material: 'concrete' }));
+    solids.push(solidBox(W - 56, 0, 56, H, { material: 'concrete' }));
+    solids.push(solidBox(0, H - 64, W, 64, { material: 'concrete' }));
+    solids.push(solidBox(0, 0, W, 32, { material: 'metal' }));
+
+    // Upper-right deflector wall sealed to ceiling (prevents dead-zone flyouts)
+    solids.push(solidSlopeTop(2980, 32, 3344, 480, 48, { material: 'metal', extend: 16 }));
+    solids.push(solidBox(3224, 480, 120, 960, { material: 'concrete' }));
+
+    // Left elevated test runway (top y = 430, start.y = 365) + supporting tower core
+    solids.push(solidBox(44, 430, 886, 58, { material: 'concrete' }));
+    solids.push(solidBox(44, 488, 636, 952, { material: 'concrete' }));
+    solids.push(solidSlopeTop(680, 488, 820, 1440, 46, { material: 'concrete', extend: 12 }));
+
+    // Slight test bump / suspension ridge on left runway
+    solids.push(solidSlopeTop(580, 430, 640, 412, 22, { material: 'concrete', extend: 4 }));
+    solids.push(solidSlopeTop(640, 412, 700, 430, 22, { material: 'concrete', extend: 4 }));
+
+    // 1 low breakable wooden guardrail at runway exit
+    solids.push(solidBox(904, 376, 18, 54, {
+      material: 'wood',
+      breakable: true,
+      hp: 20
+    }));
+
+    // Trampoline #1 (angled +16.7 deg): catches runway dives and launches up-right into glass curtain
+    solids.push(solidSlopeTop(990, 900, 1340, 1005, 30, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+    solids.push(solidSlopeTop(1008, 932, 1322, 1026, 20, { material: 'metal', extend: 0 }));
+
+    // Mid-Upper Glass Curtain Wall (9 breakable glass panes total: 5 upper hp:20 + 4 mid-upper hp:23)
+    solids.push(solidBox(1466, 328, 34, 24, { material: 'metal' }));
+    buildGlassPanels(solids, 1500, 340, 2150, 455, 5, 16, 20);
+    solids.push(solidBox(2150, 444, 34, 24, { material: 'metal' }));
+
+    solids.push(solidBox(1660, 502, 32, 22, { material: 'metal' }));
+    buildGlassPanels(solids, 1680, 520, 1840, 980, 4, 16, 23);
+    solids.push(solidBox(1826, 976, 34, 22, { material: 'metal' }));
+
+    // Suspended steel beams (2 pallet_swing pendulums past the glass curtain)
+    movables.push(makeMovable('pallet_swing', 2140, 575, 120, 36, 34, 9.0, {
+      anchorX: 2140,
+      anchorY: 200
+    }));
+    movables.push(makeMovable('pallet_swing', 2460, 620, 116, 36, 32, 8.6, {
+      anchorX: 2460,
+      anchorY: 220
+    }));
+
+    // 2 Industrial exhaust fan rotors (upper-right & lower-mid vortex)
+    rotors.push({
+      x: 2910,
+      y: 670,
+      len: 186,
+      thickness: 18,
+      speed: -3.4,
+      blades: 4,
+      sharp: false
+    });
+    rotors.push({
+      x: 1360,
+      y: 1370,
+      len: 188,
+      thickness: 16,
+      speed: 3.1,
+      blades: 4,
+      sharp: false
+    });
+
+    // Trampoline #2 (angled -29 deg on right side): lateral secondary rebound straight into barrel platform
+    solids.push(solidSlopeTop(2820, 1130, 3120, 960, 30, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+    solids.push(solidSlopeTop(2836, 1158, 3108, 1004, 20, { material: 'metal', extend: 0 }));
+
+    // Horizontal Explosive Barrel Platform (top y = 1180, 3 red explosive barrels resting cleanly)
+    var barrelDeckTop = 1180;
+    var barrelR = 22;
+    var barrelY = barrelDeckTop - barrelR - 0.5;
+    solids.push(solidBox(2120, barrelDeckTop, 320, 34, { material: 'metal' }));
+    movables.push(makeMovable('barrel', 2190, barrelY, 44, 44, barrelR, 2.4, { explosive: true, angle: 0 }));
+    movables.push(makeMovable('barrel', 2265, barrelY, 44, 44, barrelR, 2.4, { explosive: true, angle: 0 }));
+    movables.push(makeMovable('barrel', 2340, barrelY, 44, 44, barrelR, 2.4, { explosive: true, angle: 0 }));
+
+    // Trampoline #3 (angled +16 deg mid-center): rebounds glass-curtain drops toward barrel deck & right fan
+    solids.push(solidSlopeTop(1640, 1285, 1960, 1380, 30, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+    solids.push(solidSlopeTop(1656, 1316, 1944, 1402, 18, { material: 'metal', extend: 0 }));
+
+    // Trampoline #4 (angled +25 deg lower-left): kicks left-side tumbles back across center
+    solids.push(solidSlopeTop(870, 1525, 1170, 1665, 30, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+    solids.push(solidSlopeTop(886, 1556, 1154, 1682, 18, { material: 'metal', extend: 0 }));
+
+    // Trampoline #5 (angled -22 deg lower-right): bounces barrel-blast launches back up-left
+    solids.push(solidSlopeTop(2450, 1645, 2760, 1515, 30, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+    solids.push(solidSlopeTop(2466, 1674, 2746, 1556, 18, { material: 'metal', extend: 0 }));
+
+    // Trampoline #6 (steep -55 deg lower-right wall bumper): prevents right-corner stall
+    solids.push(solidSlopeTop(3030, 1440, 3190, 1210, 28, {
+      material: 'trampoline',
+      bounce: 0.96,
+      extend: 4
+    }));
+
+    // Bottom symmetric V-shaped convergence pit (flat buffer margins on both sides, NO horizontal trampoline)
+    solids.push(solidSlopeTop(44, 1440, 1380, 2074, 54, { material: 'concrete', extend: 14 }));
+    solids.push(solidSlopeTop(2020, 2074, 3344, 1440, 54, { material: 'concrete', extend: 14 }));
+    solids.push(solidBox(1360, 2074, 680, 62, { material: 'concrete' }));
+
+    // 7 sharp spikes in center of pit floor (leaving flat landing buffer at x=1380..1500 & 1900..2020)
+    var spikeAngles = [-0.08, 0.06, -0.05, 0.0, 0.05, -0.06, 0.08];
+    for (var ts = 0; ts < spikeAngles.length; ts++) {
+      solids.push({
+        x: 1520 + ts * 60,
+        y: 2048,
+        w: 12,
+        h: 54,
+        angle: spikeAngles[ts],
+        material: 'metal',
+        sharp: true
+      });
+    }
+
+    // Background industrial test-lab decors (non-colliding)
+    decors.push(makeDecor('truss', 1760, 180, 2240, 54, { color: '#334155' }));
+    decors.push(makeDecor('pillar', 1020, 1380, 44, 1180, { color: '#475569' }));
+    decors.push(makeDecor('pillar', 2280, 1480, 44, 1120, { color: '#475569' }));
+    decors.push(makeDecor('scaffold', 1200, 1680, 360, 320, { color: '#64748b' }));
+    decors.push(makeDecor('scaffold', 2560, 1660, 360, 320, { color: '#64748b' }));
+    decors.push(makeDecor('sign', 555, 382, 56, 44, { color: '#facc15', label: '弹射助跑' }));
+    decors.push(makeDecor('sign', 874, 382, 58, 44, { color: '#ef4444', label: '高压蹦床' }));
+    decors.push(makeDecor('sign', 2265, 1112, 66, 44, { color: '#ef4444', label: '油桶爆破区' }));
+    decors.push(makeDecor('sign', 1700, 1986, 74, 44, { color: '#ef4444', label: '尖刺收拢坑' }));
+    decors.push(makeDecor('lamp', 310, 348, 20, 160, { color: '#94a3b8' }));
+    decors.push(makeDecor('lamp', 770, 348, 20, 160, { color: '#94a3b8' }));
+    decors.push(makeDecor('hazard', 884, 434, 92, 14, { color: '#facc15' }));
+    decors.push(makeDecor('hazard', 2280, 1186, 260, 14, { color: '#facc15' }));
+    for (var tw = 560; tw <= 1210; tw += 130) {
+      decors.push(makeDecor('window', 190, tw, 76, 84, { color: '#475569' }));
+      decors.push(makeDecor('window', 360, tw, 76, 84, { color: '#475569' }));
+      decors.push(makeDecor('window', 530, tw, 76, 84, { color: '#475569' }));
+    }
+
+    return {
+      id: 'trampoline',
+      name: '弹射测试场',
+      subtitle: '倾角工业蹦床 · 中上层玻璃幕墙 · 悬吊钢梁油桶坑',
+      theme: 'trampoline',
+      start: { x: 210, y: 365 },
+      bounds: { width: W, height: H },
+      solids: solids,
+      rotors: rotors,
+      movables: movables,
+      decors: decors
+    };
+  }
+
+  // =========================================================================
+  // MAP 5: boulder — 巨石碾压峡谷 (3400 x 2200)
+  // =========================================================================
+  function createBoulderMap() {
+    var W = 3400;
+    var H = 2200;
+    var solids = [];
+    var rotors = [];
+    var movables = [];
+    var decors = [];
+
+    // Outer canyon boundary enclosure (all 4 sides)
+    solids.push(solidBox(0, 0, 44, H, { material: 'concrete' }));
+    solids.push(solidBox(W - 56, 0, 56, H, { material: 'concrete' }));
+    solids.push(solidBox(0, H - 64, W, 64, { material: 'concrete' }));
+    solids.push(solidBox(0, 0, W, 32, { material: 'concrete' }));
+
+    // Upper-right rock ceiling deflector
+    solids.push(solidSlopeTop(3080, 32, 3344, 340, 48, { material: 'concrete', extend: 14 }));
+
+    // Left start pad (top y = 390, start.y = 325) + undulating gravel launch slope
+    solids.push(solidSlopeTop(44, 390, 340, 390, 56, { material: 'concrete', extend: 6 }));
+    solids.push(solidSlopeTop(340, 390, 490, 422, 56, { material: 'concrete', extend: 8 }));
+    solids.push(solidSlopeTop(490, 422, 650, 400, 56, { material: 'concrete', extend: 8 }));
+    solids.push(solidSlopeTop(650, 400, 820, 452, 54, { material: 'concrete', extend: 8 }));
+    solids.push(solidSlopeTop(820, 452, 975, 408, 34, { material: 'concrete', extend: 8 }));
+
+    // Solid left cliff massif + sloped rock face
+    solids.push(solidBox(44, 446, 676, 914, { material: 'concrete' }));
+    solids.push(solidSlopeTop(720, 452, 850, 1360, 54, { material: 'concrete', extend: 12 }));
+
+    // -----------------------------------------------------------------------
+    // BOULDER 1 (r: 82, mass: 19) — Mid-upper horizontal launch pad + chasing slope
+    // -----------------------------------------------------------------------
+    var pad1Top = 620;
+    var r1 = 82;
+    solids.push(solidBox(1120, pad1Top, 210, 42, { material: 'concrete' }));
+    movables.push(makeMovable('boulder', 1310, pad1Top - r1 - 0.5, r1 * 2, r1 * 2, r1, 19));
+
+    // Long chasing slope down-right from Pad #1 (extend: 0 so corner stays strictly below pad1Top)
+    solids.push(solidSlopeTop(1330, 622, 2050, 838, 40, { material: 'concrete', extend: 0 }));
+
+    // Breakable wooden retaining gate #1 in front of Boulder 1 (10px clear of boulder edge 1392)
+    solids.push(solidBox(1402, 546, 18, 100, {
+      material: 'wood',
+      breakable: true,
+      hp: 20
+    }));
+
+    // Flat explosive catch ledge at exit of Slope #1 (top y = 838, 1 red barrel)
+    var ledge1Top = 838;
+    var bBarrelR = 22;
+    solids.push(solidBox(2050, ledge1Top, 120, 40, { material: 'concrete' }));
+    movables.push(makeMovable('barrel', 2116, ledge1Top - bBarrelR - 0.5, 44, 44, bBarrelR, 2.4, {
+      explosive: true,
+      angle: 0
+    }));
+
+    // 4-Pane Glass Observation Gallery above Slope #1 (hp: 22)
+    solids.push(solidBox(1522, 344, 28, 22, { material: 'metal' }));
+    buildGlassPanels(solids, 1550, 354, 2110, 464, 4, 16, 22);
+    solids.push(solidBox(2110, 454, 28, 22, { material: 'metal' }));
+
+    // -----------------------------------------------------------------------
+    // BOULDER 2 (r: 92, mass: 24 — LARGEST) — Upper-right high pad + head-on switchback slope
+    // -----------------------------------------------------------------------
+    var pad2Top = 680;
+    var r2 = 92;
+    solids.push(solidBox(2940, pad2Top, 280, 44, { material: 'concrete' }));
+    movables.push(makeMovable('boulder', 2964, pad2Top - r2 - 0.5, r2 * 2, r2 * 2, r2, 24));
+
+    // Grand counter-direction switchback slope (down-left into head-on clash corridor)
+    solids.push(solidSlopeTop(2940, 682, 2460, 1110, 42, { material: 'concrete', extend: 0 }));
+    solids.push(solidSlopeTop(2460, 1110, 1620, 1345, 42, { material: 'concrete', extend: 8 }));
+
+    // Breakable wooden retaining gate #2 in front (left) of Boulder 2 (10px clear of boulder edge 2872)
+    solids.push(solidBox(2844, 650, 18, 110, {
+      material: 'wood',
+      breakable: true,
+      hp: 20
+    }));
+
+    // -----------------------------------------------------------------------
+    // BOULDER 3 (r: 78, mass: 17) — Mid-lower horizontal platform -> deep valley funnel
+    // -----------------------------------------------------------------------
+    var pad3Top = 1460;
+    var r3 = 78;
+    solids.push(solidBox(920, pad3Top, 240, 40, { material: 'concrete' }));
+    movables.push(makeMovable('boulder', 1138, pad3Top - r3 - 0.5, r3 * 2, r3 * 2, r3, 17));
+
+    // Chute down-right into the deep valley funnel
+    solids.push(solidSlopeTop(1160, 1462, 1480, 1640, 38, { material: 'concrete', extend: 0 }));
+
+    // Breakable wooden retaining gate #3 in front (right) of Boulder 3 (10px clear of boulder edge 1216)
+    solids.push(solidBox(1226, 1406, 18, 96, {
+      material: 'wood',
+      breakable: true,
+      hp: 20
+    }));
+
+    // 1 Giant Toothed Quarry Gear Rotor on lower-right canyon flank
+    rotors.push({
+      x: 2440,
+      y: 1520,
+      len: 256,
+      thickness: 24,
+      speed: -1.15,
+      blades: 6,
+      sharp: true
+    });
+
+    // Deep Valley Jagged-Rock Convergence Funnel
+    solids.push(solidSlopeTop(44, 1360, 900, 1745, 56, { material: 'concrete', extend: 14 }));
+    solids.push(solidSlopeTop(900, 1745, 1420, 2074, 56, { material: 'concrete', extend: 14 }));
+    solids.push(solidSlopeTop(2000, 2074, 2820, 1740, 56, { material: 'concrete', extend: 14 }));
+    solids.push(solidSlopeTop(2820, 1740, 3344, 1320, 56, { material: 'concrete', extend: 14 }));
+    solids.push(solidBox(1400, 2074, 620, 64, { material: 'concrete' }));
+
+    // Breakable horizontal timber blast deck in deep valley holding 2 red explosive barrels
+    var pitDeckTop = 1954;
+    solids.push(solidBox(1610, pitDeckTop, 220, 18, {
+      material: 'wood',
+      breakable: true,
+      hp: 22
+    }));
+    movables.push(makeMovable('barrel', 1676, pitDeckTop - bBarrelR - 0.5, 44, 44, bBarrelR, 2.4, {
+      explosive: true,
+      angle: 0
+    }));
+    movables.push(makeMovable('barrel', 1764, pitDeckTop - bBarrelR - 0.5, 44, 44, bBarrelR, 2.4, {
+      explosive: true,
+      angle: 0
+    }));
+
+    // Bottom jagged canyon rock spires (sharp: true)
+    var rockSpireAngles = [-0.16, 0.12, -0.10, 0.16, -0.08, 0.14, -0.14, 0.10];
+    for (var rs = 0; rs < rockSpireAngles.length; rs++) {
+      solids.push({
+        x: 1480 + rs * 64,
+        y: 2048,
+        w: 24,
+        h: 54,
+        angle: rockSpireAngles[rs],
+        material: 'concrete',
+        sharp: true
+      });
+    }
+
+    // Background canyon & mining decors (non-colliding)
+    decors.push(makeDecor('rock_ridge', 660, 1180, 940, 620, { color: '#57534e' }));
+    decors.push(makeDecor('rock_ridge', 2580, 1140, 1080, 720, { color: '#44403c' }));
+    decors.push(makeDecor('silo', 1060, 820, 130, 360, { color: '#78716c' }));
+    decors.push(makeDecor('gantry', 1830, 320, 740, 26, { color: '#475569' }));
+    decors.push(makeDecor('pillar', 1536, 510, 28, 320, { color: '#57534e' }));
+    decors.push(makeDecor('pillar', 2124, 620, 28, 320, { color: '#57534e' }));
+    decors.push(makeDecor('sign', 860, 382, 58, 44, { color: '#f59e0b', label: '碎石起跳' }));
+    decors.push(makeDecor('sign', 1200, 572, 62, 44, { color: '#ef4444', label: '落石追击' }));
+    decors.push(makeDecor('sign', 3060, 632, 66, 44, { color: '#ef4444', label: '巨石对冲' }));
+    decors.push(makeDecor('sign', 1005, 1412, 62, 44, { color: '#f59e0b', label: '深谷发石' }));
+    decors.push(makeDecor('sign', 1710, 1906, 74, 44, { color: '#ef4444', label: '尖岩深谷' }));
+    decors.push(makeDecor('lamp', 1150, 560, 18, 110, { color: '#d97706' }));
+    decors.push(makeDecor('lamp', 3110, 620, 18, 110, { color: '#d97706' }));
+
+    return {
+      id: 'boulder',
+      name: '巨石碾压峡谷',
+      subtitle: '三阶巨石阵 · 对冲折返斜道 · 巨型齿轮尖岩深谷',
+      theme: 'boulder',
+      start: { x: 200, y: 325 },
+      bounds: { width: W, height: H },
+      solids: solids,
+      rotors: rotors,
+      movables: movables,
+      decors: decors
+    };
+  }
+
   var MAPS = [
     createRooftopMap(),
     createQuarryMap(),
-    createFreightMap()
+    createFreightMap(),
+    createTrampolineMap(),
+    createBoulderMap()
   ];
 
   var MAP_BY_ID = {};

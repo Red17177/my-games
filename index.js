@@ -1,78 +1,277 @@
 (function () {
   'use strict';
 
+  var STUDIO_EMAIL = 'red1717717777@gmail.com';
   var Store = window.PlayroomStore || null;
-  var grid = document.getElementById('game-grid');
-  var count = document.getElementById('game-count');
-  var games = Array.isArray(window.GAMES) ? window.GAMES : [];
+  var rawGames = Array.isArray(window.GAMES)
+    ? window.GAMES
+    : (Array.isArray(window.GAMES_DATA) ? window.GAMES_DATA : []);
+  var games = rawGames.slice();
   var gamesById = {};
   games.forEach(function (g) {
     if (g && g.id) gamesById[g.id] = g;
   });
 
-  var nickPill = document.getElementById('player-nick-pill');
-  var nickValueEl = document.getElementById('player-nick-value');
-  var uidPill = document.getElementById('player-uid-pill');
-  var uidValueEl = document.getElementById('player-uid-value');
-  var lbMyUidEl = document.getElementById('lb-my-uid');
-
+  // ==================== DOM 引用 ====================
+  var brandHomeLink = document.getElementById('brand-home-link');
   var tabCatalog = document.getElementById('tab-catalog');
   var tabLeaderboard = document.getElementById('tab-leaderboard');
-  var sectionNote = document.getElementById('section-note');
+  var btnHeaderRandom = document.getElementById('btn-header-random');
+
+  var passportWrap = document.getElementById('passport-wrap');
+  var passportTrigger = document.getElementById('passport-trigger');
+  var passportPopover = document.getElementById('passport-popover');
+  var passportClose = document.getElementById('passport-close');
+  var nickValueEl = document.getElementById('player-nick-value');
+  var rankedCountPillEl = document.getElementById('passport-ranked-count');
+  var statRankedEl = document.getElementById('passport-stat-ranked');
+  var statBestEl = document.getElementById('passport-stat-best');
+  var nickForm = document.getElementById('passport-nick-form');
+  var nickInput = document.getElementById('passport-nick-input');
+  var nickFeedback = document.getElementById('passport-nick-feedback');
+  var uidValueEl = document.getElementById('player-uid-value');
+  var uidCopyBtn = document.getElementById('player-uid-pill');
+  var passportCloudStatus = document.getElementById('passport-cloud-status');
+  var passportGotoLb = document.getElementById('passport-goto-lb');
+
+  var heroSection = document.getElementById('hero-section');
+  var heroSpotlight = document.getElementById('hero-spotlight');
+  var heroMediaViewport = document.getElementById('hero-media-viewport');
+  var heroPickBadge = document.getElementById('hero-pick-badge');
+  var heroTags = document.getElementById('hero-tags');
+  var heroPrevBtn = document.getElementById('hero-prev');
+  var heroNextBtn = document.getElementById('hero-next');
+  var heroDots = document.getElementById('hero-dots');
+  var heroTitle = document.getElementById('hero-title');
+  var heroDesc = document.getElementById('hero-desc');
+  var heroPlayBtn = document.getElementById('hero-play-btn');
+  var heroLbBtn = document.getElementById('hero-lb-btn');
+  var heroRecordPill = document.getElementById('hero-record-pill');
+  var gameCountEl = document.getElementById('game-count');
+  var studioCloudBadge = document.getElementById('studio-cloud-badge');
+
+  var btnCopyEmail = document.getElementById('btn-copy-email');
+  var btnFooterCopyEmail = document.getElementById('btn-footer-copy-email');
+
   var catalogView = document.getElementById('catalog-view');
   var leaderboardView = document.getElementById('leaderboard-view');
+  var categoryPillsEl = document.getElementById('category-pills');
+  var btnPickRandom = document.getElementById('btn-pick-random');
+  var searchInput = document.getElementById('game-search-input');
+  var btnSearchClear = document.getElementById('btn-search-clear');
+  var sortDefaultBtn = document.getElementById('sort-default');
+  var sortPlayedBtn = document.getElementById('sort-played');
+  var shelfResultNote = document.getElementById('shelf-result-note');
+  var randomPickBanner = document.getElementById('random-pick-banner');
+  var randomPickTitle = document.getElementById('random-pick-title');
+  var randomPickPlay = document.getElementById('random-pick-play');
+  var randomPickAgain = document.getElementById('random-pick-again');
+  var randomPickClose = document.getElementById('random-pick-close');
+  var playedEmptyHint = document.getElementById('played-empty-hint');
+  var grid = document.getElementById('game-grid');
 
+  var sectionNote = document.getElementById('section-note');
   var lbHub = document.getElementById('lb-hub');
   var lbDetail = document.getElementById('lb-detail');
+  var lbMyUidEl = document.getElementById('lb-my-uid');
   var lbGameList = document.getElementById('lb-game-list');
   var lbQuickTabs = document.getElementById('lb-quick-tabs');
+  var btnLbRefreshAll = document.getElementById('btn-lb-refresh-all');
+  var btnLbRefreshOne = document.getElementById('btn-lb-refresh-one');
   var btnBackCatalogFromHub = document.getElementById('btn-back-catalog-from-hub');
   var btnBackLbHub = document.getElementById('btn-back-lb-hub');
-
   var lbDetailTitle = document.getElementById('lb-detail-game-title');
   var lbDetailSubtitle = document.getElementById('lb-detail-subtitle');
   var lbDetailPlayLink = document.getElementById('lb-detail-play-link');
   var lbMySummary = document.getElementById('lb-my-summary');
   var lbTableWrap = document.getElementById('lb-table-wrap');
 
+  // ==================== 状态管理 ====================
+  var myUid = Store && Store.getUid ? Store.getUid() : '000000000000';
+  var myNick = Store && Store.getNickname ? Store.getNickname() : '奶蛙玩家';
+  var activeView = 'catalog';
+  var activeCategory = 'all';
+  var searchQuery = '';
+  var activeSort = 'default';
+  var pickedGameId = null;
   var activeBoardGameId = null;
 
-  // ==================== 1. 显示持久化玩家 UID 与昵称 ====================
-  var myUid = Store ? Store.getUid() : '000000000000';
-  var myNick = Store && Store.getNickname ? Store.getNickname() : '奶蛙玩家';
-  if (uidValueEl) uidValueEl.textContent = myUid;
-  if (nickValueEl) nickValueEl.textContent = myNick;
-  if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
+  var heroGames = [];
+  var heroIndex = 0;
+  var heroTimer = null;
+  var heroPaused = false;
 
-  if (nickPill && Store && Store.setNickname) {
-    nickPill.addEventListener('click', function () {
-      var next = typeof window.prompt === 'function'
-        ? window.prompt('设置你的全站排行榜昵称（最多 14 字）：', myNick)
-        : null;
-      if (next !== null) {
-        myNick = Store.setNickname(next);
-        if (nickValueEl) nickValueEl.textContent = myNick;
-        if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
-        if (activeBoardGameId) openGameLeaderboard(activeBoardGameId, true);
-      }
+  // ==================== 通用工具：双重兼容剪贴板复制 ====================
+  function fallbackCopyText(text) {
+    var textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+
+    var selection = document.getSelection ? document.getSelection() : null;
+    var savedRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+    textarea.focus();
+    textarea.select();
+    try {
+      textarea.setSelectionRange(0, textarea.value.length);
+    } catch (e) {}
+
+    var copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (err) {
+      copied = false;
+    }
+
+    document.body.removeChild(textarea);
+    if (savedRange && selection) {
+      try {
+        selection.removeAllRanges();
+        selection.addRange(savedRange);
+      } catch (e2) {}
+    }
+    return copied;
+  }
+
+  function copyText(text, onDone) {
+    var value = String(text || '');
+    if (!value) {
+      if (onDone) onDone(false);
+      return;
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext !== false) {
+      navigator.clipboard.writeText(value).then(
+        function () {
+          if (onDone) onDone(true);
+        },
+        function () {
+          var ok = fallbackCopyText(value);
+          if (onDone) onDone(ok);
+        }
+      );
+      return;
+    }
+    var ok = fallbackCopyText(value);
+    if (onDone) onDone(ok);
+  }
+
+  function bindCopyButton(btn, textGetter, defaultLabel, copiedLabel) {
+    if (!btn) return;
+    var resetTimer = null;
+    btn.addEventListener('click', function () {
+      var targetText = typeof textGetter === 'function' ? textGetter() : textGetter;
+      copyText(targetText, function (ok) {
+        if (resetTimer) clearTimeout(resetTimer);
+        var labelSpan = btn.querySelector('span') || btn;
+        if (ok) {
+          btn.classList.add('is-copied');
+          labelSpan.textContent = copiedLabel;
+        } else {
+          labelSpan.textContent = '请手动长按复制';
+        }
+        resetTimer = setTimeout(function () {
+          btn.classList.remove('is-copied');
+          labelSpan.textContent = defaultLabel;
+        }, 2000);
+      });
     });
   }
 
-  if (uidPill) {
-    uidPill.addEventListener('click', function () {
-      var prev = uidValueEl ? uidValueEl.textContent : myUid;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(myUid).catch(function () {});
-      }
-      if (uidValueEl) {
-        uidValueEl.textContent = '已复制!';
-        uidPill.classList.add('copied');
-        setTimeout(function () {
-          uidValueEl.textContent = prev;
-          uidPill.classList.remove('copied');
-        }, 1000);
-      }
-    });
+  // ==================== 题材分类系统（覆盖 14 款及未来新作） ====================
+  var CATEGORIES = [
+    { id: 'all', label: '全部' },
+    { id: 'naiwa', label: '奶蛙宇宙' },
+    { id: 'action', label: '动作割草' },
+    { id: 'runner', label: '跑酷闯关' },
+    { id: 'strategy', label: '策略射击' },
+    { id: 'casual', label: '解压益智' }
+  ];
+
+  var CATEGORY_MAP = {};
+
+  function classifyGame(game) {
+    if (!game) return ['all'];
+    var id = String(game.id || '').toLowerCase();
+    var text = [
+      game.title || '',
+      game.description || '',
+      Array.isArray(game.tags) ? game.tags.join(' ') : ''
+    ].join(' ').toLowerCase();
+
+    var cats = ['all'];
+    var hasGenre = false;
+
+    if (id.indexOf('naiwa') !== -1 || id.indexOf('naigua') !== -1 || text.indexOf('奶蛙') !== -1) {
+      cats.push('naiwa');
+    }
+
+    if (
+      /割草|乱斗|清版|试炼|动作|噩梦|摔车|布娃娃|格斗|混战|tank/.test(text) ||
+      id === 'naiwa-trial' ||
+      id === 'naiwa-trial-nightmare' ||
+      id === 'naiwa-quest' ||
+      id === 'naiwa-snake' ||
+      id === 'tank-trouble' ||
+      id === 'thunder-crash'
+    ) {
+      cats.push('action');
+      hasGenre = true;
+    }
+
+    if (
+      /跑酷|闯关|滑坡|大冒险|越野|横版|队列|平台/.test(text) ||
+      id === 'naiwa-mario' ||
+      id === 'naigua-run' ||
+      id === 'naiwa-slope' ||
+      id === 'naiwa-quest'
+    ) {
+      cats.push('runner');
+      hasGenre = true;
+    }
+
+    if (
+      /射击|枪战|弹幕|空战|坦克|策略|爆兵|守卫|兵种|迷宫/.test(text) ||
+      id === 'tank-trouble' ||
+      id === 'naiwa-shooter' ||
+      id === 'naiwa-war' ||
+      id === 'naiwa-crisis'
+    ) {
+      cats.push('strategy');
+      hasGenre = true;
+    }
+
+    if (
+      /解压|益智|拼图|互动|声控|喜剧|贪吃|休闲/.test(text) ||
+      id === 'laughing-naiwa' ||
+      id === 'naiwa-puzzle' ||
+      id === 'naiwa-snake' ||
+      id === 'thunder-crash'
+    ) {
+      cats.push('casual');
+      hasGenre = true;
+    }
+
+    if (!hasGenre) {
+      cats.push('casual');
+    }
+
+    return cats;
+  }
+
+  games.forEach(function (g) {
+    if (g && g.id) {
+      CATEGORY_MAP[g.id] = classifyGame(g);
+    }
+  });
+
+  function gameMatchesCategory(game, catId) {
+    if (catId === 'all') return true;
+    var cats = game && game.id && CATEGORY_MAP[game.id] ? CATEGORY_MAP[game.id] : classifyGame(game);
+    return cats.indexOf(catId) !== -1;
   }
 
   function findCatalogGame(gameId) {
@@ -85,70 +284,549 @@
     return null;
   }
 
-  // ==================== 2. 渲染游戏目录（全部游戏 + 个人最佳纪录） ====================
-  function renderCatalog() {
-    if (!grid) return;
-    grid.innerHTML = '';
-    if (count) count.textContent = String(games.length);
+  // ==================== 封面渲染工具（相纸内嵌画框，支持 SVG 与图片） ====================
+  function renderCoverInto(container, game, options) {
+    options = options || {};
+    container.innerHTML = '';
 
-    if (games.length === 0) {
-      var emptyState = document.createElement('p');
-      emptyState.className = 'empty-state';
-      emptyState.textContent = '这里暂时还没有游戏，添加新作后就会出现在这里。';
-      grid.appendChild(emptyState);
+    var fallbackEmoji = (game && game.coverEmoji) || options.coverEmoji || '🎮';
+    var coverImage = (game && game.coverImage) || options.coverImage || '';
+    var coverFallback = (game && game.coverFallback) || options.coverFallback || '';
+    var coverSvg = (game && game.coverSvg) || '';
+    var imgClass = options.imgClass || 'cover-art-img';
+    var eager = !!options.eager;
+
+    function mountEmoji() {
+      var icon = document.createElement('span');
+      icon.className = 'cover-emoji';
+      icon.textContent = fallbackEmoji;
+      container.appendChild(icon);
+    }
+
+    function mountInlineSvg() {
+      var svgWrap = document.createElement('div');
+      svgWrap.className = 'cover-art-svg';
+      svgWrap.innerHTML = coverSvg;
+      container.appendChild(svgWrap);
+    }
+
+    if (coverSvg) {
+      mountInlineSvg();
       return;
     }
 
-    games.forEach(function (game) {
+    if (coverImage) {
+      var img = document.createElement('img');
+      img.className = imgClass;
+      img.src = coverImage;
+      img.alt = options.alt || ((game && game.title) ? game.title + ' 封面' : '');
+      img.decoding = 'async';
+      if (eager) {
+        img.loading = 'eager';
+      } else {
+        img.loading = 'lazy';
+      }
+      img.onerror = function () {
+        if (coverFallback && img.getAttribute('src') !== coverFallback) {
+          img.src = coverFallback;
+          return;
+        }
+        if (img.parentNode) img.parentNode.removeChild(img);
+        mountEmoji();
+      };
+      container.appendChild(img);
+      return;
+    }
+
+    mountEmoji();
+  }
+
+  // ==================== 1. 玩家战绩护照 & 同步状态 ====================
+  function computePlayerSummary() {
+    var totalBoards = games.length;
+    var rankedCount = 0;
+    var bestRank = Infinity;
+
+    if (Store && typeof Store.getLeaderboardGames === 'function' && typeof Store.getPlayerBest === 'function') {
+      var lbGames = Store.getLeaderboardGames();
+      totalBoards = lbGames.length || games.length;
+      for (var i = 0; i < lbGames.length; i++) {
+        var item = lbGames[i];
+        if (!item || !item.enabled) continue;
+        var best = Store.getPlayerBest(item.id);
+        if (best && best.entry && best.rank > 0) {
+          rankedCount++;
+          if (best.rank < bestRank) bestRank = best.rank;
+        }
+      }
+    }
+
+    return {
+      totalBoards: totalBoards,
+      rankedCount: rankedCount,
+      bestRank: isFinite(bestRank) ? bestRank : -1
+    };
+  }
+
+  function updateCloudIndicators() {
+    var status = Store && typeof Store.getCloudStatus === 'function'
+      ? Store.getCloudStatus()
+      : { online: true, syncing: false };
+
+    if (studioCloudBadge) {
+      studioCloudBadge.classList.toggle('is-offline', !status.online && !status.syncing);
+      var txt = studioCloudBadge.querySelector('span:last-child');
+      if (txt) {
+        txt.textContent = status.syncing
+          ? '同步榜单中'
+          : (status.online ? '全服实时榜' : '离线缓存');
+      }
+    }
+
+    if (passportCloudStatus) {
+      passportCloudStatus.textContent = status.syncing
+        ? '🌐 正在同步全服榜单...'
+        : (status.online ? '🌐 全服实时榜已连接' : '📴 离线模式（本地缓存）');
+    }
+
+    if (sectionNote) {
+      var syncText = status.syncing
+        ? '🌐 正在同步全服榜单...'
+        : (status.online ? '🌐 全服实时榜已连接' : '📴 离线缓存模式');
+      sectionNote.textContent = '全站 ' + games.length + ' 款作品 TOP 10 · ' + syncText;
+    }
+  }
+
+  function refreshPassportUI() {
+    myUid = Store && Store.getUid ? Store.getUid() : myUid;
+    myNick = Store && Store.getNickname ? Store.getNickname() : myNick;
+
+    var summary = computePlayerSummary();
+    if (nickValueEl) nickValueEl.textContent = myNick;
+    if (nickInput && document.activeElement !== nickInput) nickInput.value = myNick;
+    if (uidValueEl) uidValueEl.textContent = myUid;
+    if (lbMyUidEl) lbMyUidEl.textContent = myNick + ' (' + myUid + ')';
+    if (rankedCountPillEl) rankedCountPillEl.textContent = String(summary.rankedCount);
+    if (statRankedEl) statRankedEl.textContent = summary.rankedCount + ' / ' + summary.totalBoards;
+    if (statBestEl) statBestEl.textContent = summary.bestRank > 0 ? ('全服第 ' + summary.bestRank + ' 名') : '待冲榜';
+
+    updateCloudIndicators();
+  }
+
+  function setPassportOpen(open) {
+    if (!passportPopover || !passportTrigger) return;
+    passportPopover.classList.toggle('hidden', !open);
+    passportTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      refreshPassportUI();
+      if (nickFeedback) nickFeedback.textContent = '';
+    }
+  }
+
+  if (passportTrigger) {
+    passportTrigger.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var isOpen = passportPopover && !passportPopover.classList.contains('hidden');
+      setPassportOpen(!isOpen);
+    });
+  }
+
+  if (passportClose) {
+    passportClose.addEventListener('click', function () {
+      setPassportOpen(false);
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    if (!passportPopover || passportPopover.classList.contains('hidden')) return;
+    if (passportWrap && !passportWrap.contains(e.target)) {
+      setPassportOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && passportPopover && !passportPopover.classList.contains('hidden')) {
+      setPassportOpen(false);
+    }
+  });
+
+  if (nickForm && Store && Store.setNickname) {
+    nickForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var raw = nickInput ? nickInput.value : '';
+      myNick = Store.setNickname(raw);
+      if (nickInput) nickInput.value = myNick;
+      refreshPassportUI();
+      if (nickFeedback) {
+        nickFeedback.textContent = '✓ 昵称已更新为「' + myNick + '」并同步至全站榜单';
+      }
+      if (activeView === 'leaderboard') {
+        if (activeBoardGameId) {
+          openGameLeaderboard(activeBoardGameId, true);
+        } else {
+          renderLeaderboardGameList();
+        }
+      }
+    });
+  }
+
+  if (passportGotoLb) {
+    passportGotoLb.addEventListener('click', function () {
+      setPassportOpen(false);
+      switchHallView('leaderboard');
+    });
+  }
+
+  bindCopyButton(uidCopyBtn, function () { return myUid; }, '复制 UID', '✓ 已复制');
+  bindCopyButton(btnCopyEmail, STUDIO_EMAIL, '一键复制邮箱', '✓ 已复制邮箱');
+  bindCopyButton(btnFooterCopyEmail, STUDIO_EMAIL, '复制邮箱', '✓ 已复制');
+
+  // ==================== 2. 首屏 Hero 精选橱窗（含轮播与触屏滑动） ====================
+  function buildHeroGames() {
+    var featuredOrder = [
+      'naiwa-slope',
+      'thunder-crash',
+      'naiwa-trial-nightmare',
+      'naiwa-crisis',
+      'naiwa-puzzle'
+    ];
+    var selected = [];
+    var seen = {};
+
+    // 如果未来 games-data.js 末尾新增了更新的作品，自动排进首屏前排
+    if (games.length > 14) {
+      for (var n = games.length - 1; n >= 14; n--) {
+        var extra = games[n];
+        if (extra && extra.id && !seen[extra.id]) {
+          selected.push(extra);
+          seen[extra.id] = true;
+        }
+      }
+    }
+
+    for (var i = 0; i < featuredOrder.length; i++) {
+      var g = findCatalogGame(featuredOrder[i]);
+      if (g && !seen[g.id]) {
+        selected.push(g);
+        seen[g.id] = true;
+      }
+    }
+
+    if (selected.length === 0) {
+      selected = games.slice(-4).reverse();
+    }
+    return selected.slice(0, 5);
+  }
+
+  function renderHeroSlide(index) {
+    if (!heroGames.length) return;
+    heroIndex = ((index % heroGames.length) + heroGames.length) % heroGames.length;
+    var game = heroGames[heroIndex];
+
+    if (heroMediaViewport) {
+      renderCoverInto(heroMediaViewport, game, {
+        imgClass: 'hero-media-img',
+        eager: true,
+        alt: game.title + ' 精选封面'
+      });
+    }
+
+    if (heroPickBadge) {
+      heroPickBadge.textContent = heroIndex === 0 ? '当期主推' : ('精选推荐 · ' + (heroIndex + 1) + '/' + heroGames.length);
+    }
+
+    if (heroTags) {
+      heroTags.innerHTML = '';
+      var tags = Array.isArray(game.tags) ? game.tags.slice(0, 2) : [];
+      tags.forEach(function (t) {
+        var span = document.createElement('span');
+        span.className = 'hero-tag';
+        span.textContent = t;
+        heroTags.appendChild(span);
+      });
+    }
+
+    if (heroTitle) heroTitle.textContent = game.title || '原创作品';
+    if (heroDesc) heroDesc.textContent = game.description || '';
+    if (heroPlayBtn) heroPlayBtn.href = game.path || './index.html';
+
+    if (heroLbBtn) {
+      var lbCfg = Store && Store.getLeaderboardGameConfig ? Store.getLeaderboardGameConfig(game.id) : null;
+      heroLbBtn.classList.toggle('hidden', !(lbCfg && lbCfg.enabled));
+      heroLbBtn.setAttribute('data-game-id', game.id || '');
+    }
+
+    if (heroRecordPill) {
+      var cfg = Store && Store.getLeaderboardGameConfig ? Store.getLeaderboardGameConfig(game.id) : null;
+      var best = Store && Store.getPlayerBest ? Store.getPlayerBest(game.id) : null;
+      if (cfg && best && best.entry && best.rank > 0) {
+        heroRecordPill.textContent = '🏆 我的最佳：' + best.entry.score + cfg.unit + ' · 第 ' + best.rank + ' 名';
+        heroRecordPill.classList.remove('hidden');
+      } else {
+        heroRecordPill.classList.add('hidden');
+      }
+    }
+
+    if (heroDots) {
+      var dots = heroDots.querySelectorAll('.carousel-dot');
+      for (var d = 0; d < dots.length; d++) {
+        var isActive = d === heroIndex;
+        dots[d].classList.toggle('active', isActive);
+        dots[d].setAttribute('aria-selected', isActive ? 'true' : 'false');
+      }
+    }
+  }
+
+  function renderHeroDots() {
+    if (!heroDots) return;
+    heroDots.innerHTML = '';
+    heroGames.forEach(function (g, idx) {
+      var dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'carousel-dot' + (idx === heroIndex ? ' active' : '');
+      dot.setAttribute('role', 'tab');
+      dot.setAttribute('aria-selected', idx === heroIndex ? 'true' : 'false');
+      dot.setAttribute('aria-label', '切换到 ' + (g.title || ('第 ' + (idx + 1) + ' 款')));
+      dot.addEventListener('click', function () {
+        renderHeroSlide(idx);
+        restartHeroAutoplay();
+      });
+      heroDots.appendChild(dot);
+    });
+  }
+
+  function stopHeroAutoplay() {
+    if (heroTimer) {
+      clearInterval(heroTimer);
+      heroTimer = null;
+    }
+  }
+
+  function restartHeroAutoplay() {
+    stopHeroAutoplay();
+    if (heroGames.length <= 1) return;
+    heroTimer = setInterval(function () {
+      if (heroPaused || document.hidden || activeView !== 'catalog') return;
+      renderHeroSlide(heroIndex + 1);
+    }, 6500);
+  }
+
+  function initHero() {
+    if (gameCountEl) gameCountEl.textContent = String(games.length);
+    heroGames = buildHeroGames();
+    if (!heroGames.length) return;
+
+    renderHeroDots();
+    renderHeroSlide(0);
+    restartHeroAutoplay();
+
+    if (heroPrevBtn) {
+      heroPrevBtn.addEventListener('click', function () {
+        renderHeroSlide(heroIndex - 1);
+        restartHeroAutoplay();
+      });
+    }
+    if (heroNextBtn) {
+      heroNextBtn.addEventListener('click', function () {
+        renderHeroSlide(heroIndex + 1);
+        restartHeroAutoplay();
+      });
+    }
+    if (heroMediaViewport) {
+      heroMediaViewport.addEventListener('click', function () {
+        var current = heroGames[heroIndex];
+        if (current && current.path) {
+          window.location.href = current.path;
+        }
+      });
+
+      // 触屏左右滑动切换精选作品
+      var touchStartX = 0;
+      var touchStartY = 0;
+      heroMediaViewport.addEventListener('touchstart', function (e) {
+        if (!e.touches || !e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        heroPaused = true;
+      }, { passive: true });
+
+      heroMediaViewport.addEventListener('touchend', function (e) {
+        heroPaused = false;
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        var dx = e.changedTouches[0].clientX - touchStartX;
+        var dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy)) {
+          renderHeroSlide(dx < 0 ? heroIndex + 1 : heroIndex - 1);
+          restartHeroAutoplay();
+        }
+      }, { passive: true });
+    }
+
+    if (heroLbBtn) {
+      heroLbBtn.addEventListener('click', function () {
+        var gid = heroLbBtn.getAttribute('data-game-id');
+        if (!gid) return;
+        switchHallView('leaderboard', gid);
+      });
+    }
+
+    if (heroSpotlight) {
+      heroSpotlight.addEventListener('mouseenter', function () { heroPaused = true; });
+      heroSpotlight.addEventListener('mouseleave', function () { heroPaused = false; });
+      heroSpotlight.addEventListener('focusin', function () { heroPaused = true; });
+      heroSpotlight.addEventListener('focusout', function () { heroPaused = false; });
+    }
+  }
+
+  // ==================== 3. 智能货架：分类胶囊、搜索、排序与游戏卡片 ====================
+  function renderCategoryPills() {
+    if (!categoryPillsEl) return;
+    categoryPillsEl.innerHTML = '';
+
+    CATEGORIES.forEach(function (cat) {
+      var matchCount = 0;
+      for (var i = 0; i < games.length; i++) {
+        if (gameMatchesCategory(games[i], cat.id)) matchCount++;
+      }
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-pill' + (activeCategory === cat.id ? ' active' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', activeCategory === cat.id ? 'true' : 'false');
+
+      var labelSpan = document.createElement('span');
+      labelSpan.textContent = cat.label;
+      btn.appendChild(labelSpan);
+
+      var countSpan = document.createElement('span');
+      countSpan.className = 'cat-count';
+      countSpan.textContent = String(matchCount);
+      btn.appendChild(countSpan);
+
+      btn.addEventListener('click', function () {
+        activeCategory = cat.id;
+        renderCategoryPills();
+        renderCatalog();
+      });
+
+      categoryPillsEl.appendChild(btn);
+    });
+  }
+
+  function getFilteredAndSortedGames() {
+    var q = searchQuery.trim().toLowerCase();
+    // 默认推荐：最新上线排前面（与 games-data.js 末尾追加新游戏规则契合）
+    var list = games.slice().reverse();
+
+    list = list.filter(function (game) {
+      if (!gameMatchesCategory(game, activeCategory)) return false;
+      if (!q) return true;
+      var haystack = [
+        game.id || '',
+        game.title || '',
+        game.description || '',
+        Array.isArray(game.tags) ? game.tags.join(' ') : ''
+      ].join(' ').toLowerCase();
+      return haystack.indexOf(q) !== -1;
+    });
+
+    if (activeSort === 'played' && Store && typeof Store.getPlayerBest === 'function') {
+      var scored = list.map(function (game, idx) {
+        var best = Store.getPlayerBest(game.id);
+        var hasRecord = !!(best && best.entry && best.rank > 0);
+        return {
+          game: game,
+          hasRecord: hasRecord,
+          rank: hasRecord ? best.rank : 9999,
+          updatedAt: hasRecord && best.entry.updatedAt ? Number(best.entry.updatedAt) : 0,
+          origIdx: idx
+        };
+      });
+
+      scored.sort(function (a, b) {
+        if (a.hasRecord !== b.hasRecord) return a.hasRecord ? -1 : 1;
+        if (a.hasRecord && b.hasRecord) {
+          if (a.rank !== b.rank) return a.rank - b.rank;
+          if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt;
+        }
+        return a.origIdx - b.origIdx;
+      });
+
+      list = scored.map(function (item) { return item.game; });
+    }
+
+    return list;
+  }
+
+  function renderCatalog() {
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    var list = getFilteredAndSortedGames();
+
+    if (shelfResultNote) {
+      shelfResultNote.textContent = list.length === games.length
+        ? ('共 ' + games.length + ' 款')
+        : ('找到 ' + list.length + ' / ' + games.length + ' 款');
+    }
+
+    if (playedEmptyHint) {
+      var summary = computePlayerSummary();
+      var showHint = activeSort === 'played' && summary.rankedCount === 0 && list.length > 0;
+      playedEmptyHint.classList.toggle('hidden', !showHint);
+    }
+
+    if (list.length === 0) {
+      var emptyWrap = document.createElement('div');
+      emptyWrap.className = 'empty-state';
+      var emptyMsg = document.createElement('p');
+      emptyMsg.textContent = '没有找到匹配的游戏，换个关键词或清空筛选试试吧。';
+      emptyWrap.appendChild(emptyMsg);
+
+      var resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'btn-oat-sm empty-state-btn';
+      resetBtn.textContent = '显示全部 ' + games.length + ' 款游戏';
+      resetBtn.addEventListener('click', function () {
+        activeCategory = 'all';
+        searchQuery = '';
+        if (searchInput) searchInput.value = '';
+        if (btnSearchClear) btnSearchClear.classList.add('hidden');
+        renderCategoryPills();
+        renderCatalog();
+      });
+      emptyWrap.appendChild(resetBtn);
+      grid.appendChild(emptyWrap);
+      return;
+    }
+
+    list.forEach(function (game) {
       var article = document.createElement('article');
-      article.className = 'game-card';
+      article.className = 'game-card' + (pickedGameId && pickedGameId === game.id ? ' is-picked' : '');
       if (game.id) article.setAttribute('data-game-id', game.id);
+
+      // 相纸留白内嵌 16:9 画框（无 READY TO PLAY 贴纸）
+      var artPad = document.createElement('div');
+      artPad.className = 'card-art-pad';
 
       var artwork = document.createElement('div');
       artwork.className = 'card-art';
       artwork.setAttribute('aria-hidden', 'true');
-
-      var icon = document.createElement('span');
-      icon.className = 'cover-emoji';
-      icon.textContent = game.coverEmoji || '🎮';
-
-      if (game.coverSvg) {
-        artwork.classList.add('has-cover-image', 'has-cover-svg');
-        var svgWrap = document.createElement('div');
-        svgWrap.className = 'cover-art-svg';
-        svgWrap.innerHTML = game.coverSvg;
-        artwork.appendChild(svgWrap);
-      } else if (game.coverImage) {
-        artwork.classList.add('has-cover-image');
-        var coverImg = document.createElement('img');
-        coverImg.className = 'cover-art-img';
-        coverImg.src = game.coverImage;
-        coverImg.alt = '';
-        coverImg.loading = 'lazy';
-        coverImg.onerror = function () {
-          if (game.coverFallback && coverImg.getAttribute('src') !== game.coverFallback) {
-            coverImg.src = game.coverFallback;
-            return;
-          }
-          artwork.classList.remove('has-cover-image');
-          if (coverImg.parentNode) coverImg.parentNode.removeChild(coverImg);
-          if (!icon.parentNode) artwork.insertBefore(icon, artwork.firstChild);
-        };
-        artwork.appendChild(coverImg);
-      } else {
-        artwork.appendChild(icon);
-      }
-
-      var badge = document.createElement('span');
-      badge.className = 'art-label';
-      badge.textContent = 'READY TO PLAY';
-      artwork.appendChild(badge);
+      renderCoverInto(artwork, game, {
+        imgClass: 'cover-art-img',
+        eager: false,
+        alt: ''
+      });
+      artPad.appendChild(artwork);
 
       var content = document.createElement('div');
       content.className = 'card-content';
 
       var heading = document.createElement('h3');
+      heading.className = 'card-title';
       heading.textContent = game.title || '未命名游戏';
+      heading.title = game.title || '';
       content.appendChild(heading);
 
       var description = document.createElement('p');
@@ -156,9 +834,11 @@
       description.textContent = game.description || '';
       content.appendChild(description);
 
+      // 最多 2 个浅燕麦灰小标签
       var tags = document.createElement('div');
       tags.className = 'card-tags';
-      (Array.isArray(game.tags) ? game.tags : []).forEach(function (tag) {
+      var tagList = Array.isArray(game.tags) ? game.tags.slice(0, 2) : [];
+      tagList.forEach(function (tag) {
         var chip = document.createElement('span');
         chip.className = 'tag';
         chip.textContent = tag;
@@ -166,57 +846,86 @@
       });
       content.appendChild(tags);
 
-      // 个人最佳纪录展示条（本地 + 全服排名）
+      // 底部浅暖灰状态条：左战绩 / 右「开玩 →」
+      var statusBar = document.createElement('div');
+      statusBar.className = 'card-status-bar';
+
+      var bestEl = document.createElement('span');
+      bestEl.className = 'card-best-text';
+
       if (Store && Store.getLeaderboardGameConfig && Store.getPlayerBest) {
         var lbCfg = Store.getLeaderboardGameConfig(game.id);
         var bestInfo = Store.getPlayerBest(game.id);
-        var bestStrip = document.createElement('div');
-        bestStrip.className = 'card-best-strip' + (bestInfo && bestInfo.entry ? ' has-record' : '');
-        if (lbCfg && bestInfo && bestInfo.entry) {
-          bestStrip.textContent = '🏆 个人最佳：' + bestInfo.entry.score + lbCfg.unit + ' (全服第 ' + bestInfo.rank + ' 名)';
+        if (lbCfg && bestInfo && bestInfo.entry && bestInfo.rank > 0) {
+          bestEl.classList.add('has-record');
+          bestEl.textContent = '🏆 ' + bestInfo.entry.score + lbCfg.unit + ' · 第 ' + bestInfo.rank + ' 名';
         } else {
-          bestStrip.textContent = '🎯 暂无个人纪录 · 等你来冲榜';
+          bestEl.textContent = '暂无纪录 · 等你冲榜';
         }
-        content.appendChild(bestStrip);
+      } else {
+        bestEl.textContent = '点开即玩';
       }
 
-      var actions = document.createElement('div');
-      actions.className = 'card-actions';
+      var playLink = document.createElement('a');
+      playLink.className = 'card-play-link';
+      playLink.href = game.path || './index.html';
+      playLink.innerHTML = '<span>开玩</span><span class="play-arrow" aria-hidden="true">→</span>';
 
-      var play = document.createElement('a');
-      play.className = 'play-button';
-      play.href = game.path || './index.html';
-      play.textContent = '开始游玩';
+      statusBar.appendChild(bestEl);
+      statusBar.appendChild(playLink);
 
-      var arrow = document.createElement('span');
-      arrow.className = 'play-arrow';
-      arrow.setAttribute('aria-hidden', 'true');
-      arrow.textContent = '↗';
-      play.appendChild(arrow);
-      actions.appendChild(play);
-      content.appendChild(actions);
-
-      article.appendChild(artwork);
+      article.appendChild(artPad);
       article.appendChild(content);
+      article.appendChild(statusBar);
       grid.appendChild(article);
     });
   }
 
-  renderCatalog();
+  // ==================== 4. 随机挑一款（🎲 帮我挑一款 / 顶栏随机开玩） ====================
+  function pickRandomGame() {
+    if (!games.length) return;
+    if (activeView !== 'catalog') {
+      switchHallView('catalog');
+    }
 
-  function updateSectionNoteForLeaderboard() {
-    if (!sectionNote) return;
-    var status = Store && Store.getCloudStatus ? Store.getCloudStatus() : { online: true, syncing: false };
-    var syncBadge = status.syncing
-      ? ' · 🌐 正在同步全服榜单...'
-      : (status.online ? ' · 🌐 全服实时榜已连接' : ' · 📴 离线模式（显示本地缓存）');
-    sectionNote.innerHTML =
-      '全站 ' + games.length + ' 款游戏 Top 10 战绩总榜' + syncBadge + ' <span aria-hidden="true">🏆</span>';
+    var pool = getFilteredAndSortedGames();
+    if (pool.length === 0) {
+      activeCategory = 'all';
+      searchQuery = '';
+      if (searchInput) searchInput.value = '';
+      if (btnSearchClear) btnSearchClear.classList.add('hidden');
+      renderCategoryPills();
+      pool = getFilteredAndSortedGames();
+    }
+
+    if (pool.length > 1 && pickedGameId) {
+      var filteredPool = pool.filter(function (g) { return g.id !== pickedGameId; });
+      if (filteredPool.length > 0) pool = filteredPool;
+    }
+
+    var chosen = pool[Math.floor(Math.random() * pool.length)];
+    if (!chosen) return;
+    pickedGameId = chosen.id;
+
+    renderCatalog();
+
+    if (randomPickBanner && randomPickTitle && randomPickPlay) {
+      randomPickTitle.textContent = '就玩《' + chosen.title + '》！';
+      randomPickPlay.href = chosen.path || './index.html';
+      randomPickBanner.classList.remove('hidden');
+    }
+
+    var cardEl = grid ? grid.querySelector('[data-game-id="' + chosen.id + '"]') : null;
+    if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
-  // ==================== 3. 大厅同级视图切换：游戏目录 <-> 全站游戏排行榜 ====================
-  function switchHallView(viewName) {
+  // ==================== 5. 大厅视图切换：全部游戏 <-> 全服排行榜 ====================
+  function switchHallView(viewName, targetBoardGameId) {
     var isLb = viewName === 'leaderboard';
+    activeView = isLb ? 'leaderboard' : 'catalog';
+
     if (tabCatalog) {
       tabCatalog.classList.toggle('active', !isLb);
       tabCatalog.setAttribute('aria-selected', !isLb ? 'true' : 'false');
@@ -225,33 +934,25 @@
       tabLeaderboard.classList.toggle('active', isLb);
       tabLeaderboard.setAttribute('aria-selected', isLb ? 'true' : 'false');
     }
+    if (heroSection) heroSection.classList.toggle('hidden', isLb);
     if (catalogView) catalogView.classList.toggle('hidden', isLb);
     if (leaderboardView) leaderboardView.classList.toggle('hidden', !isLb);
 
-    if (sectionNote) {
-      if (isLb) {
-        updateSectionNoteForLeaderboard();
-      } else {
-        sectionNote.innerHTML = '挑一款，马上开局 <span aria-hidden="true">↘</span>';
-      }
-    }
-
     if (isLb) {
-      showLeaderboardHub();
+      updateCloudIndicators();
+      if (targetBoardGameId) {
+        openGameLeaderboard(targetBoardGameId, false);
+      } else {
+        showLeaderboardHub();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      activeBoardGameId = null;
+      renderCatalog();
     }
   }
 
-  function showLeaderboardHub() {
-    activeBoardGameId = null;
-    if (lbHub) lbHub.classList.remove('hidden');
-    if (lbDetail) lbDetail.classList.add('hidden');
-    renderLeaderboardGameList();
-    if (Store && typeof Store.syncAllLeaderboards === 'function') {
-      Store.syncAllLeaderboards();
-      updateSectionNoteForLeaderboard();
-    }
-  }
-
+  // ==================== 6. 全服排行榜双层视图（100% 复用 PlayroomStore） ====================
   function formatDateTime(ts) {
     if (!ts) return '--';
     var d = new Date(ts);
@@ -272,23 +973,45 @@
     );
   }
 
+  function showLeaderboardHub() {
+    activeBoardGameId = null;
+    if (lbHub) lbHub.classList.remove('hidden');
+    if (lbDetail) lbDetail.classList.add('hidden');
+    renderLeaderboardGameList();
+    if (Store && typeof Store.syncAllLeaderboards === 'function') {
+      Store.syncAllLeaderboards();
+      updateCloudIndicators();
+    }
+  }
+
   function renderQuickTabs(selectedId) {
     if (!lbQuickTabs || !Store) return;
     lbQuickTabs.innerHTML = '';
     var lbGames = Store.getLeaderboardGames();
+    var activeBtn = null;
+
     lbGames.forEach(function (g) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'lb-qtab' + (g.id === selectedId ? ' active' : '');
+      var isAct = g.id === selectedId;
+      btn.className = 'lb-qtab' + (isAct ? ' active' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
       btn.textContent = g.title.replace(/（.*?）/g, '');
       btn.addEventListener('click', function () {
         openGameLeaderboard(g.id, false);
       });
+      if (isAct) activeBtn = btn;
       lbQuickTabs.appendChild(btn);
     });
+
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      try {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      } catch (e) {}
+    }
   }
 
-  // 排行榜第一层：展示全部游戏排行榜入口卡片
   function renderLeaderboardGameList() {
     if (!lbGameList || !Store) return;
     lbGameList.innerHTML = '';
@@ -298,11 +1021,7 @@
       var board = item.enabled ? Store.getLeaderboard(item.id) : [];
       var topEntry = board.length > 0 ? board[0] : null;
       var myBest = item.enabled && Store.getPlayerBest ? Store.getPlayerBest(item.id) : { rank: -1, entry: null };
-
       var catalogGame = findCatalogGame(item.id);
-      var coverImage = (catalogGame && catalogGame.coverImage) || item.coverImage || '';
-      var coverFallback = (catalogGame && catalogGame.coverFallback) || item.coverFallback || '';
-      var coverEmoji = (catalogGame && catalogGame.coverEmoji) || item.coverEmoji || '🎮';
 
       var card = document.createElement('button');
       card.type = 'button';
@@ -310,61 +1029,36 @@
       if (item.id) card.setAttribute('data-game-id', item.id);
       card.disabled = !item.enabled;
 
+      var thumbPad = document.createElement('div');
+      thumbPad.className = 'lb-thumb-pad';
+
       var thumb = document.createElement('div');
       thumb.className = 'lb-game-thumb';
-      if (coverImage) {
-        thumb.classList.add('has-cover-image');
-        var img = document.createElement('img');
-        img.className = 'lb-cover-img';
-        img.src = coverImage;
-        img.alt = '';
-        img.loading = 'lazy';
-        img.onerror = function () {
-          if (coverFallback && img.getAttribute('src') !== coverFallback) {
-            img.src = coverFallback;
-            return;
-          }
-          if (catalogGame && catalogGame.coverSvg) {
-            thumb.classList.add('has-cover-svg');
-            if (img.parentNode) img.parentNode.removeChild(img);
-            var svgWrap = document.createElement('div');
-            svgWrap.className = 'cover-art-svg';
-            svgWrap.innerHTML = catalogGame.coverSvg;
-            thumb.insertBefore(svgWrap, thumb.firstChild);
-            return;
-          }
-          thumb.classList.remove('has-cover-image');
-          if (img.parentNode) img.parentNode.removeChild(img);
-          var fbIcon = document.createElement('span');
-          fbIcon.className = 'cover-emoji';
-          fbIcon.textContent = coverEmoji;
-          thumb.insertBefore(fbIcon, thumb.firstChild);
-        };
-        thumb.appendChild(img);
-      } else if (catalogGame && catalogGame.coverSvg) {
-        thumb.classList.add('has-cover-image', 'has-cover-svg');
-        var inlineSvgWrap = document.createElement('div');
-        inlineSvgWrap.className = 'cover-art-svg';
-        inlineSvgWrap.innerHTML = catalogGame.coverSvg;
-        thumb.appendChild(inlineSvgWrap);
-      } else {
-        var emptyIcon = document.createElement('span');
-        emptyIcon.className = 'cover-emoji';
-        emptyIcon.textContent = coverEmoji;
-        thumb.appendChild(emptyIcon);
-      }
-
-      var statusChip = document.createElement('span');
-      statusChip.className = 'lb-status-chip' + (item.enabled ? ' is-open' : '');
-      statusChip.textContent = item.enabled ? '🌐 全服 TOP 10' : '即将开放';
-      thumb.appendChild(statusChip);
+      renderCoverInto(thumb, catalogGame, {
+        coverImage: item.coverImage,
+        coverFallback: item.coverFallback,
+        coverEmoji: item.coverEmoji || '🎮',
+        imgClass: 'lb-cover-img',
+        eager: false,
+        alt: ''
+      });
+      thumbPad.appendChild(thumb);
 
       var info = document.createElement('div');
       info.className = 'lb-game-info';
 
+      var topRow = document.createElement('div');
+      topRow.className = 'lb-game-top-row';
+
       var nameEl = document.createElement('h4');
       nameEl.textContent = item.title;
-      info.appendChild(nameEl);
+      topRow.appendChild(nameEl);
+
+      var statusChip = document.createElement('span');
+      statusChip.className = 'lb-status-chip' + (item.enabled ? ' is-open' : '');
+      statusChip.textContent = item.enabled ? 'TOP 10' : '即将开放';
+      topRow.appendChild(statusChip);
+      info.appendChild(topRow);
 
       var descEl = document.createElement('p');
       descEl.textContent = item.description;
@@ -375,22 +1069,22 @@
 
       if (item.enabled) {
         var champion = document.createElement('span');
+        champion.className = 'lb-champion-line';
         champion.textContent = topEntry
-          ? '全服榜首：' + topEntry.nickname + ' · ' + topEntry.score + item.unit
-          : '全服榜首：虚位以待';
+          ? '👑 榜首：' + topEntry.nickname + ' · ' + topEntry.score + item.unit
+          : '👑 榜首：虚位以待';
         metaRow.appendChild(champion);
 
         var myStat = document.createElement('span');
         myStat.className = 'lb-meta-me';
-        myStat.textContent =
-          myBest.rank > 0 && myBest.entry
-            ? '我的最佳：第 ' + myBest.rank + ' 名 (' + myBest.entry.score + item.unit + ')'
-            : '点击进入前 10 榜单 →';
+        myStat.textContent = myBest.rank > 0 && myBest.entry
+          ? '我的最佳：全服第 ' + myBest.rank + ' 名 (' + myBest.entry.score + item.unit + ')'
+          : '查看前 10 榜单 →';
         metaRow.appendChild(myStat);
       }
 
       info.appendChild(metaRow);
-      card.appendChild(thumb);
+      card.appendChild(thumbPad);
       card.appendChild(info);
 
       if (item.enabled) {
@@ -403,7 +1097,6 @@
     });
   }
 
-  // 排行榜第二层：具体游戏前 10 名详情表
   function openGameLeaderboard(gameId, skipFetch) {
     if (!Store) return;
     var cfg = Store.getLeaderboardGameConfig(gameId);
@@ -418,7 +1111,9 @@
     if (lbDetailTitle) lbDetailTitle.textContent = cfg.title;
     if (lbDetailSubtitle) {
       var st = Store.getCloudStatus ? Store.getCloudStatus() : { online: true, syncing: false };
-      var stStr = st.syncing ? ' · 🌐 同步全服榜中...' : (st.online ? ' · 🌐 全服实时榜' : ' · 📴 离线缓存榜');
+      var stStr = st.syncing
+        ? ' · 🌐 同步全服榜中...'
+        : (st.online ? ' · 🌐 全服实时榜' : ' · 📴 离线缓存榜');
       lbDetailSubtitle.textContent = cfg.boardTitle + stStr;
     }
     if (lbDetailPlayLink) lbDetailPlayLink.href = cfg.playPath || './index.html';
@@ -429,13 +1124,13 @@
     if (lbMySummary) {
       lbMySummary.innerHTML = '';
       var leftSpan = document.createElement('span');
-      leftSpan.textContent = '我的昵称：' + myNick + ' · UID ';
+      leftSpan.textContent = '我的护照：' + myNick + ' · UID ';
       var uidStrong = document.createElement('strong');
       uidStrong.textContent = myUid;
       leftSpan.appendChild(uidStrong);
 
       var rightSpan = document.createElement('span');
-      if (myBest.rank > 0 && myBest.entry) {
+      if (myBest && myBest.rank > 0 && myBest.entry) {
         rightSpan.innerHTML =
           '个人最佳：<strong>全服第 ' +
           myBest.rank +
@@ -472,18 +1167,27 @@
 
       var tbody = document.createElement('tbody');
       var medals = ['🥇', '🥈', '🥉'];
+      var topLimit = Store.TOP_LIMIT || 10;
 
-      for (var i = 0; i < Store.TOP_LIMIT; i++) {
+      for (var i = 0; i < topLimit; i++) {
         var entry = board[i] || null;
         var tr = document.createElement('tr');
         var isMe = !!(entry && (entry.uid === myUid || entry.isMe));
-        var isPersonalBest = !!(entry && myBest.entry && entry.runId === myBest.entry.runId);
+        var isPersonalBest = !!(entry && myBest && myBest.entry && entry.runId === myBest.entry.runId);
+        if (i === 0 && entry) tr.classList.add('is-rank-1');
         if (isPersonalBest) tr.classList.add('is-me');
         if (!entry) tr.classList.add('is-empty-slot');
 
         var rankTd = document.createElement('td');
         rankTd.className = 'col-rank';
-        rankTd.textContent = i < 3 ? medals[i] + ' #' + (i + 1) : '#' + (i + 1);
+        if (i < 3) {
+          var rPill = document.createElement('span');
+          rPill.className = 'rank-pill r' + (i + 1);
+          rPill.textContent = medals[i] + ' #' + (i + 1);
+          rankTd.appendChild(rPill);
+        } else {
+          rankTd.textContent = '#' + (i + 1);
+        }
         tr.appendChild(rankTd);
 
         var uidTd = document.createElement('td');
@@ -494,6 +1198,24 @@
             displayName += ' (' + entry.uid.slice(-4) + ')';
           }
           uidTd.textContent = displayName;
+
+          var entryBadge = String((entry.meta && entry.meta.badge) || entry.badge || '');
+          if (gameId === 'naiwa-trial') {
+            var isGodSlayer = !!(entry.meta && entry.meta.naichongDefeated) || entryBadge.indexOf('🐛弑神') !== -1;
+            var isTrueEnd = !!(entry.meta && entry.meta.trueEnding) || entryBadge.indexOf('👑真结局') !== -1;
+            if (isGodSlayer) {
+              var gs = document.createElement('span');
+              gs.className = 'badge-godslayer';
+              gs.textContent = '🐛弑神';
+              uidTd.appendChild(gs);
+            } else if (isTrueEnd) {
+              var te = document.createElement('span');
+              te.className = 'badge-trueend';
+              te.textContent = '👑真结局';
+              uidTd.appendChild(te);
+            }
+          }
+
           if (isMe) {
             var meBadge = document.createElement('span');
             meBadge.className = 'me-chip';
@@ -536,12 +1258,119 @@
     }
   }
 
-  // 监听云端榜单更新回调，自动刷新当前大厅界面
+  // ==================== 7. 事件绑定与初始化 ====================
+  if (brandHomeLink) {
+    brandHomeLink.addEventListener('click', function (e) {
+      e.preventDefault();
+      switchHallView('catalog');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
+  if (tabCatalog) {
+    tabCatalog.addEventListener('click', function () {
+      switchHallView('catalog');
+    });
+  }
+
+  if (tabLeaderboard) {
+    tabLeaderboard.addEventListener('click', function () {
+      switchHallView('leaderboard');
+    });
+  }
+
+  if (btnHeaderRandom) {
+    btnHeaderRandom.addEventListener('click', pickRandomGame);
+  }
+
+  if (btnPickRandom) {
+    btnPickRandom.addEventListener('click', pickRandomGame);
+  }
+
+  if (randomPickAgain) {
+    randomPickAgain.addEventListener('click', pickRandomGame);
+  }
+
+  if (randomPickClose) {
+    randomPickClose.addEventListener('click', function () {
+      pickedGameId = null;
+      if (randomPickBanner) randomPickBanner.classList.add('hidden');
+      renderCatalog();
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', function () {
+      searchQuery = searchInput.value || '';
+      if (btnSearchClear) btnSearchClear.classList.toggle('hidden', !searchQuery);
+      renderCatalog();
+    });
+  }
+
+  if (btnSearchClear) {
+    btnSearchClear.addEventListener('click', function () {
+      searchQuery = '';
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      btnSearchClear.classList.add('hidden');
+      renderCatalog();
+    });
+  }
+
+  function setSortMode(mode) {
+    activeSort = mode === 'played' ? 'played' : 'default';
+    if (sortDefaultBtn) sortDefaultBtn.classList.toggle('active', activeSort === 'default');
+    if (sortPlayedBtn) sortPlayedBtn.classList.toggle('active', activeSort === 'played');
+    renderCatalog();
+  }
+
+  if (sortDefaultBtn) {
+    sortDefaultBtn.addEventListener('click', function () { setSortMode('default'); });
+  }
+  if (sortPlayedBtn) {
+    sortPlayedBtn.addEventListener('click', function () { setSortMode('played'); });
+  }
+
+  if (btnBackCatalogFromHub) {
+    btnBackCatalogFromHub.addEventListener('click', function () {
+      switchHallView('catalog');
+    });
+  }
+
+  if (btnBackLbHub) {
+    btnBackLbHub.addEventListener('click', function () {
+      showLeaderboardHub();
+    });
+  }
+
+  if (btnLbRefreshAll) {
+    btnLbRefreshAll.addEventListener('click', function () {
+      if (Store && typeof Store.syncAllLeaderboards === 'function') {
+        Store.syncAllLeaderboards();
+        updateCloudIndicators();
+      }
+    });
+  }
+
+  if (btnLbRefreshOne) {
+    btnLbRefreshOne.addEventListener('click', function () {
+      if (activeBoardGameId && Store && typeof Store.syncLeaderboard === 'function') {
+        Store.syncLeaderboard(activeBoardGameId);
+        openGameLeaderboard(activeBoardGameId, true);
+      }
+    });
+  }
+
+  // 云端排行榜更新自动刷新大厅数据
   if (Store && typeof Store.onLeaderboardUpdate === 'function') {
     Store.onLeaderboardUpdate(function (updatedGameId) {
+      refreshPassportUI();
+      renderHeroSlide(heroIndex);
       renderCatalog();
-      if (leaderboardView && !leaderboardView.classList.contains('hidden')) {
-        updateSectionNoteForLeaderboard();
+      if (activeView === 'leaderboard') {
+        updateCloudIndicators();
         if (activeBoardGameId && (!updatedGameId || updatedGameId === activeBoardGameId)) {
           openGameLeaderboard(activeBoardGameId, true);
         } else if (!activeBoardGameId) {
@@ -551,42 +1380,31 @@
     });
   }
 
-  // 页面加载后静默同步一次全服榜单，让首页卡片的「个人最佳：全服第 X 名」保持最新
+  window.addEventListener('storage', function () {
+    refreshPassportUI();
+    renderHeroSlide(heroIndex);
+    renderCatalog();
+    if (activeView === 'leaderboard') {
+      if (activeBoardGameId) {
+        openGameLeaderboard(activeBoardGameId, true);
+      } else {
+        renderLeaderboardGameList();
+      }
+    }
+  });
+
+  // 启动渲染
+  refreshPassportUI();
+  initHero();
+  renderCategoryPills();
+  renderCatalog();
+
+  // 静默同步一次全服榜单，刷新首页卡片与战绩护照的实时排名
   if (Store && typeof Store.syncAllLeaderboards === 'function') {
     Store.syncAllLeaderboards();
-  }
-
-  if (tabCatalog) {
-    tabCatalog.addEventListener('click', function () {
-      switchHallView('catalog');
-    });
-  }
-  if (tabLeaderboard) {
-    tabLeaderboard.addEventListener('click', function () {
-      switchHallView('leaderboard');
-    });
-  }
-  if (btnBackCatalogFromHub) {
-    btnBackCatalogFromHub.addEventListener('click', function () {
-      switchHallView('catalog');
-    });
-  }
-  if (btnBackLbHub) {
-    btnBackLbHub.addEventListener('click', function () {
-      showLeaderboardHub();
-    });
   }
 
   if (window.location && window.location.hash === '#leaderboard') {
     switchHallView('leaderboard');
   }
-
-  window.addEventListener('storage', function () {
-    renderCatalog();
-    if (activeBoardGameId) {
-      openGameLeaderboard(activeBoardGameId, true);
-    } else if (leaderboardView && !leaderboardView.classList.contains('hidden')) {
-      renderLeaderboardGameList();
-    }
-  });
 })();

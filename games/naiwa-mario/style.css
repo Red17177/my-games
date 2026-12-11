@@ -485,6 +485,11 @@ body.touch-enabled .controls-hint {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .level-btn {
@@ -501,12 +506,23 @@ body.touch-enabled .controls-hint {
   background: #fff6df;
   color: var(--naiwa-brown);
   font-family: var(--font-main);
+  touch-action: pan-y;
   transition: all 0.14s ease;
+}
+
+.level-btn * {
+  touch-action: pan-y;
 }
 
 .level-btn:hover {
   border-color: var(--naiwa-brown);
   transform: translateY(-1px);
+}
+
+.level-btn.cleared {
+  border-color: #22c55e;
+  background: #f0fdf4;
+  color: #166534;
 }
 
 .level-btn.active {
@@ -516,44 +532,23 @@ body.touch-enabled .controls-hint {
   box-shadow: 0 3px 0 var(--naiwa-brown);
 }
 
-/* 未解锁关卡样式 */
-.level-btn.locked,
-.level-btn[data-locked="true"],
-.level-card.locked,
-.level-card[data-locked="true"] {
-  position: relative;
-  opacity: 0.48;
-  filter: grayscale(0.88);
-  background: rgba(148, 163, 184, 0.22);
-  border-color: rgba(148, 163, 184, 0.42);
-  color: #94a3b8;
-  box-shadow: none;
-  cursor: not-allowed;
+.lv-clear-badge {
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.1;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(22, 163, 74, 0.45);
+  color: #15803d;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-.level-btn.locked::after,
-.level-btn[data-locked="true"]::after,
-.level-card.locked::after,
-.level-card[data-locked="true"]::after {
-  content: '🔒';
-  font-size: 11px;
-  line-height: 1;
-  margin-left: 2px;
-  opacity: 0.92;
-}
-
-.level-btn.locked:hover,
-.level-btn[data-locked="true"]:hover,
-.level-btn.locked:active,
-.level-btn[data-locked="true"]:active,
-.level-card.locked:hover,
-.level-card[data-locked="true"]:hover,
-.level-card.locked:active,
-.level-card[data-locked="true"]:active {
-  transform: none;
-  border-color: rgba(148, 163, 184, 0.42);
-  background: rgba(148, 163, 184, 0.22);
-  box-shadow: none;
+.level-btn.active .lv-clear-badge {
+  background: rgba(22, 101, 52, 0.16);
+  border-color: rgba(22, 101, 52, 0.4);
+  color: #14532d;
 }
 
 .lv-code {
@@ -1516,14 +1511,15 @@ body.touch-enabled .controls-hint {
   background: rgba(15, 23, 42, 0.80);
   border: 1px solid rgba(255, 224, 69, 0.32);
   border-radius: 16px;
-  padding: 10px 14px;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
+  overflow: visible;
+  touch-action: pan-y;
 }
 
-.poster-bottom-dock .level-picker,
 .poster-bottom-dock .weapon-picker-grid,
 .poster-bottom-dock .weapon-grid,
 .poster-bottom-dock .mode-grid,
@@ -1534,26 +1530,24 @@ body.touch-enabled .controls-hint {
   display: flex;
   flex-wrap: wrap;
   overflow-y: auto;
-  overflow-x: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y pan-x;
+  touch-action: pan-y;
   overscroll-behavior: contain;
   gap: 7px;
   margin: 0;
-  padding: 2px 2px 4px;
+  padding: 2px 2px 12px;
   justify-content: center;
 }
 
-.poster-bottom-dock .level-picker *,
 .poster-bottom-dock .weapon-picker-grid *,
 .poster-bottom-dock .weapon-grid *,
 .poster-bottom-dock .mode-grid *,
 .poster-bottom-dock .stage-grid *,
 .poster-bottom-dock .stage-list * {
-  touch-action: pan-y pan-x;
+  touch-action: pan-y;
 }
 
-.poster-bottom-dock .level-picker > *,
 .poster-bottom-dock .weapon-picker-grid > *,
 .poster-bottom-dock .weapon-grid > *,
 .poster-bottom-dock .mode-grid > *,
@@ -1599,8 +1593,7 @@ body.touch-enabled .controls-hint {
 
 @media (max-width: 700px) {
   .poster-top-bar { padding: 6px 10px; }
-  .poster-bottom-dock { padding: 8px 10px; gap: 6px; }
-  .poster-bottom-dock .level-picker,
+  .poster-bottom-dock { padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
   .poster-bottom-dock .weapon-picker-grid,
   .poster-bottom-dock .weapon-grid,
   .poster-bottom-dock .mode-grid,
@@ -1612,7 +1605,6 @@ body.touch-enabled .controls-hint {
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
-  .poster-bottom-dock .level-picker > *,
   .poster-bottom-dock .weapon-picker-grid > *,
   .poster-bottom-dock .weapon-grid > *,
   .poster-bottom-dock .mode-grid > *,
@@ -1622,44 +1614,6 @@ body.touch-enabled .controls-hint {
     min-width: 86px;
     padding: 5px 8px;
     font-size: 11px;
-  }
-}
-
-/* 手机竖屏 / 矮横屏选关滑动兜底，解除父级 overflow / touch-action 锁死 */
-.modal-backdrop.poster-modal {
-  overflow-y: auto;
-  touch-action: pan-y;
-  -webkit-overflow-scrolling: touch;
-}
-
-.poster-bottom-dock {
-  max-height: 62dvh;
-  overflow: visible;
-  touch-action: pan-y;
-}
-
-@media (orientation: landscape) and (max-height: 540px) {
-  .modal-backdrop.poster-modal {
-    padding: max(4px, env(safe-area-inset-top)) 10px max(6px, env(safe-area-inset-bottom));
-    gap: 4px;
-  }
-
-  .poster-stage-window {
-    min-height: 10vh;
-  }
-
-  .poster-bottom-dock {
-    max-height: 72dvh;
-    padding: 6px 10px;
-    gap: 5px;
-  }
-
-  .poster-bottom-dock .level-picker {
-    max-height: min(36dvh, 132px);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    overscroll-behavior: contain;
   }
 }
 
@@ -1910,7 +1864,7 @@ body.touch-enabled .controls-hint {
   }
 }
 
-/* ==================== 移动端选关滑动修复 + 未解锁关卡样式 ==================== */
+/* ==================== 统一全端选关滑动规则（合并清理多层冲突，保留已通关标识） ==================== */
 .modal-backdrop.poster-modal {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -1919,34 +1873,42 @@ body.touch-enabled .controls-hint {
 }
 
 .poster-bottom-dock {
-  max-height: min(64dvh, 460px);
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  max-height: none;
+  overflow: visible;
   touch-action: pan-y;
 }
 
 .poster-bottom-dock .level-picker,
 .level-picker {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 8px;
   width: 100%;
-  max-height: min(32dvh, 210px);
+  max-height: min(38dvh, 240px);
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 2px 4px 6px;
+  padding: 4px 4px calc(18px + env(safe-area-inset-bottom, 0px));
+  margin: 0;
+  box-sizing: border-box;
 }
 
+.poster-bottom-dock .level-picker .level-btn,
+.level-picker .level-btn,
 .poster-bottom-dock .level-picker > *,
 .level-picker > *,
 .poster-bottom-dock .level-picker *,
 .level-picker * {
   min-width: 0;
   touch-action: pan-y;
+}
+
+.poster-bottom-dock .level-picker .level-btn,
+.level-picker .level-btn {
+  padding: 7px 8px;
+  cursor: pointer;
 }
 
 .poster-bottom-dock .level-picker::-webkit-scrollbar,
@@ -1958,49 +1920,6 @@ body.touch-enabled .controls-hint {
 .level-picker::-webkit-scrollbar-thumb {
   background: rgba(255, 213, 61, 0.42);
   border-radius: 999px;
-}
-
-/* 未解锁关卡（兼容 .level-btn / .level-card 及 [data-locked="true"]） */
-.level-btn.locked,
-.level-card.locked,
-.level-btn[data-locked="true"],
-.level-card[data-locked="true"],
-.level-btn:disabled,
-.level-card:disabled {
-  position: relative;
-  filter: grayscale(1);
-  opacity: 0.48;
-  cursor: not-allowed;
-  background: rgba(148, 163, 184, 0.24);
-  border-color: rgba(148, 163, 184, 0.45);
-  color: #cbd5e1;
-  box-shadow: none;
-}
-
-.level-btn.locked::after,
-.level-card.locked::after,
-.level-btn[data-locked="true"]::after,
-.level-card[data-locked="true"]::after {
-  content: '🔒';
-  position: absolute;
-  top: 3px;
-  right: 5px;
-  font-size: 11px;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.level-btn.locked:hover,
-.level-card.locked:hover,
-.level-btn[data-locked="true"]:hover,
-.level-card[data-locked="true"]:hover,
-.level-btn.locked:active,
-.level-card.locked:active,
-.level-btn[data-locked="true"]:active,
-.level-card[data-locked="true"]:active {
-  transform: none;
-  border-color: rgba(148, 163, 184, 0.45);
-  box-shadow: none;
 }
 
 /* ==================== 触控按钮冷却遮罩与倒计时（撞 Dash 与 坠 Slam 统一风格） ==================== */
@@ -2230,17 +2149,33 @@ body.touch-enabled .controls-hint {
   transition: width 0.08s linear;
 }
 
-/* 移动端竖屏：紧凑 Boss HUD + 选关可滑动高度 */
+/* 移动端竖屏：紧凑 Boss HUD + 选关可滑动高度与底部安全留白 */
 @media (orientation: portrait) and (max-width: 768px) {
   .poster-bottom-dock {
-    max-height: 58dvh;
+    max-height: none;
+    overflow: visible;
+    padding: 8px 10px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
   .poster-bottom-dock .level-picker,
   .level-picker {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-height: 30dvh;
+    max-height: min(36dvh, 240px);
     gap: 6px;
+    padding: 4px 4px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .poster-bottom-dock .level-picker .level-btn,
+  .level-picker .level-btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 4px;
+    touch-action: pan-y;
   }
 
   .boss-hud {
@@ -2279,23 +2214,41 @@ body.touch-enabled .controls-hint {
   }
 }
 
-/* 移动端横屏（矮屏）：超紧凑单行 Boss HUD + 选关明确 max-height 可纵向滑动 */
-@media (orientation: landscape) and (max-height: 540px) {
+/* 移动端横屏（矮屏 <= 560px）：超紧凑单行 Boss HUD + 选关明确 max-height 可纵向一滑到底 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .modal-backdrop.poster-modal {
+    padding: max(4px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
   .poster-stage-window {
-    min-height: 10vh;
+    min-height: 8vh;
   }
 
   .poster-bottom-dock {
-    max-height: 64dvh;
-    padding: 6px 10px;
+    max-height: none;
+    overflow: visible;
+    padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
     gap: 5px;
   }
 
   .poster-bottom-dock .level-picker,
   .level-picker {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    max-height: min(32dvh, 118px);
+    max-height: min(36dvh, 146px);
     gap: 5px;
+    padding: 2px 4px calc(24px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .poster-bottom-dock .level-picker .level-btn,
+  .level-picker .level-btn {
+    padding: 5px 6px;
+    touch-action: pan-y;
   }
 
   .boss-hud {

@@ -64,11 +64,13 @@
     RAMP_LAUNCH_VY: -490,
     RAMP_SCORE: 50,
 
-    // 高频爽快坐骑（fish / longfrog / bird / jeep）
-    MOUNT_FIRST_FISH_MIN_PX: 820,  // 相对起点 120，必在 220m 内刷出首只奶鱼
-    MOUNT_FIRST_FISH_MAX_PX: 1260,
-    MOUNT_GAP_MIN: 750,
-    MOUNT_GAP_MAX: 1350,
+    // 坐骑刷新参数（全动物刷新频率压至 ≤ 原 1/10；越野车仅刷在木屋内部）
+    CABIN_JEEP_MIN_DIST_M: 340,    // 340m 后木屋内按概率刷出越野车
+    CABIN_JEEP_CHANCE: 0.05,       // 每间木屋刷出越野车概率（均距 ~40000px，≤ 原 1/10）
+    MOUNT_FIRST_FISH_MIN_PX: 8200, // 首只奶鱼距离同步拉长 10 倍
+    MOUNT_FIRST_FISH_MAX_PX: 12600,
+    MOUNT_GAP_MIN: 11250,          // 动物刷新间隔拉长 15 倍（移除 jeep 后确保各动物实刷率均 ≤ 1/10）
+    MOUNT_GAP_MAX: 20250,
     MOUNT_ACTIVATE_AHEAD_PX: 1450,
     MOUNT_PICKUP_SCORE: 120,
     MOUNT_PICKUP_BOOST_VX: 80,
@@ -101,7 +103,7 @@
       aiSpeedMin: 205,
       aiSpeedMax: 255,
       aerial: false,
-      smashRocks: true,
+      smashRocks: false,
       maxPassengers: 1,
       tier: 2
     },
@@ -127,7 +129,7 @@
       aiSpeedMin: 245,
       aiSpeedMax: 305,
       aerial: false,
-      smashRocks: true,
+      smashRocks: false,
       maxPassengers: 3,
       tier: 3
     }
@@ -509,6 +511,21 @@
     return mount;
   }
 
+  function createCabinJeep(cabin, terrain) {
+    var jeep = createMount(cabin.x, terrain, 'jeep');
+    jeep.x = cabin.x;
+    jeep.y = cabin.y;
+    jeep.angle = cabin.angle;
+    jeep.vx = 0;
+    jeep.vy = 0;
+    jeep.inCabin = true;
+    jeep.cabinId = cabin.id;
+    jeep.cabinRef = cabin;
+    cabin.hasJeep = true;
+    cabin.jeepEntity = jeep;
+    return jeep;
+  }
+
   // --------------------------------------------------------------------------
   // 6. 抛物线金币串 & 凹谷贴地金币串生成
   // --------------------------------------------------------------------------
@@ -606,7 +623,8 @@
     } else if (distM < 340) {
       pool = ['longfrog', 'bird', 'fish', 'longfrog', 'bird'];
     } else {
-      pool = ['longfrog', 'bird', 'jeep', 'fish', 'jeep', 'bird', 'longfrog'];
+      // 野外开放雪道只刷动物，越野车（jeep）严格仅随木屋生成在屋内
+      pool = ['longfrog', 'bird', 'fish', 'bird', 'longfrog'];
     }
 
     // 轮换选出坐骑，避免连续刷同一只导致节奏单调
@@ -625,10 +643,15 @@
     return chosen;
   }
 
-  function spawnCabinsAhead(targetX, terrain) {
+  function spawnCabinsAhead(targetX, terrain, state) {
     while (cursors.cabinX < targetX) {
       var placedX = findGentleSlopeX(cursors.cabinX, terrain);
       var cabin = createCabin(placedX, terrain, false);
+      // 越野车（雪地摩托）只能随木屋生成并停放在木屋内部，冲进/撞开木屋才能骑上
+      var distM = worldXToMeters(placedX, state, terrain);
+      if (distM >= CFG.CABIN_JEEP_MIN_DIST_M && Math.random() < CFG.CABIN_JEEP_CHANCE) {
+        createCabinJeep(cabin, terrain);
+      }
       // 在木屋屋顶后方附带一小段腾空抛物线金币，鼓励屋顶跳台起飞或撞穿加速
       spawnParabolicCoinArc(
         cabin.x + cabin.w * 0.42,
@@ -791,7 +814,7 @@
 
   function spawnAhead(targetX, terrain, state) {
     // 优先级顺序：先铺木屋 -> 再铺跳台 -> 再铺石块/预警牌 -> 再铺坐骑 -> 最后铺地形贴合金币串
-    spawnCabinsAhead(targetX, terrain);
+    spawnCabinsAhead(targetX, terrain, state);
     spawnRampsAhead(targetX, terrain);
     spawnRocksAndSignsAhead(targetX, terrain, state);
     spawnMountsAhead(targetX, terrain, state);
@@ -803,6 +826,19 @@
   // --------------------------------------------------------------------------
   function updateWildMountAI(ent, dt, playerX, terrain) {
     ent.animPhase += dt * (ent.aerial ? 7.5 : 8.8);
+
+    // 停放在木屋内部的车子原地待命，绝不自己溜出到空旷雪道上
+    if (ent.inCabin) {
+      if (ent.cabinRef) {
+        ent.x = ent.cabinRef.x;
+        ent.y = ent.cabinRef.y;
+        ent.angle = ent.cabinRef.angle;
+      }
+      ent.vx = 0;
+      ent.vy = 0;
+      ent.hopOffset = 0;
+      return;
+    }
 
     // 玩家接近到 1450px 内才激活野生坐骑自主沿坡滑行/滑翔，避免提前跑远
     if (!ent.aiActive) {
@@ -922,7 +958,6 @@
     var px = p.x;
     var py = p.y;
     var pr = p.radius;
-    var canSmashRock = p.isFlame || p.mount === 'longfrog' || p.mount === 'jeep' || p.invulnTimer > 0;
     var pickupBonusR = (p.mount === 'jeep' ? 22 : (p.mount === 'longfrog' || p.mount === 'bird' ? 14 : 6));
 
     for (var i = 0; i < entities.length; i++) {
@@ -1023,6 +1058,24 @@
             boostMeter: CFG.CABIN_SMASH_BOOST_METER,
             debris: true
           });
+          // 若该木屋内停放着越野车，撞开木屋瞬间立即骑上
+          if (e.jeepEntity && !e.jeepEntity.mounted && !e.jeepEntity.consumed) {
+            var cabinJeep = e.jeepEntity;
+            cabinJeep.mounted = true;
+            cabinJeep.consumed = true;
+            events.push({
+              type: 'mount_pickup',
+              action: determineMountAction(p, 'jeep'),
+              kind: 'jeep',
+              mountKind: 'jeep',
+              entity: cabinJeep,
+              x: cabinJeep.x,
+              y: cabinJeep.y,
+              score: CFG.MOUNT_PICKUP_SCORE,
+              boostVx: CFG.MOUNT_PICKUP_BOOST_VX,
+              boostMeter: CFG.MOUNT_PICKUP_BOOST_METER
+            });
+          }
         }
         continue;
       }
@@ -1056,23 +1109,12 @@
         var rdy = (e.y - e.h * 0.45) - py;
         var rockHitR = e.radius + pr * 0.82;
         if (rdx * rdx + rdy * rdy <= rockHitR * rockHitR) {
-          if (canSmashRock) {
-            // 火焰态 / 长条奶蛙 / 越野车 / 无敌：直接炸碎爆分！
-            e.smashed = true;
-            e.smashTimer = 0.001;
-            events.push({
-              type: 'rock_smash',
-              entity: e,
-              x: e.x,
-              y: e.y - e.h * 0.45,
-              score: e.smashScore,
-              boostMeter: CFG.ROCK_SMASH_BOOST_METER,
-              mount: p.mount,
-              isFlame: p.isFlame,
-              debris: true
-            });
-          } else if (p.mount) {
-            // 骑乘奶鱼/始祖鸟撞石：坐骑吸收伤害，石头碎裂，不恶心人
+          if (p.invulnTimer > 0) {
+            // 仅作用于受击/卸坐骑后的极短防同帧连判窗口，严禁借此无敌碎石加分
+            continue;
+          }
+          if (p.mount) {
+            // 任何坐骑（车子/长条奶蛙/奶鱼/始祖鸟）撞石均触发正常受击（掉乘员/趴地/卸坐骑）
             e.smashed = true;
             e.smashTimer = 0.001;
             events.push({
@@ -1100,6 +1142,8 @@
 
       if (e.type === 'mount') {
         if (e.mounted || e.consumed || p.tumbled) continue;
+        // 停在未撞开木屋内的车子只能通过冲入/撞开木屋骑上，飞跃屋顶不会隔空吸走
+        if (e.inCabin && !(e.cabinRef && e.cabinRef.smashed)) continue;
         var mdx = e.x - px;
         var mdy = (e.y - e.h * 0.35) - py;
         // 空中抓始祖鸟与高速贴近坐骑给予丝滑宽松吸附半径

@@ -127,6 +127,11 @@
     RAGDOLL_KNOCK_POP_MAX: 380,
     RAGDOLL_KNOCK_COOLDOWN: 0.14,
     RAGDOLL_MAX_NODE_SPEED: 2200,
+    TRAMPOLINE_COOLDOWN: 0.35,
+    TRAMPOLINE_RIDER_MIN_SPEED: 110,
+    TRAMPOLINE_EXHAUSTED_BOUNCE: 0.25,
+    TRAMPOLINE_BOOSTS: [280, 200, 130, 60],
+    TRAMPOLINE_RIGID_MIN_SPEED: 120,
     TWITCH_MAX_SPEED: 90,
     TWITCH_COOLDOWN: 1.5,
     TWITCH_MAX_USES: 4,
@@ -691,10 +696,10 @@
 
     if (kind === 'boulder') {
       shape = 'circle';
-      r = r || (w ? w * 0.5 : 24);
+      r = (typeof r === 'number' && isFinite(r) && r > 0) ? r : (w ? w * 0.5 : 24);
       w = r * 2;
       h = r * 2;
-      mass = mass || 120;
+      mass = (typeof mass === 'number' && isFinite(mass) && mass > 0) ? mass : 120;
       friction = 0.15;
       bounce = 0.34;
     } else if (kind === 'barrel') {
@@ -814,7 +819,11 @@
       _airTime: 0,
       _wasDisturbed: false,
       _externallyDisturbed: false,
-      _hadStaticContact: false
+      _hadStaticContact: false,
+      _trampolineCd: 0,
+      _trampolineStreak: 0,
+      _trampolineContact: false,
+      _nonTrampolineGround: false
     };
   }
 
@@ -861,6 +870,9 @@
       _movableHitRiderCd: {},
       _knockbackCd: {},
       _terrainBounceCd: 0,
+      _trampolineCd: 0,
+      _trampolineStreak: 0,
+      _bikeTrampolineCd: 0,
       _bikeDamageCd: 0,
       _midairCooldowns: {},
       _doubleCrushCd: 0,
@@ -892,6 +904,9 @@
       world._movableHitRiderCd = {};
       world._knockbackCd = {};
       world._terrainBounceCd = 0;
+      world._trampolineCd = 0;
+      world._trampolineStreak = 0;
+      world._bikeTrampolineCd = 0;
       world._bikeDamageCd = 0;
       world._midairCooldowns = {};
       world._doubleCrushCd = 0;
@@ -1018,7 +1033,8 @@
         chargeZone: 'idle',
         isCharging: false,
         throttleActive: false,
-        _airTime: 0
+        _airTime: 0,
+        _trampolineStreak: 0
       };
 
       // Init rider (seated)
@@ -1099,7 +1115,9 @@
         _airSpinSigned: 0,
         _prevTorsoAngle: null,
         _crushHistory: [],
-        _pinballChain: []
+        _pinballChain: [],
+        _trampolineCd: 0,
+        _trampolineStreak: 0
       };
       updateRiderCOM();
     }
@@ -1784,6 +1802,10 @@
       rider._prevTorsoAngle = Math.atan2(nodes.neck.y - nodes.hip.y, nodes.neck.x - nodes.hip.x);
       rider._crushHistory = [];
       rider._pinballChain = [];
+      rider._trampolineCd = 0;
+      rider._trampolineStreak = 0;
+      world._trampolineCd = 0;
+      world._trampolineStreak = 0;
       bike.isCharging = false;
       bike.chargeTime = 0;
       bike.chargeRatio = 0;
@@ -1860,6 +1882,10 @@
       rider._stillTimer = 0;
       rider._airSpinSigned = 0;
       rider._prevTorsoAngle = null;
+      rider._trampolineCd = 0;
+      rider._trampolineStreak = 0;
+      world._trampolineCd = 0;
+      world._trampolineStreak = 0;
       updateRiderCOM();
     }
 
@@ -1977,6 +2003,8 @@
 
       var anyGrounded = false;
       var anyRebounding = false;
+      var bikeTouchedTrampoline = false;
+      var bikeTouchedOtherGround = false;
 
       for (var wi = 0; wi < 2; wi++) {
         var wd = wheelDefs[wi];
@@ -2062,7 +2090,14 @@
           if (fSpring < 0) fSpring = 0;
 
           var surfBounce = bestSolid ? bestSolid.bounce : 0.35;
-          if (surfBounce > 0.7 && vRelN < -60) {
+          var wheelOnTrampoline = Boolean(bestSolid && bestSolid.material === 'trampoline');
+          if (wheelOnTrampoline) {
+            bikeTouchedTrampoline = true;
+          } else if (bestSolid && bestHit.ny < -0.35) {
+            bikeTouchedOtherGround = true;
+          }
+          var bikeTrampExhausted = wheelOnTrampoline && (bike._trampolineStreak || 0) >= 3;
+          if (surfBounce > 0.7 && vRelN < -60 && !bikeTrampExhausted) {
             fSpring += (-vRelN) * bike.mass * surfBounce * 18;
           }
 
@@ -2071,6 +2106,33 @@
           bike.vx += fx * bike.invMass * subDt;
           bike.vy += fy * bike.invMass * subDt;
           bike.omega += (rx * fy - ry * fx) * bike.invInertia * subDt;
+
+          if (wheelOnTrampoline && (-vRelN) >= CONSTANTS.TRAMPOLINE_RIGID_MIN_SPEED && bestHit.ny <= 0.35 && world._bikeTrampolineCd <= 0) {
+            var wbStreak = bike._trampolineStreak || 0;
+            var wbPop = wbStreak === 0 ? 150 : (wbStreak === 1 ? 85 : 0);
+            bike._trampolineStreak = wbStreak + 1;
+            world._bikeTrampolineCd = 0.32;
+            var wbE = bikeTrampExhausted ? 0.30 : Math.min(surfBounce, 0.92);
+            var targetOutVn = (-vRelN) * wbE * 0.55 + wbPop;
+            if (targetOutVn > 0) {
+              var bikeCurVn = bike.vx * bestHit.nx + bike.vy * bestHit.ny;
+              var neededDv = targetOutVn - bikeCurVn;
+              if (neededDv > 0) {
+                var wbnx = bestHit.nx;
+                var wbny = Math.min(bestHit.ny - 0.18, -0.45);
+                var wbLen = hypot(wbnx, wbny);
+                if (wbLen > 1e-4) {
+                  wbnx /= wbLen;
+                  wbny /= wbLen;
+                } else {
+                  wbnx = 0;
+                  wbny = -1;
+                }
+                bike.vx += wbnx * neededDv;
+                bike.vy += wbny * neededDv;
+              }
+            }
+          }
 
           if (bestCompPx > CONSTANTS.SUSP_MAX) {
             var excess = bestCompPx - CONSTANTS.SUSP_MAX;
@@ -2085,7 +2147,9 @@
               if (vRelN < 0) {
                 var rCrossN = rx * bestHit.ny - ry * bestHit.nx;
                 var denom = bike.invMass + rCrossN * rCrossN * bike.invInertia;
-                var e = Math.min(surfBounce, 0.85);
+                var e = wheelOnTrampoline
+                  ? Math.min(surfBounce, bikeTrampExhausted ? 0.30 : 0.92)
+                  : Math.min(surfBounce, 0.85);
                 var jn = -(1 + e) * vRelN / denom;
                 bike.vx += bestHit.nx * jn * bike.invMass;
                 bike.vy += bestHit.ny * jn * bike.invMass;
@@ -2272,6 +2336,12 @@
           }
 
           bikeHullStaticContact = true;
+          var hullOnTrampoline = sol.material === 'trampoline';
+          if (hullOnTrampoline) {
+            bikeTouchedTrampoline = true;
+          } else if (chit.ny < -0.35) {
+            bikeTouchedOtherGround = true;
+          }
 
           bike.x += chit.nx * chit.penetration;
           bike.y += chit.ny * chit.penetration;
@@ -2282,7 +2352,10 @@
             var rcn = crx * chit.ny - cry * chit.nx;
             var den = bike.invMass + rcn * rcn * bike.invInertia;
             var isCornerOrSlope = Math.abs(chit.nx) > 0.22 && chit.ny < -0.08;
-            var hullBounce = Math.min(sol.bounce, 0.75);
+            var hullTrampExhausted = hullOnTrampoline && (bike._trampolineStreak || 0) >= 3;
+            var hullBounce = hullOnTrampoline
+              ? Math.min(sol.bounce, hullTrampExhausted ? 0.30 : 0.92)
+              : Math.min(sol.bounce, 0.75);
             if (!rider.seated) {
               hullBounce = Math.max(hullBounce, isCornerOrSlope ? detachedBikeCfg.cornerBounce : 0.26);
               if (impactSpeed < 22) hullBounce = 0;
@@ -2291,6 +2364,27 @@
             bike.vx += chit.nx * jImp * bike.invMass;
             bike.vy += chit.ny * jImp * bike.invMass;
             bike.omega += rcn * jImp * bike.invInertia;
+
+            if (hullOnTrampoline && impactSpeed >= CONSTANTS.TRAMPOLINE_RIGID_MIN_SPEED && chit.ny <= 0.35 && world._bikeTrampolineCd <= 0) {
+              var hbStreak = bike._trampolineStreak || 0;
+              var hbPop = hbStreak === 0 ? 150 : (hbStreak === 1 ? 85 : 0);
+              bike._trampolineStreak = hbStreak + 1;
+              world._bikeTrampolineCd = 0.32;
+              if (hbPop > 0) {
+                var hbnx = chit.nx;
+                var hbny = Math.min(chit.ny - 0.25, -0.45);
+                var hbLen = hypot(hbnx, hbny);
+                if (hbLen > 1e-4) {
+                  hbnx /= hbLen;
+                  hbny /= hbLen;
+                } else {
+                  hbnx = 0;
+                  hbny = -1;
+                }
+                bike.vx += hbnx * hbPop;
+                bike.vy += hbny * hbPop;
+              }
+            }
 
             var ftx = -chit.ny;
             var fty = chit.nx;
@@ -2363,6 +2457,18 @@
       bike.wheelF.x = bike.x + CONSTANTS.WHEEL_BASE_HALF * cf - CONSTANTS.WHEEL_MOUNT_Y * sf + dxf * trF;
       bike.wheelF.y = bike.y + CONSTANTS.WHEEL_BASE_HALF * sf + CONSTANTS.WHEEL_MOUNT_Y * cf + dyf * trF;
 
+      if (bikeTouchedOtherGround && !bikeTouchedTrampoline && bike._trampolineStreak > 0) {
+        bike._trampolineStreak = 0;
+      }
+      if (bikeTouchedTrampoline) {
+        var bikeSpdCap = hypot(bike.vx, bike.vy);
+        if (bikeSpdCap > CONSTANTS.RAGDOLL_MAX_NODE_SPEED) {
+          var bCapScale = CONSTANTS.RAGDOLL_MAX_NODE_SPEED / bikeSpdCap;
+          bike.vx *= bCapScale;
+          bike.vy *= bCapScale;
+        }
+      }
+
       if (bike.x < -120) {
         bike.x = -120;
         if (bike.vx < 0) bike.vx = -bike.vx * 0.4;
@@ -2397,8 +2503,15 @@
       var vRelY = (m.vy + m.omega * rx) - vSurfY;
       var vn = vRelX * hit.nx + vRelY * hit.ny;
       var impactSpd = -vn;
+      var isTrampoline = Boolean(solidRef && solidRef.material === 'trampoline');
+      var isBigBoulderEarly = Boolean(
+        m.kind === 'boulder' &&
+        m.r >= 60 &&
+        world.time < 0.8 &&
+        !m._externallyDisturbed
+      );
 
-      if (solidRef && solidRef.breakable && impactSpd > 115) {
+      if (solidRef && solidRef.breakable && impactSpd > 115 && !isBigBoulderEarly) {
         var impactForce = impactSpd * Math.sqrt(m.mass / 35) * 0.52;
         if (damageBreakableSolid(solidRef, impactForce, m.kind, hit.contactX, hit.contactY)) {
           m.vx *= 0.84;
@@ -2409,6 +2522,11 @@
 
       if (solidRef) {
         m._hadStaticContact = true;
+        if (isTrampoline) {
+          m._trampolineContact = true;
+        } else if (hit.ny < -0.35) {
+          m._nonTrampolineGround = true;
+        }
       } else {
         m._wasDisturbed = true;
         m._externallyDisturbed = true;
@@ -2422,8 +2540,19 @@
         var denom = m.invMass + rcn * rcn * m.invInertia;
         var isRollingKind = m.kind === 'barrel' || m.kind === 'minecart' || m.kind === 'trolley' || m.kind === 'boulder' || m.kind === 'cylinder';
         var isSlopeOrStep = Math.abs(hit.nx) > 0.18 && hit.ny < -0.08;
+        var isFlatGround = Math.abs(hit.nx) < 0.12 && hit.ny < -0.95;
         var e = Math.max(m.bounce, surfBounce);
-        if (isRollingKind && isSlopeOrStep && impactSpd >= 20) {
+        if (isTrampoline) {
+          var movTrampExhausted = (m._trampolineStreak || 0) >= 3;
+          if (movTrampExhausted) {
+            e = Math.min(e, 0.30);
+          } else {
+            e = Math.min(Math.max(m.bounce, surfBounce), 0.92);
+          }
+          if (impactSpd < 28) e = 0;
+        } else if (isBigBoulderEarly && isFlatGround && impactSpd < 120) {
+          e = 0;
+        } else if (isRollingKind && isSlopeOrStep && impactSpd >= 20) {
           e = Math.max(e, 0.34);
         } else if (impactSpd < (isRollingKind ? 28 : 45)) {
           e = 0;
@@ -2449,6 +2578,40 @@
         m.vx += tx * jt * m.invMass;
         m.vy += ty * jt * m.invMass;
         m.omega += rct * jt * m.invInertia;
+
+        if (isBigBoulderEarly && isFlatGround && Math.abs(m.vx) < 35 && Math.abs(m.omega) < 0.8) {
+          m.vx = 0;
+          m.omega = 0;
+        }
+
+        if (isTrampoline && impactSpd >= CONSTANTS.TRAMPOLINE_RIGID_MIN_SPEED && hit.ny <= 0.35 && (m._trampolineCd || 0) <= 0) {
+          var mStreak = m._trampolineStreak || 0;
+          var mBasePop = mStreak === 0 ? 160 : (mStreak === 1 ? 95 : 0);
+          m._trampolineStreak = mStreak + 1;
+          m._trampolineCd = 0.32;
+          if (mBasePop > 0) {
+            var mPopScale = clamp(Math.sqrt(60 / m.mass), 0.55, 1.15);
+            var mPop = mBasePop * mPopScale;
+            var mbnx = hit.nx;
+            var mbny = Math.min(hit.ny - 0.25, -0.45);
+            var mbLen = hypot(mbnx, mbny);
+            if (mbLen > 1e-4) {
+              mbnx /= mbLen;
+              mbny /= mbLen;
+            } else {
+              mbnx = 0;
+              mbny = -1;
+            }
+            m.vx += mbnx * mPop;
+            m.vy += mbny * mPop;
+            var mSpdNow = hypot(m.vx, m.vy);
+            if (mSpdNow > CONSTANTS.RAGDOLL_MAX_NODE_SPEED) {
+              var mCap = CONSTANTS.RAGDOLL_MAX_NODE_SPEED / mSpdNow;
+              m.vx *= mCap;
+              m.vy *= mCap;
+            }
+          }
+        }
 
         if (m.explosive && impactSpd > 185 && (world.time >= 0.8 || m._externallyDisturbed)) {
           igniteMovable(m);
@@ -2611,6 +2774,9 @@
       for (var i = 0; i < list.length; i++) {
         var m = list[i];
         if (m.removed) continue;
+        if (m._trampolineCd > 0) {
+          m._trampolineCd = Math.max(0, m._trampolineCd - subDt);
+        }
 
         if (m.hissing && !m.exploded) {
           m.fuseTimer -= subDt;
@@ -2663,12 +2829,33 @@
 
         syncMovableTrig(m);
         m._hadStaticContact = false;
+        m._trampolineContact = false;
+        m._nonTrampolineGround = false;
 
         for (var s = 0; s < world.solids.length; s++) {
           var sol = world.solids[s];
           if (sol.broken) continue;
           resolveMovableVsStatic(m, sol, sol.bounce, sol.friction, 0, 0, sol);
           syncMovableTrig(m);
+        }
+
+        if (m._nonTrampolineGround && !m._trampolineContact && m._trampolineStreak > 0) {
+          m._trampolineStreak = 0;
+        }
+        if (m._trampolineContact || m._trampolineStreak > 0) {
+          var mClampSpd = hypot(m.vx, m.vy);
+          if (mClampSpd > CONSTANTS.RAGDOLL_MAX_NODE_SPEED) {
+            var mClampScale = CONSTANTS.RAGDOLL_MAX_NODE_SPEED / mClampSpd;
+            m.vx *= mClampScale;
+            m.vy *= mClampScale;
+          }
+          if (m.x < -120) {
+            m.x = -120;
+            if (m.vx < 0) m.vx = -m.vx * 0.4;
+          } else if (m.x > world.bounds.width + 220) {
+            m.x = world.bounds.width + 220;
+            if (m.vx > 0) m.vx = -m.vx * 0.4;
+          }
         }
 
         for (var r = 0; r < rotorBladesAll.length; r++) {
@@ -2968,6 +3155,8 @@
       var canBikeHitRider = (world.time - rider.ejectTime) >= CONSTANTS.BIKE_HIT_GRACE_TIME;
       var bikeOBB = canBikeHitRider ? makeOBB(bike.x, bike.y, 78, 38, bike.angle) : null;
       var substepBestSolidImpact = null;
+      var riderTouchedTrampoline = false;
+      var riderTouchedNonTrampoline = false;
 
       for (var k = 0; k < list.length; k++) {
         var nd = list[k];
@@ -3017,6 +3206,11 @@
           nd._solidNx += hit.nx;
           nd._solidNy += hit.ny;
           if (s.sharp) nd._sharpContact = true;
+          if (s.material === 'trampoline') {
+            riderTouchedTrampoline = true;
+          } else if (hit.ny < -0.25) {
+            riderTouchedNonTrampoline = true;
+          }
           if (!nd._contactSolid || hit.penetration > nd._solidPen) {
             nd._contactSolid = s;
             nd._contactNx = hit.nx;
@@ -3030,18 +3224,13 @@
           if (vn < 0) {
             var preVn = nd._preVx * hit.nx + nd._preVy * hit.ny;
             var preImpactSpd = Math.max(0, -preVn);
-            var isSharpRestJitter = Boolean(
-              s.sharp && (
-                (nd._straddleNode && rider.com.speed < 65) ||
-                (rider.com.speed < 55 && preImpactSpd < 130) ||
-                (rider.com.speed < 65 && preImpactSpd < 55 && impactSpd > preImpactSpd + 45)
-              )
-            );
+            var isSharpStraddleJitter = Boolean(nd._straddleNode && s.sharp && rider.com.speed < 65);
             var isConstraintPhantom = Boolean(
-              isSharpRestJitter ||
-              (nd._straddleNode && impactSpd > preImpactSpd + 35)
+              isSharpStraddleJitter ||
+              (nd._straddleNode && impactSpd > preImpactSpd + 35) ||
+              (s.sharp && rider.com.speed < 55 && preImpactSpd < 45 && impactSpd > preImpactSpd + 45)
             );
-            var scoreImpactSpd = isSharpRestJitter ? 0 : (isConstraintPhantom ? preImpactSpd : impactSpd);
+            var scoreImpactSpd = isSharpStraddleJitter ? 0 : (isConstraintPhantom ? preImpactSpd : impactSpd);
 
             recordLowerLimbImpact(nd, scoreImpactSpd, false);
             emitRagdollHit(nd, hit.contactX, hit.contactY, scoreImpactSpd, s.sharp, s.material, 'solid', hit.nx, hit.ny);
@@ -3056,11 +3245,32 @@
               };
             }
 
+            var isTrampoline = s.material === 'trampoline';
+            var trampolineBoost = 0;
+            var triggerTrampolineBoost = false;
             var e = 0;
             if (!isConstraintPhantom && impactSpd >= lowSpdThresh) {
               var spdT = clamp((impactSpd - lowSpdThresh) / 420, 0, 1);
               var livelyBounce = ragCfg.bounceMin + (ragCfg.bounceMax - ragCfg.bounceMin) * spdT;
               e = s.bounce > 0.72 ? Math.max(livelyBounce, s.bounce) : livelyBounce;
+            }
+
+            if (isTrampoline) {
+              var tStreak = world._trampolineStreak || 0;
+              var tBoosts = CONSTANTS.TRAMPOLINE_BOOSTS;
+              var tExhausted = tStreak >= tBoosts.length;
+              if (
+                !isConstraintPhantom &&
+                impactSpd >= CONSTANTS.TRAMPOLINE_RIDER_MIN_SPEED &&
+                world._trampolineCd <= 0 &&
+                !tExhausted
+              ) {
+                trampolineBoost = tBoosts[tStreak];
+                triggerTrampolineBoost = trampolineBoost > 0;
+              } else {
+                // Low-speed impact (< 110), exhausted streak (>= 5th bounce), or inside cooldown -> damp to 0.25 so rider settles cleanly
+                e = Math.min(e, CONSTANTS.TRAMPOLINE_EXHAUSTED_BOUNCE);
+              }
             }
 
             var tx = -hit.ny;
@@ -3077,10 +3287,57 @@
             var newVt = vt * (1 - fric);
             curVx = hit.nx * newVn + tx * newVt;
             curVy = hit.ny * newVn + ty * newVt;
-            setNodeVerletVelocity(nd, curVx, curVy, subDt);
+
+            if (triggerTrampolineBoost) {
+              var tbnx = hit.nx;
+              var tbny = Math.min(hit.ny - 0.32, -0.5);
+              var tbLen = hypot(tbnx, tbny);
+              if (tbLen > 1e-4) {
+                tbnx /= tbLen;
+                tbny /= tbLen;
+              } else {
+                tbnx = 0;
+                tbny = -1;
+              }
+              curVx += tbnx * trampolineBoost;
+              curVy += tbny * trampolineBoost;
+              setNodeVerletVelocity(nd, curVx, curVy, subDt);
+              curVx = nd.vx;
+              curVy = nd.vy;
+
+              world._trampolineStreak = (world._trampolineStreak || 0) + 1;
+              rider._trampolineStreak = world._trampolineStreak;
+              world._trampolineCd = CONSTANTS.TRAMPOLINE_COOLDOWN;
+              rider._trampolineCd = CONSTANTS.TRAMPOLINE_COOLDOWN;
+              world._terrainBounceCd = 0.09;
+
+              for (var tbi = 0; tbi < list.length; tbi++) {
+                var tbnd = list[tbi];
+                if (tbnd === nd) continue;
+                var tbvx = (tbnd.x - tbnd.oldX) / subDt;
+                var tbvy = (tbnd.y - tbnd.oldY) / subDt;
+                var tbvn = tbvx * hit.nx + tbvy * hit.ny;
+                var tbvt = tbvx * tx + tbvy * ty;
+                var tbOutVn = tbvn < 0 ? (-tbvn * e) : tbvn;
+                var tbOutVt = tbvt * (1 - fric * 0.25);
+                var nextTbVx = hit.nx * tbOutVn + tx * tbOutVt + tbnx * trampolineBoost;
+                var nextTbVy = hit.ny * tbOutVn + ty * tbOutVt + tbny * trampolineBoost;
+                setNodeVerletVelocity(tbnd, nextTbVx, nextTbVy, subDt);
+              }
+
+              pushEvent({
+                type: 'trampoline_bounce',
+                x: hit.contactX,
+                y: hit.contactY,
+                speed: impactSpd,
+                boost: trampolineBoost
+              });
+            } else {
+              setNodeVerletVelocity(nd, curVx, curVy, subDt);
+            }
 
             // Coupled whole-body elastic rebound on mid/high-speed terrain hits so multi-node constraints don't absorb the bounce
-            if (!isConstraintPhantom && e > 0 && impactSpd >= lowSpdThresh && world._terrainBounceCd <= 0) {
+            if (!isTrampoline && !isConstraintPhantom && e > 0 && impactSpd >= lowSpdThresh && world._terrainBounceCd <= 0) {
               var comVn = rider.com.vx * hit.nx + rider.com.vy * hit.ny;
               if (comVn < -lowSpdThresh) {
                 world._terrainBounceCd = 0.09;
@@ -3423,10 +3680,14 @@
       }
 
       // 4. Post-collision anti-pancake skeleton projection + surface radius push-out
-      // Preserves post-bounce velocity while guaranteeing crisp human proportions & zero ground flattening
+      // Capture true post-collision velocities first so constraint+push-out iterations cannot inject phantom Verlet velocity
       for (var pSave = 0; pSave < list.length; pSave++) {
-        list[pSave]._postStartX = list[pSave].x;
-        list[pSave]._postStartY = list[pSave].y;
+        var psNode = list[pSave];
+        psNode._postVx = (psNode.x - psNode.oldX) / subDt;
+        psNode._postVy = (psNode.y - psNode.oldY) / subDt;
+        psNode._postPushNx = 0;
+        psNode._postPushNy = 0;
+        psNode._postPushed = false;
       }
       for (var pIter = 0; pIter < postIters; pIter++) {
         solveRagdollConstraintsOnce(rider, nodes, ragCfg);
@@ -3441,37 +3702,44 @@
             pnd._solidContactCount += 1;
             pnd._solidNx += phit.nx;
             pnd._solidNy += phit.ny;
+            pnd._postPushNx += phit.nx;
+            pnd._postPushNy += phit.ny;
+            pnd._postPushed = true;
             if (ps.sharp) pnd._sharpContact = true;
+            if (ps.material === 'trampoline') {
+              riderTouchedTrampoline = true;
+            } else if (phit.ny < -0.25) {
+              riderTouchedNonTrampoline = true;
+            }
             if (!pnd._contactSolid || phit.penetration > pnd._solidPen) {
               pnd._contactSolid = ps;
               pnd._contactNx = phit.nx;
               pnd._contactNy = phit.ny;
             }
             if (phit.penetration > pnd._solidPen) pnd._solidPen = phit.penetration;
-            var pushX = phit.nx * phit.penetration;
-            var pushY = phit.ny * phit.penetration;
-            pnd.x += pushX;
-            pnd.y += pushY;
-            pnd.oldX += pushX;
-            pnd.oldY += pushY;
-            pnd.ox = pnd.oldX;
-            pnd.oy = pnd.oldY;
+            pnd.x += phit.nx * phit.penetration;
+            pnd.y += phit.ny * phit.penetration;
           }
         }
       }
-      // If resting against sharp spikes, keep post-constraint projection purely positional so it never injects phantom velocity into next substep
-      if (rider.com.speed < 55) {
-        for (var pDamp = 0; pDamp < list.length; pDamp++) {
-          var pd = list[pDamp];
-          if (pd._sharpContact || pd._straddleNode) {
-            var projDx = pd.x - pd._postStartX;
-            var projDy = pd.y - pd._postStartY;
-            pd.oldX += projDx * 0.85;
-            pd.oldY += projDy * 0.85;
-            pd.ox = pd.oldX;
-            pd.oy = pd.oldY;
+      // Restore post-collision velocity cleanly (clipping any inward component on pushed nodes)
+      for (var pRest = 0; pRest < list.length; pRest++) {
+        var pr = list[pRest];
+        var rvX = pr._postVx;
+        var rvY = pr._postVy;
+        if (pr._postPushed) {
+          var pnLen = hypot(pr._postPushNx, pr._postPushNy);
+          if (pnLen > 1e-4) {
+            var pnx = pr._postPushNx / pnLen;
+            var pny = pr._postPushNy / pnLen;
+            var rvn = rvX * pnx + rvY * pny;
+            if (rvn < 0) {
+              rvX -= pnx * rvn;
+              rvY -= pny * rvn;
+            }
           }
         }
+        setNodeVerletVelocity(pr, rvX, rvY, subDt);
       }
 
       // 4.4. Straddle anti-infinite-jitter: if a bone straddles opposite faces of a thin solid/spike
@@ -3639,6 +3907,12 @@
       updateRiderCOM();
 
       // 6. Highlight state tracking: rider._airTime, multi_spin_slam, rider._stillTimer
+      if (riderTouchedNonTrampoline && !riderTouchedTrampoline && world._trampolineStreak > 0) {
+        world._trampolineStreak = 0;
+        rider._trampolineStreak = 0;
+      }
+      rider._trampolineCd = world._trampolineCd;
+
       var anyNodeSolidContact = false;
       for (var ac = 0; ac < list.length; ac++) {
         if (list[ac]._solidContactCount > 0) {
@@ -3719,6 +3993,15 @@
       }
       if (world._terrainBounceCd > 0) {
         world._terrainBounceCd = Math.max(0, world._terrainBounceCd - subDt);
+      }
+      if (world._trampolineCd > 0) {
+        world._trampolineCd = Math.max(0, world._trampolineCd - subDt);
+      }
+      if (world.rider) {
+        world.rider._trampolineCd = world._trampolineCd;
+      }
+      if (world._bikeTrampolineCd > 0) {
+        world._bikeTrampolineCd = Math.max(0, world._bikeTrampolineCd - subDt);
       }
       if (world._doubleCrushCd > 0) {
         world._doubleCrushCd = Math.max(0, world._doubleCrushCd - subDt);

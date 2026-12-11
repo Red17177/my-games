@@ -1832,7 +1832,8 @@
   function drawBoulder(ctx, obj) {
     var r = obj.r || (obj.w ? obj.w * 0.5 : 24);
     var seed = (obj.index || 1) * 1.73 + 0.5;
-    var verts = 9;
+    var isMega = r >= 60;
+    var verts = isMega ? 12 : 9;
 
     ctx.save();
     ctx.translate(obj.x || 0, obj.y || 0);
@@ -1843,7 +1844,16 @@
     var pts = [];
     for (var i = 0; i < verts; i++) {
       var a = (i * TWO_PI) / verts;
-      var jitter = 0.84 + 0.16 * Math.sin(seed + i * 2.41);
+      var jitter;
+      if (isMega) {
+        jitter = clamp(
+          0.89 + 0.10 * Math.sin(seed + i * 2.17) + 0.045 * Math.cos(seed * 1.7 - i * 3.13),
+          0.83,
+          1.0
+        );
+      } else {
+        jitter = 0.84 + 0.16 * Math.sin(seed + i * 2.41);
+      }
       var px = Math.cos(a) * r * jitter;
       var py = Math.sin(a) * r * jitter;
       pts.push({ x: px, y: py });
@@ -1853,41 +1863,199 @@
     ctx.closePath();
     ctx.fillStyle = PALETTE.rockBase;
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.stroke();
 
-    // 左上受光切面
-    ctx.fillStyle = PALETTE.rockLight;
-    ctx.beginPath();
-    ctx.moveTo(pts[4].x * 0.86, pts[4].y * 0.86);
-    ctx.lineTo(pts[5].x * 0.86, pts[5].y * 0.86);
-    ctx.lineTo(pts[6].x * 0.86, pts[6].y * 0.86);
-    ctx.lineTo(pts[7].x * 0.86, pts[7].y * 0.86);
-    ctx.lineTo(-r * 0.08, -r * 0.05);
-    ctx.closePath();
-    ctx.fill();
+    if (isMega) {
+      // 1. 双层受光切面（左上亮岩面 + 顶棱高光斜切）
+      ctx.fillStyle = PALETTE.rockLight;
+      ctx.beginPath();
+      ctx.moveTo(pts[6].x * 0.94, pts[6].y * 0.94);
+      ctx.lineTo(pts[7].x * 0.94, pts[7].y * 0.94);
+      ctx.lineTo(pts[8].x * 0.94, pts[8].y * 0.94);
+      ctx.lineTo(pts[9].x * 0.94, pts[9].y * 0.94);
+      ctx.lineTo(pts[10].x * 0.94, pts[10].y * 0.94);
+      ctx.lineTo(-r * 0.04, -r * 0.12);
+      ctx.lineTo(-r * 0.34, r * 0.06);
+      ctx.closePath();
+      ctx.fill();
 
-    // 右下暗部切面
-    ctx.fillStyle = PALETTE.rockDark;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x * 0.88, pts[0].y * 0.88);
-    ctx.lineTo(pts[1].x * 0.88, pts[1].y * 0.88);
-    ctx.lineTo(pts[2].x * 0.88, pts[2].y * 0.88);
-    ctx.lineTo(r * 0.12, r * 0.12);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = '#b4bcc6';
+      ctx.beginPath();
+      ctx.moveTo(pts[7].x * 0.90, pts[7].y * 0.90);
+      ctx.lineTo(pts[8].x * 0.90, pts[8].y * 0.90);
+      ctx.lineTo(pts[9].x * 0.90, pts[9].y * 0.90);
+      ctx.lineTo(-r * 0.24, -r * 0.36);
+      ctx.closePath();
+      ctx.fill();
 
-    // 岩石裂纹线
-    ctx.strokeStyle = PALETTE.ink;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.32, -r * 0.18);
-    ctx.lineTo(r * 0.06, r * 0.04);
-    ctx.lineTo(r * 0.34, -r * 0.14);
-    ctx.moveTo(r * 0.06, r * 0.04);
-    ctx.lineTo(-r * 0.08, r * 0.38);
-    ctx.stroke();
+      // 2. 双层岩层阴影（第一层深灰岩面 + 第二层厚重炭岩折层）
+      ctx.fillStyle = PALETTE.rockDark;
+      ctx.beginPath();
+      ctx.moveTo(pts[11].x * 0.94, pts[11].y * 0.94);
+      ctx.lineTo(pts[0].x * 0.94, pts[0].y * 0.94);
+      ctx.lineTo(pts[1].x * 0.94, pts[1].y * 0.94);
+      ctx.lineTo(pts[2].x * 0.94, pts[2].y * 0.94);
+      ctx.lineTo(pts[3].x * 0.94, pts[3].y * 0.94);
+      ctx.lineTo(pts[4].x * 0.94, pts[4].y * 0.94);
+      ctx.lineTo(r * 0.08, r * 0.16);
+      ctx.lineTo(r * 0.28, -r * 0.08);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#2d323a';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * 0.92, pts[0].y * 0.92);
+      ctx.lineTo(pts[1].x * 0.92, pts[1].y * 0.92);
+      ctx.lineTo(pts[2].x * 0.92, pts[2].y * 0.92);
+      ctx.lineTo(pts[3].x * 0.92, pts[3].y * 0.92);
+      ctx.lineTo(r * 0.24, r * 0.38);
+      ctx.lineTo(r * 0.48, r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. 内圈断层棱脊与非对称岩坑（大幅增强巨石高速滚动时的旋转辨识度）
+      ctx.strokeStyle = 'rgba(17, 19, 23, 0.38)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      for (var k = 0; k < verts; k++) {
+        var ipx = pts[k].x * 0.78;
+        var ipy = pts[k].y * 0.78;
+        if (k === 0) ctx.moveTo(ipx, ipy);
+        else ctx.lineTo(ipx, ipy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // 三处非对称凿刻岩洼（随刚体角度旋转，一眼看清滚动方向与角速度）
+      ctx.fillStyle = '#363b44';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.50, r * 0.18);
+      ctx.lineTo(-r * 0.34, r * 0.12);
+      ctx.lineTo(-r * 0.26, r * 0.30);
+      ctx.lineTo(-r * 0.44, r * 0.36);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#4f5560';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.22, -r * 0.50);
+      ctx.lineTo(r * 0.44, -r * 0.36);
+      ctx.lineTo(r * 0.36, -r * 0.22);
+      ctx.lineTo(r * 0.16, -r * 0.34);
+      ctx.closePath();
+      ctx.fill();
+
+      // 工业标定漆块（一角残存黄黑爆破编号标线，强滚动辨识 + 工业感）
+      ctx.fillStyle = PALETTE.yellow;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.56, -r * 0.36);
+      ctx.lineTo(-r * 0.38, -r * 0.52);
+      ctx.lineTo(-r * 0.30, -r * 0.43);
+      ctx.lineTo(-r * 0.48, -r * 0.27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 4. 警示裂纹细节（红黄应力预警纹 + 粗重主裂隙 + 次级支裂纹）
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      // 底层警示红应力高光缝
+      ctx.strokeStyle = PALETTE.red;
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.46, -r * 0.16);
+      ctx.lineTo(-r * 0.14, -r * 0.04);
+      ctx.lineTo(r * 0.12, r * 0.08);
+      ctx.lineTo(r * 0.44, -r * 0.12);
+      ctx.moveTo(r * 0.12, r * 0.08);
+      ctx.lineTo(-r * 0.04, r * 0.48);
+      ctx.stroke();
+
+      // 中层亮黄高能断裂细丝（仅集中在核心交汇段）
+      ctx.strokeStyle = PALETTE.yellowBright;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.26, -r * 0.09);
+      ctx.lineTo(-r * 0.14, -r * 0.04);
+      ctx.lineTo(r * 0.12, r * 0.08);
+      ctx.lineTo(r * 0.26, -r * 0.02);
+      ctx.moveTo(r * 0.12, r * 0.08);
+      ctx.lineTo(r * 0.04, r * 0.28);
+      ctx.stroke();
+
+      // 顶层粗黑锯齿主裂缝与次级碎裂分支
+      ctx.strokeStyle = PALETTE.inkDeep;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.54, -r * 0.19);
+      ctx.lineTo(-r * 0.14, -r * 0.04);
+      ctx.lineTo(r * 0.12, r * 0.08);
+      ctx.lineTo(r * 0.52, -r * 0.16);
+      ctx.moveTo(r * 0.12, r * 0.08);
+      ctx.lineTo(-r * 0.06, r * 0.54);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.14, -r * 0.04);
+      ctx.lineTo(-r * 0.24, -r * 0.34);
+      ctx.moveTo(-r * 0.14, -r * 0.04);
+      ctx.lineTo(-r * 0.36, r * 0.18);
+      ctx.moveTo(r * 0.12, r * 0.08);
+      ctx.lineTo(r * 0.38, r * 0.30);
+      ctx.moveTo(-r * 0.02, r * 0.32);
+      ctx.lineTo(r * 0.18, r * 0.48);
+      ctx.stroke();
+
+      // 5. 更粗的工业黑边外轮廓（最后描边保证轮廓锐利、压迫感十足）
+      ctx.beginPath();
+      for (var m = 0; m < verts; m++) {
+        if (m === 0) ctx.moveTo(pts[m].x, pts[m].y);
+        else ctx.lineTo(pts[m].x, pts[m].y);
+      }
+      ctx.closePath();
+      ctx.lineWidth = clamp(r * 0.056, 4.2, 5.4);
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.stroke();
+    } else {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.stroke();
+
+      // 左上受光切面
+      ctx.fillStyle = PALETTE.rockLight;
+      ctx.beginPath();
+      ctx.moveTo(pts[4].x * 0.86, pts[4].y * 0.86);
+      ctx.lineTo(pts[5].x * 0.86, pts[5].y * 0.86);
+      ctx.lineTo(pts[6].x * 0.86, pts[6].y * 0.86);
+      ctx.lineTo(pts[7].x * 0.86, pts[7].y * 0.86);
+      ctx.lineTo(-r * 0.08, -r * 0.05);
+      ctx.closePath();
+      ctx.fill();
+
+      // 右下暗部切面
+      ctx.fillStyle = PALETTE.rockDark;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * 0.88, pts[0].y * 0.88);
+      ctx.lineTo(pts[1].x * 0.88, pts[1].y * 0.88);
+      ctx.lineTo(pts[2].x * 0.88, pts[2].y * 0.88);
+      ctx.lineTo(r * 0.12, r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+
+      // 岩石裂纹线
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.32, -r * 0.18);
+      ctx.lineTo(r * 0.06, r * 0.04);
+      ctx.lineTo(r * 0.34, -r * 0.14);
+      ctx.moveTo(r * 0.06, r * 0.04);
+      ctx.lineTo(-r * 0.08, r * 0.38);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

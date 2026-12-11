@@ -46,9 +46,9 @@
     // 摔倒翻滚与狂点起身
     TUMBLE_DURATION: 1.85,          // 不操作自动起身时长 (s)
     TUMBLE_TAP_REDUCE: 0.48,        // 每次狂点削减的剩余起身时间 (s)，3~4 下约 0.45s 起身
-    TUMBLE_RECOVER_INVULN: 0.9,     // 起身防二次绊倒保护时长 (s)
+    TUMBLE_RECOVER_INVULN: 0.2,     // 起身极短防连判间隔 (s)
     TUMBLE_RECOVER_PUSH: 120,       // 起身瞬间小推力 (px/s)
-    MOUNT_HIT_INVULN: 1.0,          // 坐骑弹飞/受击无敌保护时长 (s)
+    MOUNT_HIT_INVULN: 0.15,         // 坐骑弹飞/受击后极短防同帧连判间隔 (s)
 
     // 泥石流追击张力参数
     AVALANCHE_START_LAG: 420,       // 初始落后玩家距离 (px)
@@ -114,7 +114,7 @@
         maxPassengers: 1,           // 可再背 1 只奶鱼或抓 1 只始祖鸟
         proneMaxPassengers: 1,      // 趴地形态依然可背 1 只奶鱼/抓始祖鸟
         allowedPassengers: ['fish', 'bird'],
-        canSmashRocks: true,
+        canSmashRocks: false,
         canSmashCabins: true,
         color: '#ffd94a',
         accent: '#e89a1c',
@@ -155,7 +155,7 @@
         shields: 1,
         maxPassengers: 3,           // 满编叠罗汉：奶鱼 + 长条奶蛙 + 始祖鸟
         allowedPassengers: ['fish', 'longfrog', 'bird'],
-        canSmashRocks: true,        // 撞石头直接粉碎
+        canSmashRocks: false,
         canSmashCabins: true,
         color: '#ffc82c',
         accent: '#3e352b',

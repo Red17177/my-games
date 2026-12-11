@@ -48,16 +48,27 @@
     return m > 0 ? (m + '分' + (r < 10 ? '0' : '') + r + '秒') : (r + '秒');
   }
 
-  function renderCloudColumn(e, colIdx) {
+  function renderCloudColumn(e, colIdx, gameId) {
     var raw = safeStr(e && (e.badge || (e.meta && e.meta.badge)), '');
     if (!raw || raw === '--') {
-      return colIdx === 0 ? '🌐 全服榜' : '--';
+      return '--';
     }
-    var parts = raw.split(' · ');
-    if (parts.length >= 2) {
-      return colIdx === 0 ? parts[0] : parts.slice(1).join(' · ');
+    var pipeIdx = raw.indexOf('|');
+    if (pipeIdx !== -1) {
+      var left = raw.slice(0, pipeIdx).trim();
+      var right = raw.slice(pipeIdx + 1).trim();
+      return colIdx === 0 ? (left || '--') : (right || '--');
     }
-    return colIdx === 0 ? raw : '🌐 全服榜';
+    var gid = gameId || (e && (e.gameId || e.game_id || (e.meta && e.meta.gameId))) || '';
+    if (gid === 'naigua-run' || gid === 'laughing-naiwa') {
+      var legacyParts = raw.split(' · ');
+      if (legacyParts.length >= 2) {
+        return colIdx === 0
+          ? (legacyParts[0].trim() || '--')
+          : (legacyParts.slice(1).join(' · ').trim() || '--');
+      }
+    }
+    return colIdx === 0 ? raw : '--';
   }
 
   var LEADERBOARD_GAMES = [
@@ -73,11 +84,11 @@
       description: '统计经典模式胜场/连胜与合作打 Boss 通关用时、输出伤害。',
       columns: [
         { label: '模式/连胜', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'tank-trouble');
           return safeStr(e.meta && e.meta.modeLabel, '经典竞技');
         } },
         { label: '输出/用时', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'tank-trouble');
           var dmg = safeNum(e.meta && e.meta.damage, 0);
           var t = safeNum(e.meta && e.meta.clearTime, 0);
           if (dmg > 0) return dmg + ' DMG' + (t > 0 ? (' / ' + formatDuration(t)) : '');
@@ -97,7 +108,7 @@
       description: '记录割草试炼积分、存活/速通耗时与击杀数。',
       columns: [
         { label: '存活/速通', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-trial');
           var t = safeNum((e.meta && e.meta.timeSec) || e.timeSec, 0);
           var base = t > 0 ? formatDuration(t) : '--';
           if (e.meta && (e.meta.naichongDefeated || e.meta.badge === '🐛弑神')) {
@@ -109,7 +120,7 @@
           return base;
         } },
         { label: '击杀数', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-trial');
           return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只';
         } }
       ]
@@ -126,14 +137,14 @@
       description: '记录噩梦试炼积分、存活时间、结局与击杀数。',
       columns: [
         { label: '存活 / 结局', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-trial-nightmare');
           var meta = e.meta || {};
           var time = safeNum(meta.timeSec || e.timeSec, 0);
           var badge = meta.naichongDefeated ? '🌌噩梦弑神' : (meta.trueEnding ? '🔥噩梦三兄弟' : '');
           return (badge ? badge + ' · ' : '') + (time > 0 ? formatDuration(time) : '--');
         } },
         { label: '击杀数', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-trial-nightmare');
           return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 只';
         } }
       ]
@@ -150,11 +161,11 @@
       description: '统计 7 大主题关卡最高闯关总分、到达进度与用时。',
       columns: [
         { label: '通关进度', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-mario');
           return safeStr(e.meta && e.meta.stage, '1-1 阳光草地');
         } },
         { label: '挑战用时', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-mario');
           return formatDuration(e.meta && e.meta.clearTime);
         } }
       ]
@@ -171,11 +182,11 @@
       description: '统计前 10 次最远奔跑纪录，附最高奶蛙阵容数与珍珠收集数。',
       columns: [
         { label: '最高奶蛙数', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naigua-run');
           return Math.max(1, Math.floor(safeNum(e.maxSwarm || (e.meta && e.meta.maxSwarm), 1))) + ' 只';
         } },
         { label: '收集珍珠', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naigua-run');
           return Math.max(0, Math.floor(safeNum(e.pearls || (e.meta && e.meta.pearls), 0))) + ' 颗';
         } }
       ]
@@ -192,12 +203,12 @@
       description: '记录互动爆笑最高分贝、持续狂笑时长与综合爆笑评分。',
       columns: [
         { label: '最高分贝', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'laughing-naiwa');
           var d = safeNum(e.meta && e.meta.maxDb, 0);
           return d > 0 ? (d + ' dB') : '--';
         } },
         { label: '狂笑时长', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'laughing-naiwa');
           var t = safeNum(e.meta && e.meta.laughSec, 0);
           return t > 0 ? (t.toFixed(1) + 's') : '--';
         } }
@@ -215,11 +226,11 @@
       description: '统计 3 分钟争霸赛与无尽吞噬模式的最大长度、击杀数与总得分。',
       columns: [
         { label: '模式', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-snake');
           return safeStr(e.meta && e.meta.mode, '3分钟争霸');
         } },
         { label: '长度 / 击杀', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-snake');
           var len = Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxLength, 0)));
           var k = Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0)));
           return len + ' 节 · ' + k + ' 杀';
@@ -238,11 +249,11 @@
       description: '统计 4 大关卡及无尽周目的最高作战得分与击落数。',
       columns: [
         { label: '关卡/波次', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-shooter');
           return safeStr(e.meta && e.meta.stage, '1关');
         } },
         { label: '击落敌机', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-shooter');
           return Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0))) + ' 架';
         } }
       ]
@@ -259,14 +270,14 @@
       description: '统计战役星级、最快通关耗时与自由对战连胜纪录。',
       columns: [
         { label: '关卡/星级', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-war');
           var st = safeStr(e.meta && e.meta.stage, '战役');
           var stars = Math.max(0, Math.floor(safeNum(e.meta && e.meta.stars, 0)));
           var streak = Math.max(0, Math.floor(safeNum(e.meta && e.meta.streak, 0)));
           return st + (stars > 0 ? (' · ' + stars + '★') : '') + (streak > 0 ? (' · ' + streak + '连胜') : '');
         } },
         { label: '通关用时', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-war');
           return formatDuration(e.meta && e.meta.clearTime);
         } }
       ]
@@ -283,13 +294,13 @@
       description: '统计最高通关关卡、评级、最高连击数与总战力。',
       columns: [
         { label: '关卡 & 评级', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-quest');
           var st = safeStr(e.meta && e.meta.stage, '1关');
           var gr = safeStr(e.meta && e.meta.grade, 'A');
           return st + ' (' + gr + '级)';
         } },
         { label: '连击 / 战力', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-quest');
           var c = Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCombo, 0)));
           var p = Math.max(0, Math.floor(safeNum(e.meta && e.meta.power, 0)));
           return c + ' 连击 · 战力' + p;
@@ -308,14 +319,14 @@
       description: '统计 10 轮守卫战最高总分、通关轮数与击杀战绩。',
       columns: [
         { label: '通关轮数', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-crisis');
           var meta = e.meta || {};
           if (meta.cleared) return '👑10/10 全通关';
           var w = Math.max(1, Math.min(10, Math.floor(safeNum(meta.wave, 1))));
           return '第 ' + w + ' / 10 轮';
         } },
         { label: '等级 / 击杀', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-crisis');
           var meta = e.meta || {};
           var lv = Math.max(1, Math.floor(safeNum(meta.level, 1)));
           var k = Math.max(0, Math.floor(safeNum(meta.kills, 0)));
@@ -335,7 +346,7 @@
       description: '统计 7 大关卡累计通关关数、总用时、星级与最高连击。',
       columns: [
         { label: '通关关数', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-puzzle');
           var meta = e.meta || {};
           var cl = Math.max(0, Math.floor(safeNum(meta.clearedLevels || meta.level, 0)));
           var stars = Math.max(0, Math.floor(safeNum(meta.totalStars, 0)));
@@ -343,7 +354,7 @@
           return stars > 0 ? (prefix + ' · ' + stars + '★') : prefix;
         } },
         { label: '总用时 / 连击', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-puzzle');
           var meta = e.meta || {};
           var t = safeNum(meta.totalTimeSec || meta.clearTimeSec, 0);
           var c = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
@@ -364,14 +375,14 @@
       description: '统计森林斜坡逃亡最高总分、最远距离、最高连击倍率与生态进度。',
       columns: [
         { label: '最远距离', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-slope');
           var meta = e.meta || {};
           var d = Math.max(0, Math.floor(safeNum(meta.distanceM || meta.distance || e.distanceM, 0)));
           var mult = Math.max(1, Math.floor(safeNum(meta.maxMultiplier || e.maxMultiplier, 1)));
           return d > 0 ? (d + 'm · x' + mult) : '--';
         } },
         { label: '生态 / 空翻', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-slope');
           var meta = e.meta || {};
           var bio = safeStr(meta.biome, '晨光松林');
           var fl = Math.max(0, Math.floor(safeNum(meta.flips || e.flips, 0)));
@@ -391,14 +402,14 @@
       description: '统计双键弹射物理喜剧最高受难总分、事故地图、称号与连击撞击战绩。',
       columns: [
         { label: '地图 / 称号', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 0);
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'thunder-crash');
           var meta = e.meta || {};
           var mapName = safeStr(meta.mapName || meta.mapId, '高楼工地天台');
           var title = safeStr(meta.title, '');
           return title ? (mapName + ' · ' + title) : mapName;
         } },
         { label: '最高连击 / 撞击', render: function (e) {
-          if (e && e.isCloud) return renderCloudColumn(e, 1);
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'thunder-crash');
           var meta = e.meta || {};
           var combo = Math.max(1, Math.floor(safeNum(meta.maxCombo, 1)));
           var hits = Math.max(0, Math.floor(safeNum(meta.hitCount, 0)));
@@ -556,77 +567,215 @@
     return fetch(url, opts);
   }
 
+  function sliceSafe(str, maxLen) {
+    var s = String(str == null ? '' : str);
+    if (maxLen <= 0) return '';
+    if (s.length <= maxLen) return s;
+    var out = s.slice(0, maxLen);
+    var lastCode = out.charCodeAt(out.length - 1);
+    if (lastCode >= 0xD800 && lastCode <= 0xDBFF) {
+      out = out.slice(0, -1);
+    }
+    return out.trim();
+  }
+
+  function packCloudBadge(col0, col1, maxLen) {
+    var limit = maxLen || 20;
+    var budget = Math.max(2, limit - 1);
+    var c0 = String(col0 == null ? '' : col0).replace(/\|/g, '/').trim() || '--';
+    var c1 = String(col1 == null ? '' : col1).replace(/\|/g, '/').trim() || '--';
+    if (c0.length + c1.length <= budget) {
+      return c0 + '|' + c1;
+    }
+    var half = Math.floor(budget / 2);
+    if (c1.length <= half) {
+      c0 = sliceSafe(c0, budget - c1.length) || '--';
+    } else if (c0.length <= half) {
+      c1 = sliceSafe(c1, budget - c0.length) || '--';
+    } else {
+      var b0 = Math.ceil(budget / 2);
+      var b1 = budget - b0;
+      c0 = sliceSafe(c0, b0) || '--';
+      c1 = sliceSafe(c1, b1) || '--';
+    }
+    if (c0.length + c1.length > budget) {
+      c0 = sliceSafe(c0, Math.max(1, budget - c1.length)) || '-';
+    }
+    return c0 + '|' + c1;
+  }
+
+  function shortenSlopeBiome(name) {
+    var raw = safeStr(name, '');
+    if (!raw || raw === '--') return '松林';
+    if (raw.indexOf('松林') !== -1) return '松林';
+    if (raw.indexOf('红枫') !== -1) return '红枫谷';
+    if (raw.indexOf('古林') !== -1) return '古林';
+    return sliceSafe(raw, 3) || '松林';
+  }
+
+  function shortenCrashMap(mapName, mapId) {
+    var raw = safeStr(mapName || mapId, '');
+    if (!raw || raw === '--') return '工地天台';
+    if (raw.indexOf('天台') !== -1 || raw.indexOf('工地') !== -1 || raw === 'rooftop') return '工地天台';
+    if (raw.indexOf('采石') !== -1 || raw === 'quarry') return '采石深谷';
+    if (raw.indexOf('货场') !== -1 || raw === 'freight') return '立体货场';
+    if (raw.indexOf('弹射') !== -1 || raw.indexOf('测试') !== -1 || raw === 'catapult') return '弹射测试场';
+    if (raw.indexOf('巨石') !== -1 || raw.indexOf('碾压') !== -1 || raw === 'boulder') return '巨石峡谷';
+    return sliceSafe(raw, 5) || '工地天台';
+  }
+
   function buildCloudBadge(gameId, meta) {
     var m = meta || {};
-    var text = '';
+    var col0 = '';
+    var col1 = '';
+
+    if (gameId === 'tank-trouble') {
+      col0 = safeStr(m.modeLabel, '经典竞技');
+      var dmg = Math.max(0, Math.floor(safeNum(m.damage, 0)));
+      var tt = safeNum(m.clearTime, 0);
+      var wins = Math.max(0, Math.floor(safeNum(m.wins, 0)));
+      if (dmg > 0) {
+        col1 = dmg + 'DMG';
+      } else if (tt > 0) {
+        col1 = formatDuration(tt);
+      } else {
+        col1 = (wins > 0 ? wins : 1) + '胜';
+      }
+      return packCloudBadge(col0, col1, 20);
+    }
+
     if (gameId === 'naiwa-trial') {
       var t1 = safeNum(m.timeSec, 0);
-      var tStr1 = t1 > 0 ? formatDuration(t1) : '';
-      if (m.naichongDefeated || m.badge === '🐛弑神') {
-        text = tStr1 ? ('🐛弑神 · ' + tStr1) : '🐛弑神';
-      } else if (m.trueEnding) {
-        text = tStr1 ? ('👑真结局 · ' + tStr1) : '👑真结局';
-      } else if (tStr1) {
-        text = tStr1;
+      var tStr1 = t1 > 0 ? formatDuration(t1) : '--';
+      if (m.naichongDefeated || (m.badge && String(m.badge).indexOf('弑神') !== -1)) {
+        col0 = '🐛弑神';
+      } else if (m.trueEnding || (m.badge && String(m.badge).indexOf('真结局') !== -1)) {
+        col0 = '👑真结局';
+      } else {
+        col0 = tStr1;
       }
-    } else if (gameId === 'naiwa-trial-nightmare') {
+      col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-trial-nightmare') {
       var t2 = safeNum(m.timeSec, 0);
-      var tStr2 = t2 > 0 ? formatDuration(t2) : '';
-      if (m.naichongDefeated) {
-        text = '🌌噩梦弑神';
-      } else if (m.trueEnding) {
-        text = '🔥噩梦三兄弟';
-      } else if (tStr2) {
-        text = tStr2;
+      var tStr2 = t2 > 0 ? formatDuration(t2) : '--';
+      if (m.naichongDefeated || (m.badge && String(m.badge).indexOf('弑神') !== -1)) {
+        col0 = '🌌弑神';
+      } else if (m.trueEnding || (m.badge && String(m.badge).indexOf('三兄弟') !== -1)) {
+        col0 = '🔥三兄弟';
+      } else {
+        col0 = tStr2;
       }
-    } else if (gameId === 'naiwa-crisis') {
-      if (m.cleared) {
-        text = '👑10/10全通';
-      } else if (m.wave) {
-        text = '第' + Math.max(1, Math.min(10, Math.floor(safeNum(m.wave, 1)))) + '/10轮 · LV.' + Math.max(1, Math.floor(safeNum(m.level, 1)));
-      }
-    } else if (gameId === 'naiwa-puzzle') {
-      var cl = Math.max(0, Math.floor(safeNum(m.clearedLevels || m.level, 0)));
-      if (m.allCleared || cl >= 7) {
-        text = '👑7/7全通';
-      } else if (cl > 0) {
-        text = cl + '/7关' + (m.totalStars ? (' · ' + m.totalStars + '★') : '');
-      }
-    } else if (gameId === 'naigua-run') {
+      col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-mario') {
+      col0 = safeStr(m.stage, '1-1');
+      col1 = formatDuration(m.clearTime);
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naigua-run') {
       var sw = Math.max(1, Math.floor(safeNum(m.maxSwarm, 1)));
       var pe = Math.max(0, Math.floor(safeNum(m.pearls, 0)));
-      text = sw + '只 · ' + pe + '珠';
-    } else if (gameId === 'laughing-naiwa') {
+      return packCloudBadge(sw + '只', pe + '珠', 20);
+    }
+
+    if (gameId === 'laughing-naiwa') {
       var db = Math.round(safeNum(m.maxDb, 0));
       var ls = safeNum(m.laughSec, 0);
-      if (db > 0 || ls > 0) {
-        text = (db > 0 ? (db + 'dB · ') : '') + (ls > 0 ? (ls.toFixed(1) + 's') : '');
-      }
-    } else if (gameId === 'naiwa-snake') {
+      col0 = db > 0 ? (db + 'dB') : '--';
+      col1 = ls > 0 ? (ls.toFixed(1) + 's') : '--';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-snake') {
       var len = Math.max(0, Math.floor(safeNum(m.maxLength, 0)));
       var kl = Math.max(0, Math.floor(safeNum(m.kills, 0)));
-      if (len > 0 || kl > 0) text = len + '节 · ' + kl + '杀';
-    } else if (gameId === 'naiwa-quest') {
-      var qst = safeStr(m.stage, '');
+      col0 = safeStr(m.mode, '3分钟争霸');
+      col1 = len + '节·' + kl + '杀';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-shooter') {
+      col0 = safeStr(m.stage, '1关');
+      col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-war') {
+      var wst = safeStr(m.stage, '战役');
+      var wStars = Math.max(0, Math.floor(safeNum(m.stars, 0)));
+      col0 = wStars > 0 ? (wst + ' ' + wStars + '★') : wst;
+      col1 = formatDuration(m.clearTime);
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-quest') {
+      var qst = safeStr(m.stage, '1关');
       var qgr = safeStr(m.grade, '');
-      if (qst && qst !== '--') text = qgr && qgr !== '--' ? (qst + '(' + qgr + '级)') : qst;
-    } else if (gameId === 'naiwa-slope') {
+      col0 = (qgr && qgr !== '--') ? (qst + '(' + qgr + ')') : qst;
+      col1 = Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-crisis') {
+      if (m.cleared) {
+        col0 = '10/10全通';
+      } else {
+        var cw = Math.max(1, Math.min(10, Math.floor(safeNum(m.wave, 1))));
+        col0 = '第' + cw + '/10轮';
+      }
+      var clv = Math.max(1, Math.floor(safeNum(m.level, 1)));
+      var ck = Math.max(0, Math.floor(safeNum(m.kills, 0)));
+      col1 = 'LV.' + clv + '·' + ck + '杀';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-puzzle') {
+      var cl = Math.max(0, Math.floor(safeNum(m.clearedLevels || m.level, 0)));
+      col0 = (m.allCleared || cl >= 7) ? '7/7全通' : (cl + '/7关');
+      var pt = safeNum(m.totalTimeSec || m.clearTimeSec, 0);
+      var pc = Math.max(0, Math.floor(safeNum(m.maxCombo, 0)));
+      if (pt > 0) {
+        col1 = pt >= 60 ? formatDuration(pt) : (pt.toFixed(1) + 's');
+      } else if (pc > 0) {
+        col1 = pc + '连';
+      } else {
+        col1 = '--';
+      }
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-slope') {
       var sDist = Math.max(0, Math.floor(safeNum(m.distanceM || m.distance, 0)));
       var sMult = Math.max(1, Math.floor(safeNum(m.maxMultiplier, 1)));
-      var sBio = safeStr(m.biome, '');
-      if (sDist > 0) text = sDist + 'm · x' + sMult + (sBio && sBio !== '--' ? (' · ' + sBio) : '');
-    } else if (gameId === 'naiwa-mario' || gameId === 'naiwa-shooter' || gameId === 'naiwa-war') {
-      var st = safeStr(m.stage, '');
-      if (st && st !== '--') text = st;
-    } else if (gameId === 'tank-trouble') {
-      var ml = safeStr(m.modeLabel, '');
-      if (ml && ml !== '--') text = ml;
+      var sBio = shortenSlopeBiome(m.biome);
+      var sFlips = Math.max(0, Math.floor(safeNum(m.flips, 0)));
+      col0 = sDist + 'm x' + sMult;
+      col1 = sBio + '·' + sFlips + '翻';
+      return packCloudBadge(col0, col1, 20);
     }
-    if (!text && m.badge) {
-      text = safeStr(m.badge, '');
+
+    if (gameId === 'thunder-crash') {
+      var tcMap = shortenCrashMap(m.mapName, m.mapId);
+      var tcCombo = Math.max(1, Math.floor(safeNum(m.maxCombo, 1)));
+      var tcHits = Math.max(0, Math.floor(safeNum(m.hitCount, 0)));
+      col0 = tcMap;
+      col1 = tcCombo + '连·' + tcHits + '撞';
+      return packCloudBadge(col0, col1, 20);
     }
-    if (text === '--') text = '';
-    return String(text).trim().slice(0, 20);
+
+    var fallback = safeStr(m.badge, '');
+    if (fallback === '--') fallback = '';
+    if (fallback.indexOf('|') !== -1) {
+      var idx = fallback.indexOf('|');
+      return packCloudBadge(fallback.slice(0, idx), fallback.slice(idx + 1), 20);
+    }
+    return sliceSafe(fallback, 20);
   }
 
   function getMyCloudIdSet() {
@@ -675,7 +824,7 @@
     }
   }
 
-  function normalizeCloudRow(row, myCloudIds, myUid) {
+  function normalizeCloudRow(row, myCloudIds, myUid, fallbackGameId) {
     if (!row || typeof row !== 'object') return null;
     var cid = row.id !== undefined && row.id !== null ? String(row.id) : '';
     var score = Math.max(0, Math.floor(safeNum(row.score, 0)));
@@ -683,18 +832,21 @@
     var isMine = !!(cid && myCloudIds[cid]);
     var badgeStr = safeStr(row.badge, '');
     if (badgeStr === '--') badgeStr = '';
+    var gid = safeStr(row.game_id || fallbackGameId, '');
+    if (gid === '--') gid = '';
     var ts = row.created_at ? new Date(row.created_at).getTime() : Date.now();
     if (!isFinite(ts) || isNaN(ts)) ts = Date.now();
     return {
       runId: cid ? ('cloud_' + cid) : ('cloud_' + score + '_' + ts),
       cloudId: cid,
+      gameId: gid,
       uid: isMine ? myUid : (cid ? ('cloud_' + cid) : 'cloud_guest'),
       nickname: safeStr(row.nickname, '奶蛙玩家').slice(0, 16),
       score: score,
       badge: badgeStr,
       isCloud: true,
       isMe: isMine,
-      meta: { badge: badgeStr },
+      meta: { badge: badgeStr, gameId: gid },
       updatedAt: ts
     };
   }
@@ -856,41 +1008,54 @@
 
   function syncAllLeaderboards() {
     cloudStatus.syncing = true;
-    var query = '?select=id,game_id,nickname,score,badge,created_at' +
-      '&order=score.desc,created_at.asc&limit=250';
+    var existingBoards = readCloudBoards();
+    var grouped = {};
+    var targetGames = [];
+    for (var g = 0; g < LEADERBOARD_GAMES.length; g++) {
+      var cfg = LEADERBOARD_GAMES[g];
+      grouped[cfg.id] = Array.isArray(existingBoards[cfg.id]) ? existingBoards[cfg.id].slice(0, TOP_LIMIT) : [];
+      if (cfg.enabled !== false && allowsCloudScore(cfg.id)) {
+        targetGames.push(cfg.id);
+      }
+    }
 
-    return fetchWithTimeout(SUPABASE_REST_URL + query, {
-      method: 'GET',
-      headers: buildSupabaseHeaders()
-    }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }).then(function (rows) {
-      cloudStatus.online = true;
+    if (targetGames.length === 0) {
       cloudStatus.syncing = false;
-      cloudStatus.lastSyncAt = Date.now();
-      var grouped = {};
-      for (var g = 0; g < LEADERBOARD_GAMES.length; g++) {
-        grouped[LEADERBOARD_GAMES[g].id] = [];
+      notifyBoardListeners(null);
+      return Promise.resolve(grouped);
+    }
+
+    var successCount = 0;
+    var tasks = targetGames.map(function (gameId) {
+      var query = '?game_id=eq.' + encodeURIComponent(gameId) +
+        '&select=id,game_id,nickname,score,badge,created_at' +
+        '&order=score.desc,created_at.asc&limit=' + TOP_LIMIT;
+
+      return fetchWithTimeout(SUPABASE_REST_URL + query, {
+        method: 'GET',
+        headers: buildSupabaseHeaders()
+      }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }).then(function (rows) {
+        successCount += 1;
+        grouped[gameId] = Array.isArray(rows) ? rows.slice(0, TOP_LIMIT) : [];
+      }).catch(function () {
+        // 单款游戏请求失败不影响其他游戏同步，保留该游戏已有缓存
+      });
+    });
+
+    return Promise.all(tasks).then(function () {
+      cloudStatus.syncing = false;
+      if (successCount > 0) {
+        cloudStatus.online = true;
+        cloudStatus.lastSyncAt = Date.now();
+        saveCloudBoards(grouped);
+      } else {
+        cloudStatus.online = false;
       }
-      if (Array.isArray(rows)) {
-        for (var i = 0; i < rows.length; i++) {
-          var r = rows[i];
-          if (!r || !r.game_id) continue;
-          if (!grouped[r.game_id]) grouped[r.game_id] = [];
-          if (grouped[r.game_id].length < TOP_LIMIT) {
-            grouped[r.game_id].push(r);
-          }
-        }
-      }
-      saveCloudBoards(grouped);
       notifyBoardListeners(null);
       return grouped;
-    }).catch(function () {
-      cloudStatus.online = false;
-      cloudStatus.syncing = false;
-      notifyBoardListeners(null);
-      return readCloudBoards();
     });
   }
 
@@ -975,7 +1140,7 @@
     var seenCloudIds = {};
 
     for (var i = 0; i < rawCloudList.length; i++) {
-      var cItem = normalizeCloudRow(rawCloudList[i], myCloudIds, myUid);
+      var cItem = normalizeCloudRow(rawCloudList[i], myCloudIds, myUid, gameId);
       if (cItem) {
         if (cItem.cloudId) {
           if (seenCloudIds[cItem.cloudId]) continue;
@@ -1305,6 +1470,24 @@
             teBadge.className = 'pr-lb-badge pr-lb-badge-true';
             teBadge.textContent = '👑真结局';
             tdName.appendChild(teBadge);
+          }
+        } else if (cfg.id === 'naiwa-trial-nightmare') {
+          var isNmGodSlayer = !!(entry.meta && entry.meta.naichongDefeated) ||
+            entryBadge.indexOf('🌌噩梦弑神') !== -1 ||
+            entryBadge.indexOf('🌌弑神') !== -1;
+          var isNmTrueEnd = !!(entry.meta && entry.meta.trueEnding) ||
+            entryBadge.indexOf('🔥噩梦三兄弟') !== -1 ||
+            entryBadge.indexOf('🔥三兄弟') !== -1;
+          if (isNmGodSlayer) {
+            var nmGsBadge = document.createElement('span');
+            nmGsBadge.className = 'pr-lb-badge pr-lb-badge-godslayer';
+            nmGsBadge.textContent = '🌌噩梦弑神';
+            tdName.appendChild(nmGsBadge);
+          } else if (isNmTrueEnd) {
+            var nmTeBadge = document.createElement('span');
+            nmTeBadge.className = 'pr-lb-badge pr-lb-badge-true';
+            nmTeBadge.textContent = '🔥噩梦三兄弟';
+            tdName.appendChild(nmTeBadge);
           }
         }
         if (entry.uid === myUid || entry.isMe) {

@@ -639,19 +639,31 @@
      5. 弹道、脆片手雷抛物线、奶昔激光、敌方炮弹与爆破特效
      ======================================================================== */
 
-  function drawPlacementPreview(ctx, player, mapApi) {
+  function drawPlacementPreview(ctx, player, mapApi, aimPreview) {
     if (!player || player.hp <= 0 || !global.CrisisWeapons || !mapApi) return;
     var wid = global.CrisisWeapons.getCurrentWeaponId();
     var def = global.CrisisWeapons.getWeaponDef(wid);
     if (!def) return;
 
+    var previewActive = !!(aimPreview && aimPreview.active);
+    var previewAngle = previewActive ? aimPreview.angle : (player.aimAngle || 0);
+
     if (wid === 'cola_barrel') {
-      var spot = mapApi.findPlacementSpot(player.x, player.y, player.aimAngle, def.placeRange || 120, def.barrelRadius || 24);
+      var spot = mapApi.findPlacementSpot(player.x, player.y, previewAngle, def.placeRange || 120, def.barrelRadius || 24);
       if (!spot) return;
       ctx.save();
-      ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
-      ctx.lineWidth = 2;
+      if (previewActive) {
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(spot.x, spot.y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = previewActive ? 'rgba(239, 68, 68, 0.92)' : 'rgba(239, 68, 68, 0.72)';
+      ctx.fillStyle = previewActive ? 'rgba(239, 68, 68, 0.24)' : 'rgba(239, 68, 68, 0.16)';
+      ctx.lineWidth = previewActive ? 2.6 : 2;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
       ctx.arc(spot.x, spot.y, def.barrelRadius || 24, 0, TWO_PI);
@@ -659,18 +671,85 @@
       ctx.stroke();
       ctx.restore();
     } else if (wid === 'pudding_wall') {
-      var wSpot = mapApi.findPlacementSpot(player.x, player.y, player.aimAngle, def.placeRange || 122, 30);
+      var wSpot = mapApi.findPlacementSpot(player.x, player.y, previewAngle, def.placeRange || 122, 30);
       if (!wSpot) return;
-      var horiz = Math.abs(Math.sin(player.aimAngle)) >= Math.abs(Math.cos(player.aimAngle));
+      var horiz = Math.abs(Math.sin(previewAngle)) >= Math.abs(Math.cos(previewAngle));
       var pw = horiz ? (def.wallLong || 92) : (def.wallShort || 38);
       var ph = horiz ? (def.wallShort || 38) : (def.wallLong || 92);
       ctx.save();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
-      ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-      ctx.lineWidth = 2;
+      if (previewActive) {
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(wSpot.x, wSpot.y);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = previewActive ? 'rgba(250, 204, 21, 0.96)' : 'rgba(250, 204, 21, 0.78)';
+      ctx.fillStyle = previewActive ? 'rgba(250, 204, 21, 0.26)' : 'rgba(250, 204, 21, 0.18)';
+      ctx.lineWidth = previewActive ? 2.6 : 2;
       ctx.setLineDash([5, 4]);
       roundRectPath(ctx, wSpot.x - pw * 0.5, wSpot.y - ph * 0.5, pw, ph, 9);
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (wid === 'chip_grenade' && previewActive) {
+      var throwDist = aimPreview.throwDist || Math.round(((def.minRange || 110) + (def.maxRange || 520)) * 0.52);
+      var tx = clamp(
+        player.x + Math.cos(previewAngle) * throwDist,
+        mapApi.border + 20,
+        mapApi.width - mapApi.border - 20
+      );
+      var ty = clamp(
+        player.y + Math.sin(previewAngle) * throwDist,
+        mapApi.border + 20,
+        mapApi.height - mapApi.border - 20
+      );
+      var mods = global.CrisisWeapons.getModifiers ? global.CrisisWeapons.getModifiers() : { blastMult: 1 };
+      var blastR = Math.round((def.explosionRadius || 160) * (mods.blastMult || 1));
+
+      ctx.save();
+      // 投掷方向引导虚线
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      // 爆破范围预警外圈
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.12)';
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.58)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, blastR, 0, TWO_PI);
+      ctx.fill();
+      ctx.stroke();
+
+      // 落点准心内圈
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 14, 0, TWO_PI);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 3.5, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+    } else if (previewActive && aimPreview.hasDragged) {
+      // 枪械 / 激光炮使用右摇杆拖拽瞄准时的简洁方向准线
+      var lineLen = wid === 'milkshake_rail' ? 240 : 145;
+      ctx.save();
+      ctx.strokeStyle = wid === 'milkshake_rail' ? 'rgba(244, 114, 182, 0.62)' : 'rgba(255, 224, 102, 0.52)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(player.x + Math.cos(previewAngle) * 26, player.y + Math.sin(previewAngle) * 26);
+      ctx.lineTo(player.x + Math.cos(previewAngle) * lineLen, player.y + Math.sin(previewAngle) * lineLen);
       ctx.stroke();
       ctx.restore();
     }
@@ -1086,7 +1165,7 @@
 
     drawPlazaFloor(ctx, mapApi, view);
     drawPickups(ctx, mapApi, time);
-    drawPlacementPreview(ctx, player, mapApi);
+    drawPlacementPreview(ctx, player, mapApi, state.aimPreview || null);
     drawObstacles(ctx, mapApi, view);
     drawPuddingWalls(ctx, mapApi, time);
     drawDetonatableBarrels(ctx, mapApi, time);

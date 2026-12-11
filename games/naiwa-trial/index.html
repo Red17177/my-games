@@ -157,9 +157,17 @@
           <div id="activeBossChips" class="boss-chips-row"></div>
         </div>
 
-        <!-- 右上角：操作按钮（静音、暂停）+ 半透明圆角小地图 -->
+        <!-- 右上角：操作按钮（横屏切换、静音、暂停）+ 半透明圆角小地图 -->
         <div class="hud-right">
           <div class="hud-right-actions">
+            <button type="button" id="btnLandscape" class="hud-icon-btn hud-landscape-btn" title="一键切换横屏" aria-label="一键切换横屏" aria-pressed="false">
+              <svg class="hud-landscape-svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="7" width="18" height="11" rx="2.4" />
+                <path d="M18 11.2v2.6" />
+                <path d="M8.5 3.6A7.6 7.6 0 0 1 16.2 4" />
+                <polyline points="14.5 2.1 16.7 4.1 14.3 5.7" />
+              </svg>
+            </button>
             <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效" aria-label="切换音效">🔊</button>
             <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
           </div>
