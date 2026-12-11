@@ -481,31 +481,85 @@
   bindCopyButton(btnCopyEmail, STUDIO_EMAIL, '一键复制邮箱', '✓ 已复制邮箱');
   bindCopyButton(btnFooterCopyEmail, STUDIO_EMAIL, '复制邮箱', '✓ 已复制');
 
-  // ==================== 2. 首屏 Hero 精选橱窗（含轮播与触屏滑动） ====================
-  function buildHeroGames() {
-    var featuredOrder = [
-      'naiwa-slope',
-      'thunder-crash',
-      'naiwa-trial-nightmare',
-      'naiwa-crisis',
-      'naiwa-puzzle'
-    ];
-    var selected = [];
-    var seen = {};
+  // ==================== 推荐顺序与精选配置（5款重点推荐） ====================
+  var FEATURED_RECOMMENDED_ORDER = [
+    'naiwa-trial',
+    'naiwa-trial-nightmare',
+    'tank-trouble',
+    'thunder-crash',
+    'naiwa-crisis'
+  ];
 
-    // 如果未来 games-data.js 末尾新增了更新的作品，自动排进首屏前排
-    if (games.length > 14) {
-      for (var n = games.length - 1; n >= 14; n--) {
-        var extra = games[n];
-        if (extra && extra.id && !seen[extra.id]) {
-          selected.push(extra);
-          seen[extra.id] = true;
-        }
+  function getDefaultRecommendedOrder() {
+    var rankMap = {};
+    for (var i = 0; i < FEATURED_RECOMMENDED_ORDER.length; i++) {
+      rankMap[FEATURED_RECOMMENDED_ORDER[i]] = i;
+    }
+
+    var featured = [];
+    var others = [];
+
+    for (var j = 0; j < games.length; j++) {
+      var g = games[j];
+      if (!g) continue;
+      if (g.id && Object.prototype.hasOwnProperty.call(rankMap, g.id)) {
+        featured.push(g);
+      } else {
+        others.push(g);
       }
     }
 
-    for (var i = 0; i < featuredOrder.length; i++) {
-      var g = findCatalogGame(featuredOrder[i]);
+    featured.sort(function (a, b) {
+      return rankMap[a.id] - rankMap[b.id];
+    });
+
+    return featured.concat(others);
+  }
+
+  function orderGamesByDefaultRecommendation(list) {
+    if (!Array.isArray(list) || !list.length) return [];
+    var recommended = getDefaultRecommendedOrder();
+    var posMap = {};
+    for (var i = 0; i < recommended.length; i++) {
+      if (recommended[i] && recommended[i].id) {
+        posMap[recommended[i].id] = i;
+      }
+    }
+
+    var matched = [];
+    var unmatched = [];
+    for (var j = 0; j < list.length; j++) {
+      var item = list[j];
+      if (!item) continue;
+      if (item.id && Object.prototype.hasOwnProperty.call(posMap, item.id)) {
+        matched.push({ item: item, pos: posMap[item.id], idx: j });
+      } else {
+        unmatched.push(item);
+      }
+    }
+
+    matched.sort(function (a, b) {
+      if (a.pos !== b.pos) return a.pos - b.pos;
+      return a.idx - b.idx;
+    });
+
+    var sorted = [];
+    for (var k = 0; k < matched.length; k++) {
+      sorted.push(matched[k].item);
+    }
+    return sorted.concat(unmatched);
+  }
+
+  function getOrderedLeaderboardGames() {
+    if (!Store || typeof Store.getLeaderboardGames !== 'function') return [];
+    return orderGamesByDefaultRecommendation(Store.getLeaderboardGames());
+  }
+  function buildHeroGames() {
+    var selected = [];
+    var seen = {};
+
+    for (var i = 0; i < FEATURED_RECOMMENDED_ORDER.length; i++) {
+      var g = findCatalogGame(FEATURED_RECOMMENDED_ORDER[i]);
       if (g && !seen[g.id]) {
         selected.push(g);
         seen[g.id] = true;
@@ -513,7 +567,7 @@
     }
 
     if (selected.length === 0) {
-      selected = games.slice(-4).reverse();
+      selected = getDefaultRecommendedOrder().slice(0, 5);
     }
     return selected.slice(0, 5);
   }
@@ -716,8 +770,8 @@
 
   function getFilteredAndSortedGames() {
     var q = searchQuery.trim().toLowerCase();
-    // 默认推荐：最新上线排前面（与 games-data.js 末尾追加新游戏规则契合）
-    var list = games.slice().reverse();
+    // 默认推荐：5款重点推荐优先且按指定顺序排列，其余保持最新上线优先
+    var list = getDefaultRecommendedOrder();
 
     list = list.filter(function (game) {
       if (!gameMatchesCategory(game, activeCategory)) return false;
@@ -987,7 +1041,7 @@
   function renderQuickTabs(selectedId) {
     if (!lbQuickTabs || !Store) return;
     lbQuickTabs.innerHTML = '';
-    var lbGames = Store.getLeaderboardGames();
+    var lbGames = getOrderedLeaderboardGames();
     var activeBtn = null;
 
     lbGames.forEach(function (g) {
@@ -1016,7 +1070,7 @@
     if (!lbGameList || !Store) return;
     lbGameList.innerHTML = '';
 
-    var lbGames = Store.getLeaderboardGames();
+    var lbGames = getOrderedLeaderboardGames();
     lbGames.forEach(function (item) {
       var board = item.enabled ? Store.getLeaderboard(item.id) : [];
       var topEntry = board.length > 0 ? board[0] : null;
