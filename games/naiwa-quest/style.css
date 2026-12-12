@@ -815,7 +815,7 @@ body {
 }
 
 /* ==========================================================================
-   移动端触屏控件：左下 360° 虚拟摇杆（对齐《奶蛙的试炼》）+ 右下 跳/唱/Rap/跃
+   移动端触屏控件：左手纯 360° 虚拟摇杆 + 右手扇形四键（跳/唱/Rap/跃）
    ========================================================================== */
 
 .touch-controls {
@@ -823,21 +823,22 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 18;
+  --touch-btn-opacity: 0.78;
 }
 
 .joystick-zone {
   position: absolute;
   left: calc(var(--safe-left) + 8px);
   bottom: calc(var(--safe-bottom) + 8px);
-  width: min(46vw, 300px);
-  height: clamp(160px, 44dvh, 270px);
+  width: min(42vw, 260px);
+  height: clamp(150px, 40dvh, 240px);
   border-radius: 24px;
   pointer-events: auto;
   touch-action: none;
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: 0 0 22px 22px;
+  padding: 0 0 20px 20px;
 }
 
 .joystick-zone-hint {
@@ -917,19 +918,20 @@ body {
   will-change: transform;
 }
 
-/* 右下 4 键布局：跳（大圆普攻）居中偏右下，左侧 跃，左上方 唱，正上方 Rap */
+/* 右下扇形 4 键簇：跳（右下拇指主落点），正左 跃，左上 45° 唱，正上 Rap（各相邻键净距 ≥16px 零重叠） */
 .touch-action-cluster {
   position: absolute;
-  right: calc(var(--safe-right) + 14px);
-  bottom: calc(var(--safe-bottom) + 14px);
-  width: 214px;
-  height: 186px;
-  pointer-events: auto;
+  right: calc(var(--safe-right) + 12px);
+  bottom: calc(var(--safe-bottom) + 12px);
+  width: 170px;
+  height: 174px;
+  pointer-events: none;
   touch-action: none;
 }
 
 .t-btn {
   position: absolute;
+  pointer-events: auto;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.65);
   color: #fff;
@@ -943,96 +945,99 @@ body {
   padding: 0;
   cursor: pointer;
   touch-action: none;
+  opacity: var(--touch-btn-opacity, 0.78);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-  transition: transform 0.08s ease, filter 0.12s ease;
+  transition: transform 0.08s ease, filter 0.12s ease, opacity 0.12s ease;
 }
 
 .t-btn:active,
 .t-btn.pressed {
   transform: scale(0.91);
   filter: brightness(1.12);
+  opacity: 1;
 }
 
 .t-btn small {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   margin-top: 2px;
   opacity: 0.92;
 }
 
-/* 「跳（普攻）」大圆键 */
+/* 「跳（普攻）」主落点大圆键 */
 .t-btn-dance {
   right: 4px;
   bottom: 4px;
-  width: 82px;
-  height: 82px;
+  width: 80px;
+  height: 80px;
   background: radial-gradient(circle at 32% 28%, #fff3a1 0%, #fbbf24 52%, #ea580c 100%);
   border-color: #fffbeb;
   color: #271203;
 }
 
 .t-btn-dance .t-btn-main {
-  font-size: 26px;
+  font-size: 25px;
 }
 
-/* 「唱（甜品技）」键 */
+/* 「唱（甜品技）」左上方 45° 弧位 */
 .t-btn-sing {
-  right: 98px;
-  bottom: 48px;
-  width: 66px;
-  height: 66px;
+  right: 84px;
+  bottom: 76px;
+  width: 64px;
+  height: 64px;
   background: radial-gradient(circle at 32% 28%, #7dd3fc 0%, #0284c7 68%, #1e3a8a 100%);
   border-color: #bae6fd;
 }
 
 .t-btn-sing .t-btn-ico {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1;
 }
 
 .t-btn-sing .t-btn-main {
-  font-size: 17px;
+  font-size: 16px;
 }
 
-/* 「Rap（觉醒）」键 */
+/* 「Rap（觉醒）」正上方弧位 */
 .t-btn-rap {
-  right: 26px;
-  bottom: 102px;
-  width: 64px;
-  height: 64px;
+  right: 6px;
+  bottom: 106px;
+  width: 62px;
+  height: 62px;
   background: radial-gradient(circle at 32% 28%, #e9d5ff 0%, #9333ea 64%, #4c1d95 100%);
   border-color: #f5d0fe;
-  opacity: 0.86;
+  opacity: calc(var(--touch-btn-opacity, 0.78) * 0.88);
 }
 
 .t-btn-rap .t-btn-main {
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0.02em;
 }
 
 .t-btn-rap.rap-ready {
-  opacity: 1;
+  opacity: 0.96;
   background: radial-gradient(circle at 32% 28%, #fef08a 0%, #f472b6 54%, #9333ea 100%);
   border-color: #fff;
   box-shadow: 0 0 22px rgba(244, 114, 182, 0.78);
   animation: pulseReady 1.1s infinite ease-in-out;
 }
 
-/* 「跃（闪避/拾取）」键 */
+/* 「跃（闪避/拾取）」正左方弧位 */
 .t-btn-leap {
-  right: 98px;
-  bottom: -2px;
-  width: 60px;
-  height: 60px;
+  right: 104px;
+  bottom: 4px;
+  width: 58px;
+  height: 58px;
   background: radial-gradient(circle at 32% 28%, #bbf7d0 0%, #16a34a 64%, #14532d 100%);
   border-color: #dcfce7;
 }
 
 .t-btn-leap .t-btn-main {
-  font-size: 18px;
+  font-size: 17px;
 }
 
 .t-btn-leap.can-pickup {
+  opacity: 0.96;
   background: radial-gradient(circle at 32% 28%, #fef08a 0%, #f59e0b 64%, #b45309 100%);
   color: #210f02;
   border-color: #fff;
@@ -1502,14 +1507,61 @@ body {
   .poster-controls-tip {
     display: none;
   }
+}
 
-  .touch-action-cluster {
-    transform: scale(0.88);
-    transform-origin: bottom right;
+/* 手机横屏触控适配：降低按键透明度并适度缩小尺寸，避免遮挡左右战场视野 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .touch-controls {
+    --touch-btn-opacity: 0.64;
   }
 
   .joystick-zone {
-    height: 50dvh;
+    left: calc(var(--safe-left) + 8px);
+    bottom: calc(var(--safe-bottom) + 8px);
+    width: min(36vw, 230px);
+    height: clamp(128px, 44dvh, 210px);
+    padding: 0 0 14px 16px;
+  }
+
+  .joystick-zone-hint {
+    opacity: 0.34;
+  }
+
+  .joystick-ghost-ring {
+    width: 64px;
+    height: 64px;
+  }
+
+  .joystick-base {
+    width: 98px;
+    height: 98px;
+    margin-left: -49px;
+    margin-top: -49px;
+  }
+
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+    margin-left: -19px;
+    margin-top: -19px;
+  }
+
+  .touch-action-cluster {
+    right: calc(var(--safe-right) + 10px);
+    bottom: calc(var(--safe-bottom) + 8px);
+    transform: scale(0.84);
+    transform-origin: bottom right;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 410px) {
+  .touch-controls {
+    --touch-btn-opacity: 0.6;
+  }
+
+  .touch-action-cluster {
+    transform: scale(0.76);
+    transform-origin: bottom right;
   }
 }
 
@@ -1538,8 +1590,25 @@ body {
     padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
+  .joystick-zone {
+    left: calc(var(--safe-left) + 6px);
+    bottom: calc(var(--safe-bottom) + 8px);
+    width: min(44vw, 176px);
+    height: clamp(148px, 34dvh, 220px);
+    padding: 0 0 16px 14px;
+  }
+
   .touch-action-cluster {
-    transform: scale(0.9);
+    right: calc(var(--safe-right) + 10px);
+    bottom: calc(var(--safe-bottom) + 10px);
+    transform: scale(0.92);
+    transform-origin: bottom right;
+  }
+}
+
+@media (max-width: 380px) {
+  .touch-action-cluster {
+    transform: scale(0.84);
     transform-origin: bottom right;
   }
 }

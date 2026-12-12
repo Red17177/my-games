@@ -1051,6 +1051,20 @@
     return def.type === 'grenade' || def.type === 'place_barrel' || def.type === 'place_wall' || def.autoFire === false;
   }
 
+  function getMoveJoystickMaxRadius() {
+    if (dom.joystickBase && dom.joystickBase.clientWidth > 0) {
+      return Math.max(28, Math.round(dom.joystickBase.clientWidth * 0.41));
+    }
+    return 46;
+  }
+
+  function getFireStickMaxRadius() {
+    if (dom.btnTouchFire && dom.btnTouchFire.clientWidth > 0) {
+      return Math.max(20, Math.round(dom.btnTouchFire.clientWidth * 0.32));
+    }
+    return FIRE_STICK_MAX_R;
+  }
+
   function computeFireStickThrowDist(def, mag) {
     var minR = (def && def.minRange) || 110;
     var maxR = (def && def.maxRange) || 520;
@@ -1425,8 +1439,11 @@
       dom.hudComboBar.style.width = cPct.toFixed(1) + '%';
     }
     if (dom.hudComboBox) {
-      dom.hudComboBox.className = 'combo-card' +
+      var nextComboCls = 'combo-card' +
         (stats.combo <= 0 ? ' inactive' : (stats.combo >= 45 ? ' fever' : (stats.combo >= 15 ? ' hot' : '')));
+      if (dom.hudComboBox.className !== nextComboCls) {
+        dom.hudComboBox.className = nextComboCls;
+      }
     }
 
     // 顶部波次胶囊
@@ -1753,7 +1770,7 @@
       if (joystick.active && e.pointerId === joystick.pointerId) {
         lastTouchInputMs = Date.now();
         var jPt = clientToStagePoint(e.clientX, e.clientY);
-        var maxR = 46;
+        var maxR = getMoveJoystickMaxRadius();
         var rawDx = jPt.x - joystick.originX;
         var rawDy = jPt.y - joystick.originY;
         var dist = Math.hypot(rawDx, rawDy);
@@ -1777,17 +1794,18 @@
           return;
         }
         var fPt = clientToStagePoint(e.clientX, e.clientY);
+        var fMaxR = getFireStickMaxRadius();
         var fRawDx = fPt.x - fireStick.downX;
         var fRawDy = fPt.y - fireStick.downY;
         var fDist = Math.hypot(fRawDx, fRawDy);
-        var fClamped = Math.min(FIRE_STICK_MAX_R, fDist);
+        var fClamped = Math.min(fMaxR, fDist);
         var fAng = fDist > 0.1 ? Math.atan2(fRawDy, fRawDx) : fireStick.angle;
         var fKx = fDist > 0.1 ? Math.cos(fAng) * fClamped : 0;
         var fKy = fDist > 0.1 ? Math.sin(fAng) * fClamped : 0;
-        var fMag = fClamped / FIRE_STICK_MAX_R;
+        var fMag = fClamped / fMaxR;
 
-        fireStick.dx = fKx / FIRE_STICK_MAX_R;
-        fireStick.dy = fKy / FIRE_STICK_MAX_R;
+        fireStick.dx = fKx / fMaxR;
+        fireStick.dy = fKy / fMaxR;
         fireStick.mag = fMag;
 
         if (dom.fireStickKnob) {

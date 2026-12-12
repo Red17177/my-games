@@ -1261,6 +1261,8 @@
   // =========================================================================
   // PC 键盘、鼠标与移动端 360° 虚拟摇杆 + 四键触控绑定
   // =========================================================================
+  var touchBtnResetters = [];
+
   function clearKeys() {
     keys = {};
     joy.active = false;
@@ -1268,6 +1270,9 @@
     joy.axisX = 0;
     joy.axisY = 0;
     if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+    for (var i = 0; i < touchBtnResetters.length; i++) {
+      touchBtnResetters[i]();
+    }
   }
 
   function enableTouchMode() {
@@ -1323,11 +1328,11 @@
       });
     }
 
-    // 鼠标左右键：左键「跳」连招，右键「唱」甜品技
+    // 鼠标左右键：左键「跳」连招，右键「唱」甜品技（触屏模式屏蔽兼容 mousedown 防误触）
     if (canvas) {
       canvas.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
       canvas.addEventListener('mousedown', function (ev) {
-        if (mode !== 'playing') return;
+        if (mode !== 'playing' || isTouchMode) return;
         callAudio('unlock');
         if (ev.button === 0) doDance();
         else if (ev.button === 2) doSing();
@@ -1342,11 +1347,14 @@
       enableTouchMode();
     }, { passive: true, once: true });
 
-    // 左下动态 360° 虚拟摇杆
+    // 左下动态 360° 虚拟摇杆（纯移动，独立 pointerId 不与右手技能键抢占触点）
     if (dom.joystickZone) {
-      var MAX_R = 46;
+      var getJoyMaxR = function () {
+        return (global.innerHeight <= 520 && global.innerWidth > global.innerHeight) ? 40 : 46;
+      };
       dom.joystickZone.addEventListener('pointerdown', function (ev) {
         ev.preventDefault();
+        ev.stopPropagation();
         enableTouchMode();
         callAudio('unlock');
         if (joy.active) return;
@@ -1369,15 +1377,16 @@
       dom.joystickZone.addEventListener('pointermove', function (ev) {
         if (!joy.active || ev.pointerId !== joy.pointerId) return;
         ev.preventDefault();
+        var maxR = getJoyMaxR();
         var dx = ev.clientX - joy.originX;
         var dy = ev.clientY - joy.originY;
         var dist = Math.sqrt(dx * dx + dy * dy);
-        var clamped = Math.min(dist, MAX_R);
+        var clamped = Math.min(dist, maxR);
         var ang = dist > 0.001 ? Math.atan2(dy, dx) : 0;
         var kx = Math.cos(ang) * clamped;
         var ky = Math.sin(ang) * clamped;
-        joy.axisX = dist > 7 ? (kx / MAX_R) : 0;
-        joy.axisY = dist > 7 ? (ky / MAX_R) : 0;
+        joy.axisX = dist > 7 ? (kx / maxR) : 0;
+        joy.axisY = dist > 7 ? (ky / maxR) : 0;
         if (dom.joystickKnob) {
           dom.joystickKnob.style.transform = 'translate(' + kx.toFixed(1) + 'px, ' + ky.toFixed(1) + 'px)';
         }
@@ -1393,22 +1402,39 @@
       };
       dom.joystickZone.addEventListener('pointerup', endJoy);
       dom.joystickZone.addEventListener('pointercancel', endJoy);
+      dom.joystickZone.addEventListener('lostpointercapture', endJoy);
     }
 
-    // 右下 4 枚触控技能键（多点触控独立响应）
+    // 右下 4 枚触控技能键（按 pointerId 独立追踪，支持左手摇杆 + 右手多指并行）
     var bindTouchBtn = function (el, handler) {
       if (!el) return;
+      var activePointers = [];
+      touchBtnResetters.push(function () {
+        activePointers.length = 0;
+        el.classList.remove('pressed');
+      });
       el.addEventListener('pointerdown', function (ev) {
         ev.preventDefault();
+        ev.stopPropagation();
         enableTouchMode();
         callAudio('unlock');
+        if (activePointers.indexOf(ev.pointerId) === -1) {
+          activePointers.push(ev.pointerId);
+        }
         el.classList.add('pressed');
         handler();
       });
-      var rel = function () { el.classList.remove('pressed'); };
+      var rel = function (ev) {
+        var idx = activePointers.indexOf(ev.pointerId);
+        if (idx !== -1) activePointers.splice(idx, 1);
+        if (activePointers.length === 0) {
+          el.classList.remove('pressed');
+        }
+      };
       el.addEventListener('pointerup', rel);
       el.addEventListener('pointercancel', rel);
       el.addEventListener('pointerleave', rel);
+      el.addEventListener('lostpointercapture', rel);
     };
 
     bindTouchBtn(dom.btnTouchDance, doDance);
