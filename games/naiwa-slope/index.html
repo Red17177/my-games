@@ -14,10 +14,10 @@
   <div id="app" class="slope-app">
     <!-- 全端 100dvw × 100dvh 纯净画布舞台（全屏即触控区） -->
     <main id="stageWrap" class="stage-wrap">
-      <canvas id="gameCanvas" width="960" height="540" aria-label="奶蛙大滑坡游戏画布"></canvas>
+      <canvas id="gameCanvas" width="960" height="540" draggable="false" aria-label="奶蛙大滑坡游戏画布"></canvas>
 
       <!-- 局内极简 HUD：仅左上状态 + 右上小图标，底部零按钮遮挡 -->
-      <section id="gameHud" class="game-hud hidden" aria-label="游戏状态栏">
+      <section id="gameHud" class="game-hud hidden" draggable="false" aria-label="游戏状态栏">
         <div class="hud-top-left">
           <div class="hud-stat-group">
             <div class="hud-pill dist-pill" title="当前滑行距离">
@@ -30,7 +30,7 @@
 
             <div id="hudComboWrap" class="hud-combo-badge" data-tier="1" title="火焰连击倍率 (x1~x8)">
               <strong id="hudMultiplier" class="combo-val">x1</strong>
-              <span id="hudFlameTag" class="flame-tag hidden" aria-hidden="true">🔥</span>
+              <span id="hudFlameTag" class="flame-tag hidden" aria-hidden="true" draggable="false">🔥</span>
             </div>
           </div>
 
@@ -49,7 +49,7 @@
       </section>
 
       <!-- 摔倒狂点起身提示条（不阻挡触控） -->
-      <div id="recoverPrompt" class="recover-prompt hidden" aria-live="assertive">
+      <div id="recoverPrompt" class="recover-prompt hidden" aria-live="assertive" draggable="false">
         <div class="recover-title">💥 狂点起身！</div>
         <div class="recover-track">
           <div id="recoverBarFill" class="recover-bar-fill" style="width: 0%;"></div>
@@ -60,7 +60,7 @@
       <div id="startModal" class="start-modal" role="dialog" aria-modal="true" aria-labelledby="startGameTitle">
         <header class="start-top-zone">
           <div class="start-corner-bar">
-            <a class="corner-pill-btn" href="../../index.html" title="返回游戏合集大厅">← 大厅</a>
+            <a class="corner-pill-btn" href="../../index.html" draggable="false" title="返回游戏合集大厅">← 大厅</a>
             <button type="button" id="btnStartMute" class="corner-icon-btn" title="静音开关 (M)" aria-label="静音开关">🔊</button>
           </div>
 
@@ -70,17 +70,17 @@
           </div>
         </header>
 
-        <div class="start-middle-window" aria-hidden="true"></div>
+        <div class="start-middle-window" aria-hidden="true" draggable="false"></div>
 
         <footer class="start-bottom-zone">
           <div class="start-btn-row">
             <button type="button" id="btnStartGame" class="btn-start-main">
-              <span class="btn-shine" aria-hidden="true"></span>
+              <span class="btn-shine" aria-hidden="true" draggable="false"></span>
               <span class="btn-label">开始滑坡</span>
             </button>
 
             <button type="button" id="btnLeaderboard" class="btn-start-board">
-              <span aria-hidden="true">🏆</span>
+              <span aria-hidden="true" draggable="false">🏆</span>
               <span>排行榜</span>
             </button>
           </div>
@@ -95,7 +95,7 @@
           <div class="modal-actions vertical-actions">
             <button type="button" id="btnResume" class="btn-primary">继续滑坡</button>
             <button type="button" id="btnPauseRestart" class="btn-secondary">重新开局</button>
-            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+            <a class="btn-ghost" href="../../index.html" draggable="false">← 返回大厅</a>
           </div>
         </div>
       </div>
@@ -138,7 +138,7 @@
             <button type="button" id="btnOverLeaderboard" class="btn-secondary">🏆 排行榜</button>
           </div>
           <div class="modal-foot-link">
-            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+            <a class="btn-ghost" href="../../index.html" draggable="false">← 返回大厅</a>
           </div>
         </div>
       </div>

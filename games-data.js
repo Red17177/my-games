@@ -3,6 +3,24 @@
 
   window.GAMES = [
     {
+      id: 'naiwa-jump',
+      title: '奶蛙跳一跳（Naiwa Jump）',
+      description: '2.5D 等轴测暖瓷软陶风休闲解压跳一跳！长按蓄力、松手起跳，精准落点靶心叠加中心连击与隐藏彩蛋方块加分，全端畅玩轻松上瘾！',
+      tags: ['休闲', '奶蛙宇宙', '解压'],
+      path: './games/naiwa-jump/index.html',
+      coverImage: './games/naiwa-jump/cover.svg',
+      coverEmoji: '🐸'
+    },
+    {
+      id: 'naiwa-defense',
+      title: '保卫奶蛙（Naiwa Defense）',
+      description: '十二星座黄金圣殿清新策略塔防！排兵布阵建造升级特色炮塔、集火障碍爆金币，在晨曦草坪、黄金砂岩与星穹神殿击退来袭敌军，冲刺满血金奶蛙评级！',
+      tags: ['策略', '塔防', '奶蛙宇宙'],
+      path: './games/naiwa-defense/index.html',
+      coverImage: './games/naiwa-defense/cover.svg',
+      coverEmoji: '🛡️'
+    },
+    {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
       description: '驾驶霓虹战车穿梭变幻迷宫！支持单人混战、本地双人对决、4 倍巨型要塞合作打 Boss（围攻双阶段 OMEGA 重装要塞）与联机沙盒。',
@@ -53,7 +71,7 @@
       description: '3D 骨骼奶蛙汤姆猫互动舞台！麦克风花栗鼠变声学舌、戳头弹脑门拍肚挠脚心、辣椒冰块尖叫鸡花式整蛊，对抗高难耐受憋笑冲破 Lv.4 捧腹魔性终极大笑，攒笑点币直接解锁切换五套 3D 模型皮肤！',
       tags: ['3D互动', '变声学舌', '全端适配'],
       path: './games/laughing-naiwa/index.html',
-      coverImage: './games/laughing-naiwa/cover.svg',
+      coverImage: './games/laughing-naiwa/cover.svg?v=2',
       coverEmoji: '🐸'
     },
     {

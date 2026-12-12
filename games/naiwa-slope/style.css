@@ -16,11 +16,74 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+canvas,
+.game-shell,
+.canvas-wrap,
+.slope-app,
+.stage-wrap,
+#gameCanvas,
+.game-hud,
+.hud-pill,
+.hud-combo-badge,
+.hud-icon-btn,
+.recover-prompt,
+.start-modal,
+.corner-pill-btn,
+.corner-icon-btn,
+.btn-start-main,
+.btn-start-board,
+.modal-backdrop,
+.modal-card,
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+button,
+a {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+canvas,
+img,
+svg,
+a,
+button,
+.game-shell,
+.canvas-wrap,
+.slope-app,
+.stage-wrap,
+.game-hud,
+.recover-prompt,
+.start-modal {
+  -webkit-user-drag: none;
+}
+
+html,
+body,
+canvas,
+.game-shell,
+.canvas-wrap,
+.slope-app,
+.stage-wrap,
+#gameCanvas {
+  touch-action: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: auto;
 }
 
 html,
@@ -477,6 +540,13 @@ body {
   background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0));
   transform: skewX(-24deg);
   animation: btnShineSweep 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.flame-tag,
+.btn-start-board > span[aria-hidden="true"],
+.start-title-block {
+  pointer-events: none;
 }
 
 @keyframes btnShineSweep {
@@ -529,12 +599,17 @@ body {
   background: rgba(14, 26, 18, 0.54);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
+  pointer-events: auto;
+  touch-action: pan-y;
 }
 
 .modal-card {
   width: min(376px, 92dvw);
   max-height: 90dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  pointer-events: auto;
   padding: 20px 20px 18px;
   border-radius: 22px;
   background: linear-gradient(180deg, #fffdf5 0%, #fff2d0 100%);

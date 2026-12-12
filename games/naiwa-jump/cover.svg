@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 暖瓷背景渐变 -->
+    <linearGradient id="nj-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8" />
+      <stop offset="48%" stop-color="#F8ECDA" />
+      <stop offset="100%" stop-color="#EAD4B8" />
+    </linearGradient>
+    <radialGradient id="nj-sun-glow" cx="72%" cy="22%" r="52%">
+      <stop offset="0%" stop-color="#FFF9D9" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#FFE7A8" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FAD496" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="nj-left-glow" cx="18%" cy="82%" r="44%">
+      <stop offset="0%" stop-color="#FFD4C2" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#FFD4C2" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 远景方块渐变（牛奶盒 & 暖白积木） -->
+    <linearGradient id="nj-ivory-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F7EFE2" />
+    </linearGradient>
+    <linearGradient id="nj-ivory-left" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#EFE4D3" />
+      <stop offset="100%" stop-color="#DFCFBA" />
+    </linearGradient>
+    <linearGradient id="nj-ivory-right" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#DCC9B1" />
+      <stop offset="100%" stop-color="#C8B195" />
+    </linearGradient>
+
+    <!-- 起跳台：珊瑚甜甜圈 / 糖果软陶方块 -->
+    <linearGradient id="nj-coral-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB7A6" />
+      <stop offset="58%" stop-color="#FA8B78" />
+      <stop offset="100%" stop-color="#E76D59" />
+    </linearGradient>
+    <linearGradient id="nj-coral-left" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F4C78F" />
+      <stop offset="100%" stop-color="#DDA262" />
+    </linearGradient>
+    <linearGradient id="nj-coral-right" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#D99B5A" />
+      <stop offset="100%" stop-color="#BC7C3E" />
+    </linearGradient>
+
+    <!-- 目标台：抹茶软陶圆柱方块 -->
+    <linearGradient id="nj-matcha-top" x1="15%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#DDF2C6" />
+      <stop offset="52%" stop-color="#B6DA96" />
+      <stop offset="100%" stop-color="#92BE72" />
+    </linearGradient>
+    <linearGradient id="nj-matcha-side" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9BC67B" />
+      <stop offset="34%" stop-color="#87B367" />
+      <stop offset="72%" stop-color="#6F9A52" />
+      <stop offset="100%" stop-color="#5B8341" />
+    </linearGradient>
+
+    <!-- 远景奶蛙便利店方块 -->
+    <linearGradient id="nj-store-top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF7" />
+      <stop offset="100%" stop-color="#F2E4CE" />
+    </linearGradient>
+    <linearGradient id="nj-store-left" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F7EAD7" />
+      <stop offset="100%" stop-color="#E4D1B7" />
+    </linearGradient>
+    <linearGradient id="nj-store-right" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#DEC8AC" />
+      <stop offset="100%" stop-color="#C9AE8D" />
+    </linearGradient>
+
+    <!-- 金色连击光环 & 红点靶心 -->
+    <radialGradient id="nj-gold-aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF9C4" stop-opacity="0.95" />
+      <stop offset="46%" stop-color="#FFD447" stop-opacity="0.58" />
+      <stop offset="78%" stop-color="#FFA726" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFA726" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="nj-red-dot" cx="35%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FF9C8D" />
+      <stop offset="45%" stop-color="#EE5242" />
+      <stop offset="100%" stop-color="#B82A1E" />
+    </radialGradient>
+    <linearGradient id="nj-arc-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F5A623" stop-opacity="0.2" />
+      <stop offset="50%" stop-color="#FFD24C" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#FF7B54" stop-opacity="0.95" />
+    </linearGradient>
+
+    <!-- 奶蛙软陶身体、奶白肚皮、绿圈眼、棕灰小手脚 -->
+    <radialGradient id="nj-frog-body" cx="34%" cy="24%" r="72%">
+      <stop offset="0%" stop-color="#FFF9BC" />
+      <stop offset="38%" stop-color="#FDE058" />
+      <stop offset="76%" stop-color="#ECA926" />
+      <stop offset="100%" stop-color="#C77C14" />
+    </radialGradient>
+    <radialGradient id="nj-frog-arm" cx="36%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FFF4AB" />
+      <stop offset="55%" stop-color="#F7C73B" />
+      <stop offset="100%" stop-color="#CF861A" />
+    </radialGradient>
+    <radialGradient id="nj-frog-belly" cx="44%" cy="34%" r="64%">
+      <stop offset="0%" stop-color="#FFFDF7" />
+      <stop offset="62%" stop-color="#F8EED3" />
+      <stop offset="100%" stop-color="#E2CAA0" />
+    </radialGradient>
+    <radialGradient id="nj-eye-ring" cx="34%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#DCF3C4" />
+      <stop offset="58%" stop-color="#9BC37A" />
+      <stop offset="100%" stop-color="#698D4E" />
+    </radialGradient>
+    <linearGradient id="nj-taupe-paw" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#8B775B" />
+      <stop offset="58%" stop-color="#5E4E39" />
+      <stop offset="100%" stop-color="#3E3224" />
+    </linearGradient>
+    <filter id="nj-soft-shadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#7B5636" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- 1. 暖瓷柔光背景 -->
+  <rect width="640" height="360" fill="url(#nj-bg)" />
+  <rect width="640" height="360" fill="url(#nj-sun-glow)" />
+  <rect width="640" height="360" fill="url(#nj-left-glow)" />
+
+  <!-- 柔和背景几何光斑 -->
+  <circle cx="96" cy="72" r="56" fill="#FFFFFF" opacity="0.34" />
+  <circle cx="566" cy="64" r="78" fill="#FFF8DD" opacity="0.36" />
+  <circle cx="520" cy="316" r="64" fill="#F8D8BD" opacity="0.3" />
+  <ellipse cx="320" cy="340" rx="280" ry="52" fill="#E4CEB2" opacity="0.28" />
+
+  <!-- 2. 远景小方块（左上暖白积木 + 右上迷你便利店） -->
+  <g opacity="0.88">
+    <!-- 左上远景暖白方块 -->
+    <polygon points="78,142 126,114 174,142 126,170" fill="#B5987A" opacity="0.18" transform="translate(8,46)" />
+    <polygon points="78,142 126,114 174,142 126,170" fill="url(#nj-ivory-top)" />
+    <polygon points="78,142 126,170 126,204 78,176" fill="url(#nj-ivory-left)" />
+    <polygon points="174,142 126,170 126,204 174,176" fill="url(#nj-ivory-right)" />
+    <polyline points="82,142 126,117 170,142" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85" />
+
+    <!-- 右上远景奶蛙便利店 -->
+    <polygon points="484,116 536,86 588,116 536,146" fill="#9E7F61" opacity="0.18" transform="translate(8,52)" />
+    <polygon points="484,116 536,86 588,116 536,146" fill="url(#nj-store-top)" />
+    <polygon points="484,116 536,146 536,184 484,154" fill="url(#nj-store-left)" />
+    <polygon points="588,116 536,146 536,184 588,154" fill="url(#nj-store-right)" />
+    <!-- 便利店红白小雨棚 -->
+    <polygon points="480,126 532,156 525,167 473,137" fill="#EB5E4D" />
+    <polygon points="493,133.5 506,141 499,152 486,144.5" fill="#FFF9EF" />
+    <polygon points="518,148 531,155.5 524,166.5 511,159" fill="#FFF9EF" />
+    <!-- 暖光橱窗 -->
+    <polygon points="490,149 524,168 524,179 490,160" fill="#FFE69A" />
+  </g>
+
+  <!-- 3. 起跳台（左下珊瑚糖霜软陶方块） -->
+  <g>
+    <!-- 投影 -->
+    <polygon points="94,256 178,208 262,256 178,304" fill="#8C6745" opacity="0.2" transform="translate(10,58)" />
+    <!-- 方块本体 -->
+    <polygon points="94,244 178,196 262,244 178,292" fill="url(#nj-coral-top)" />
+    <polygon points="94,244 178,292 178,348 94,300" fill="url(#nj-coral-left)" />
+    <polygon points="262,244 178,292 178,348 262,300" fill="url(#nj-coral-right)" />
+    <!-- 糖霜滴落边缘 -->
+    <path d="M94,244 L178,292 L262,244 L262,258 C246,272 232,262 218,278 C202,286 192,299 178,305 C164,299 152,284 136,278 C122,264 108,270 94,258 Z" fill="#F27E6B" opacity="0.92" />
+    <polyline points="99,244 178,199 257,244" fill="none" stroke="#FFE0D6" stroke-width="2.5" stroke-linecap="round" opacity="0.82" />
+    <!-- 彩色糖针 -->
+    <line x1="144" y1="234" x2="155" y2="230" stroke="#FFF9C4" stroke-width="4" stroke-linecap="round" />
+    <line x1="204" y1="238" x2="213" y2="244" stroke="#B6E6A2" stroke-width="4" stroke-linecap="round" />
+    <line x1="176" y1="262" x2="188" y2="258" stroke="#9AD6FF" stroke-width="4" stroke-linecap="round" />
+    <line x1="138" y1="252" x2="146" y2="258" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" />
+    <!-- 起跳小尘烟 -->
+    <ellipse cx="178" cy="242" rx="22" ry="11" fill="#FFF9ED" opacity="0.65" />
+    <circle cx="154" cy="236" r="6" fill="#FFFFFF" opacity="0.68" />
+    <circle cx="201" cy="239" r="5" fill="#FFFFFF" opacity="0.58" />
+  </g>
+
+  <!-- 4. 目标台（右下抹茶软陶圆柱 + 中心红点 + 金色连击光环） -->
+  <g>
+    <!-- 地面柔和投影 -->
+    <ellipse cx="446" cy="306" rx="92" ry="48" fill="#7D5A3B" opacity="0.22" />
+    <!-- 圆柱侧面 -->
+    <path d="M352,232 L352,286 A86,44 0 0,0 524,286 L524,232 Z" fill="url(#nj-matcha-side)" />
+    <!-- 圆柱顶面 -->
+    <ellipse cx="438" cy="232" rx="86" ry="44" fill="url(#nj-matcha-top)" />
+    <!-- 顶面柔光圆角描边 -->
+    <path d="M358,228 A81,40 0 0,1 516,225" fill="none" stroke="#F4FDE8" stroke-width="3" stroke-linecap="round" opacity="0.86" />
+    <!-- 奶油抹茶纹 -->
+    <ellipse cx="438" cy="232" rx="64" ry="32" fill="none" stroke="#E8F8D7" stroke-width="2" stroke-dasharray="16 12" opacity="0.55" />
+
+    <!-- 金色连击光环绽放（多层同心发光环） -->
+    <ellipse cx="438" cy="232" rx="76" ry="38" fill="url(#nj-gold-aura)" />
+    <ellipse cx="438" cy="232" rx="62" ry="31" fill="none" stroke="#FFD54F" stroke-width="3" opacity="0.72" />
+    <ellipse cx="438" cy="232" rx="44" ry="22" fill="none" stroke="#FFE57F" stroke-width="3.6" opacity="0.92" />
+    <ellipse cx="438" cy="232" rx="26" ry="13" fill="none" stroke="#FFF9D6" stroke-width="2.5" opacity="0.95" />
+
+    <!-- 中心红点靶心 -->
+    <ellipse cx="438" cy="233" rx="13" ry="7.2" fill="#8C261B" opacity="0.34" />
+    <ellipse cx="438" cy="231" rx="12" ry="6.5" fill="url(#nj-red-dot)" />
+    <ellipse cx="434" cy="229" rx="4" ry="1.9" fill="#FFD3C8" opacity="0.85" />
+
+    <!-- 金色星芒飞溅 -->
+    <g fill="#FFD54F">
+      <path d="M372,194 L375,202 L383,205 L375,208 L372,216 L369,208 L361,205 L369,202 Z" />
+      <path d="M510,186 L512.5,193 L519.5,195.5 L512.5,198 L510,205 L507.5,198 L500.5,195.5 L507.5,193 Z" />
+      <path d="M472,162 L474,167 L479,169 L474,171 L472,176 L470,171 L465,169 L470,167 Z" fill="#FFF2A6" />
+      <circle cx="395" cy="182" r="3.5" fill="#FFE066" />
+      <circle cx="496" cy="216" r="3" fill="#FFF3B0" />
+    </g>
+  </g>
+
+  <!-- 5. 优美跳跃抛物线轨迹 -->
+  <path d="M180,236 Q306,18 435,222" fill="none" stroke="url(#nj-arc-grad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="10 11" />
+  <circle cx="204" cy="196" r="4.5" fill="#FFE07D" opacity="0.72" />
+  <circle cx="242" cy="144" r="5.5" fill="#FFD54F" opacity="0.88" />
+  <circle cx="384" cy="144" r="4.5" fill="#FF9E64" opacity="0.85" />
+
+  <!-- 6. 空中跃起的梨形软陶奶蛙（严格还原：奶黄梨形身、奶白圆肚皮、绿圈黑眼、棕灰小手脚） -->
+  <g transform="translate(310, 128) rotate(13)" filter="url(#nj-soft-shadow)">
+    <!-- 后腿（棕灰蹼足微收） -->
+    <g transform="translate(-26, 46) rotate(24)">
+      <path d="M-8,-14 C-11,2 -9,16 -5,26 C-1,30 7,28 9,18 C11,6 9,-8 6,-16 Z" fill="url(#nj-frog-arm)" />
+      <path d="M-6,22 C-16,26 -24,33 -20,37 C-14,39 -6,35 -1,34 C4,37 12,38 15,34 C16,30 9,25 4,22 Z" fill="url(#nj-taupe-paw)" />
+    </g>
+    <!-- 前腿（蹬跳舒展） -->
+    <g transform="translate(20, 48) rotate(-14)">
+      <path d="M-7,-14 C-9,2 -7,17 -3,27 C2,31 9,28 10,18 C11,6 9,-8 6,-16 Z" fill="url(#nj-frog-arm)" />
+      <path d="M-5,23 C-12,28 -14,35 -8,38 C-2,39 5,35 11,36 C17,37 22,33 19,29 C14,25 8,23 3,22 Z" fill="url(#nj-taupe-paw)" />
+    </g>
+
+    <!-- 左后手臂（高举欢跃，腕部过渡棕灰小手） -->
+    <g transform="translate(-38, -2) rotate(36)">
+      <path d="M-6,-18 C-11,-4 -12,12 -7,22 C-2,27 6,25 8,16 C11,4 10,-10 5,-20 Z" fill="url(#nj-frog-arm)" />
+      <path d="M-8,14 C-11,22 -9,30 -3,31 C2,32 7,28 8,22 C9,18 8,14 6,12 Z" fill="url(#nj-taupe-paw)" />
+    </g>
+
+    <!-- 标志性梨形软陶主躯干 -->
+    <path d="M0,-66 C20,-66 28,-50 32,-31 C38,-10 51,8 48,30 C45,51 26,62 0,62 C-26,62 -46,51 -48,30 C-51,8 -38,-10 -32,-31 C-28,-50 -20,-66 0,-66 Z" fill="url(#nj-frog-body)" />
+
+    <!-- 顶部哑光软陶高光 -->
+    <ellipse cx="-12" cy="-46" rx="14" ry="9" transform="rotate(-18 -12 -46)" fill="#FFFCE0" opacity="0.68" />
+
+    <!-- 大号奶白椭圆圆肚皮 -->
+    <ellipse cx="4" cy="20" rx="34" ry="27" fill="url(#nj-frog-belly)" />
+    <ellipse cx="-5" cy="10" rx="14" ry="8" transform="rotate(-12 -5 10)" fill="#FFFFFF" opacity="0.52" />
+
+    <!-- 右前手臂（往前挥舞，棕灰小手） -->
+    <g transform="translate(38, 2) rotate(-40)">
+      <path d="M-6,-18 C-10,-4 -10,12 -6,22 C-1,27 7,25 9,15 C11,3 9,-10 5,-20 Z" fill="url(#nj-frog-arm)" />
+      <path d="M-7,14 C-10,22 -7,30 -1,31 C4,32 9,28 10,22 C10,18 9,14 6,12 Z" fill="url(#nj-taupe-paw)" />
+    </g>
+
+    <!-- 绿圈大黑眼（左右宽距微突） -->
+    <g>
+      <!-- 左眼 -->
+      <ellipse cx="-14" cy="-42" rx="10.2" ry="11.2" fill="url(#nj-eye-ring)" />
+      <ellipse cx="-13.5" cy="-41.5" rx="6.2" ry="7.2" fill="#151916" />
+      <circle cx="-15.8" cy="-44.5" r="2.3" fill="#FFFFFF" />
+      <!-- 右眼 -->
+      <ellipse cx="18" cy="-41" rx="10.6" ry="11.4" fill="url(#nj-eye-ring)" />
+      <ellipse cx="18.6" cy="-40.5" rx="6.4" ry="7.4" fill="#151916" />
+      <circle cx="16.2" cy="-43.5" r="2.4" fill="#FFFFFF" />
+    </g>
+
+    <!-- 俏皮微笑嘴 -->
+    <path d="M-6,-27 Q4,-21 15,-27" fill="none" stroke="#5A4018" stroke-width="2.6" stroke-linecap="round" />
+    <!-- 软陶淡淡腮红 -->
+    <ellipse cx="-21" cy="-29" rx="5.5" ry="3" fill="#F29E74" opacity="0.34" />
+    <ellipse cx="25" cy="-28" rx="5.5" ry="3" fill="#F29E74" opacity="0.34" />
+  </g>
+</svg>

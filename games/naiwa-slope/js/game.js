@@ -90,11 +90,31 @@
     return Boolean(document.getElementById('playroomLbModalOverlay'));
   }
 
+  function resolveElementTarget(target) {
+    if (!target) return null;
+    return target.nodeType === 1 ? target : (target.parentElement || null);
+  }
+
+  function isEditableTarget(target) {
+    var el = resolveElementTarget(target);
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest('input, textarea, select, [contenteditable="true"]'));
+  }
+
   function isInteractiveUiTarget(target) {
-    if (!target || typeof target.closest !== 'function') return false;
-    return Boolean(target.closest(
-      'button, a, input, select, textarea, .hud-actions, .start-corner-bar, .start-btn-row, .modal-card, #playroomLbModalOverlay'
+    var el = resolveElementTarget(target);
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest(
+      'button, a, input, select, textarea, [contenteditable="true"], .hud-actions, .start-corner-bar, .start-btn-row, .modal-card, #playroomLbModalOverlay'
     ));
+  }
+
+  function isModalOrUiTouchTarget(target) {
+    if (isLeaderboardOpen()) return true;
+    var el = resolveElementTarget(target);
+    if (!el || typeof el.closest !== 'function') return false;
+    if (isInteractiveUiTarget(el)) return true;
+    return Boolean(el.closest('.modal-backdrop, .modal-card, #pauseModal, #gameOverModal, #playroomLbModalOverlay'));
   }
 
   // --------------------------------------------------------------------------
@@ -481,6 +501,24 @@
 
     // 全屏 Pointer 触控 & 鼠标左键（自动放行顶栏按钮、弹窗与排行榜）
     var stageTarget = this.dom.stageWrap || this.canvas;
+    var canvasEl = this.canvas;
+    var hasPointerEvents = Boolean(global.PointerEvent);
+
+    // 捕获阶段彻底拦截浏览器长按菜单、标记广告、文本选中与拖拽（放行输入框）
+    var blockBrowserLongPress = function (e) {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('contextmenu', blockBrowserLongPress, { capture: true });
+    document.addEventListener('selectstart', blockBrowserLongPress, { capture: true });
+    document.addEventListener('dragstart', blockBrowserLongPress, { capture: true });
+    if (canvasEl) {
+      canvasEl.addEventListener('contextmenu', blockBrowserLongPress, { capture: true });
+      canvasEl.addEventListener('selectstart', blockBrowserLongPress, { capture: true });
+      canvasEl.addEventListener('dragstart', blockBrowserLongPress, { capture: true });
+    }
+
     stageTarget.addEventListener('pointerdown', function (e) {
       if (isLeaderboardOpen()) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -513,9 +551,58 @@
 
     global.addEventListener('pointerup', onPointerEnd);
     global.addEventListener('pointercancel', onPointerEnd);
-    stageTarget.addEventListener('contextmenu', function (e) {
-      if (self.phase === 'playing') e.preventDefault();
-    });
+
+    // 移动端显式以 { passive: false } 拦截游玩区原生触摸长按/滚动手势，排除弹窗内按钮与链接
+    var bindTouchGuard = function (el, skipIfCanvasChild) {
+      if (!el) return;
+
+      el.addEventListener('touchstart', function (e) {
+        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
+        if (isModalOrUiTouchTarget(e.target)) return;
+        if (e.cancelable) e.preventDefault();
+
+        if (!hasPointerEvents && e.changedTouches && e.changedTouches.length > 0) {
+          if (self.phase === 'start') {
+            self._registerActionPress();
+            return;
+          }
+          if (self.phase === 'playing') {
+            self.input.pointerHeld = true;
+            self.input.activePointerId = e.changedTouches[0].identifier;
+            self._syncHeldFlag();
+            self._registerActionPress();
+          }
+        }
+      }, { passive: false });
+
+      el.addEventListener('touchmove', function (e) {
+        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
+        if (isModalOrUiTouchTarget(e.target)) return;
+        if (e.cancelable) e.preventDefault();
+      }, { passive: false });
+
+      var onTouchEndOrCancel = function (e) {
+        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
+        if (!isModalOrUiTouchTarget(e.target) && e.cancelable) {
+          e.preventDefault();
+        }
+        if (!e.touches || e.touches.length === 0) {
+          if (self.input.pointerHeld) {
+            self.input.pointerHeld = false;
+            self.input.activePointerId = null;
+            self._syncHeldFlag();
+          }
+        }
+      };
+
+      el.addEventListener('touchend', onTouchEndOrCancel, { passive: false });
+      el.addEventListener('touchcancel', onTouchEndOrCancel, { passive: false });
+    };
+
+    bindTouchGuard(canvasEl, false);
+    if (stageTarget && stageTarget !== canvasEl) {
+      bindTouchGuard(stageTarget, true);
+    }
   };
 
   // --------------------------------------------------------------------------

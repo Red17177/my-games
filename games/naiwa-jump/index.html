@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#f8efe2" />
+  <title>奶蛙跳一跳</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="nj-app">
+    <main id="stageWrap" class="stage-wrap">
+      <!-- 全屏 2.5D 等轴测软陶舞台 -->
+      <canvas id="gameCanvas" width="960" height="640" aria-label="奶蛙跳一跳游戏画布"></canvas>
+
+      <!-- 暖瓷顶栏 HUD（自适应手机竖屏与 PC 端） -->
+      <header id="topHud" class="top-hud" role="banner">
+        <div class="hud-left">
+          <a id="btnBackLobby" class="hud-back-btn" href="../../index.html" title="返回游戏大厅">← 返回大厅</a>
+          <div class="hud-best-pill" title="历史最高分">
+            <span class="pill-label">最高</span>
+            <strong id="hudBest" class="pill-val">0</strong>
+          </div>
+        </div>
+
+        <div class="hud-center" aria-live="polite">
+          <div class="score-stage">
+            <strong id="hudScore" class="score-big">0</strong>
+          </div>
+          <div id="hudComboBadge" class="combo-badge hidden" data-tier="1" title="连续命中靶心连击">
+            <span class="combo-dot" aria-hidden="true">🎯</span>
+            <strong id="hudComboText" class="combo-text">中心 +2</strong>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">🔊</button>
+          <button type="button" id="btnRestart" class="hud-icon-btn" title="重新开始 (R)" aria-label="重新开始">↻</button>
+        </div>
+      </header>
+
+      <!-- 轻提示胶囊（彩蛋触发 / 大笑连击提示，不遮挡触控） -->
+      <div id="gameToast" class="game-toast hidden" role="status" aria-live="polite">
+        <span id="gameToastIcon" class="toast-icon" aria-hidden="true">✨</span>
+        <span id="gameToastText" class="toast-text">奶蛙便利店 +15</span>
+      </div>
+
+      <!-- 首次起跳轻引导提示（开玩第一跳显示，起跳后自动淡出） -->
+      <div id="holdHint" class="hold-hint hidden" aria-hidden="true">
+        <span class="hold-ring"></span>
+        <span>按住蓄力 · 松开起跳</span>
+      </div>
+
+      <!-- 简洁开局引导浮层（透出实时软陶方块与奶蛙） -->
+      <section id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="start-card">
+          <div class="start-badge">暖瓷软陶 · 2.5D 跳一跳</div>
+          <h1 id="startTitle" class="start-title">奶蛙跳一跳</h1>
+          <p class="start-desc">
+            按住屏幕蓄力，松开跃向下一个方块。<br />
+            连续精准落中<strong>靶心红点</strong>分数翻倍并触发奶蛙<strong>捧腹大笑</strong>，<br />
+            在彩蛋方块停留 <strong>1.5 秒</strong>解锁惊喜加分！
+          </p>
+
+          <div class="start-tips">
+            <span class="tip-chip">🎯 靶心 2→4→8→16→32</span>
+            <span class="tip-chip">😂 连中 ≥2 捧腹大笑</span>
+            <span class="tip-chip">🎁 4 种彩蛋方块</span>
+          </div>
+
+          <div class="start-best-row">
+            <span>历史最高分</span>
+            <strong id="startBestVal">0</strong>
+          </div>
+
+          <div class="start-actions">
+            <button type="button" id="btnStart" class="btn-primary">
+              <span class="btn-shine" aria-hidden="true"></span>
+              <span>开始跳跃</span>
+            </button>
+            <button type="button" id="btnStartLeaderboard" class="btn-secondary">
+              <span aria-hidden="true">🏆</span>
+              <span>排行榜</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 精致暖瓷结算弹窗 -->
+      <section id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="modal-card">
+          <div class="modal-badge-row">
+            <span id="overBadge" class="modal-badge">本局结算</span>
+            <span id="newRecordBadge" class="modal-badge record-badge hidden">★ 新纪录</span>
+          </div>
+
+          <h2 id="overTitle" class="modal-title">脚滑掉下去啦！</h2>
+          <p id="overSummary" class="modal-desc">再微调一点蓄力手感，下一跳稳稳落正心～</p>
+
+          <div class="final-score-box">
+            <span class="final-score-label">本局得分</span>
+            <strong id="finalScore" class="final-score-num">0</strong>
+          </div>
+
+          <div class="result-metrics">
+            <div class="metric-row">
+              <span>最高中心连击</span>
+              <strong id="finalMaxCombo">0 连击</strong>
+            </div>
+            <div class="metric-row metric-best">
+              <span>历史最高分</span>
+              <strong id="finalBest">0</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnPlayAgain" class="btn-primary">再来一局</button>
+            <button type="button" id="btnOverLeaderboard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 按序引入核心脚本（严格顺序） -->
+  <script src="../../player-store.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

@@ -73,6 +73,55 @@
 
   var LEADERBOARD_GAMES = [
     {
+      id: 'naiwa-jump',
+      title: '奶蛙跳一跳（Naiwa Jump）',
+      boardTitle: '软陶跳一跳精准连击榜 · TOP 10',
+      metricLabel: '跳一跳总分',
+      unit: '分',
+      coverImage: './games/naiwa-jump/cover.svg',
+      playPath: './games/naiwa-jump/index.html',
+      enabled: true,
+      description: '统计跳一跳最高总分、累计跳跃步数与最高中心靶心连击数。',
+      columns: [
+        { label: '跳跃步数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-jump');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.jumps, 0))) + ' 步';
+        } },
+        { label: '最高中心连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-jump');
+          var c = Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCenterCombo, 0)));
+          return c > 0 ? (c + ' 连击') : '0 连击';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-defense',
+      title: '保卫奶蛙（Naiwa Defense）',
+      boardTitle: '黄金圣殿塔防守卫榜 · TOP 10',
+      metricLabel: '守卫积分',
+      unit: '分',
+      coverImage: './games/naiwa-defense/cover.svg',
+      playPath: './games/naiwa-defense/index.html',
+      enabled: true,
+      description: '统计保卫奶蛙塔防守卫积分、章节星级评级与击破敌军总数。',
+      columns: [
+        { label: '章节/星级', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-defense');
+          var meta = e.meta || {};
+          var st = safeStr(meta.stage, '第一宫');
+          var stars = Math.max(0, Math.min(3, Math.floor(safeNum(meta.stars, 0))));
+          var waves = Math.max(0, Math.floor(safeNum(meta.wavesCleared, 0)));
+          if (stars > 0) return st + ' · ' + stars + '★';
+          if (waves > 0) return st + ' · ' + waves + '波';
+          return st;
+        } },
+        { label: '击破敌数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-defense');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.kills, 0))) + ' 击破';
+        } }
+      ]
+    },
+    {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
       boardTitle: '迷宫战绩与 Boss 速通榜 · TOP 10',
@@ -624,10 +673,45 @@
     return sliceSafe(raw, 5) || '工地天台';
   }
 
+  function shortenDefenseStage(name) {
+    var raw = safeStr(name, '');
+    if (!raw || raw === '--') return '第一宫';
+    var dotIdx = raw.indexOf('·');
+    if (dotIdx !== -1) {
+      var prefix = raw.slice(0, dotIdx).trim();
+      if (prefix) return sliceSafe(prefix, 6) || '第一宫';
+    }
+    return sliceSafe(raw, 6) || '第一宫';
+  }
+
   function buildCloudBadge(gameId, meta) {
     var m = meta || {};
     var col0 = '';
     var col1 = '';
+
+    if (gameId === 'naiwa-jump') {
+      var njJumps = Math.max(0, Math.floor(safeNum(m.jumps, 0)));
+      var njCombo = Math.max(0, Math.floor(safeNum(m.maxCenterCombo, 0)));
+      col0 = njJumps + '步';
+      col1 = njCombo + '连击';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-defense') {
+      var ndStage = shortenDefenseStage(m.stage);
+      var ndStars = Math.max(0, Math.min(3, Math.floor(safeNum(m.stars, 0))));
+      var ndWaves = Math.max(0, Math.floor(safeNum(m.wavesCleared, 0)));
+      var ndKills = Math.max(0, Math.floor(safeNum(m.kills, 0)));
+      if (ndStars > 0) {
+        col0 = ndStage + ' ' + ndStars + '★';
+      } else if (ndWaves > 0) {
+        col0 = ndStage + ' ' + ndWaves + '波';
+      } else {
+        col0 = ndStage;
+      }
+      col1 = ndKills + '击破';
+      return packCloudBadge(col0, col1, 20);
+    }
 
     if (gameId === 'tank-trouble') {
       col0 = safeStr(m.modeLabel, '经典竞技');

@@ -1,0 +1,2978 @@
+/* =====================================================================
+   保卫奶蛙 (Naiwa Defense) — 核心塔防主控脚本
+   依赖顺序：player-store.js → config.js → audio.js → renderer.js → game.js
+   特性：
+   - 完整保卫萝卜式交互闭环（空地六星座建造轮盘、炮塔射程圈+升级Lv.3+80%拆除、
+     点击障碍物/敌人挂集火准星、碎道具爆金币飞入顶栏并立即可建塔）
+   - 12 座十二星座炮塔差异化战斗机制 + 12 位黄金圣斗士 Boss 专属技能
+   - 1x/2x 倍速、暂停、重开、3 关直选、十二星座图鉴、一键横屏（原生锁屏 + CSS 90°双保险）
+   - 胜利聚光特写 + 终点奶蛙捧腹大笑演出 + 站内笑声音频 + 全屏抛洒彩带 + 排行榜上报
+   ===================================================================== */
+(function (global) {
+  'use strict';
+
+  var Config = global.NaiwaDefenseConfig;
+  var Audio = global.NaiwaDefenseAudio;
+  var Renderer = global.NaiwaDefenseRenderer;
+
+  if (!Config || !Renderer) {
+    return;
+  }
+
+  var SAVE_KEY = 'naiwa_defense_progress_v1';
+  var CONFETTI_COLORS = ['#ffd23f', '#ff6b5a', '#6ec84f', '#4eb7f5', '#ff9ec2', '#b983ff', '#fff7a8'];
+
+  // ==================== 工具函数 ====================
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function distSq(ax, ay, bx, by) {
+    var dx = ax - bx;
+    var dy = ay - by;
+    return dx * dx + dy * dy;
+  }
+
+  function dist2(ax, ay, bx, by) {
+    return Math.sqrt(distSq(ax, ay, bx, by));
+  }
+
+  function isMobileDevice() {
+    if (typeof navigator === 'undefined') return false;
+    return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
+  }
+
+  function medalRank(id) {
+    if (id === 'gold') return 3;
+    if (id === 'silver') return 2;
+    if (id === 'bronze') return 1;
+    return 0;
+  }
+
+  // ==================== 本地存档（记录每关最高分与金/银/铜奶蛙） ====================
+  function loadSave() {
+    var fallback = { stages: [{}, {}, {}], muted: false };
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(SAVE_KEY);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return fallback;
+      if (!Array.isArray(parsed.stages)) parsed.stages = [{}, {}, {}];
+      while (parsed.stages.length < Config.STAGES.length) parsed.stages.push({});
+      return parsed;
+    } catch (_e) {
+      return fallback;
+    }
+  }
+
+  function writeSave(data) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      }
+    } catch (_e) {}
+  }
+
+  // ==================== DOM 缓存 ====================
+  var dom = {};
+
+  function cacheDom() {
+    var ids = [
+      'appShell', 'landscapeTipBar', 'btnTipLandscape', 'btnTipDismiss',
+      'gameStage', 'gameCanvas', 'topHud', 'btnBackLobby', 'btnStageMap',
+      'hudGold', 'hudLives', 'hudMaxLives', 'hudStageName', 'hudWaveText',
+      'btnStartWave', 'btnStartWaveText', 'btnSpeed', 'speedLabel',
+      'btnPause', 'pauseIcon', 'btnMute', 'muteIcon',
+      'btnHudLandscape', 'hudLandscapeText',
+      'bossBanner', 'bossBannerSymbol', 'bossBannerTitle', 'bossBannerSkill',
+      'toastNotice', 'towerRosterBar', 'rosterHintText', 'rosterChips',
+      'radialMenu', 'radialBuildPanel', 'radialBuildSlots',
+      'radialUpgradePanel', 'radialTowerInfo', 'rtiName', 'rtiLevel', 'rtiStats',
+      'btnUpgradeTower', 'upgradeBtnLabel', 'upgradeBtnCost',
+      'btnSellTower', 'sellBtnRefund',
+      'stageSelectOverlay', 'btnOpenLeaderboard', 'btnSelectMute', 'btnSelectLandscape',
+      'stageCardGrid', 'btnCodexToggle',
+      'codexModal', 'btnCloseCodex', 'codexGrid',
+      'pauseModal', 'btnResume', 'btnRestartFromPause', 'btnBackToSelectFromPause', 'btnMuteFromPause',
+      'resultModal', 'resultCard', 'resultMedalWrap', 'resultMedalIcon', 'resultMedalLabel',
+      'resultTitle', 'resultSubtitle',
+      'resStatWaves', 'resStatLives', 'resStatObs', 'resStatScore',
+      'btnResultNext', 'btnResultRetry', 'btnResultSelect', 'btnResultLeaderboard'
+    ];
+    for (var i = 0; i < ids.length; i++) {
+      dom[ids[i]] = document.getElementById(ids[i]);
+    }
+  }
+
+  // ==================== 全局游戏运行态 ====================
+  var saveData = loadSave();
+  var canvas = null;
+  var ctx = null;
+  var stageCssW = 960;
+  var stageCssH = 540;
+  var currentLayout = null;
+  var rafId = 0;
+  var lastFrameTs = 0;
+
+  // 横屏控制态（参考 thunder-crash）
+  var virtualLandscape = false;
+  var nativeLandscapeLocked = false;
+  var tipDismissed = false;
+  var resizeTimer1 = 0;
+  var resizeTimer2 = 0;
+
+  // UI 计时器
+  var toastTimer = 0;
+  var bossBannerTimer = 0;
+  var nextEntityUid = 1;
+
+  // 核心战场状态
+  var game = {
+    screen: 'select', // select | playing
+    phase: 'idle',    // idle | playing | paused | victory_celebration | victory | defeat
+    stageIndex: 0,
+    stage: Config.STAGES[0],
+    pathSegments: [],
+    totalPathLen: 1,
+    speed: 1,
+    time: 0,
+    gold: 460,
+    lives: 10,
+    maxLives: 10,
+    waveIndex: -1,         // 当前进行中的波次索引 (0-based)，-1 表示尚未出第一波
+    wavesCleared: 0,
+    waveSpawning: false,
+    wavePrepTimer: 0,      // 距离下一波自动出怪的倒计时
+    spawnQueue: [],
+    waveClock: 0,
+
+    // 实体集合
+    obstacles: [],
+    towers: [],
+    enemies: [],
+    projectiles: [],
+    beams: [],
+    effects: [],
+    coinFlies: [],
+    floatingTexts: [],
+    confetti: [],
+
+    // 交互选中
+    selectedCell: null,
+    selectedTower: null,
+    focusTarget: null,     // { kind: 'obstacle' | 'enemy', ref }
+
+    // 终点奶蛙状态与统计
+    naiwaState: {
+      hp: 10,
+      maxHp: 10,
+      mood: 'idle',
+      hurtTimer: 0,
+      laughTimer: 0,
+      laughLevel: 0
+    },
+    kills: 0,
+    bossKills: 0,
+    obstaclesBroken: 0,
+    totalObstacles: 0,
+    victoryDelayTimer: 0,
+    confettiEmitTimer: 0,
+    scoreSubmitted: false
+  };
+
+  // ==================== 路径预计算（精确网格弧长采样） ====================
+  function buildPathData(stage) {
+    var wps = stage.waypoints || [];
+    var segs = [];
+    var total = 0;
+    for (var i = 0; i < wps.length - 1; i++) {
+      var x0 = wps[i][0] + 0.5;
+      var y0 = wps[i][1] + 0.5;
+      var x1 = wps[i + 1][0] + 0.5;
+      var y1 = wps[i + 1][1] + 0.5;
+      var len = dist2(x0, y0, x1, y1);
+      if (len < 0.0001) continue;
+      segs.push({
+        x0: x0,
+        y0: y0,
+        x1: x1,
+        y1: y1,
+        len: len,
+        startDist: total,
+        endDist: total + len,
+        angle: Math.atan2(y1 - y0, x1 - x0)
+      });
+      total += len;
+    }
+    game.pathSegments = segs;
+    game.totalPathLen = Math.max(0.01, total);
+  }
+
+  function samplePathAtDist(d) {
+    var segs = game.pathSegments;
+    if (!segs.length) return { x: 0.5, y: 0.5, angle: 0, finished: true };
+    if (d <= 0) {
+      return { x: segs[0].x0, y: segs[0].y0, angle: segs[0].angle, finished: false };
+    }
+    if (d >= game.totalPathLen) {
+      var last = segs[segs.length - 1];
+      return { x: last.x1, y: last.y1, angle: last.angle, finished: true };
+    }
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      if (d <= s.endDist || i === segs.length - 1) {
+        var t = clamp((d - s.startDist) / s.len, 0, 1);
+        return {
+          x: s.x0 + (s.x1 - s.x0) * t,
+          y: s.y0 + (s.y1 - s.y0) * t,
+          angle: s.angle,
+          finished: false
+        };
+      }
+    }
+    var fallback = segs[segs.length - 1];
+    return { x: fallback.x1, y: fallback.y1, angle: fallback.angle, finished: true };
+  }
+
+  // ==================== 音频安全包装 ====================
+  function safeAudio(method, arg) {
+    if (!Audio || typeof Audio[method] !== 'function') return;
+    try {
+      Audio[method](arg);
+    } catch (_e) {}
+  }
+
+  function syncMuteUI() {
+    var muted = Audio && typeof Audio.isMuted === 'function' ? Audio.isMuted() : Boolean(saveData.muted);
+    if (dom.btnMute) dom.btnMute.classList.toggle('is-muted', muted);
+    if (dom.muteIcon) dom.muteIcon.textContent = muted ? '🔇' : '🔊';
+    if (dom.btnSelectMute) dom.btnSelectMute.textContent = muted ? '🔇 静音' : '🔊 音效';
+    if (dom.btnMuteFromPause) dom.btnMuteFromPause.textContent = muted ? '🔇 音效：关闭' : '🔊 音效：开启';
+  }
+
+  function toggleMute() {
+    safeAudio('unlock');
+    var next = Audio && typeof Audio.toggleMute === 'function' ? Audio.toggleMute() : !saveData.muted;
+    saveData.muted = Boolean(next);
+    writeSave(saveData);
+    syncMuteUI();
+    if (!next) safeAudio('playUiClick');
+  }
+
+  // ==================== 横屏切换（原生全屏锁屏 + CSS 90° 虚拟横屏双保险） ====================
+  function isPhysicalPortrait() {
+    var vw = global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960;
+    var vh = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540;
+    return vh > vw;
+  }
+
+  function isCompactViewport() {
+    var vw = global.innerWidth || 960;
+    var vh = global.innerHeight || 540;
+    return isMobileDevice() || Math.min(vw, vh) <= 560;
+  }
+
+  function updateOrientationUI() {
+    var portrait = isPhysicalPortrait();
+    if (!portrait && virtualLandscape) {
+      virtualLandscape = false;
+      if (dom.appShell) dom.appShell.classList.remove('is-virtual-landscape');
+    }
+
+    var showTip = !tipDismissed && !virtualLandscape && portrait && isCompactViewport();
+    if (dom.landscapeTipBar) {
+      dom.landscapeTipBar.classList.toggle('hidden', !showTip);
+    }
+
+    var active = Boolean(virtualLandscape || nativeLandscapeLocked);
+    var label = virtualLandscape ? '还原' : '横屏';
+    if (dom.btnHudLandscape) {
+      dom.btnHudLandscape.classList.toggle('is-active', active);
+      dom.btnHudLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (dom.hudLandscapeText) {
+      dom.hudLandscapeText.textContent = label;
+    }
+    if (dom.btnSelectLandscape) {
+      dom.btnSelectLandscape.classList.toggle('is-active', active);
+      dom.btnSelectLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+      dom.btnSelectLandscape.textContent = virtualLandscape ? '📱 退出横屏' : '📱 横屏';
+    }
+  }
+
+  function applyVirtualLandscape(enable) {
+    virtualLandscape = Boolean(enable);
+    if (dom.appShell) {
+      dom.appShell.classList.toggle('is-virtual-landscape', virtualLandscape);
+    }
+    if (virtualLandscape) tipDismissed = true;
+    updateOrientationUI();
+    scheduleResizePass();
+  }
+
+  function tryExitNativeLandscape() {
+    try {
+      if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+        global.screen.orientation.unlock();
+      }
+    } catch (_e1) {}
+    try {
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        if (typeof exitFn === 'function') {
+          var p = exitFn.call(document);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      }
+    } catch (_e2) {}
+  }
+
+  function toggleLandscapeMode() {
+    safeAudio('unlock');
+    safeAudio('playUiClick');
+
+    if (virtualLandscape) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      applyVirtualLandscape(false);
+      return;
+    }
+
+    if (nativeLandscapeLocked) {
+      nativeLandscapeLocked = false;
+      tryExitNativeLandscape();
+      updateOrientationUI();
+      scheduleResizePass();
+      return;
+    }
+
+    if (!isPhysicalPortrait()) {
+      try {
+        var docEl0 = document.documentElement;
+        var reqFs0 = docEl0 && (docEl0.requestFullscreen || docEl0.webkitRequestFullscreen);
+        if (typeof reqFs0 === 'function') {
+          var p0 = reqFs0.call(docEl0);
+          if (p0 && typeof p0.catch === 'function') p0.catch(function () {});
+        }
+      } catch (_e0) {}
+      updateOrientationUI();
+      scheduleResizePass();
+      return;
+    }
+
+    var settled = false;
+    function fallbackToVirtual() {
+      if (settled) return;
+      settled = true;
+      if (!isPhysicalPortrait()) {
+        nativeLandscapeLocked = true;
+        applyVirtualLandscape(false);
+      } else {
+        nativeLandscapeLocked = false;
+        applyVirtualLandscape(true);
+      }
+    }
+
+    var canLock = Boolean(
+      global.screen &&
+      global.screen.orientation &&
+      typeof global.screen.orientation.lock === 'function'
+    );
+    if (!canLock) {
+      fallbackToVirtual();
+      return;
+    }
+
+    function attemptLock() {
+      try {
+        var lp = global.screen.orientation.lock('landscape');
+        if (lp && typeof lp.then === 'function') {
+          lp.then(function () {
+            global.setTimeout(function () {
+              if (!isPhysicalPortrait()) {
+                settled = true;
+                nativeLandscapeLocked = true;
+                tipDismissed = true;
+                updateOrientationUI();
+                scheduleResizePass();
+              } else {
+                fallbackToVirtual();
+              }
+            }, 160);
+          }).catch(function () {
+            fallbackToVirtual();
+          });
+        } else {
+          global.setTimeout(fallbackToVirtual, 160);
+        }
+      } catch (_eLock) {
+        fallbackToVirtual();
+      }
+    }
+
+    try {
+      var docEl = document.documentElement;
+      var reqFs = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+      if (typeof reqFs === 'function') {
+        var fsRes = reqFs.call(docEl);
+        if (fsRes && typeof fsRes.then === 'function') {
+          fsRes.then(attemptLock).catch(attemptLock);
+        } else {
+          attemptLock();
+        }
+      } else {
+        attemptLock();
+      }
+    } catch (_eFs) {
+      attemptLock();
+    }
+  }
+
+  // ==================== 画布尺寸自适应与精准坐标映射 ====================
+  function getStageCssSize() {
+    var vw = Math.max(240, Math.round(global.innerWidth || 960));
+    var vh = Math.max(200, Math.round(global.innerHeight || 540));
+    var host = dom.appShell || canvas;
+    var cw = host && host.clientWidth ? Math.round(host.clientWidth) : 0;
+    var ch = host && host.clientHeight ? Math.round(host.clientHeight) : 0;
+    if (cw >= 160 && ch >= 160) {
+      return { width: cw, height: ch };
+    }
+    if (virtualLandscape) {
+      return { width: Math.max(vw, vh), height: Math.min(vw, vh) };
+    }
+    return { width: vw, height: vh };
+  }
+
+  function getLayoutOpts() {
+    var compact = stageCssH < 480 || stageCssW < 720;
+    return {
+      hudTop: compact ? 44 : 58,
+      hudBottom: compact ? 38 : 48
+    };
+  }
+
+  function resizeCanvas() {
+    if (!canvas || !ctx) return;
+    var size = getStageCssSize();
+    stageCssW = Math.max(260, size.width);
+    stageCssH = Math.max(200, size.height);
+    var dpr = clamp(global.devicePixelRatio || 1, 1, isMobileDevice() ? 1.5 : 2);
+    var targetW = Math.round(stageCssW * dpr);
+    var targetH = Math.round(stageCssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    currentLayout = Renderer.computeLayout(stageCssW, stageCssH, getLayoutOpts());
+
+    // 若轮盘处于开启状态，同步重新定位避免错位
+    if (dom.radialMenu && !dom.radialMenu.classList.contains('hidden')) {
+      if (game.selectedTower) {
+        positionRadialMenuAtCell(game.selectedTower.col, game.selectedTower.row, 'upgrade');
+      } else if (game.selectedCell) {
+        positionRadialMenuAtCell(game.selectedCell.col, game.selectedCell.row, 'build');
+      }
+    }
+  }
+
+  function scheduleResizePass() {
+    resizeCanvas();
+    updateOrientationUI();
+    if (resizeTimer1) global.clearTimeout(resizeTimer1);
+    if (resizeTimer2) global.clearTimeout(resizeTimer2);
+    resizeTimer1 = global.setTimeout(function () {
+      resizeCanvas();
+      updateOrientationUI();
+    }, 90);
+    resizeTimer2 = global.setTimeout(function () {
+      resizeCanvas();
+      updateOrientationUI();
+    }, 280);
+  }
+
+  // 支持正常视口 + 缩放 + CSS 90° 虚拟横屏的 100% 精准逆映射
+  function getCanvasLocalPoint(e) {
+    if (!canvas) return { x: 0, y: 0 };
+    var rect = canvas.getBoundingClientRect();
+    var rw = Math.max(1, rect.width);
+    var rh = Math.max(1, rect.height);
+    var relX;
+    var relY;
+    if (virtualLandscape) {
+      relX = clamp((e.clientY - rect.top) / rh, 0, 1);
+      relY = clamp(1 - (e.clientX - rect.left) / rw, 0, 1);
+    } else {
+      relX = clamp((e.clientX - rect.left) / rw, 0, 1);
+      relY = clamp((e.clientY - rect.top) / rh, 0, 1);
+    }
+    return {
+      x: relX * stageCssW,
+      y: relY * stageCssH
+    };
+  }
+
+  function getGoldTargetPx() {
+    if (currentLayout) {
+      return {
+        x: currentLayout.offsetX + Math.min(220, currentLayout.boardW * 0.24),
+        y: 26
+      };
+    }
+    return { x: 180, y: 26 };
+  }
+
+  // ==================== 轻量提示与 Boss 来袭横幅 ====================
+  function showToast(msg, durationMs) {
+    if (!dom.toastNotice) return;
+    dom.toastNotice.textContent = msg;
+    dom.toastNotice.classList.remove('hidden');
+    if (toastTimer) global.clearTimeout(toastTimer);
+    toastTimer = global.setTimeout(function () {
+      if (dom.toastNotice) dom.toastNotice.classList.add('hidden');
+    }, durationMs || 1900);
+  }
+
+  function showBossBanner(bossDef) {
+    if (!dom.bossBanner || !bossDef) return;
+    if (dom.bossBannerSymbol) dom.bossBannerSymbol.textContent = bossDef.symbol || '★';
+    if (dom.bossBannerTitle) dom.bossBannerTitle.textContent = bossDef.name;
+    if (dom.bossBannerSkill) {
+      var sk = bossDef.skill;
+      dom.bossBannerSkill.textContent = sk ? ('绝技：' + sk.name + ' · ' + sk.desc) : '黄金圣斗士强力突袭！';
+    }
+    dom.bossBanner.classList.remove('hidden');
+    if (bossBannerTimer) global.clearTimeout(bossBannerTimer);
+    bossBannerTimer = global.setTimeout(function () {
+      if (dom.bossBanner) dom.bossBanner.classList.add('hidden');
+    }, 3600);
+  }
+
+  function hideBossBanner() {
+    if (bossBannerTimer) {
+      global.clearTimeout(bossBannerTimer);
+      bossBannerTimer = 0;
+    }
+    if (dom.bossBanner) dom.bossBanner.classList.add('hidden');
+  }
+
+  // ==================== 选关界面 & 图鉴弹窗 ====================
+  function refreshStageSelectCards() {
+    for (var i = 0; i < Config.STAGES.length; i++) {
+      var rec = (saveData.stages && saveData.stages[i]) || {};
+      var medalEl = document.querySelector('[data-medal-slot="' + i + '"]');
+      var bestEl = document.querySelector('[data-best-slot="' + i + '"]');
+      if (medalEl) {
+        medalEl.classList.remove('medal-gold', 'medal-silver', 'medal-bronze');
+        if (rec.medal && Config.RATINGS[rec.medal]) {
+          medalEl.textContent = Config.RATINGS[rec.medal].shortLabel;
+          medalEl.classList.add('medal-' + rec.medal);
+        } else {
+          medalEl.textContent = '开放直选';
+        }
+      }
+      if (bestEl) {
+        bestEl.textContent = rec.bestScore ? ('最高分 ' + rec.bestScore) : '最高分 --';
+      }
+    }
+  }
+
+  function showStageSelect() {
+    safeAudio('stopVictoryLaugh');
+    closeRadialMenu();
+    hideBossBanner();
+    game.screen = 'select';
+    game.phase = 'idle';
+    if (dom.topHud) dom.topHud.classList.add('hidden');
+    if (dom.towerRosterBar) dom.towerRosterBar.classList.add('hidden');
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    if (dom.resultModal) dom.resultModal.classList.add('hidden');
+    if (dom.stageSelectOverlay) dom.stageSelectOverlay.classList.remove('hidden');
+    refreshStageSelectCards();
+    updateOrientationUI();
+  }
+
+  function renderCodex(tab) {
+    if (!dom.codexGrid) return;
+    dom.codexGrid.innerHTML = '';
+    var tabs = document.querySelectorAll('.codex-tab');
+    for (var t = 0; t < tabs.length; t++) {
+      tabs[t].classList.toggle('is-active', tabs[t].getAttribute('data-codex-tab') === tab);
+    }
+
+    var makePreview = function (kind, id) {
+      var wrap = document.createElement('div');
+      wrap.className = 'codex-item-preview' + (kind === 'boss' ? ' is-boss' : '');
+      var c = document.createElement('canvas');
+      c.className = 'codex-preview-canvas';
+      c.width = 144;
+      c.height = 144;
+      var cctx = c.getContext('2d');
+      if (cctx) {
+        cctx.scale(2, 2);
+        if (kind === 'boss' && typeof Renderer.drawBossIcon === 'function') {
+          Renderer.drawBossIcon(cctx, id, 36, 39, 31, 0);
+        } else if (typeof Renderer.drawTowerIcon === 'function') {
+          Renderer.drawTowerIcon(cctx, id, 36, 39, 31, 0);
+        }
+      }
+      wrap.appendChild(c);
+      return wrap;
+    };
+
+    if (tab === 'bosses') {
+      for (var i = 0; i < Config.BOSS_ORDER.length; i++) {
+        var b = Config.BOSSES[Config.BOSS_ORDER[i]];
+        var card = document.createElement('div');
+        card.className = 'codex-item';
+        var stName = Config.STAGES[b.stageIndex] ? Config.STAGES[b.stageIndex].chapter : '';
+        card.appendChild(makePreview('boss', b.id));
+        var info = document.createElement('div');
+        info.className = 'codex-item-body';
+        info.innerHTML =
+          '<div class="codex-item-head">' +
+            '<span>' + b.symbol + ' ' + b.name + '</span>' +
+            '<span class="codex-item-tag">' + stName + '</span>' +
+          '</div>' +
+          '<div class="codex-item-desc"><strong>' + b.skill.name + '：</strong>' + b.skill.desc + '</div>' +
+          '<div class="codex-item-desc">生命 ' + b.hp + ' · 护甲 ' + Math.round((b.armor || 0) * 100) + '% · 赏金 🪙' + b.reward + '</div>';
+        card.appendChild(info);
+        dom.codexGrid.appendChild(card);
+      }
+    } else {
+      for (var k = 0; k < Config.TOWER_ORDER.length; k++) {
+        var tw = Config.TOWERS[Config.TOWER_ORDER[k]];
+        var lv1 = tw.levels[0];
+        var item = document.createElement('div');
+        item.className = 'codex-item';
+        item.appendChild(makePreview('tower', tw.id));
+        var tInfo = document.createElement('div');
+        tInfo.className = 'codex-item-body';
+        tInfo.innerHTML =
+          '<div class="codex-item-head">' +
+            '<span>' + tw.symbol + ' ' + tw.name + '</span>' +
+            '<span class="codex-item-tag">' + tw.role + '</span>' +
+          '</div>' +
+          '<div class="codex-item-desc">' + tw.desc + '</div>' +
+          '<div class="codex-item-desc">造价 🪙' + lv1.cost + ' · 攻 ' + lv1.damage + ' · 射程 ' + lv1.range + '</div>';
+        item.appendChild(tInfo);
+        dom.codexGrid.appendChild(item);
+      }
+    }
+  }
+
+  function openLeaderboard() {
+    safeAudio('unlock');
+    safeAudio('playUiClick');
+    var store = global.PlayroomStore;
+    if (store) {
+      if (typeof store.openLeaderboardModal === 'function') {
+        store.openLeaderboardModal(Config.GAME_ID);
+        return;
+      }
+      if (typeof store.openLeaderboard === 'function') {
+        store.openLeaderboard(Config.GAME_ID);
+        return;
+      }
+      if (typeof store.showLeaderboard === 'function') {
+        store.showLeaderboard(Config.GAME_ID);
+        return;
+      }
+    }
+    showToast('排行榜组件加载中，本关最高分已记录本地', 2200);
+  }
+
+  // ==================== 关卡启动与 HUD 同步 ====================
+  function renderRosterBar() {
+    if (!dom.rosterChips) return;
+    dom.rosterChips.innerHTML = '';
+    var list = game.stage.allowedTowers || [];
+    for (var i = 0; i < list.length; i++) {
+      var def = Config.TOWERS[list[i]];
+      if (!def) continue;
+      var chip = document.createElement('span');
+      chip.className = 'roster-chip';
+      chip.innerHTML = '<span>' + def.symbol + ' ' + def.shortName + '</span><span class="rc-cost">🪙' + def.levels[0].cost + '</span>';
+      dom.rosterChips.appendChild(chip);
+    }
+  }
+
+  function updateHud() {
+    if (dom.hudGold) dom.hudGold.textContent = String(Math.floor(game.gold));
+    if (dom.hudLives) dom.hudLives.textContent = String(Math.max(0, game.lives));
+    if (dom.hudMaxLives) dom.hudMaxLives.textContent = String(game.maxLives);
+    if (dom.hudStageName) dom.hudStageName.textContent = game.stage.fullTitle;
+    if (dom.hudWaveText) {
+      var curWave = Math.min(game.stage.waves.length, Math.max(1, game.waveIndex + 1));
+      dom.hudWaveText.textContent = '第 ' + curWave + '/' + game.stage.waves.length + ' 波';
+    }
+
+    // 提前出怪按钮显隐
+    var hasNextWave = (game.waveIndex + 1) < game.stage.waves.length;
+    var canCallEarly = game.phase === 'playing' && hasNextWave && !game.waveSpawning && game.wavePrepTimer > 0.2;
+    if (dom.btnStartWave) {
+      dom.btnStartWave.classList.toggle('hidden', !canCallEarly);
+    }
+    if (canCallEarly && dom.btnStartWaveText) {
+      var sec = Math.ceil(game.wavePrepTimer);
+      dom.btnStartWaveText.textContent = game.waveIndex < 0
+        ? ('立即开战 (' + sec + 's)')
+        : ('提前出怪 +' + Config.ECONOMY.earlyWaveGoldBonus + '🪙 (' + sec + 's)');
+    }
+
+    // 倍速与暂停态
+    if (dom.btnSpeed) {
+      dom.btnSpeed.classList.toggle('is-fast', game.speed > 1);
+      dom.btnSpeed.setAttribute('data-speed', String(game.speed));
+    }
+    if (dom.speedLabel) dom.speedLabel.textContent = game.speed + 'x';
+    if (dom.btnPause) dom.btnPause.classList.toggle('is-paused', game.phase === 'paused');
+    if (dom.pauseIcon) dom.pauseIcon.textContent = game.phase === 'paused' ? '▶' : '⏸';
+
+    // 实时同步轮盘金币可买状态
+    refreshRadialAffordability();
+  }
+
+  function startStage(stageIdx) {
+    safeAudio('unlock');
+    safeAudio('stopVictoryLaugh');
+    safeAudio('playUiClick');
+
+    var stage = Config.getStageByIndex(stageIdx);
+    game.stageIndex = stage.index;
+    game.stage = stage;
+    buildPathData(stage);
+
+    game.screen = 'playing';
+    game.phase = 'playing';
+    game.time = 0;
+    game.gold = stage.startGold;
+    game.lives = stage.maxLives;
+    game.maxLives = stage.maxLives;
+    game.waveIndex = -1;
+    game.wavesCleared = 0;
+    game.waveSpawning = false;
+    game.wavePrepTimer = 4.2;
+    game.spawnQueue = [];
+    game.waveClock = 0;
+
+    // 初始化场景可摧毁障碍物
+    game.obstacles = [];
+    for (var i = 0; i < stage.obstacles.length; i++) {
+      var o = stage.obstacles[i];
+      var def = Config.OBSTACLES[o.type];
+      if (!def) continue;
+      game.obstacles.push({
+        id: 'obs_' + (nextEntityUid++),
+        col: o.col,
+        row: o.row,
+        type: o.type,
+        name: def.name,
+        hp: def.hp,
+        maxHp: def.hp,
+        gold: def.gold,
+        hitColor: def.hitColor,
+        hitFlash: 0
+      });
+    }
+    game.totalObstacles = game.obstacles.length;
+    game.obstaclesBroken = 0;
+
+    game.towers = [];
+    game.enemies = [];
+    game.projectiles = [];
+    game.beams = [];
+    game.effects = [];
+    game.coinFlies = [];
+    game.floatingTexts = [];
+    game.confetti = [];
+
+    game.selectedCell = null;
+    game.selectedTower = null;
+    game.focusTarget = null;
+    game.kills = 0;
+    game.bossKills = 0;
+    game.victoryDelayTimer = 0;
+    game.confettiEmitTimer = 0;
+    game.scoreSubmitted = false;
+
+    game.naiwaState = {
+      hp: stage.maxLives,
+      maxHp: stage.maxLives,
+      mood: 'idle',
+      hurtTimer: 0,
+      laughTimer: 0,
+      laughLevel: 0
+    };
+
+    closeRadialMenu();
+    hideBossBanner();
+    if (dom.stageSelectOverlay) dom.stageSelectOverlay.classList.add('hidden');
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    if (dom.resultModal) dom.resultModal.classList.add('hidden');
+    if (dom.codexModal) dom.codexModal.classList.add('hidden');
+    if (dom.topHud) dom.topHud.classList.remove('hidden');
+    if (dom.towerRosterBar) dom.towerRosterBar.classList.remove('hidden');
+
+    renderRosterBar();
+    resizeCanvas();
+    updateHud();
+    showToast('点击空地建塔，点击饼干/宝箱可集火爆金币！', 2600);
+  }
+
+  // ==================== 悬浮轮盘（建塔 / 升级 / 拆除 80%） ====================
+  function closeRadialMenu() {
+    game.selectedCell = null;
+    game.selectedTower = null;
+    if (dom.radialMenu) dom.radialMenu.classList.add('hidden');
+    if (dom.radialBuildPanel) dom.radialBuildPanel.classList.add('hidden');
+    if (dom.radialUpgradePanel) dom.radialUpgradePanel.classList.add('hidden');
+  }
+
+  function positionRadialMenuAtCell(col, row, mode) {
+    if (!dom.radialMenu || !currentLayout) return;
+    var world = Renderer.gridToWorld(currentLayout, col, row);
+    var padX = mode === 'build' ? 116 : 108;
+    var padTop = mode === 'build' ? 124 : 118;
+    var padBot = mode === 'build' ? 112 : 84;
+    var left = clamp(world.x, padX, Math.max(padX, stageCssW - padX));
+    var top = clamp(world.y, padTop, Math.max(padTop, stageCssH - padBot));
+    dom.radialMenu.style.left = Math.round(left) + 'px';
+    dom.radialMenu.style.top = Math.round(top) + 'px';
+  }
+
+  function openBuildRadial(col, row) {
+    game.selectedCell = { col: col, row: row };
+    game.selectedTower = null;
+
+    if (!dom.radialMenu || !dom.radialBuildPanel || !dom.radialBuildSlots) return;
+    dom.radialBuildSlots.innerHTML = '';
+
+    var allowed = game.stage.allowedTowers || [];
+    var count = allowed.length;
+    var ringR = (stageCssH < 460 || stageCssW < 680) ? 68 : 80;
+
+    for (var i = 0; i < count; i++) {
+      var tid = allowed[i];
+      var def = Config.TOWERS[tid];
+      if (!def) continue;
+      var cost = def.levels[0].cost;
+      var angle = -Math.PI * 0.5 + (i / count) * Math.PI * 2;
+      var tx = Math.round(Math.cos(angle) * ringR);
+      var ty = Math.round(Math.sin(angle) * ringR);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'radial-tower-btn' + (game.gold < cost ? ' is-locked' : '');
+      btn.setAttribute('data-tower-id', tid);
+      btn.style.setProperty('--tx', tx + 'px');
+      btn.style.setProperty('--ty', ty + 'px');
+      btn.title = def.name + ' · ' + def.role + '（🪙' + cost + '）';
+
+      var iconWrap = document.createElement('span');
+      iconWrap.className = 'rtb-icon-wrap';
+      var ic = document.createElement('canvas');
+      ic.className = 'rtb-icon-canvas';
+      ic.width = 72;
+      ic.height = 72;
+      var icCtx = ic.getContext('2d');
+      if (icCtx) {
+        icCtx.scale(2, 2);
+        Renderer.drawTowerIcon(icCtx, tid, 18, 19, 15.5, game.time);
+      }
+      iconWrap.appendChild(ic);
+
+      var nameEl = document.createElement('span');
+      nameEl.className = 'rtb-name';
+      nameEl.textContent = def.shortName;
+
+      var costEl = document.createElement('span');
+      costEl.className = 'rtb-cost';
+      costEl.textContent = '🪙' + cost;
+
+      btn.appendChild(iconWrap);
+      btn.appendChild(nameEl);
+      btn.appendChild(costEl);
+
+      (function (towerId) {
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          buildTowerAtSelected(towerId);
+        });
+      })(tid);
+
+      dom.radialBuildSlots.appendChild(btn);
+    }
+
+    dom.radialUpgradePanel.classList.add('hidden');
+    dom.radialBuildPanel.classList.remove('hidden');
+    dom.radialMenu.classList.remove('hidden');
+    positionRadialMenuAtCell(col, row, 'build');
+  }
+
+  function openUpgradeRadial(tower) {
+    game.selectedTower = tower;
+    game.selectedCell = { col: tower.col, row: tower.row };
+
+    if (!dom.radialMenu || !dom.radialUpgradePanel) return;
+    var def = Config.TOWERS[tower.type];
+    var lvCfg = Config.getTowerLevelConfig(tower.type, tower.level);
+    var isMax = tower.level >= def.levels.length;
+    var nextCfg = isMax ? null : def.levels[tower.level];
+    var refund = Config.getTowerSellRefund(tower.type, tower.level);
+
+    if (dom.rtiName) dom.rtiName.textContent = def.symbol + ' ' + def.name;
+    if (dom.rtiLevel) dom.rtiLevel.textContent = 'Lv.' + tower.level;
+    if (dom.rtiStats) {
+      dom.rtiStats.textContent = '攻 ' + lvCfg.damage + ' · 射程 ' + lvCfg.range.toFixed(1) + ' · ' + def.role;
+    }
+
+    if (dom.btnUpgradeTower) {
+      dom.btnUpgradeTower.classList.toggle('is-max', isMax);
+      dom.btnUpgradeTower.classList.toggle('is-disabled', !isMax && game.gold < nextCfg.cost);
+    }
+    if (dom.upgradeBtnLabel) {
+      dom.upgradeBtnLabel.textContent = isMax ? '已满级' : '升级';
+    }
+    if (dom.upgradeBtnCost) {
+      dom.upgradeBtnCost.textContent = isMax ? 'MAX' : ('🪙 ' + nextCfg.cost);
+    }
+    if (dom.sellBtnRefund) {
+      dom.sellBtnRefund.textContent = '+' + refund + '🪙';
+    }
+
+    dom.radialBuildPanel.classList.add('hidden');
+    dom.radialUpgradePanel.classList.remove('hidden');
+    dom.radialMenu.classList.remove('hidden');
+    positionRadialMenuAtCell(tower.col, tower.row, 'upgrade');
+  }
+
+  function refreshRadialAffordability() {
+    if (!dom.radialMenu || dom.radialMenu.classList.contains('hidden')) return;
+    if (dom.radialBuildPanel && !dom.radialBuildPanel.classList.contains('hidden') && dom.radialBuildSlots) {
+      var btns = dom.radialBuildSlots.querySelectorAll('.radial-tower-btn');
+      for (var i = 0; i < btns.length; i++) {
+        var tid = btns[i].getAttribute('data-tower-id');
+        var def = Config.TOWERS[tid];
+        if (def) {
+          btns[i].classList.toggle('is-locked', game.gold < def.levels[0].cost);
+        }
+      }
+    }
+    if (game.selectedTower && dom.radialUpgradePanel && !dom.radialUpgradePanel.classList.contains('hidden')) {
+      var tdef = Config.TOWERS[game.selectedTower.type];
+      var isMax = game.selectedTower.level >= tdef.levels.length;
+      if (!isMax && dom.btnUpgradeTower) {
+        var nextCost = tdef.levels[game.selectedTower.level].cost;
+        dom.btnUpgradeTower.classList.toggle('is-disabled', game.gold < nextCost);
+      }
+    }
+  }
+
+  // ==================== 建塔 / 升级 / 拆除操作 ====================
+  function getObstacleAt(col, row) {
+    for (var i = 0; i < game.obstacles.length; i++) {
+      var o = game.obstacles[i];
+      if (o.hp > 0 && o.col === col && o.row === row) return o;
+    }
+    return null;
+  }
+
+  function getTowerAt(col, row) {
+    for (var i = 0; i < game.towers.length; i++) {
+      var t = game.towers[i];
+      if (t.col === col && t.row === row) return t;
+    }
+    return null;
+  }
+
+  function isCellBuildable(col, row) {
+    if (col < 0 || col >= Config.GRID_COLS || row < 0 || row >= Config.GRID_ROWS) return false;
+    if (game.stage.roadMap && game.stage.roadMap[col + ',' + row] != null) return false;
+    if (getObstacleAt(col, row)) return false;
+    if (getTowerAt(col, row)) return false;
+    return true;
+  }
+
+  function buildTowerAtSelected(towerId) {
+    if (!game.selectedCell || game.phase !== 'playing') return;
+    var col = game.selectedCell.col;
+    var row = game.selectedCell.row;
+    if (!isCellBuildable(col, row)) {
+      closeRadialMenu();
+      return;
+    }
+    var def = Config.TOWERS[towerId];
+    if (!def) return;
+    var cost = def.levels[0].cost;
+    if (game.gold < cost) {
+      safeAudio('playUiClick');
+      showToast('金币不足！点击饼干/宝箱集火可快速爆金币', 1800);
+      return;
+    }
+
+    game.gold -= cost;
+    game.towers.push({
+      id: 'tw_' + (nextEntityUid++),
+      type: towerId,
+      col: col,
+      row: row,
+      level: 1,
+      cooldown: 0.08,
+      angle: 0,
+      attackAnim: 0,
+      beamTarget: null,
+      beamRampTime: 0,
+      beamTextAccum: 0,
+      beamTextTimer: 0,
+      hasteBonus: 0,
+      chilledTimer: 0,
+      chillFactor: 0,
+      extraShotTimer: 0,
+      extraShotTarget: null
+    });
+
+    spawnRingEffect(col + 0.5, row + 0.5, 0.72, 'ring', '#fff4a8', 'rgba(255, 240, 140, 0.25)', 0.32);
+    spawnBurstParticles(col + 0.5, row + 0.5, def.accentColor || '#ffd23f', 7);
+    spawnFloatingText(col + 0.5, row + 0.2, '-' + cost + '🪙', '#ffe47a', false, 12);
+    safeAudio('playBuild');
+    closeRadialMenu();
+    updateHud();
+  }
+
+  function upgradeSelectedTower() {
+    var tower = game.selectedTower;
+    if (!tower || game.phase !== 'playing') return;
+    var def = Config.TOWERS[tower.type];
+    if (!def || tower.level >= def.levels.length) {
+      safeAudio('playUiClick');
+      showToast(def.name + ' 已达到最高等级 Lv.3！', 1400);
+      return;
+    }
+    var nextCfg = def.levels[tower.level];
+    if (game.gold < nextCfg.cost) {
+      safeAudio('playUiClick');
+      showToast('升级需要 🪙' + nextCfg.cost + '，金币不足！', 1600);
+      return;
+    }
+
+    game.gold -= nextCfg.cost;
+    tower.level += 1;
+    spawnRingEffect(tower.col + 0.5, tower.row + 0.5, 0.95, 'ring', '#ffe04d', 'rgba(255, 232, 112, 0.3)', 0.42);
+    spawnBurstParticles(tower.col + 0.5, tower.row + 0.5, '#ffe04d', 10);
+    spawnFloatingText(tower.col + 0.5, tower.row + 0.12, 'Lv.' + tower.level + ' ⬆', '#9dff70', true, 15);
+    safeAudio('playUpgrade');
+    openUpgradeRadial(tower);
+    updateHud();
+  }
+
+  function sellSelectedTower() {
+    var tower = game.selectedTower;
+    if (!tower || game.phase !== 'playing') return;
+    var refund = Config.getTowerSellRefund(tower.type, tower.level);
+    var idx = game.towers.indexOf(tower);
+    if (idx !== -1) game.towers.splice(idx, 1);
+
+    game.gold += refund;
+    spawnCoinFlyBurst(tower.col + 0.5, tower.row + 0.5, 3);
+    spawnFloatingText(tower.col + 0.5, tower.row + 0.2, '+' + refund + '🪙', '#ffe46b', false, 14);
+    spawnBurstParticles(tower.col + 0.5, tower.row + 0.5, '#ffd54f', 6);
+    safeAudio('playSell');
+    closeRadialMenu();
+    updateHud();
+  }
+
+  // ==================== 画布点击交互（集火敌人/障碍物、选塔、建塔） ====================
+  function handleCanvasPointerDown(e) {
+    if (game.screen !== 'playing' || game.phase !== 'playing') return;
+    if (!currentLayout) resizeCanvas();
+    safeAudio('unlock');
+
+    var pt = getCanvasLocalPoint(e);
+    var cs = currentLayout.cellSize;
+
+    // 1. 优先命中路上的敌人（Boss 判定半径略宽，方便集火！）
+    var hitEnemy = null;
+    var bestDist = Infinity;
+    for (var i = 0; i < game.enemies.length; i++) {
+      var en = game.enemies[i];
+      if (en.hp <= 0) continue;
+      var ex = currentLayout.offsetX + en.x * cs;
+      var ey = currentLayout.offsetY + en.y * cs;
+      var hitR = cs * (en.isBoss ? 0.56 : 0.42);
+      var d = dist2(pt.x, pt.y, ex, ey);
+      if (d <= hitR) {
+        var scoreD = en.isBoss ? d * 0.72 : d;
+        if (scoreD < bestDist) {
+          bestDist = scoreD;
+          hitEnemy = en;
+        }
+      }
+    }
+
+    if (hitEnemy) {
+      closeRadialMenu();
+      if (game.focusTarget && game.focusTarget.kind === 'enemy' && game.focusTarget.ref === hitEnemy) {
+        game.focusTarget = null;
+        showToast('已取消集火', 900);
+      } else {
+        game.focusTarget = { kind: 'enemy', ref: hitEnemy };
+        showToast('🎯 集火目标：' + hitEnemy.name, 1300);
+      }
+      safeAudio('playUiClick');
+      return;
+    }
+
+    // 2. 映射到 12×7 棋盘网格
+    var cell = Renderer.worldToGrid(currentLayout, pt.x, pt.y);
+    if (!cell) {
+      closeRadialMenu();
+      return;
+    }
+
+    // 3. 点击障碍物 → 挂上/取消红准星集火
+    var obs = getObstacleAt(cell.col, cell.row);
+    if (obs) {
+      closeRadialMenu();
+      if (game.focusTarget && game.focusTarget.kind === 'obstacle' && game.focusTarget.ref === obs) {
+        game.focusTarget = null;
+        showToast('已取消障碍物集火', 900);
+      } else {
+        game.focusTarget = { kind: 'obstacle', ref: obs };
+        showToast('🎯 集火道具：' + obs.name + '（击碎爆 🪙' + obs.gold + '）', 1500);
+      }
+      safeAudio('playUiClick');
+      return;
+    }
+
+    // 4. 点击已有炮塔 → 显示射程圈 + 升级/拆除轮盘
+    var tower = getTowerAt(cell.col, cell.row);
+    if (tower) {
+      if (game.selectedTower === tower) {
+        closeRadialMenu();
+      } else {
+        openUpgradeRadial(tower);
+        safeAudio('playUiClick');
+      }
+      return;
+    }
+
+    // 5. 点击空地 → 打开 6 星座建塔轮盘；点击路径则关闭轮盘
+    if (isCellBuildable(cell.col, cell.row)) {
+      if (
+        game.selectedCell &&
+        !game.selectedTower &&
+        game.selectedCell.col === cell.col &&
+        game.selectedCell.row === cell.row
+      ) {
+        closeRadialMenu();
+      } else {
+        openBuildRadial(cell.col, cell.row);
+        safeAudio('playUiClick');
+      }
+    } else {
+      closeRadialMenu();
+    }
+  }
+
+  // ==================== 波次生成与黄金圣斗士登场 ====================
+  function beginNextWave(calledEarly) {
+    var nextIdx = game.waveIndex + 1;
+    if (nextIdx >= game.stage.waves.length) return;
+
+    if (calledEarly && game.waveIndex >= 0) {
+      var bonus = Config.ECONOMY.earlyWaveGoldBonus;
+      game.gold += bonus;
+      spawnCoinFlyBurst(game.stage.startCell.col + 0.5, game.stage.startCell.row + 0.5, 3);
+      spawnFloatingText(game.stage.startCell.col + 0.5, game.stage.startCell.row + 0.2, '+' + bonus + '🪙 抢攻奖励', '#ffe46b', false, 13);
+      safeAudio('playCoin');
+    }
+
+    game.waveIndex = nextIdx;
+    game.waveSpawning = true;
+    game.wavePrepTimer = 0;
+    game.waveClock = 0;
+    game.spawnQueue = [];
+
+    var waveDef = game.stage.waves[nextIdx];
+    var groups = waveDef.groups || [];
+    for (var g = 0; g < groups.length; g++) {
+      var grp = groups[g];
+      var count = grp.count || 1;
+      var baseDelay = grp.delay || 0;
+      var interval = grp.interval || 1.0;
+      for (var c = 0; c < count; c++) {
+        game.spawnQueue.push({
+          time: baseDelay + c * interval,
+          type: grp.type,
+          isBoss: Boolean(grp.isBoss),
+          hpScale: grp.hpScale || 1.0
+        });
+      }
+    }
+    game.spawnQueue.sort(function (a, b) { return a.time - b.time; });
+    updateHud();
+  }
+
+  function spawnEnemyEntity(type, isBoss, hpScale, startDist) {
+    var def = isBoss ? Config.BOSSES[type] : Config.ENEMIES[type];
+    if (!def) return null;
+    var d0 = startDist != null ? startDist : 0;
+    var pos = samplePathAtDist(d0);
+    var maxHp = Math.round(def.hp * (hpScale || 1));
+
+    var en = {
+      id: 'en_' + (nextEntityUid++),
+      type: type,
+      isBoss: Boolean(isBoss),
+      name: def.name,
+      shortName: def.shortName || def.name,
+      hp: maxHp,
+      maxHp: maxHp,
+      baseSpeed: def.speed,
+      armor: def.armor || 0,
+      reward: def.reward || 15,
+      damageToNaiwa: isBoss ? 2 : 1,
+      radius: def.radius || (isBoss ? 0.44 : 0.27),
+      dist: d0,
+      x: pos.x,
+      y: pos.y,
+      angle: pos.angle,
+      animSeed: Math.random() * 10,
+
+      // 状态与异常
+      shield: 0,
+      maxShield: 0,
+      shieldTimer: 0,
+      slowTimer: 0,
+      slowFactor: 0,
+      stunTimer: 0,
+      poisonTimer: 0,
+      poisonDps: 0,
+      poisonTickTimer: 0,
+      kbResistTimer: 0,
+      hitFlash: 0,
+
+      // Boss 技能运行态
+      skillDef: isBoss ? def.skill : null,
+      skillCooldown: (isBoss && def.skill && def.skill.cooldown) ? (def.skill.cooldown * 0.45) : 0,
+      skillActiveTimer: 0,
+      dashRemain: 0,
+      enraged: false,
+      healAuraTimer: (!isBoss && def.healAura) ? def.healAura.interval * 0.6 : 0
+    };
+
+    game.enemies.push(en);
+    if (isBoss) {
+      showBossBanner(def);
+      safeAudio('playBossAlert');
+      spawnRingEffect(en.x, en.y, 1.35, 'ring', '#ffd54f', 'rgba(255, 214, 74, 0.3)', 0.55);
+    }
+    return en;
+  }
+
+  // ==================== 特效 / 飘字 / 飞金币 / 全屏彩带 ====================
+  function spawnRingEffect(x, y, radius, type, color, fillColor, maxLife) {
+    game.effects.push({
+      type: type || 'ring',
+      x: x,
+      y: y,
+      radius: radius || 0.85,
+      color: color || '#ffe46b',
+      fillColor: fillColor || 'rgba(255, 224, 102, 0.28)',
+      life: maxLife || 0.35,
+      maxLife: maxLife || 0.35
+    });
+  }
+
+  function spawnBurstParticles(x, y, color, count) {
+    var n = count || 6;
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var spd = 0.8 + Math.random() * 1.8;
+      game.effects.push({
+        type: 'spark',
+        x: x,
+        y: y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3 + Math.random() * 3.5,
+        color: color || '#ffe46b',
+        life: 0.25 + Math.random() * 0.2,
+        maxLife: 0.45
+      });
+    }
+  }
+
+  function spawnFloatingText(x, y, text, color, crit, size) {
+    if (game.floatingTexts.length > 65) {
+      game.floatingTexts.shift();
+    }
+    game.floatingTexts.push({
+      x: x + (Math.random() - 0.5) * 0.16,
+      y: y,
+      vy: -0.95,
+      text: text,
+      color: color || '#ffffff',
+      crit: Boolean(crit),
+      size: size || 13,
+      life: crit ? 0.85 : 0.65,
+      maxLife: crit ? 0.85 : 0.65
+    });
+  }
+
+  function spawnCoinFlyBurst(gx, gy, count) {
+    var target = getGoldTargetPx();
+    var n = count || 3;
+    for (var i = 0; i < n; i++) {
+      game.coinFlies.push({
+        startX: gx + (Math.random() - 0.5) * 0.35,
+        startY: gy + (Math.random() - 0.5) * 0.35,
+        t: -i * 0.08,
+        speed: 1.55 + Math.random() * 0.35,
+        targetPxX: target.x,
+        targetPxY: target.y
+      });
+    }
+  }
+
+  function spawnConfettiBurst(count) {
+    var n = count || 40;
+    for (var i = 0; i < n; i++) {
+      var fromLeft = i % 2 === 0;
+      var startX = Math.random() * stageCssW;
+      var startY = -12 - Math.random() * 90;
+      if (i < n * 0.4 && currentLayout && game.stage.endCell) {
+        // 一部分彩带从终点奶蛙周围向四周爆开
+        var wp = Renderer.gridToWorld(currentLayout, game.stage.endCell.col, game.stage.endCell.row);
+        var ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 2.2;
+        var spd = 160 + Math.random() * 260;
+        game.confetti.push({
+          x: wp.x,
+          y: wp.y - 10,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 90,
+          g: 360 + Math.random() * 140,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 11,
+          spinPhase: Math.random() * Math.PI * 2,
+          w: 7 + Math.random() * 6,
+          h: 4 + Math.random() * 4,
+          color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+          life: 2.8 + Math.random() * 1.4,
+          maxLife: 4.2
+        });
+      } else {
+        game.confetti.push({
+          x: startX,
+          y: startY,
+          vx: (fromLeft ? 1 : -1) * (15 + Math.random() * 45),
+          vy: 90 + Math.random() * 130,
+          g: 65 + Math.random() * 45,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 8,
+          spinPhase: Math.random() * Math.PI * 2,
+          w: 8 + Math.random() * 6,
+          h: 4 + Math.random() * 4,
+          color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+          life: 3.0 + Math.random() * 1.8,
+          maxLife: 4.8
+        });
+      }
+    }
+  }
+
+  // ==================== 伤害结算（护甲、护盾、闪避、道具爆金币） ====================
+  function damageObstacle(obs, rawDamage, showNumber) {
+    if (!obs || obs.hp <= 0) return;
+    var dmg = Math.max(1, rawDamage);
+    obs.hp -= dmg;
+    obs.hitFlash = 0.16;
+
+    if (showNumber !== false) {
+      spawnFloatingText(obs.col + 0.5, obs.row + 0.15, '-' + Math.round(dmg), '#fff1b8', false, 12);
+    }
+
+    if (obs.hp <= 0) {
+      obs.hp = 0;
+      game.obstaclesBroken += 1;
+      game.gold += obs.gold;
+      if (game.focusTarget && game.focusTarget.kind === 'obstacle' && game.focusTarget.ref === obs) {
+        game.focusTarget = null;
+      }
+      var idx = game.obstacles.indexOf(obs);
+      if (idx !== -1) game.obstacles.splice(idx, 1);
+
+      spawnRingEffect(obs.col + 0.5, obs.row + 0.5, 0.9, 'ring', '#ffd54f', 'rgba(255, 224, 96, 0.34)', 0.42);
+      spawnBurstParticles(obs.col + 0.5, obs.row + 0.5, obs.hitColor || '#ffd54f', 12);
+      spawnCoinFlyBurst(obs.col + 0.5, obs.row + 0.5, obs.gold >= 200 ? 6 : 4);
+      spawnFloatingText(obs.col + 0.5, obs.row + 0.08, '+' + obs.gold + '🪙', '#ffe45e', true, 16);
+      safeAudio('playObstacleBreak');
+      safeAudio('playCoin');
+      updateHud();
+    } else {
+      safeAudio('playObstacleHit');
+    }
+  }
+
+  function getEnemySlowResist(enemy) {
+    var resist = 0;
+    if (enemy.skillDef) {
+      if (enemy.skillDef.id === 'aquarius' || enemy.skillDef.id === 'aurora_frost') {
+        resist = Math.max(resist, enemy.skillDef.slowResist || 0.8);
+      }
+      if (enemy.skillDef.id === 'underworld_haste' && enemy.skillActiveTimer > 0) {
+        resist = Math.max(resist, enemy.skillDef.slowResist || 0.55);
+      }
+      if (enemy.skillDef.id === 'lotus_zen' && enemy.skillActiveTimer > 0) {
+        resist = 1;
+      }
+    }
+    return resist;
+  }
+
+  function applySlow(enemy, factor, duration) {
+    if (!enemy || enemy.hp <= 0) return;
+    var resist = getEnemySlowResist(enemy);
+    if (resist >= 0.99) return;
+    var eff = clamp(factor * (1 - resist), 0.05, 0.72);
+    if (eff >= enemy.slowFactor || enemy.slowTimer <= 0.15) {
+      enemy.slowFactor = eff;
+    }
+    enemy.slowTimer = Math.max(enemy.slowTimer, duration * (1 - resist * 0.5));
+  }
+
+  function applyStun(enemy, duration) {
+    if (!enemy || enemy.hp <= 0) return;
+    if (enemy.skillDef && enemy.skillDef.id === 'lotus_zen' && enemy.skillActiveTimer > 0) return;
+    if (enemy.enraged && enemy.skillDef && enemy.skillDef.stunImmune) return;
+    var dur = enemy.isBoss ? duration * 0.55 : duration;
+    enemy.stunTimer = Math.max(enemy.stunTimer, dur);
+    spawnFloatingText(enemy.x, enemy.y - 0.42, '眩晕!', '#ffe55c', false, 12);
+  }
+
+  function applyPoison(enemy, dps, duration) {
+    if (!enemy || enemy.hp <= 0) return;
+    enemy.poisonDps = Math.max(enemy.poisonDps, dps);
+    enemy.poisonTimer = Math.max(enemy.poisonTimer, duration);
+  }
+
+  function applyKnockback(enemy, distAmount) {
+    if (!enemy || enemy.hp <= 0) return;
+    if (enemy.kbResistTimer > 0) return;
+    if (enemy.skillDef && enemy.skillDef.knockbackImmune) return;
+    if (enemy.skillDef && enemy.skillDef.id === 'lotus_zen' && enemy.skillActiveTimer > 0) return;
+
+    var actual = enemy.isBoss ? distAmount * 0.5 : distAmount;
+    enemy.dist = Math.max(0.15, enemy.dist - actual);
+    var p = samplePathAtDist(enemy.dist);
+    enemy.x = p.x;
+    enemy.y = p.y;
+    enemy.angle = p.angle;
+    enemy.kbResistTimer = enemy.isBoss ? 2.2 : 1.35;
+    spawnFloatingText(enemy.x, enemy.y - 0.35, '击退!', '#7be8ff', false, 12);
+  }
+
+  function damageEnemy(enemy, rawDamage, opts) {
+    if (!enemy || enemy.hp <= 0) return 0;
+    var o = opts || {};
+
+    // 射手座 Boss 疾风展翼闪避普攻
+    if (
+      !o.noEvade &&
+      enemy.skillDef &&
+      enemy.skillDef.id === 'golden_wings' &&
+      enemy.skillActiveTimer > 0 &&
+      Math.random() < (enemy.skillDef.evadeChance || 0.3)
+    ) {
+      spawnFloatingText(enemy.x, enemy.y - 0.42, '闪避!', '#8eeeff', false, 12);
+      return 0;
+    }
+
+    var dmg = rawDamage;
+    if (!o.trueDamage) {
+      var effArmor = Math.max(0, (enemy.armor || 0) * (1 - (o.armorIgnore || 0)));
+      dmg *= (1 - effArmor);
+    }
+
+    // Boss 减伤技（金牛重甲 / 天秤格挡 / 双鱼玫瑰护体）
+    if (enemy.skillDef) {
+      if (enemy.skillDef.id === 'titan_armor') {
+        dmg *= (1 - (enemy.skillDef.damageReduction || 0.22));
+      } else if (
+        (enemy.skillDef.id === 'weapon_parry' || enemy.skillDef.id === 'rose_mist') &&
+        enemy.skillActiveTimer > 0
+      ) {
+        dmg *= (1 - (enemy.skillDef.damageReduction || 0.4));
+      }
+    }
+
+    dmg = Math.max(1, dmg);
+
+    // 水晶墙护盾优先吸收
+    if (enemy.shield > 0) {
+      var absorbed = Math.min(enemy.shield, dmg);
+      enemy.shield -= absorbed;
+      dmg -= absorbed;
+      if (absorbed > 0 && !o.silent) {
+        spawnFloatingText(enemy.x, enemy.y - 0.32, '盾-' + Math.round(absorbed), '#8cf4ff', false, 11);
+      }
+    }
+
+    if (dmg > 0) {
+      enemy.hp -= dmg;
+      enemy.hitFlash = 0.14;
+      if (!o.silent) {
+        var txt = o.crit ? ('暴击 ' + Math.round(dmg) + '!') : ('-' + Math.round(dmg));
+        var col = o.color || (o.crit ? '#ffea59' : '#ffffff');
+        spawnFloatingText(enemy.x, enemy.y - 0.3, txt, col, o.crit, o.crit ? 16 : 12);
+      }
+    }
+
+    // 天蝎座·米罗：残血低于 45% 引爆猩红狂暴
+    if (
+      enemy.hp > 0 &&
+      !enemy.enraged &&
+      enemy.skillDef &&
+      enemy.skillDef.id === 'scarlet_frenzy' &&
+      (enemy.hp / enemy.maxHp) <= (enemy.skillDef.hpThreshold || 0.45)
+    ) {
+      enemy.enraged = true;
+      enemy.stunTimer = 0;
+      spawnRingEffect(enemy.x, enemy.y, 1.25, 'ring', '#ff3658', 'rgba(255, 42, 78, 0.3)', 0.5);
+      spawnFloatingText(enemy.x, enemy.y - 0.55, '猩红狂暴!', '#ff4769', true, 15);
+      safeAudio('playBossSkill');
+    }
+
+    // 击杀判定
+    if (enemy.hp <= 0) {
+      enemy.hp = 0;
+      game.kills += 1;
+      if (enemy.isBoss) game.bossKills += 1;
+      game.gold += enemy.reward;
+
+      if (game.focusTarget && game.focusTarget.kind === 'enemy' && game.focusTarget.ref === enemy) {
+        game.focusTarget = null;
+      }
+
+      spawnBurstParticles(enemy.x, enemy.y, enemy.isBoss ? '#ffd54f' : '#fff2a6', enemy.isBoss ? 16 : 7);
+      if (enemy.isBoss) {
+        spawnRingEffect(enemy.x, enemy.y, 1.5, 'ring', '#ffe04d', 'rgba(255, 224, 96, 0.36)', 0.55);
+        spawnCoinFlyBurst(enemy.x, enemy.y, 6);
+        spawnFloatingText(enemy.x, enemy.y - 0.2, '击破 ' + enemy.shortName + ' +' + enemy.reward + '🪙', '#ffe45e', true, 16);
+        safeAudio('playObstacleBreak');
+      } else {
+        spawnCoinFlyBurst(enemy.x, enemy.y, 1);
+        spawnFloatingText(enemy.x, enemy.y - 0.15, '+' + enemy.reward + '🪙', '#ffe47a', false, 12);
+        safeAudio('playEnemyDeath');
+      }
+      updateHud();
+    }
+
+    return dmg;
+  }
+
+  // ==================== 炮塔索敌与 12 星座攻击逻辑 ====================
+  function getTargetWorldPos(target) {
+    if (!target) return null;
+    if (target.kind === 'obstacle') {
+      return { x: target.ref.col + 0.5, y: target.ref.row + 0.5 };
+    }
+    return { x: target.ref.x, y: target.ref.y };
+  }
+
+  function isTargetAlive(target) {
+    return Boolean(target && target.ref && target.ref.hp > 0);
+  }
+
+  function acquireTowerTarget(tower, range) {
+    var tx = tower.col + 0.5;
+    var ty = tower.row + 0.5;
+    var rangeSq = range * range;
+
+    // 1. 优先响应玩家红准星集火目标（障碍物或敌人）
+    if (isTargetAlive(game.focusTarget)) {
+      var fp = getTargetWorldPos(game.focusTarget);
+      if (distSq(tx, ty, fp.x, fp.y) <= rangeSq) {
+        return game.focusTarget;
+      }
+    }
+
+    // 2. 否则攻击射程内沿路径最接近终点的敌人
+    var bestEnemy = null;
+    var bestDist = -1;
+    for (var i = 0; i < game.enemies.length; i++) {
+      var en = game.enemies[i];
+      if (en.hp <= 0) continue;
+      if (distSq(tx, ty, en.x, en.y) <= rangeSq) {
+        if (en.dist > bestDist) {
+          bestDist = en.dist;
+          bestEnemy = en;
+        }
+      }
+    }
+    if (bestEnemy) {
+      return { kind: 'enemy', ref: bestEnemy };
+    }
+    return null;
+  }
+
+  function spawnProjectile(opts) {
+    game.projectiles.push(opts);
+  }
+
+  function fireTowerWeapon(tower, def, lvCfg, target) {
+    var tx = tower.col + 0.5;
+    var ty = tower.row + 0.5;
+    var tp = getTargetWorldPos(target);
+    var angle = tp ? Math.atan2(tp.y - ty, tp.x - tx) : (tower.angle || 0);
+    tower.angle = angle;
+    tower.attackAnim = 1.0;
+
+    safeAudio('playShoot', def.sfxType || def.id);
+
+    switch (def.attackType) {
+      case 'single': { // 白羊：高频连射毛球 + 概率二连射
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          vx: Math.cos(angle) * lvCfg.projSpeed,
+          vy: Math.sin(angle) * lvCfg.projSpeed,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          homing: true,
+          life: 2.2
+        });
+        if (Math.random() < (lvCfg.doubleShotChance || 0)) {
+          tower.extraShotTimer = 0.09;
+          tower.extraShotTarget = target;
+        }
+        break;
+      }
+
+      case 'splash_stun': { // 金牛：重击四叶草眩晕
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          targetX: tp.x,
+          targetY: tp.y,
+          splashRadius: lvCfg.splashRadius,
+          stunChance: lvCfg.stunChance,
+          stunDuration: lvCfg.stunDuration,
+          effectType: 'ring',
+          effectColor: '#7be05b',
+          effectFill: 'rgba(123, 224, 91, 0.3)',
+          life: 2.5
+        });
+        break;
+      }
+
+      case 'multishot': { // 双子：多发星星散射
+        var cnt = lvCfg.multiCount || 2;
+        var spread = lvCfg.spreadAngle || 0.25;
+        // 为每枚星星尽量分配不同目标或按扇形发射
+        var rangeSq = lvCfg.range * lvCfg.range;
+        var candidates = [target];
+        for (var c = 0; c < game.enemies.length && candidates.length < cnt; c++) {
+          var en = game.enemies[c];
+          if (en.hp > 0 && en !== target.ref && distSq(tx, ty, en.x, en.y) <= rangeSq) {
+            candidates.push({ kind: 'enemy', ref: en });
+          }
+        }
+        for (var m = 0; m < cnt; m++) {
+          var subTarget = candidates[m] || null;
+          var a = subTarget
+            ? Math.atan2(getTargetWorldPos(subTarget).y - ty, getTargetWorldPos(subTarget).x - tx)
+            : (angle + (m - (cnt - 1) * 0.5) * spread);
+          spawnProjectile({
+            type: def.projectileType,
+            x: tx,
+            y: ty,
+            vx: Math.cos(a) * lvCfg.projSpeed,
+            vy: Math.sin(a) * lvCfg.projSpeed,
+            speed: lvCfg.projSpeed,
+            angle: a,
+            damage: lvCfg.damage,
+            target: subTarget,
+            homing: Boolean(subTarget),
+            straight: !subTarget,
+            maxDist: lvCfg.range + 0.45,
+            traveled: 0,
+            life: 2.0
+          });
+        }
+        break;
+      }
+
+      case 'boomerang': { // 巨蟹：回旋穿透珍珠
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          originX: tx,
+          originY: ty,
+          vx: Math.cos(angle) * lvCfg.projSpeed,
+          vy: Math.sin(angle) * lvCfg.projSpeed,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          returnMult: lvCfg.returnMult || 0.85,
+          maxDist: lvCfg.range + 0.35,
+          traveled: 0,
+          returning: false,
+          pierceMax: lvCfg.pierceMax || 8,
+          hitIds: {},
+          boomerang: true,
+          life: 3.5
+        });
+        break;
+      }
+
+      case 'aoe_ring': { // 狮子：360° 范围黄金音波震荡
+        var rng = lvCfg.range;
+        var rngSq = rng * rng;
+        spawnRingEffect(tx, ty, rng, 'sonic', '#ffd54f', 'rgba(255, 212, 66, 0.25)', 0.42);
+        for (var e = 0; e < game.enemies.length; e++) {
+          var em = game.enemies[e];
+          if (em.hp > 0 && distSq(tx, ty, em.x, em.y) <= rngSq) {
+            damageEnemy(em, lvCfg.damage, { armorIgnore: lvCfg.armorIgnore || 0.35 });
+          }
+        }
+        // 同时震伤射程内道具（尤其集火道具）
+        var obsSnap = game.obstacles.slice();
+        for (var ob = 0; ob < obsSnap.length; ob++) {
+          var oItem = obsSnap[ob];
+          if (oItem.hp > 0 && distSq(tx, ty, oItem.col + 0.5, oItem.row + 0.5) <= rngSq) {
+            var isFocusedOb = game.focusTarget && game.focusTarget.kind === 'obstacle' && game.focusTarget.ref === oItem;
+            damageObstacle(oItem, isFocusedOb ? lvCfg.damage : lvCfg.damage * 0.55, isFocusedOb);
+          }
+        }
+        break;
+      }
+
+      case 'aura_pulse': { // 处女：金色麦穗圣光（减速 + 友军攻速光环在每帧生效）
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          homing: true,
+          slowFactor: lvCfg.slowFactor,
+          slowDuration: lvCfg.slowDuration,
+          life: 2.2
+        });
+        break;
+      }
+
+      case 'poison': { // 天蝎：剧毒持续掉血溅射弹
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          targetX: tp.x,
+          targetY: tp.y,
+          splashRadius: lvCfg.splashRadius,
+          poisonDps: lvCfg.poisonDps,
+          poisonDuration: lvCfg.poisonDuration,
+          effectType: 'poison',
+          effectColor: '#c972ff',
+          effectFill: 'rgba(180, 88, 240, 0.3)',
+          life: 2.4
+        });
+        break;
+      }
+
+      case 'sniper': { // 射手：超远暴击穿云箭
+        var isCrit = Math.random() < (lvCfg.critChance || 0.25);
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: isCrit ? lvCfg.damage * (lvCfg.critMult || 2.0) : lvCfg.damage,
+          crit: isCrit,
+          target: target,
+          homing: true,
+          life: 2.2
+        });
+        break;
+      }
+
+      case 'knockback': { // 摩羯：潮汐击退贝壳
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          targetX: tp.x,
+          targetY: tp.y,
+          splashRadius: lvCfg.splashRadius,
+          knockbackDist: lvCfg.knockbackDist,
+          effectType: 'frost',
+          effectColor: '#7be8e0',
+          effectFill: 'rgba(110, 232, 224, 0.3)',
+          life: 2.4
+        });
+        break;
+      }
+
+      case 'splash_slow': { // 水瓶：范围冰水强减速
+        spawnProjectile({
+          type: def.projectileType,
+          x: tx,
+          y: ty,
+          speed: lvCfg.projSpeed,
+          angle: angle,
+          damage: lvCfg.damage,
+          target: target,
+          targetX: tp.x,
+          targetY: tp.y,
+          splashRadius: lvCfg.splashRadius,
+          slowFactor: lvCfg.slowFactor,
+          slowDuration: lvCfg.slowDuration,
+          effectType: 'frost',
+          effectColor: '#66e3ff',
+          effectFill: 'rgba(102, 224, 255, 0.34)',
+          life: 2.4
+        });
+        break;
+      }
+
+      case 'homing': { // 双鱼：自动追踪双鱼弹（可绕弯、死目标自动换锁）
+        var fCount = lvCfg.homingCount || 2;
+        var colors = ['#ff8eb6', '#62c4ff', '#ffe066'];
+        for (var f = 0; f < fCount; f++) {
+          var initOff = (f - (fCount - 1) * 0.5) * 0.72;
+          var a0 = angle + initOff;
+          spawnProjectile({
+            type: def.projectileType,
+            color: colors[f % colors.length],
+            x: tx,
+            y: ty,
+            vx: Math.cos(a0) * lvCfg.projSpeed,
+            vy: Math.sin(a0) * lvCfg.projSpeed,
+            speed: lvCfg.projSpeed,
+            angle: a0,
+            damage: lvCfg.damage,
+            target: target,
+            homingCurved: true,
+            life: 3.4
+          });
+        }
+        break;
+      }
+    }
+  }
+
+  // ==================== 核心模拟步进（战斗、Boss技能、弹道、胜负） ====================
+  function updateVirgoAuras() {
+    for (var i = 0; i < game.towers.length; i++) {
+      game.towers[i].hasteBonus = 0;
+    }
+    for (var v = 0; v < game.towers.length; v++) {
+      var vt = game.towers[v];
+      if (vt.type !== 'virgo') continue;
+      var lvCfg = Config.getTowerLevelConfig('virgo', vt.level);
+      if (!lvCfg || !lvCfg.auraRange) continue;
+      var rSq = lvCfg.auraRange * lvCfg.auraRange;
+      for (var j = 0; j < game.towers.length; j++) {
+        var ally = game.towers[j];
+        if (ally === vt) continue;
+        if (distSq(vt.col + 0.5, vt.row + 0.5, ally.col + 0.5, ally.row + 0.5) <= rSq) {
+          ally.hasteBonus = Math.max(ally.hasteBonus, lvCfg.auraSpeedBonus || 0.2);
+        }
+      }
+    }
+  }
+
+  function updateTowers(dt) {
+    game.beams = [];
+    updateVirgoAuras();
+
+    for (var i = 0; i < game.towers.length; i++) {
+      var tower = game.towers[i];
+      var def = Config.TOWERS[tower.type];
+      var lvCfg = Config.getTowerLevelConfig(tower.type, tower.level);
+      if (!def || !lvCfg) continue;
+
+      if (tower.attackAnim > 0) tower.attackAnim = Math.max(0, tower.attackAnim - dt * 4.5);
+      if (tower.chilledTimer > 0) {
+        tower.chilledTimer = Math.max(0, tower.chilledTimer - dt);
+        if (tower.chilledTimer <= 0) tower.chillFactor = 0;
+      }
+
+      var speedMult = (1 + (tower.hasteBonus || 0)) * (1 - (tower.chillFactor || 0));
+      speedMult = Math.max(0.35, speedMult);
+
+      // 白羊座二连射延迟补发
+      if (tower.extraShotTimer > 0) {
+        tower.extraShotTimer -= dt;
+        if (tower.extraShotTimer <= 0) {
+          var subT = isTargetAlive(tower.extraShotTarget) ? tower.extraShotTarget : acquireTowerTarget(tower, lvCfg.range);
+          if (subT) {
+            var sp = getTargetWorldPos(subT);
+            var sa = Math.atan2(sp.y - (tower.row + 0.5), sp.x - (tower.col + 0.5));
+            spawnProjectile({
+              type: def.projectileType,
+              x: tower.col + 0.5,
+              y: tower.row + 0.5,
+              speed: lvCfg.projSpeed,
+              angle: sa,
+              damage: lvCfg.damage,
+              target: subT,
+              homing: true,
+              life: 2.0
+            });
+            tower.attackAnim = 0.85;
+          }
+          tower.extraShotTarget = null;
+        }
+      }
+
+      // 天秤座持续锁定激光特殊分支
+      if (def.attackType === 'beam') {
+        var bTarget = acquireTowerTarget(tower, lvCfg.range);
+        if (bTarget && isTargetAlive(bTarget)) {
+          if (tower.beamTarget === bTarget.ref) {
+            tower.beamRampTime += dt;
+          } else {
+            tower.beamTarget = bTarget.ref;
+            tower.beamRampTime = 0;
+          }
+          var ramp = Math.min(lvCfg.maxRamp || 2.5, 1 + tower.beamRampTime * (lvCfg.rampPerSec || 0.4));
+          var tickDmg = lvCfg.damage * ramp * speedMult * dt;
+          var bp = getTargetWorldPos(bTarget);
+          tower.angle = Math.atan2(bp.y - (tower.row + 0.5), bp.x - (tower.col + 0.5));
+
+          if (bTarget.kind === 'enemy') {
+            damageEnemy(bTarget.ref, tickDmg, { silent: true });
+          } else {
+            damageObstacle(bTarget.ref, tickDmg, false);
+          }
+
+          tower.beamTextAccum += tickDmg;
+          tower.beamTextTimer += dt;
+          if (tower.beamTextTimer >= 0.34) {
+            if (tower.beamTextAccum >= 1) {
+              spawnFloatingText(bp.x, bp.y - 0.32, '-' + Math.round(tower.beamTextAccum), ramp > 1.7 ? '#ffe85c' : '#fff5b8', ramp > 2.0, 12);
+            }
+            tower.beamTextAccum = 0;
+            tower.beamTextTimer = 0;
+            safeAudio('playShoot', 'laser');
+          }
+
+          game.beams.push({
+            x1: tower.col + 0.5,
+            y1: tower.row + 0.38,
+            x2: bp.x,
+            y2: bp.y,
+            width: 4.2 + (ramp - 1) * 2.5,
+            outerColor: ramp > 1.8 ? 'rgba(255, 180, 40, 0.5)' : 'rgba(255, 224, 96, 0.42)',
+            coreColor: '#fffde6'
+          });
+        } else {
+          tower.beamTarget = null;
+          tower.beamRampTime = 0;
+          tower.beamTextAccum = 0;
+        }
+        continue;
+      }
+
+      // 其余 11 座炮塔冷却开火
+      tower.cooldown -= dt * speedMult;
+      if (tower.cooldown <= 0) {
+        var target = acquireTowerTarget(tower, lvCfg.range);
+        if (target) {
+          fireTowerWeapon(tower, def, lvCfg, target);
+          tower.cooldown = 1 / Math.max(0.2, lvCfg.fireRate || 1);
+        } else {
+          tower.cooldown = 0.05;
+        }
+      }
+    }
+  }
+
+  function resolveProjectileImpact(pr, impactX, impactY) {
+    if (pr.splashRadius) {
+      var r = pr.splashRadius;
+      var rSq = r * r;
+      spawnRingEffect(impactX, impactY, r, pr.effectType || 'ring', pr.effectColor || '#ffe46b', pr.effectFill || 'rgba(255, 224, 102, 0.3)', 0.34);
+
+      for (var i = 0; i < game.enemies.length; i++) {
+        var en = game.enemies[i];
+        if (en.hp <= 0) continue;
+        if (distSq(impactX, impactY, en.x, en.y) <= rSq) {
+          damageEnemy(en, pr.damage, { crit: pr.crit });
+          if (en.hp > 0) {
+            if (pr.slowFactor) applySlow(en, pr.slowFactor, pr.slowDuration || 2.0);
+            if (pr.poisonDps) applyPoison(en, pr.poisonDps, pr.poisonDuration || 3.5);
+            if (pr.stunChance && Math.random() < pr.stunChance) applyStun(en, pr.stunDuration || 0.9);
+            if (pr.knockbackDist) applyKnockback(en, pr.knockbackDist);
+          }
+        }
+      }
+
+      // 溅射同时打到范围内的障碍物（如果主目标是障碍物或附近有道具）
+      var obsSnap = game.obstacles.slice();
+      for (var j = 0; j < obsSnap.length; j++) {
+        var ob = obsSnap[j];
+        if (ob.hp <= 0) continue;
+        if (distSq(impactX, impactY, ob.col + 0.5, ob.row + 0.5) <= rSq) {
+          var direct = pr.target && pr.target.kind === 'obstacle' && pr.target.ref === ob;
+          damageObstacle(ob, direct ? pr.damage : pr.damage * 0.65, direct);
+        }
+      }
+      return;
+    }
+
+    // 单体命中
+    if (isTargetAlive(pr.target)) {
+      if (pr.target.kind === 'enemy') {
+        var enemy = pr.target.ref;
+        damageEnemy(enemy, pr.damage, { crit: pr.crit });
+        if (enemy.hp > 0 && pr.slowFactor) {
+          applySlow(enemy, pr.slowFactor, pr.slowDuration || 2.0);
+        }
+      } else {
+        damageObstacle(pr.target.ref, pr.damage, true);
+      }
+      spawnBurstParticles(impactX, impactY, pr.crit ? '#ffe55c' : '#fff5c4', pr.crit ? 9 : 4);
+    }
+  }
+
+  function findFallbackTarget(x, y) {
+    if (isTargetAlive(game.focusTarget)) return game.focusTarget;
+    var best = null;
+    var bestD = Infinity;
+    for (var i = 0; i < game.enemies.length; i++) {
+      var en = game.enemies[i];
+      if (en.hp <= 0) continue;
+      var d = distSq(x, y, en.x, en.y);
+      if (d < bestD) {
+        bestD = d;
+        best = en;
+      }
+    }
+    return best ? { kind: 'enemy', ref: best } : null;
+  }
+
+  function updateProjectiles(dt) {
+    for (var i = game.projectiles.length - 1; i >= 0; i--) {
+      var pr = game.projectiles[i];
+      pr.life -= dt;
+      if (pr.life <= 0) {
+        game.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // 1. 巨蟹座回旋穿透珍珠
+      if (pr.boomerang) {
+        if (!pr.returning) {
+          pr.x += pr.vx * dt;
+          pr.y += pr.vy * dt;
+          pr.traveled += pr.speed * dt;
+          if (pr.traveled >= pr.maxDist) {
+            pr.returning = true;
+            pr.hitIds = {};
+          }
+        } else {
+          var rdx = pr.originX - pr.x;
+          var rdy = pr.originY - pr.y;
+          var rd = Math.sqrt(rdx * rdx + rdy * rdy);
+          if (rd <= pr.speed * dt + 0.16) {
+            game.projectiles.splice(i, 1);
+            continue;
+          }
+          pr.x += (rdx / rd) * pr.speed * dt;
+          pr.y += (rdy / rd) * pr.speed * dt;
+          pr.angle = Math.atan2(rdy, rdx);
+        }
+
+        var hitDmg = pr.returning ? pr.damage * (pr.returnMult || 0.85) : pr.damage;
+        for (var e = 0; e < game.enemies.length; e++) {
+          var en = game.enemies[e];
+          if (en.hp <= 0 || pr.hitIds[en.id]) continue;
+          if (distSq(pr.x, pr.y, en.x, en.y) <= (en.radius + 0.25) * (en.radius + 0.25)) {
+            pr.hitIds[en.id] = true;
+            damageEnemy(en, hitDmg, {});
+            spawnBurstParticles(en.x, en.y, '#ffd4e5', 4);
+          }
+        }
+        var obsSnap = game.obstacles.slice();
+        for (var o = 0; o < obsSnap.length; o++) {
+          var ob = obsSnap[o];
+          if (ob.hp <= 0 || pr.hitIds[ob.id]) continue;
+          if (distSq(pr.x, pr.y, ob.col + 0.5, ob.row + 0.5) <= 0.34) {
+            pr.hitIds[ob.id] = true;
+            damageObstacle(ob, hitDmg, true);
+          }
+        }
+        continue;
+      }
+
+      // 2. 双子座直线散射星弹
+      if (pr.straight) {
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        pr.traveled += pr.speed * dt;
+        var hit = false;
+        for (var se = 0; se < game.enemies.length; se++) {
+          var sen = game.enemies[se];
+          if (sen.hp > 0 && distSq(pr.x, pr.y, sen.x, sen.y) <= (sen.radius + 0.22) * (sen.radius + 0.22)) {
+            damageEnemy(sen, pr.damage, {});
+            spawnBurstParticles(pr.x, pr.y, '#ffe559', 4);
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) {
+          for (var so = 0; so < game.obstacles.length; so++) {
+            var sob = game.obstacles[so];
+            if (sob.hp > 0 && distSq(pr.x, pr.y, sob.col + 0.5, sob.row + 0.5) <= 0.25) {
+              damageObstacle(sob, pr.damage, true);
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit || pr.traveled >= pr.maxDist) {
+          game.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
+      // 3. 双鱼座弧线追踪双鱼弹（目标阵亡自动换锁）
+      if (pr.homingCurved) {
+        if (!isTargetAlive(pr.target)) {
+          pr.target = findFallbackTarget(pr.x, pr.y);
+          if (!pr.target) {
+            game.projectiles.splice(i, 1);
+            continue;
+          }
+        }
+        var fp = getTargetWorldPos(pr.target);
+        var desired = Math.atan2(fp.y - pr.y, fp.x - pr.x);
+        var diff = desired - pr.angle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        var maxTurn = 9.5 * dt;
+        pr.angle += clamp(diff, -maxTurn, maxTurn);
+        pr.x += Math.cos(pr.angle) * pr.speed * dt;
+        pr.y += Math.sin(pr.angle) * pr.speed * dt;
+
+        if (distSq(pr.x, pr.y, fp.x, fp.y) <= 0.14) {
+          resolveProjectileImpact(pr, fp.x, fp.y);
+          game.projectiles.splice(i, 1);
+        }
+        continue;
+      }
+
+      // 4. 常规追踪/定点溅射弹道
+      var tx = pr.targetX;
+      var ty = pr.targetY;
+      if (isTargetAlive(pr.target)) {
+        var tp = getTargetWorldPos(pr.target);
+        tx = tp.x;
+        ty = tp.y;
+        pr.targetX = tx;
+        pr.targetY = ty;
+      } else if (pr.homing && !pr.splashRadius) {
+        // 目标中途阵亡时直接平滑消散
+        game.projectiles.splice(i, 1);
+        continue;
+      }
+
+      var dx = tx - pr.x;
+      var dy = ty - pr.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      var step = pr.speed * dt;
+      if (d <= step + 0.12) {
+        resolveProjectileImpact(pr, tx, ty);
+        game.projectiles.splice(i, 1);
+      } else {
+        pr.angle = Math.atan2(dy, dx);
+        pr.x += (dx / d) * step;
+        pr.y += (dy / d) * step;
+      }
+    }
+  }
+
+  // ==================== 12 黄金圣斗士 Boss 技能与敌人行进 ====================
+  function triggerBossActiveSkill(enemy) {
+    var sk = enemy.skillDef;
+    if (!sk) return;
+
+    switch (sk.id) {
+      case 'crystal_wall': // 白羊·穆：水晶墙护盾
+        enemy.shield = sk.shieldAmount || 220;
+        enemy.maxShield = enemy.shield;
+        enemy.shieldTimer = sk.duration || 4.5;
+        enemy.skillActiveTimer = sk.duration || 4.5;
+        spawnRingEffect(enemy.x, enemy.y, 1.0, 'frost', '#8cf4ff', 'rgba(140, 244, 255, 0.28)', 0.48);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '水晶墙护盾!', '#8cf4ff', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'twin_illusion': // 双子·撒加：召唤双子幻影
+        enemy.skillActiveTimer = 1.4;
+        var cloneDist = Math.max(0.2, enemy.dist - 0.45);
+        spawnEnemyEntity(sk.summonId || 'gemini_clone', false, 1.15, cloneDist);
+        spawnRingEffect(enemy.x, enemy.y, 1.15, 'poison', '#9e88ff', 'rgba(130, 100, 255, 0.3)', 0.52);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '异次元双子幻影!', '#c4b5ff', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'underworld_haste': // 巨蟹·迪斯马斯克：冥火加速
+        enemy.skillActiveTimer = sk.duration || 2.8;
+        spawnRingEffect(enemy.x, enemy.y, 1.05, 'frost', '#58c4ff', 'rgba(72, 160, 255, 0.3)', 0.48);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '冥火疾行!', '#7ce0ff', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'lightning_dash': // 狮子·艾欧里亚：闪电冲刺
+        enemy.skillActiveTimer = sk.duration || 0.75;
+        enemy.dashRemain = sk.dashDistance || 1.2;
+        spawnRingEffect(enemy.x, enemy.y, 1.1, 'sonic', '#ffe45c', 'rgba(255, 224, 92, 0.35)', 0.4);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '闪电光速拳!', '#ffe866', true, 15);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'lotus_zen': // 处女·沙加：莲台免控回血
+        enemy.skillActiveTimer = sk.duration || 3.2;
+        enemy.stunTimer = 0;
+        enemy.slowTimer = 0;
+        spawnRingEffect(enemy.x, enemy.y, 1.2, 'ring', '#ffe57a', 'rgba(255, 238, 150, 0.32)', 0.55);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '莲台禅定回血!', '#fff29c', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'weapon_parry': // 天秤·童虎：黄金盾格挡减伤
+        enemy.skillActiveTimer = sk.duration || 3.0;
+        spawnRingEffect(enemy.x, enemy.y, 1.0, 'ring', '#ffd54f', 'rgba(255, 213, 79, 0.3)', 0.45);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '黄金盾格挡!', '#ffe066', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'golden_wings': // 射手·艾俄洛斯：疾风展翼
+        enemy.skillActiveTimer = sk.duration || 3.0;
+        spawnRingEffect(enemy.x, enemy.y, 1.15, 'ring', '#8ef0ff', 'rgba(142, 240, 255, 0.25)', 0.45);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '疾风展翼!', '#b8f4ff', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'excalibur_charge': // 摩羯·修拉：圣剑破甲冲锋 + 震慑周边炮塔
+        enemy.skillActiveTimer = sk.duration || 2.2;
+        var dr = sk.disruptRadius || 1.8;
+        spawnRingEffect(enemy.x, enemy.y, dr, 'sonic', '#ffd54f', 'rgba(255, 200, 50, 0.26)', 0.5);
+        for (var ti = 0; ti < game.towers.length; ti++) {
+          var tw = game.towers[ti];
+          if (distSq(enemy.x, enemy.y, tw.col + 0.5, tw.row + 0.5) <= dr * dr) {
+            tw.chilledTimer = Math.max(tw.chilledTimer, 2.3);
+            tw.chillFactor = Math.max(tw.chillFactor, sk.disruptSlow || 0.35);
+          }
+        }
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '圣剑破甲冲锋!', '#ffe05c', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'aurora_frost': // 水瓶·卡妙：曙光女神寒潮降炮塔攻速
+        enemy.skillActiveTimer = 2.0;
+        var cr = sk.chillRadius || 2.0;
+        spawnRingEffect(enemy.x, enemy.y, cr, 'frost', '#70eeff', 'rgba(112, 238, 255, 0.28)', 0.55);
+        for (var ci = 0; ci < game.towers.length; ci++) {
+          var ctw = game.towers[ci];
+          if (distSq(enemy.x, enemy.y, ctw.col + 0.5, ctw.row + 0.5) <= cr * cr) {
+            ctw.chilledTimer = Math.max(ctw.chilledTimer, sk.chillDuration || 2.4);
+            ctw.chillFactor = Math.max(ctw.chillFactor, sk.chillFactor || 0.3);
+          }
+        }
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '曙光女神寒潮!', '#7ef0ff', true, 14);
+        safeAudio('playBossSkill');
+        break;
+
+      case 'rose_mist': // 双鱼·阿布罗狄：玫瑰毒雾护体减伤回血
+        enemy.skillActiveTimer = sk.duration || 3.4;
+        spawnRingEffect(enemy.x, enemy.y, 1.2, 'ring', '#ff4f76', 'rgba(255, 79, 118, 0.28)', 0.55);
+        spawnFloatingText(enemy.x, enemy.y - 0.55, '玫瑰毒雾护体!', '#ff7597', true, 14);
+        safeAudio('playBossSkill');
+        break;
+    }
+  }
+
+  function updateEnemies(dt) {
+    var nearestDistToEnd = Infinity;
+
+    for (var i = game.enemies.length - 1; i >= 0; i--) {
+      var en = game.enemies[i];
+      if (en.hp <= 0) {
+        game.enemies.splice(i, 1);
+        continue;
+      }
+
+      if (en.hitFlash > 0) en.hitFlash = Math.max(0, en.hitFlash - dt);
+      if (en.kbResistTimer > 0) en.kbResistTimer = Math.max(0, en.kbResistTimer - dt);
+      if (en.slowTimer > 0) {
+        en.slowTimer -= dt;
+        if (en.slowTimer <= 0) en.slowFactor = 0;
+      }
+      if (en.stunTimer > 0) en.stunTimer = Math.max(0, en.stunTimer - dt);
+      if (en.shieldTimer > 0) {
+        en.shieldTimer -= dt;
+        if (en.shieldTimer <= 0) en.shield = 0;
+      }
+
+      // 剧毒持续掉血（无视护甲）
+      if (en.poisonTimer > 0) {
+        en.poisonTimer -= dt;
+        en.poisonTickTimer += dt;
+        if (en.poisonTickTimer >= 0.5) {
+          en.poisonTickTimer -= 0.5;
+          damageEnemy(en, en.poisonDps * 0.5, { trueDamage: true, noEvade: true, color: '#d78cff' });
+          if (en.hp <= 0) {
+            game.enemies.splice(i, 1);
+            continue;
+          }
+        }
+      }
+
+      // 治愈蛾周期群体治疗
+      var eDef = !en.isBoss ? Config.ENEMIES[en.type] : null;
+      if (eDef && eDef.healAura) {
+        en.healAuraTimer -= dt;
+        if (en.healAuraTimer <= 0) {
+          en.healAuraTimer = eDef.healAura.interval;
+          var hrSq = eDef.healAura.radius * eDef.healAura.radius;
+          spawnRingEffect(en.x, en.y, eDef.healAura.radius, 'ring', '#98ff8a', 'rgba(152, 255, 138, 0.2)', 0.42);
+          for (var h = 0; h < game.enemies.length; h++) {
+            var al = game.enemies[h];
+            if (al.hp > 0 && al.hp < al.maxHp && distSq(en.x, en.y, al.x, al.y) <= hrSq) {
+              al.hp = Math.min(al.maxHp, al.hp + eDef.healAura.amount);
+            }
+          }
+        }
+      }
+
+      // Boss 主动技能冷却与持续效果
+      if (en.isBoss && en.skillDef) {
+        var sk = en.skillDef;
+        if (en.skillActiveTimer > 0) {
+          en.skillActiveTimer = Math.max(0, en.skillActiveTimer - dt);
+          if ((sk.id === 'lotus_zen' || sk.id === 'rose_mist') && sk.healPerSec) {
+            en.hp = Math.min(en.maxHp, en.hp + sk.healPerSec * dt);
+          }
+        }
+        if (sk.cooldown) {
+          en.skillCooldown -= dt;
+          if (en.skillCooldown <= 0) {
+            en.skillCooldown = sk.cooldown;
+            triggerBossActiveSkill(en);
+          }
+        }
+      }
+
+      // 沿路径移动
+      if (en.stunTimer <= 0) {
+        var spdMult = 1 - (en.slowFactor || 0);
+        if (en.skillDef && en.skillActiveTimer > 0 && en.skillDef.speedMult) {
+          spdMult *= en.skillDef.speedMult;
+        }
+        if (en.enraged && en.skillDef && en.skillDef.speedMult) {
+          spdMult *= en.skillDef.speedMult;
+        }
+        var moveDist = en.baseSpeed * spdMult * dt;
+
+        // 狮子·艾欧里亚闪电突进增量
+        if (en.dashRemain > 0) {
+          var dashStep = Math.min(en.dashRemain, 3.4 * dt);
+          en.dashRemain -= dashStep;
+          moveDist += dashStep;
+          if (Math.random() < 0.45) {
+            spawnBurstParticles(en.x, en.y, '#ffe55c', 2);
+          }
+        }
+
+        en.dist += moveDist;
+        var nextPos = samplePathAtDist(en.dist);
+        en.x = nextPos.x;
+        en.y = nextPos.y;
+        en.angle = nextPos.angle;
+
+        if (nextPos.finished) {
+          handleEnemyReachEnd(en);
+          game.enemies.splice(i, 1);
+          if (game.phase !== 'playing') return;
+          continue;
+        }
+      }
+
+      var remain = game.totalPathLen - en.dist;
+      if (remain < nearestDistToEnd) nearestDistToEnd = remain;
+    }
+
+    // 同步终点奶蛙情绪（逼近冒冷汗 / 受击委屈 / 正常眨眼）
+    if (game.phase === 'playing') {
+      if (game.naiwaState.hurtTimer > 0) {
+        game.naiwaState.hurtTimer = Math.max(0, game.naiwaState.hurtTimer - dt);
+        game.naiwaState.mood = 'hurt';
+      } else if (nearestDistToEnd < 2.65) {
+        game.naiwaState.mood = 'nervous';
+      } else {
+        game.naiwaState.mood = 'idle';
+      }
+      game.naiwaState.hp = game.lives;
+    }
+  }
+
+  function handleEnemyReachEnd(enemy) {
+    var dmg = enemy.isBoss ? 2 : 1;
+    game.lives = Math.max(0, game.lives - dmg);
+    game.naiwaState.hp = game.lives;
+    game.naiwaState.hurtTimer = 1.25;
+    game.naiwaState.mood = 'hurt';
+
+    if (game.focusTarget && game.focusTarget.kind === 'enemy' && game.focusTarget.ref === enemy) {
+      game.focusTarget = null;
+    }
+
+    var endCell = game.stage.endCell;
+    spawnRingEffect(endCell.col + 0.5, endCell.row + 0.5, 1.0, 'ring', '#ff4d42', 'rgba(255, 77, 66, 0.34)', 0.45);
+    spawnFloatingText(endCell.col + 0.5, endCell.row + 0.1, '-' + dmg + ' ❤', '#ff4d42', true, 18);
+    safeAudio('playNaiwaHurt');
+    updateHud();
+
+    if (game.lives <= 0) {
+      triggerDefeat();
+    }
+  }
+
+  function updateWaves(dt) {
+    if (game.waveSpawning) {
+      game.waveClock += dt;
+      while (game.spawnQueue.length > 0 && game.spawnQueue[0].time <= game.waveClock) {
+        var item = game.spawnQueue.shift();
+        spawnEnemyEntity(item.type, item.isBoss, item.hpScale, 0);
+      }
+      if (game.spawnQueue.length === 0) {
+        game.waveSpawning = false;
+        // 还有后续波次时开启自动间隔倒计时（可随时提前召唤）
+        if (game.waveIndex + 1 < game.stage.waves.length) {
+          game.wavePrepTimer = 7.5;
+          updateHud();
+        }
+      }
+    } else {
+      // 检查本波全部消灭奖励
+      if (game.waveIndex >= 0 && game.enemies.length === 0 && game.wavesCleared <= game.waveIndex) {
+        game.wavesCleared = game.waveIndex + 1;
+        if (game.wavesCleared >= game.stage.waves.length) {
+          triggerVictory();
+          return;
+        }
+        var clearBonus = Config.ECONOMY.waveClearBonusBase + game.waveIndex * Config.ECONOMY.waveClearBonusStep;
+        game.gold += clearBonus;
+        spawnFloatingText(game.stage.endCell.col + 0.5, game.stage.endCell.row - 0.15, '波次全清 +' + clearBonus + '🪙', '#9dff70', true, 14);
+        safeAudio('playCoin');
+        // 清空本波后缩短下一波等待时间，节奏紧凑
+        if (game.wavePrepTimer > 3.2) game.wavePrepTimer = 3.2;
+        updateHud();
+      }
+
+      if (game.waveIndex + 1 < game.stage.waves.length && game.wavePrepTimer > 0) {
+        var prevSec = Math.ceil(game.wavePrepTimer);
+        game.wavePrepTimer -= dt;
+        if (game.wavePrepTimer <= 0) {
+          beginNextWave(false);
+        } else if (Math.ceil(game.wavePrepTimer) !== prevSec) {
+          updateHud();
+        }
+      }
+    }
+  }
+
+  function updateVisualParticles(dt) {
+    for (var o = 0; o < game.obstacles.length; o++) {
+      if (game.obstacles[o].hitFlash > 0) {
+        game.obstacles[o].hitFlash = Math.max(0, game.obstacles[o].hitFlash - dt);
+      }
+    }
+
+    for (var i = game.effects.length - 1; i >= 0; i--) {
+      var ef = game.effects[i];
+      ef.life -= dt;
+      if (ef.life <= 0) {
+        game.effects.splice(i, 1);
+        continue;
+      }
+      if (ef.vx) ef.x += ef.vx * dt;
+      if (ef.vy) ef.y += ef.vy * dt;
+    }
+
+    for (var c = game.coinFlies.length - 1; c >= 0; c--) {
+      var cf = game.coinFlies[c];
+      cf.t += cf.speed * dt;
+      if (cf.t >= 1) {
+        game.coinFlies.splice(c, 1);
+      }
+    }
+
+    for (var f = game.floatingTexts.length - 1; f >= 0; f--) {
+      var ft = game.floatingTexts[f];
+      ft.life -= dt;
+      ft.y += (ft.vy || -0.9) * dt;
+      if (ft.life <= 0) {
+        game.floatingTexts.splice(f, 1);
+      }
+    }
+
+    for (var k = game.confetti.length - 1; k >= 0; k--) {
+      var cf2 = game.confetti[k];
+      cf2.life -= dt;
+      cf2.vy += (cf2.g || 120) * dt;
+      cf2.x += cf2.vx * dt;
+      cf2.y += cf2.vy * dt;
+      cf2.rot += cf2.vrot * dt;
+      if (cf2.life <= 0 || cf2.y > stageCssH + 40) {
+        game.confetti.splice(k, 1);
+      }
+    }
+  }
+
+  // ==================== 胜负结算、金/银/铜奶蛙评级与排行榜上报 ====================
+  function computeFinalScore(isVictory) {
+    var stageMult = 1 + game.stageIndex * 0.25;
+    var base =
+      game.wavesCleared * 320 +
+      game.kills * 22 +
+      game.bossKills * 450 +
+      game.obstaclesBroken * 90 +
+      Math.floor(game.gold * 0.6);
+    if (isVictory) {
+      base += game.lives * 360;
+      if (game.lives >= game.maxLives) base += 1200; // 满血金奶蛙完美加分
+    }
+    return Math.round(base * stageMult);
+  }
+
+  function submitScoreSafely(score, stars) {
+    if (game.scoreSubmitted) return;
+    game.scoreSubmitted = true;
+    if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+      try {
+        global.PlayroomStore.submitScore(Config.GAME_ID, score, {
+          stage: game.stage.fullTitle,
+          wavesCleared: game.wavesCleared,
+          stars: stars,
+          kills: game.kills
+        });
+      } catch (_e) {}
+    }
+  }
+
+  function showResultModal(isVictory) {
+    var medal = isVictory ? Config.getMedalForLives(game.lives, game.maxLives) : null;
+    var stars = medal ? medalRank(medal.id) : 0;
+    var score = computeFinalScore(isVictory);
+
+    // 写入本地关卡最佳成绩
+    var rec = saveData.stages[game.stageIndex] || {};
+    if (score > (rec.bestScore || 0)) rec.bestScore = score;
+    if (medal && medalRank(medal.id) > medalRank(rec.medal)) rec.medal = medal.id;
+    saveData.stages[game.stageIndex] = rec;
+    writeSave(saveData);
+
+    // 上报全局排行榜
+    submitScoreSafely(score, stars);
+
+    if (dom.resultMedalWrap) {
+      dom.resultMedalWrap.classList.remove('medal-gold', 'medal-silver', 'medal-bronze', 'medal-defeat');
+      dom.resultMedalWrap.classList.add(medal ? ('medal-' + medal.id) : 'medal-defeat');
+    }
+    if (dom.resultMedalIcon) {
+      dom.resultMedalIcon.textContent = medal ? medal.icon : '🐸💧';
+    }
+    if (dom.resultMedalLabel) {
+      dom.resultMedalLabel.textContent = medal ? medal.label : '防守失利 · 再接再厉';
+    }
+    if (dom.resultTitle) {
+      dom.resultTitle.textContent = isVictory ? '防守大胜利！捧腹大笑！' : '奶蛙被啃到啦！';
+    }
+    if (dom.resultSubtitle) {
+      dom.resultSubtitle.textContent = isVictory
+        ? (medal.id === 'gold'
+          ? '满血零失误击退全部黄金圣斗士，奶蛙笑得捂不住肚皮啦！'
+          : '成功守住 ' + game.stage.fullTitle + '，奶蛙开心大笑庆祝！')
+        : '试试前期优先集火道具爆金币，搭配水瓶减速与射手暴击！';
+    }
+
+    if (dom.resStatWaves) dom.resStatWaves.textContent = game.wavesCleared + '/' + game.stage.waves.length;
+    if (dom.resStatLives) dom.resStatLives.textContent = game.lives + '/' + game.maxLives;
+    if (dom.resStatObs) dom.resStatObs.textContent = game.obstaclesBroken + '/' + game.totalObstacles;
+    if (dom.resStatScore) dom.resStatScore.textContent = String(score);
+
+    var hasNextStage = isVictory && (game.stageIndex + 1) < Config.STAGES.length;
+    if (dom.btnResultNext) {
+      dom.btnResultNext.classList.toggle('hidden', !hasNextStage);
+    }
+
+    if (dom.resultModal) dom.resultModal.classList.remove('hidden');
+  }
+
+  function triggerVictory() {
+    if (game.phase === 'victory_celebration' || game.phase === 'victory') return;
+    closeRadialMenu();
+    hideBossBanner();
+    game.focusTarget = null;
+    game.beams = [];
+    game.phase = 'victory_celebration';
+    game.victoryDelayTimer = 2.35;
+    game.confettiEmitTimer = 0.25;
+
+    game.naiwaState.mood = 'victory';
+    game.naiwaState.hurtTimer = 0;
+    game.naiwaState.laughTimer = 0;
+    game.naiwaState.laughLevel = 0.85;
+
+    spawnConfettiBurst(85);
+    safeAudio('playVictoryLaugh', 8.0);
+    updateHud();
+  }
+
+  function triggerDefeat() {
+    if (game.phase === 'defeat') return;
+    closeRadialMenu();
+    hideBossBanner();
+    game.focusTarget = null;
+    game.beams = [];
+    game.phase = 'defeat';
+    safeAudio('playDefeat');
+    updateHud();
+    global.setTimeout(function () {
+      if (game.screen === 'playing' && game.phase === 'defeat') {
+        showResultModal(false);
+      }
+    }, 650);
+  }
+
+  // ==================== 暂停与倍速 ====================
+  function setPaused(paused) {
+    if (game.screen !== 'playing') return;
+    if (game.phase !== 'playing' && game.phase !== 'paused') return;
+    game.phase = paused ? 'paused' : 'playing';
+    if (paused) closeRadialMenu();
+    if (dom.pauseModal) dom.pauseModal.classList.toggle('hidden', !paused);
+    syncMuteUI();
+    updateHud();
+  }
+
+  function toggleSpeed() {
+    safeAudio('unlock');
+    safeAudio('playUiClick');
+    game.speed = game.speed === 1 ? 2 : 1;
+    updateHud();
+  }
+
+  // ==================== 主渲染与时间循环 ====================
+  function tick(ts) {
+    rafId = global.requestAnimationFrame(tick);
+    if (!lastFrameTs) lastFrameTs = ts;
+    var rawDt = Math.min(0.05, Math.max(0.001, (ts - lastFrameTs) / 1000));
+    lastFrameTs = ts;
+
+    if (game.screen === 'playing') {
+      if (game.phase === 'playing') {
+        var simDt = rawDt * game.speed;
+        // 拆步防 2x 倍速穿透
+        var subSteps = game.speed > 1 ? 2 : 1;
+        var stepDt = simDt / subSteps;
+        for (var s = 0; s < subSteps; s++) {
+          if (game.phase !== 'playing') break;
+          game.time += stepDt;
+          updateWaves(stepDt);
+          if (game.phase !== 'playing') break;
+          updateEnemies(stepDt);
+          if (game.phase !== 'playing') break;
+          updateTowers(stepDt);
+          updateProjectiles(stepDt);
+          updateVisualParticles(stepDt);
+        }
+      } else if (game.phase === 'victory_celebration' || game.phase === 'victory') {
+        game.time += rawDt;
+        game.naiwaState.laughTimer += rawDt;
+        game.naiwaState.laughLevel = (Audio && typeof Audio.getLaughEnvelope === 'function')
+          ? Math.max(0.35, Audio.getLaughEnvelope())
+          : (0.45 + 0.45 * Math.abs(Math.sin(game.time * 12)));
+
+        updateVisualParticles(rawDt);
+
+        if (game.phase === 'victory_celebration') {
+          game.confettiEmitTimer -= rawDt;
+          if (game.confettiEmitTimer <= 0) {
+            game.confettiEmitTimer = 0.52;
+            spawnConfettiBurst(26);
+          }
+          game.victoryDelayTimer -= rawDt;
+          if (game.victoryDelayTimer <= 0) {
+            game.phase = 'victory';
+            showResultModal(true);
+          }
+        }
+      } else if (game.phase === 'defeat') {
+        game.time += rawDt;
+        updateVisualParticles(rawDt);
+      }
+
+      if (ctx) {
+        currentLayout = Renderer.renderFrame(ctx, stageCssW, stageCssH, {
+          stage: game.stage,
+          layoutOpts: getLayoutOpts(),
+          time: game.time,
+          selectedCell: game.selectedCell,
+          selectedTower: game.selectedTower,
+          focusTarget: game.focusTarget,
+          obstacles: game.obstacles,
+          towers: game.towers,
+          enemies: game.enemies,
+          beams: game.beams,
+          projectiles: game.projectiles,
+          effects: game.effects,
+          coinFlies: game.coinFlies,
+          floatingTexts: game.floatingTexts,
+          confetti: game.confetti,
+          naiwaState: game.naiwaState
+        });
+      }
+    }
+  }
+
+  // ==================== 事件绑定 ====================
+  function bindEvents() {
+    if (canvas) {
+      canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+    }
+
+    // 选关卡片：3 大章节全部开放直选不锁门
+    if (dom.stageCardGrid) {
+      dom.stageCardGrid.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('.btn-play-stage') : null;
+        var card = e.target && e.target.closest ? e.target.closest('.stage-card') : null;
+        var targetEl = btn || card;
+        if (!targetEl) return;
+        var idx = parseInt(targetEl.getAttribute('data-stage-index'), 10);
+        if (!isNaN(idx)) {
+          startStage(idx);
+        }
+      });
+    }
+
+    // 顶栏 HUD 按钮
+    if (dom.btnStageMap) {
+      dom.btnStageMap.addEventListener('click', function () {
+        safeAudio('playUiClick');
+        showStageSelect();
+      });
+    }
+    if (dom.btnStartWave) {
+      dom.btnStartWave.addEventListener('click', function () {
+        if (game.phase !== 'playing') return;
+        safeAudio('unlock');
+        safeAudio('playUiClick');
+        beginNextWave(true);
+      });
+    }
+    if (dom.btnSpeed) dom.btnSpeed.addEventListener('click', toggleSpeed);
+    if (dom.btnPause) {
+      dom.btnPause.addEventListener('click', function () {
+        safeAudio('unlock');
+        safeAudio('playUiClick');
+        setPaused(game.phase !== 'paused');
+      });
+    }
+    if (dom.btnMute) dom.btnMute.addEventListener('click', toggleMute);
+    if (dom.btnSelectMute) dom.btnSelectMute.addEventListener('click', toggleMute);
+    if (dom.btnMuteFromPause) dom.btnMuteFromPause.addEventListener('click', toggleMute);
+
+    // 升级 & 拆除轮盘按钮
+    if (dom.btnUpgradeTower) {
+      dom.btnUpgradeTower.addEventListener('click', function (e) {
+        e.stopPropagation();
+        upgradeSelectedTower();
+      });
+    }
+    if (dom.btnSellTower) {
+      dom.btnSellTower.addEventListener('click', function (e) {
+        e.stopPropagation();
+        sellSelectedTower();
+      });
+    }
+
+    // 暂停弹窗
+    if (dom.btnResume) {
+      dom.btnResume.addEventListener('click', function () {
+        safeAudio('playUiClick');
+        setPaused(false);
+      });
+    }
+    if (dom.btnRestartFromPause) {
+      dom.btnRestartFromPause.addEventListener('click', function () {
+        startStage(game.stageIndex);
+      });
+    }
+    if (dom.btnBackToSelectFromPause) {
+      dom.btnBackToSelectFromPause.addEventListener('click', function () {
+        safeAudio('playUiClick');
+        showStageSelect();
+      });
+    }
+
+    // 结算弹窗
+    if (dom.btnResultNext) {
+      dom.btnResultNext.addEventListener('click', function () {
+        startStage(Math.min(Config.STAGES.length - 1, game.stageIndex + 1));
+      });
+    }
+    if (dom.btnResultRetry) {
+      dom.btnResultRetry.addEventListener('click', function () {
+        startStage(game.stageIndex);
+      });
+    }
+    if (dom.btnResultSelect) {
+      dom.btnResultSelect.addEventListener('click', function () {
+        safeAudio('playUiClick');
+        showStageSelect();
+      });
+    }
+    if (dom.btnResultLeaderboard) dom.btnResultLeaderboard.addEventListener('click', openLeaderboard);
+    if (dom.btnOpenLeaderboard) dom.btnOpenLeaderboard.addEventListener('click', openLeaderboard);
+
+    // 星座图鉴弹窗
+    if (dom.btnCodexToggle) {
+      dom.btnCodexToggle.addEventListener('click', function () {
+        safeAudio('unlock');
+        safeAudio('playUiClick');
+        renderCodex('towers');
+        if (dom.codexModal) dom.codexModal.classList.remove('hidden');
+      });
+    }
+    if (dom.btnCloseCodex) {
+      dom.btnCloseCodex.addEventListener('click', function () {
+        safeAudio('playUiClick');
+        if (dom.codexModal) dom.codexModal.classList.add('hidden');
+      });
+    }
+    if (dom.codexModal) {
+      dom.codexModal.addEventListener('click', function (e) {
+        if (e.target === dom.codexModal) {
+          dom.codexModal.classList.add('hidden');
+          return;
+        }
+        var tabBtn = e.target && e.target.closest ? e.target.closest('.codex-tab') : null;
+        if (tabBtn) {
+          safeAudio('playUiClick');
+          renderCodex(tabBtn.getAttribute('data-codex-tab') || 'towers');
+        }
+      });
+    }
+
+    // 一键横屏与竖屏提示条
+    if (dom.btnHudLandscape) dom.btnHudLandscape.addEventListener('click', toggleLandscapeMode);
+    if (dom.btnSelectLandscape) dom.btnSelectLandscape.addEventListener('click', toggleLandscapeMode);
+    if (dom.btnTipLandscape) dom.btnTipLandscape.addEventListener('click', toggleLandscapeMode);
+    if (dom.btnTipDismiss) {
+      dom.btnTipDismiss.addEventListener('click', function () {
+        tipDismissed = true;
+        updateOrientationUI();
+      });
+    }
+
+    // 键盘快捷键（PC 端便捷操作）
+    global.addEventListener('keydown', function (e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      var k = (e.key || '').toLowerCase();
+      if (k === 'escape') {
+        if (dom.codexModal && !dom.codexModal.classList.contains('hidden')) {
+          dom.codexModal.classList.add('hidden');
+        } else if (dom.radialMenu && !dom.radialMenu.classList.contains('hidden')) {
+          closeRadialMenu();
+        } else if (game.screen === 'playing' && (game.phase === 'playing' || game.phase === 'paused')) {
+          setPaused(game.phase !== 'paused');
+        }
+      } else if (k === 'p' || k === ' ') {
+        if (game.screen === 'playing' && (game.phase === 'playing' || game.phase === 'paused')) {
+          e.preventDefault();
+          setPaused(game.phase !== 'paused');
+        }
+      } else if (k === 'm') {
+        toggleMute();
+      } else if (k === 'f' && game.screen === 'playing') {
+        toggleSpeed();
+      }
+    });
+
+    global.addEventListener('resize', scheduleResizePass);
+    global.addEventListener('orientationchange', scheduleResizePass);
+    if (global.screen && global.screen.orientation && typeof global.screen.orientation.addEventListener === 'function') {
+      global.screen.orientation.addEventListener('change', scheduleResizePass);
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden && game.screen === 'playing' && game.phase === 'playing') {
+          setPaused(true);
+        }
+        lastFrameTs = 0;
+      });
+    }
+  }
+
+  // ==================== 启动入口 ====================
+  function init() {
+    cacheDom();
+    canvas = dom.gameCanvas;
+    ctx = canvas ? canvas.getContext('2d') : null;
+
+    if (saveData.muted && Audio && typeof Audio.setMuted === 'function') {
+      Audio.setMuted(true);
+    }
+    syncMuteUI();
+    bindEvents();
+    scheduleResizePass();
+    showStageSelect();
+
+    lastFrameTs = 0;
+    if (rafId) global.cancelAnimationFrame(rafId);
+    rafId = global.requestAnimationFrame(tick);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  global.NaiwaDefenseGame = {
+    startStage: startStage,
+    showStageSelect: showStageSelect,
+    toggleLandscapeMode: toggleLandscapeMode,
+    getState: function () { return game; }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
