@@ -2002,15 +2002,7 @@ body {
     font-size: 8.5px;
   }
 
-  /* 5. 左右摇杆与翻滚键缩小 ~20%~25% + 静置半透明 / 触摸提亮 */
-  .joystick-zone {
-    left: calc(var(--safe-left) + 4px);
-    bottom: calc(var(--safe-bottom) + 52px);
-    width: min(38vw, 172px);
-    height: clamp(112px, 28dvh, 170px);
-    padding: 0 0 10px 10px;
-  }
-
+  /* 5. 左右摇杆与翻滚键缩小 ~20%~25% + 静置半透明 / 触摸提亮（保持原有舒适拇指位置） */
   .joystick-zone-hint {
     gap: 3px;
     opacity: 0.48;
@@ -2047,16 +2039,9 @@ body {
     margin-top: -17px;
   }
 
-  .touch-actions {
-    right: calc(var(--safe-right) + 6px);
-    bottom: calc(var(--safe-bottom) + 52px);
-    gap: 10px;
-  }
-
   .touch-btn-roll {
     width: 44px;
     height: 44px;
-    margin-bottom: 4px;
     opacity: 0.52;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
   }
@@ -2120,8 +2105,23 @@ body {
   }
 }
 
-/* 手机真横屏 / 矮屏（宽度足够时将摇杆外移贴紧左右下角，释放更大中央战场） */
+/* 手机真横屏 / 矮屏（沿用原有摇杆与按键位置） */
 @media (max-height: 540px) {
+  .joystick-zone {
+    bottom: calc(var(--safe-bottom) + 56px);
+    height: 140px;
+  }
+
+  .touch-actions {
+    right: calc(var(--safe-right) + 10px);
+    bottom: calc(var(--safe-bottom) + 58px);
+    gap: 14px;
+  }
+
+  .touch-btn-roll {
+    margin-bottom: 6px;
+  }
+
   .poster-top-bar {
     padding: 8px 14px;
   }
@@ -2133,21 +2133,6 @@ body {
   .poster-bottom-dock {
     padding: 8px 12px;
     gap: 6px;
-  }
-}
-
-@media (max-height: 540px) and (min-width: 620px) {
-  .joystick-zone {
-    left: calc(var(--safe-left) + 4px);
-    bottom: calc(var(--safe-bottom) + 10px);
-    height: clamp(110px, 34dvh, 152px);
-    padding: 0 0 8px 8px;
-  }
-
-  .touch-actions {
-    right: calc(var(--safe-right) + 6px);
-    bottom: calc(var(--safe-bottom) + 12px);
-    gap: 10px;
   }
 }
 
@@ -2430,11 +2415,8 @@ body {
 }
 
 .game-shell.is-virtual-landscape .joystick-zone {
-  left: calc(var(--safe-left) + 4px);
-  bottom: calc(var(--safe-bottom) + 10px);
-  width: min(36vh, 172px);
-  height: clamp(110px, 34vw, 152px);
-  padding: 0 0 8px 8px;
+  bottom: calc(var(--safe-bottom) + 56px);
+  height: 140px;
 }
 
 .game-shell.is-virtual-landscape .joystick-ghost-ring {
@@ -2469,15 +2451,15 @@ body {
 }
 
 .game-shell.is-virtual-landscape .touch-actions {
-  right: calc(var(--safe-right) + 6px);
-  bottom: calc(var(--safe-bottom) + 12px);
-  gap: 10px;
+  right: calc(var(--safe-right) + 10px);
+  bottom: calc(var(--safe-bottom) + 58px);
+  gap: 14px;
 }
 
 .game-shell.is-virtual-landscape .touch-btn-roll {
   width: 44px;
   height: 44px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   opacity: 0.52;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.26);
 }
