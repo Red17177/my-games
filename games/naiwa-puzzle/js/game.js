@@ -515,6 +515,7 @@
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       rankRes = global.PlayroomStore.submitScore(Cfg.GAME_ID, summary.totalScore, {
         level: stats.levelCfg.id,
+        levelScore: Math.max(0, Number(stats.score) || 0),
         clearedLevels: summary.clearedCount,
         totalStars: summary.totalStars,
         totalTimeSec: Number((summary.totalBestTime || 0).toFixed(1)),

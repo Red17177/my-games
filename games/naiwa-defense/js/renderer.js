@@ -108,7 +108,9 @@
       boardW: boardW,
       boardH: boardH,
       offsetX: offsetX,
-      offsetY: offsetY
+      offsetY: offsetY,
+      hudTop: hudTop,
+      hudBottom: hudBottom
     };
   }
 
@@ -3215,20 +3217,55 @@
     }
 
     if (mood !== 'victory') {
-      var hpTxt = '❤ ' + Math.max(0, st.hp | 0);
-      ctx.font = '900 12px "Trebuchet MS", "PingFang SC", sans-serif';
+      var hpVal = Math.max(0, st.hp | 0);
+      var hpTxt = '❤ ' + hpVal;
+      var fontSize = Math.round(Math.max(10, Math.min(11.5, cs * 0.24)));
+      var bh = Math.round(Math.max(15, Math.min(18, cs * 0.35)));
+      ctx.font = '900 ' + fontSize + 'px "Trebuchet MS", "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      var bw = 42;
-      var by = -r * 1.38;
-      ctx.fillStyle = st.hp <= 3 ? '#ff4d42' : '#fffdf4';
-      ctx.strokeStyle = st.hp <= 3 ? '#9e1c14' : '#e6a52c';
-      ctx.lineWidth = 2;
-      fillRoundRect(ctx, -bw * 0.5, by - 10, bw, 20, 10);
+      var textW = ctx.measureText(hpTxt).width;
+      var bw = Math.max(Math.round(bh * 2.05), Math.ceil(textW + 10));
+
+      // 原版梨形奶蛙绘制原点在 y = -cs * 0.04，头顶上沿约在 -r * 0.95（含呼吸余量取 -r * 1.04）
+      var headTopLocal = -cs * 0.04 - r * 1.04;
+      var headGap = Math.max(6, Math.round(cs * 0.15));
+      var bx = 0;
+      var by = headTopLocal - headGap - bh * 0.5;
+
+      // 若终点格紧贴画布顶边或顶栏，自动避让至底座正下方；若下方同样贴边则避让至左侧
+      var safeTop = Math.max(6, (layout.hudTop != null ? layout.hudTop : 8) + 2);
+      var safeBottom = layout.canvasH - Math.max(6, (layout.hudBottom != null ? layout.hudBottom : 8) + 2);
+      if (p.y + by - bh * 0.5 < safeTop) {
+        var pedestalBottomLocal = cs * 0.52;
+        var belowGap = Math.max(4, Math.round(cs * 0.1));
+        var belowBy = pedestalBottomLocal + belowGap + bh * 0.5;
+        if (p.y + belowBy + bh * 0.5 <= safeBottom) {
+          bx = 0;
+          by = belowBy;
+        } else {
+          var sideGap = Math.max(5, Math.round(cs * 0.12));
+          bx = -(r * 0.88 + sideGap + bw * 0.5);
+          by = -cs * 0.04;
+        }
+      }
+
+      // 画布边界防裁切钳制
+      var edgePad = 6;
+      var clampedWorldX = Math.max(edgePad + bw * 0.5, Math.min(layout.canvasW - edgePad - bw * 0.5, p.x + bx));
+      var clampedWorldY = Math.max(edgePad + bh * 0.5, Math.min(layout.canvasH - edgePad - bh * 0.5, p.y + by));
+      bx = clampedWorldX - p.x;
+      by = clampedWorldY - p.y;
+
+      var br = bh * 0.5;
+      ctx.fillStyle = hpVal <= 3 ? '#ff4d42' : '#fffdf4';
+      ctx.strokeStyle = hpVal <= 3 ? '#9e1c14' : '#e6a52c';
+      ctx.lineWidth = 1.8;
+      fillRoundRect(ctx, bx - bw * 0.5, by - bh * 0.5, bw, bh, br);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = st.hp <= 3 ? '#ffffff' : '#b84226';
-      ctx.fillText(hpTxt, 0, by + 0.5);
+      ctx.fillStyle = hpVal <= 3 ? '#ffffff' : '#b84226';
+      ctx.fillText(hpTxt, bx, by + 0.5);
     }
 
     ctx.restore();

@@ -1,4 +1,4 @@
-/* 会大笑的奶蛙 3D · 全局配置（皮肤 1/3 难度 / 高难度笑点系统 / 汤姆猫整蛊道具 / 舞台） */
+/* 会大笑的奶蛙 3D · 全局配置（全站统一【奶盖】货币 / 高难度笑点系统 / 汤姆猫整蛊道具 / 舞台） */
 (function (global) {
   'use strict';
   var LN = global.LN = global.LN || {};
@@ -7,8 +7,9 @@
     GAME_ID: 'laughing-naiwa',
     GAME_TITLE: '会大笑的奶蛙',
     SAVE_KEY: 'laughing_naiwa_3d_save_v1',
+    LEGACY_COIN_DIVISOR: 7.5,
 
-    // 五套带骨骼 3D 模型皮肤（价格严格为《奶蛙快跑》的 1/3 难度）
+    // 五套带骨骼 3D 模型皮肤（对齐最新共享模型资产，按实测耗时不变 7.5:1 重标定全站奶盖价）
     SKINS: [
       {
         id: 'naiwa', name: '奶蛙', price: 0, rarity: '初始', color: '#ffd23f',
@@ -16,24 +17,24 @@
         desc: '自带魔性大笑的黄色原味奶蛙，嘴硬心软，耐不住全身痒痒肉。'
       },
       {
-        id: 'nainaiwa', name: '奶奶蛙', price: 1000, rarity: '稀有', color: '#ff9fb2',
-        laughRate: 0.92, talkPitch: 1.28,
-        desc: '穿上暖绒连体衣的慈祥奶奶蛙，学舌声调和蔼中透着一股魔性。'
+        id: 'naimei', name: '奶妹', price: 150, rarity: '稀有', color: '#ff9fb2',
+        laughRate: 1.06, talkPitch: 1.46,
+        desc: '软萌又鬼马的奶妹，笑点超低，学舌声调清甜中透着一股魔性！'
       },
       {
-        id: 'naishu', name: '奶叔', price: 2500, rarity: '史诗', color: '#8fd3ff',
+        id: 'naishu', name: '奶叔', price: 350, rarity: '史诗', color: '#8fd3ff',
         laughRate: 0.85, talkPitch: 1.15,
-        desc: '穿棕色毛衣的稳重奶叔，耐受定力极强，破防后的大笑低沉浑厚！'
+        desc: '稳重老道的奶叔，憋笑耐受定力极强，破防后的大笑低沉浑厚！'
       },
       {
-        id: 'nailong', name: '奶龙', price: 4600, rarity: '传说', color: '#ffb347',
-        laughRate: 1.08, talkPitch: 1.48,
-        desc: '套上小恐龙睡衣的奶龙，奶声奶气花栗鼠学舌，整蛊反应极其夸张！'
+        id: 'naiyan', name: '奶炎', price: 600, rarity: '传说', color: '#ffb347',
+        laughRate: 0.94, talkPitch: 1.30,
+        desc: '炽热拉风的奶炎，高燃外表下藏着一挠就破防的痒痒肉！'
       },
       {
-        id: 'naihao', name: '奶豪', price: 8000, rarity: '至尊', color: '#7cff6b',
+        id: 'naihao', name: '奶豪', price: 1100, rarity: '至尊', color: '#7cff6b',
         laughRate: 0.96, talkPitch: 1.24,
-        desc: '黑衣口罩潮酷奶豪！至尊 3D 模型皮肤，高冷外表下破防狂笑反差感拉满。'
+        desc: '黑衣潮酷的奶豪！至尊 3D 模型皮肤，高冷外表下破防狂笑反差感拉满。'
       }
     ],
 
@@ -47,8 +48,6 @@
     ],
 
     FINALE_DURATION: 6.5,
-    FINALE_REWARD_BASE: 16,
-    FINALE_REWARD_BONUS_MAX: 6,
 
     // 部位定义（对应 3D 射线拾取区域）
     ZONES: {
@@ -85,19 +84,19 @@
       '今天也是能量满满的一天，一起大笑吧！'
     ],
 
-    // 限时挑战模式
+    // 限时挑战模式（通关由全站 PlayroomStore 统一结算奶盖）
     CHALLENGES: [
-      { id: 'speed25', name: '25秒极速破防赛', desc: '在高衰减高耐受机制下，25 秒内把奶蛙逗到 100% 捧腹狂笑！', sec: 25, reward: 35 },
-      { id: 'hold15',  name: '15秒连续逗笑赛', desc: '15 秒内触发 2 次以上终极大笑或维持 Lv.3+ 高笑点累计达标！', sec: 15, reward: 45 }
+      { id: 'speed25', name: '25秒极速破防赛', desc: '在高衰减高耐受机制下，25 秒内把奶蛙逗到 100% 捧腹狂笑！', sec: 25, scoreBonus: 180 },
+      { id: 'hold15',  name: '15秒连续逗笑赛', desc: '15 秒内触发 2 次以上终极大笑或维持 Lv.3+ 高笑点累计达标！', sec: 15, scoreBonus: 240 }
     ],
 
-    // 每日 3 项逗蛙任务池
+    // 每日 3 项逗蛙任务池（单项 8~15 奶盖，受全站每日福利上限控制）
     MISSION_POOL: [
-      { id: 'finales', text: '累计触发 {n} 次 Lv.4 终极大笑', stat: 'finales', n: [2, 4, 6], reward: [30, 50, 75] },
-      { id: 'mimics',  text: '让奶蛙变声学舌 {n} 次', stat: 'mimics', n: [2, 4, 7], reward: [20, 35, 55] },
-      { id: 'props',   text: '使用整蛊道具逗蛙 {n} 次', stat: 'props', n: [4, 8, 12], reward: [25, 40, 60] },
-      { id: 'weak',    text: '命中怕痒弱点部位 {n} 次', stat: 'weakHits', n: [3, 6, 10], reward: [25, 45, 70] },
-      { id: 'chal',    text: '通关任意限时挑战 {n} 次', stat: 'challenges', n: [1, 2, 3], reward: [35, 55, 85] }
+      { id: 'finales', text: '累计触发 {n} 次 Lv.4 终极大笑', stat: 'finales', n: [2, 4, 6], reward: [10, 12, 15] },
+      { id: 'mimics',  text: '让奶蛙变声学舌 {n} 次', stat: 'mimics', n: [2, 4, 7], reward: [8, 10, 12] },
+      { id: 'props',   text: '使用整蛊道具逗蛙 {n} 次', stat: 'props', n: [4, 8, 12], reward: [8, 11, 14] },
+      { id: 'weak',    text: '命中怕痒弱点部位 {n} 次', stat: 'weakHits', n: [3, 6, 10], reward: [9, 12, 14] },
+      { id: 'chal',    text: '通关任意限时挑战 {n} 次', stat: 'challenges', n: [1, 2, 3], reward: [10, 13, 15] }
     ]
   };
 })(window);

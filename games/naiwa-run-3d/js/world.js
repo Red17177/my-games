@@ -22,12 +22,84 @@
   var nextChunkZ = 20;         // 从 +20m 覆盖到 -20m 起步区，便于起点后面呈现雪怪与雪地背景
   var chunkIdx = 0;
 
-  var activeItems = [];        // 障碍、斜坡、金币、道具统一列表
+  var activeItems = [];        // 障碍、斜坡、奶盖豆、道具统一列表
   var campGroup = null;        // 开局偷吃烤红薯篝火营地
   var chaser = null;           // 雪怪 + 巨型雪球追兵
 
-  var nextCoinDist = 45;       // 首串金币在 45m 引导，随后遵循 COIN_ROW_GAP_MIN..MAX
+  var nextCoinDist = 45;       // 首串奶盖豆在 45m 引导，随后遵循 COIN_ROW_GAP_MIN..MAX
   var nextPowerDist = 90;
+
+  var scheduledChasms = [];    // 预排程冰窟奇观 [{ zCenter, zEntry, zExit, length, spawned }]
+  var nextChasmDist = 370;     // 下一次冰窟中心距离（米）
+  var lastSetpieceDist = 0;    // 上一次新立体障碍放置距离（米）
+
+  function getSpCfg() {
+    var sp = C.SETPIECES || {};
+    var u = sp.UNLOCK_DIST || {};
+    return {
+      INTRO_SAFE_DIST: sp.INTRO_SAFE_DIST !== undefined ? sp.INTRO_SAFE_DIST : 250,
+      UNLOCK_DIST: {
+        rolling_snowball: u.rolling_snowball !== undefined ? u.rolling_snowball : 250,
+        icicle_gate: u.icicle_gate !== undefined ? u.icicle_gate : 340,
+        cracked_ice: u.cracked_ice !== undefined ? u.cracked_ice : 460,
+        sliding_log: u.sliding_log !== undefined ? u.sliding_log : 620
+      },
+      CHASM_FIRST_MIN: sp.CHASM_FIRST_MIN !== undefined ? sp.CHASM_FIRST_MIN : 350,
+      CHASM_FIRST_MAX: sp.CHASM_FIRST_MAX !== undefined ? sp.CHASM_FIRST_MAX : 410,
+      CHASM_GAP_MIN: sp.CHASM_GAP_MIN !== undefined ? sp.CHASM_GAP_MIN : 350,
+      CHASM_GAP_MAX: sp.CHASM_GAP_MAX !== undefined ? sp.CHASM_GAP_MAX : 500,
+      CHASM_LEN_MIN: sp.CHASM_LEN_MIN !== undefined ? sp.CHASM_LEN_MIN : 22,
+      CHASM_LEN_MAX: sp.CHASM_LEN_MAX !== undefined ? sp.CHASM_LEN_MAX : 26,
+      CHASM_CLEAR_BUFFER: sp.CHASM_CLEAR_BUFFER !== undefined ? sp.CHASM_CLEAR_BUFFER : 25,
+      SNOWBALL_AFTER_CHASM_PAD: sp.SNOWBALL_AFTER_CHASM_PAD !== undefined ? sp.SNOWBALL_AFTER_CHASM_PAD : 55,
+      SETPIECE_ROW_MIN_GAP: sp.SETPIECE_ROW_MIN_GAP !== undefined ? sp.SETPIECE_ROW_MIN_GAP : 14
+    };
+  }
+
+  function ensureChasmsUpTo(targetDist) {
+    var sp = getSpCfg();
+    while (nextChasmDist <= targetDist) {
+      var len = sp.CHASM_LEN_MIN + Math.random() * (sp.CHASM_LEN_MAX - sp.CHASM_LEN_MIN);
+      var zCenter = -nextChasmDist;
+      scheduledChasms.push({
+        zCenter: zCenter,
+        zEntry: zCenter + len * 0.5,
+        zExit: zCenter - len * 0.5,
+        length: len,
+        spawned: false
+      });
+      nextChasmDist += sp.CHASM_GAP_MIN + Math.random() * (sp.CHASM_GAP_MAX - sp.CHASM_GAP_MIN);
+    }
+  }
+
+  function isInChasmZone(z, pad) {
+    var m = typeof pad === 'number' ? pad : 0;
+    for (var i = 0; i < scheduledChasms.length; i++) {
+      var ch = scheduledChasms[i];
+      if (z <= ch.zEntry + m && z >= ch.zExit - m) return true;
+    }
+    return false;
+  }
+
+  function isNearChasmExit(z, afterPad) {
+    var m = typeof afterPad === 'number' ? afterPad : 55;
+    for (var i = 0; i < scheduledChasms.length; i++) {
+      var ch = scheduledChasms[i];
+      if (z <= ch.zEntry + 10 && z >= ch.zExit - m) return true;
+    }
+    return false;
+  }
+
+  function spawnDueChasms(zStart, zEnd) {
+    if (!SR.Setpieces || typeof SR.Setpieces.spawnSetpiece !== 'function') return;
+    for (var i = 0; i < scheduledChasms.length; i++) {
+      var ch = scheduledChasms[i];
+      if (!ch.spawned && ch.zCenter <= zStart && ch.zCenter > zEnd) {
+        ch.spawned = true;
+        SR.Setpieces.spawnSetpiece('ice_chasm_vine', ch.zCenter, { length: ch.length });
+      }
+    }
+  }
 
   var mats = {};
   var geoms = {};
@@ -59,12 +131,46 @@
       emissiveIntensity: 0.65,
       roughness: 0.4
     });
-    mats.coin = new THREE.MeshStandardMaterial({
-      color: 0xffcf33,
-      emissive: 0xb87600,
-      emissiveIntensity: 0.35,
-      roughness: 0.25,
-      metalness: 0.72
+    // 3D 软陶「奶盖冻 / 迷你奶盖杯」共用低多边形材质（零额外分配，高帧率）
+    mats.naigaiCup = new THREE.MeshStandardMaterial({
+      color: 0xe38c2b,
+      emissive: 0x8f3f05,
+      emissiveIntensity: 0.28,
+      roughness: 0.52,
+      metalness: 0.04
+    });
+    mats.naigaiRim = new THREE.MeshStandardMaterial({
+      color: 0xf7c865,
+      emissive: 0x995a00,
+      emissiveIntensity: 0.22,
+      roughness: 0.44,
+      metalness: 0.06
+    });
+    mats.naigaiFoam = new THREE.MeshStandardMaterial({
+      color: 0xfffaf0,
+      emissive: 0xffe4b5,
+      emissiveIntensity: 0.24,
+      roughness: 0.58,
+      metalness: 0.0
+    });
+    mats.naigaiSwirl = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfff0d4,
+      emissiveIntensity: 0.26,
+      roughness: 0.50,
+      metalness: 0.0
+    });
+    mats.naigaiPearl = new THREE.MeshStandardMaterial({
+      color: 0xf4a51c,
+      emissive: 0xb85e00,
+      emissiveIntensity: 0.36,
+      roughness: 0.30,
+      metalness: 0.08
+    });
+    mats.naigaiAura = new THREE.MeshBasicMaterial({
+      color: 0xffd25a,
+      transparent: true,
+      opacity: 0.56
     });
     mats.carrot = new THREE.MeshStandardMaterial({ color: 0xff6a1a, roughness: 0.55 });
     mats.charcoal = new THREE.MeshStandardMaterial({ color: 0x252a30, roughness: 0.7 });
@@ -87,8 +193,18 @@
     geoms.cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
     geoms.cone = new THREE.ConeGeometry(0.5, 1, 10);
     geoms.sphere = new THREE.SphereGeometry(0.5, 14, 10);
-    geoms.coin = new THREE.CylinderGeometry(0.32, 0.32, 0.09, 16);
-    geoms.coin.rotateX(Math.PI / 2);
+
+    // 3D 软陶奶盖杯共用几何体：暖琥珀圆杯托 + 焦糖杯沿 + 乳白厚奶霜 + 溢出奶滴 + 软萌奶油尖尖 + 焦糖珍珠 + 暖金光环
+    geoms.naigaiCup = new THREE.CylinderGeometry(0.24, 0.165, 0.27, 12);
+    geoms.naigaiRim = new THREE.TorusGeometry(0.232, 0.032, 6, 14);
+    geoms.naigaiRim.rotateX(Math.PI / 2);
+    geoms.naigaiFoam = new THREE.SphereGeometry(0.285, 12, 8);
+    geoms.naigaiDrip = new THREE.SphereGeometry(0.082, 8, 6);
+    geoms.naigaiSwirl = new THREE.ConeGeometry(0.115, 0.19, 10);
+    geoms.naigaiSwirlTip = new THREE.SphereGeometry(0.044, 7, 5);
+    geoms.naigaiPearl = new THREE.SphereGeometry(0.048, 7, 5);
+    geoms.naigaiAura = new THREE.TorusGeometry(0.35, 0.022, 6, 16);
+    geoms.naigaiAura.rotateX(Math.PI / 2 - 0.28);
   }
 
   // 创建与 SnowCanvas 完全对齐世界 UV 的厚雪带几何体
@@ -368,7 +484,12 @@
   };
 
   function generateChunk(zStart) {
+    var spCfg = getSpCfg();
+    var zEnd = zStart - CHUNK_LEN;
     var dist = Math.max(0, -zStart);
+    ensureChasmsUpTo(Math.max(0, -zEnd) + spCfg.CHASM_CLEAR_BUFFER + 60);
+    spawnDueChasms(zStart, zEnd);
+
     var bIdx = biomeIndexAtDist(dist);
     var biomeId = C.BIOMES[bIdx].id;
     var slot = SR.SnowCanvas.acquire(zStart);
@@ -410,9 +531,10 @@
       }
     });
 
-    // 跑道两侧木栈桩/护栏
+    // 跑道两侧木栈桩/护栏（冰窟奇观区间内自动避让，改由冰窟专属警示桩与古松拱门承接）
     for (var p = 0; p < 5; p++) {
       var pz = zStart - 4 - p * 8;
+      if (isInChasmZone(pz, 2.5)) continue;
       [-4.1, 4.1].forEach(function (sx) {
         var post = new THREE.Mesh(geoms.cyl, mats.woodDark);
         post.scale.set(0.18, 0.8, 0.18);
@@ -421,9 +543,10 @@
       });
     }
 
-    // 路边东北风景装饰
+    // 路边东北风景装饰（冰窟本体与拱门立柱附近留白，避免视觉穿插）
     for (var d = 0; d < 6; d++) {
       var dz = zStart - 3 - d * 6.5;
+      if (isInChasmZone(dz, 3.2)) continue;
       [-1, 1].forEach(function (side) {
         var rx = side * (5.6 + ((d * 37 + chunkIdx * 13) % 7));
         if (biomeId === 'logging' && d === 2 && side > 0) {
@@ -448,15 +571,19 @@
       });
     }
 
-    // 3. 5 行 × 3 道地形分配（保证起步段安全，其后生动交错）
+    // 3. 5 行 × 3 道地形分配（保证起步段安全，其后生动交错；冰窟区间保持平整底面不与深渊穿模）
     var rows = [];
     var isStartZone = zStart >= 0 && zStart <= 25;
     for (var r = 0; r < ROWS_PER_CHUNK; r++) {
       var rowZStart = zStart - r * ROW_LEN;
       var rowZCenter = rowZStart - ROW_LEN * 0.5;
       var lanes = ['snow', 'snow', 'snow'];
+      var inChasmBody = isInChasmZone(rowZCenter, ROW_LEN * 0.5 + 1.0);
+      var inChasmClear = isInChasmZone(rowZCenter, spCfg.CHASM_CLEAR_BUFFER);
 
-      if (isStartZone) {
+      if (inChasmBody) {
+        lanes = ['snow', 'snow', 'snow'];
+      } else if (isStartZone) {
         // 起步区整段 40m 中间铺木栈道，两侧连续厚雪，让玩家充分体验踩雪留痕与滑铲犁雪沟
         lanes = ['deep', 'plank', 'deep'];
       } else {
@@ -530,9 +657,9 @@
 
       rows.push({ zStart: rowZStart, zEnd: rowZStart - ROW_LEN, lanes: lanes });
 
-      // 4. 在该行布置障碍 / 斜坡 / 金币 / 道具（跳过前 28m 新手缓冲）
+      // 4. 在该行布置障碍 / 斜坡 / 奶盖豆 / 道具（跳过前 28m 新手缓冲，以及冰窟前后 25m 清场缓冲带）
       var rowDist = -rowZCenter;
-      if (rowDist > 26) {
+      if (rowDist > 26 && !inChasmClear) {
         populateRow(group, rowZCenter, rowDist, biomeId, r, isStartZone);
       }
     }
@@ -552,9 +679,80 @@
     return ch;
   }
 
+  function spawnRowCollectibles(group, rz, rowDist, usedLanes) {
+    // 找一条没有障碍的空闲道放奶盖豆串或道具（避开冰窟本体与缓冲边缘）
+    if (isInChasmZone(rz, 8)) return;
+    var freeLanes = [0, 1, 2].filter(function (l) { return !usedLanes[l]; });
+    if (!freeLanes.length) return;
+    var fLane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+    if (rowDist >= nextCoinDist) {
+      var len = C.COIN_ROW_LEN[0] + Math.floor(Math.random() * (C.COIN_ROW_LEN[1] - C.COIN_ROW_LEN[0] + 1));
+      for (var k = 0; k < len; k++) {
+        var cz = rz + 2.4 - k * 1.45;
+        if (!isInChasmZone(cz, 6)) {
+          spawnCoin(group, fLane, C.LANES[fLane], 0.74, cz);
+        }
+      }
+      nextCoinDist = rowDist + C.COIN_ROW_GAP_MIN + Math.random() * (C.COIN_ROW_GAP_MAX - C.COIN_ROW_GAP_MIN);
+    } else if (rowDist >= nextPowerDist) {
+      var pRoll = Math.random();
+      var pType = pRoll < 0.30 ? 'warmer'
+        : (pRoll < 0.56 ? 'magnet'
+          : (pRoll < 0.78 ? 'hat'
+            : (pRoll < 0.94 ? 'boots' : 'potato')));
+      var pm = createPowerMesh(pType);
+      pm.position.set(C.LANES[fLane], 0.72, rz);
+      group.add(pm);
+      activeItems.push({
+        type: 'power',
+        ptype: pType,
+        lane: fLane,
+        x: C.LANES[fLane],
+        y: 0.72,
+        z: rz,
+        mesh: pm,
+        collected: false
+      });
+      nextPowerDist = rowDist + 85 + Math.random() * 65;
+    }
+  }
+
+  function spawnClassicObstacleInLane(group, rz, ln, biomeId, allowNonSmashable) {
+    var kinds;
+    if (!allowNonSmashable) {
+      kinds = ['low_log', 'snowman', 'high_beam'];
+    } else {
+      kinds = biomeId === 'creek'
+        ? ['low_log', 'high_beam', 'ice_boulder', 'snowman']
+        : (biomeId === 'logging'
+          ? ['low_log', 'high_beam', 'lumber_stack', 'snowman']
+          : ['low_log', 'snowman', 'high_beam', 'tall_pine', 'snow_mound']);
+    }
+    var kind = kinds[Math.floor(Math.random() * kinds.length)];
+    var om = createObstacleMesh(kind);
+    om.position.set(C.LANES[ln], 0, rz);
+    group.add(om);
+    activeItems.push({
+      type: 'obs',
+      kind: kind,
+      def: OBSTACLE_DEF[kind],
+      lane: ln,
+      x: C.LANES[ln],
+      z: rz,
+      mesh: om,
+      hit: false,
+      nearMissed: false
+    });
+    return kind;
+  }
+
   function populateRow(group, rz, rowDist, biomeId, rowIdx, isStartZone) {
-    // 10% 概率出现斜坡跳桥（仅不在相邻行连续出现）
-    if (!isStartZone && rowIdx === 2 && Math.random() < 0.35) {
+    var spCfg = getSpCfg();
+    // 冰窟前后 25m 绝对清场缓冲（防杂乱障碍干扰起跳与落地）
+    if (isInChasmZone(rz, spCfg.CHASM_CLEAR_BUFFER)) return;
+
+    // 10% 概率出现斜坡跳桥（仅不在相邻行连续出现，且距离冰窟足够远）
+    if (!isStartZone && rowIdx === 2 && !isInChasmZone(rz, spCfg.CHASM_CLEAR_BUFFER + 8) && Math.random() < 0.35) {
       var rLane = Math.floor(Math.random() * 3);
       var rampMesh = createRampMesh();
       rampMesh.position.set(C.LANES[rLane], 0, rz);
@@ -569,94 +767,168 @@
         mesh: rampMesh,
         chunkGroup: group
       });
-      // 在高台上放 3 枚奖励金币
+      // 在高台上放 3 颗奖励奶盖豆
       for (var c = 0; c < 3; c++) {
         spawnCoin(group, rLane, C.LANES[rLane], 1.95, rz - 1.5 - c * 1.6);
       }
       return;
     }
 
-    // 决定本行放置多少个障碍（1~2 道，必留至少 1 条安全通关路径）
+    var usedLanes = [false, false, false];
+
+    // 250m+ 中后期穿插刷新 SR.Setpieces 4 种全新立体障碍（按距离渐进解锁，严格防死局）
+    if (!isStartZone &&
+        rowDist >= spCfg.INTRO_SAFE_DIST &&
+        SR.Setpieces && typeof SR.Setpieces.spawnSetpiece === 'function' &&
+        (rowDist - lastSetpieceDist) >= spCfg.SETPIECE_ROW_MIN_GAP) {
+      var u = spCfg.UNLOCK_DIST;
+      var spPool = [];
+      if (rowDist >= u.rolling_snowball && !isNearChasmExit(rz, spCfg.SNOWBALL_AFTER_CHASM_PAD)) {
+        spPool.push('rolling_snowball');
+      }
+      if (rowDist >= u.icicle_gate) spPool.push('icicle_gate');
+      if (rowDist >= u.cracked_ice) spPool.push('cracked_ice');
+      if (rowDist >= u.sliding_log) spPool.push('sliding_log');
+
+      var spChance = Math.min(0.46, 0.24 + (rowDist - spCfg.INTRO_SAFE_DIST) / 2600);
+      if (spPool.length && Math.random() < spChance) {
+        var spType = spPool[Math.floor(Math.random() * spPool.length)];
+        lastSetpieceDist = rowDist;
+
+        if (spType === 'sliding_log') {
+          // 横移滚木占据 2 条相邻轨道：剩余 1 条安全道完全留空，绝不叠加其他障碍
+          var sLaneA = Math.floor(Math.random() * 2);
+          SR.Setpieces.spawnSetpiece('sliding_log', rz, { lane: sLaneA, laneEnd: sLaneA + 1 });
+          usedLanes[sLaneA] = true;
+          usedLanes[sLaneA + 1] = true;
+        } else if (spType === 'icicle_gate') {
+          // 冰柱矮拱门：450m+ 后可刷双道拱门（仍留 1 道畅通 + 拱门本身可滑铲）
+          var gateSpan = (rowDist >= 450 && Math.random() < 0.36) ? 2 : 1;
+          var gLane = gateSpan === 2 ? Math.floor(Math.random() * 2) : Math.floor(Math.random() * 3);
+          SR.Setpieces.spawnSetpiece('icicle_gate', rz, { lane: gLane, span: gateSpan });
+          usedLanes[gLane] = true;
+          if (gateSpan === 2) {
+            usedLanes[gLane + 1] = true;
+          } else if (Math.random() < 0.45) {
+            // 单道矮拱门最多在另一道配 1 个可解经典障碍，始终保留至少 1 条完全安全通道
+            var remG = [0, 1, 2].filter(function (l) { return !usedLanes[l]; });
+            var auxG = remG[Math.floor(Math.random() * remG.length)];
+            spawnClassicObstacleInLane(group, rz, auxG, biomeId, false);
+            usedLanes[auxG] = true;
+          }
+        } else if (spType === 'rolling_snowball') {
+          var bLane = Math.floor(Math.random() * 3);
+          var rollSpd = 6.2 + Math.min(3.2, (rowDist - spCfg.INTRO_SAFE_DIST) / 900);
+          SR.Setpieces.spawnSetpiece('rolling_snowball', rz, { lane: bLane, rollSpeed: rollSpd });
+          usedLanes[bLane] = true;
+          if (Math.random() < 0.38) {
+            var remB = [0, 1, 2].filter(function (l) { return !usedLanes[l]; });
+            var auxB = remB[Math.floor(Math.random() * remB.length)];
+            spawnClassicObstacleInLane(group, rz, auxB, biomeId, false);
+            usedLanes[auxB] = true;
+          }
+        } else if (spType === 'cracked_ice') {
+          var cLane = Math.floor(Math.random() * 3);
+          SR.Setpieces.spawnSetpiece('cracked_ice', rz, { lane: cLane });
+          usedLanes[cLane] = true;
+          if (Math.random() < 0.45) {
+            var remC = [0, 1, 2].filter(function (l) { return !usedLanes[l]; });
+            var auxC = remC[Math.floor(Math.random() * remC.length)];
+            spawnClassicObstacleInLane(group, rz, auxC, biomeId, true);
+            usedLanes[auxC] = true;
+          }
+        }
+
+        spawnRowCollectibles(group, rz, rowDist, usedLanes);
+        return;
+      }
+    }
+
+    // 决定本行放置多少个经典障碍（1~2 道，必留至少 1 条安全通关路径）
     var diff = Math.min(1, rowDist / 2600);
     var obsChance = isStartZone ? 0.5 : (0.68 + diff * 0.2);
     var blockedFull = 0;
-    var usedLanes = [false, false, false];
 
     if (Math.random() < obsChance) {
       var numObs = (Math.random() < (0.35 + diff * 0.35)) ? 2 : 1;
       var order = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
       for (var i = 0; i < numObs; i++) {
         var ln = order[i];
-        var kinds;
-        if (blockedFull >= 2) {
-          kinds = ['low_log', 'snowman', 'high_beam'];
-        } else {
-          kinds = biomeId === 'creek'
-            ? ['low_log', 'high_beam', 'ice_boulder', 'snowman']
-            : (biomeId === 'logging'
-              ? ['low_log', 'high_beam', 'lumber_stack', 'snowman']
-              : ['low_log', 'snowman', 'high_beam', 'tall_pine', 'snow_mound']);
-        }
-        var kind = kinds[Math.floor(Math.random() * kinds.length)];
+        var kind = spawnClassicObstacleInLane(group, rz, ln, biomeId, blockedFull < 2);
         var def = OBSTACLE_DEF[kind];
-        if (!def.smashable) {
-          if (blockedFull >= 2) kind = 'low_log';
-          else blockedFull++;
-        }
-        var om = createObstacleMesh(kind);
-        om.position.set(C.LANES[ln], 0, rz);
-        group.add(om);
-        activeItems.push({
-          type: 'obs',
-          kind: kind,
-          def: OBSTACLE_DEF[kind],
-          lane: ln,
-          x: C.LANES[ln],
-          z: rz,
-          mesh: om,
-          hit: false,
-          nearMissed: false
-        });
+        if (def && !def.smashable) blockedFull++;
         usedLanes[ln] = true;
       }
     }
 
-    // 找一条没有障碍的空闲道放金币串或道具
-    var freeLanes = [0, 1, 2].filter(function (l) { return !usedLanes[l]; });
-    if (freeLanes.length) {
-      var fLane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
-      if (rowDist >= nextCoinDist) {
-        var len = C.COIN_ROW_LEN[0] + Math.floor(Math.random() * (C.COIN_ROW_LEN[1] - C.COIN_ROW_LEN[0] + 1));
-        for (var k = 0; k < len; k++) {
-          spawnCoin(group, fLane, C.LANES[fLane], 0.72, rz + 2.4 - k * 1.45);
-        }
-        nextCoinDist = rowDist + C.COIN_ROW_GAP_MIN + Math.random() * (C.COIN_ROW_GAP_MAX - C.COIN_ROW_GAP_MIN);
-      } else if (rowDist >= nextPowerDist) {
-        var pRoll = Math.random();
-        var pType = pRoll < 0.30 ? 'warmer'
-          : (pRoll < 0.56 ? 'magnet'
-            : (pRoll < 0.78 ? 'hat'
-              : (pRoll < 0.94 ? 'boots' : 'potato')));
-        var pm = createPowerMesh(pType);
-        pm.position.set(C.LANES[fLane], 0.72, rz);
-        group.add(pm);
-        activeItems.push({
-          type: 'power',
-          ptype: pType,
-          lane: fLane,
-          x: C.LANES[fLane],
-          y: 0.72,
-          z: rz,
-          mesh: pm,
-          collected: false
-        });
-        nextPowerDist = rowDist + 85 + Math.random() * 65;
+    spawnRowCollectibles(group, rz, rowDist, usedLanes);
+  }
+
+  function createNaigaiMesh() {
+    var g = new THREE.Group();
+
+    // 1. 底部暖琥珀小圆杯托 + 焦糖杯沿
+    var cup = new THREE.Mesh(geoms.naigaiCup, mats.naigaiCup);
+    cup.position.y = -0.105;
+    g.add(cup);
+
+    var rim = new THREE.Mesh(geoms.naigaiRim, mats.naigaiRim);
+    rim.position.y = 0.025;
+    g.add(rim);
+
+    // 2. 顶部饱满乳白厚奶霜圆盖
+    var foam = new THREE.Mesh(geoms.naigaiFoam, mats.naigaiFoam);
+    foam.scale.set(1.0, 0.66, 1.0);
+    foam.position.y = 0.088;
+    g.add(foam);
+
+    // 3. 垂落厚奶盖小奶滴（低画质下略过以省 draw call）
+    if (!lowQuality) {
+      var drips = [
+        { a: 0.35, dy: -0.025, sy: 1.38 },
+        { a: 2.42, dy: -0.005, sy: 1.15 },
+        { a: 4.52, dy: -0.018, sy: 1.28 }
+      ];
+      for (var di = 0; di < drips.length; di++) {
+        var dr = drips[di];
+        var drop = new THREE.Mesh(geoms.naigaiDrip, mats.naigaiFoam);
+        drop.scale.set(0.95, dr.sy, 0.85);
+        drop.position.set(Math.cos(dr.a) * 0.225, dr.dy, Math.sin(dr.a) * 0.225);
+        g.add(drop);
       }
     }
+
+    // 4. 可爱小奶油尖尖（软陶微微歪头圆润收尖）
+    var swirl = new THREE.Mesh(geoms.naigaiSwirl, mats.naigaiSwirl);
+    swirl.position.set(0.012, 0.27, 0);
+    swirl.rotation.z = -0.22;
+    g.add(swirl);
+
+    var swirlTip = new THREE.Mesh(geoms.naigaiSwirlTip, mats.naigaiSwirl);
+    swirlTip.position.set(0.036, 0.352, 0);
+    g.add(swirlTip);
+
+    // 5. 焦糖珍珠点缀（在雪地背景下增强暖色辨识度）
+    var pearl1 = new THREE.Mesh(geoms.naigaiPearl, mats.naigaiPearl);
+    pearl1.position.set(0.155, 0.16, 0.115);
+    g.add(pearl1);
+
+    var pearl2 = new THREE.Mesh(geoms.naigaiPearl, mats.naigaiPearl);
+    pearl2.scale.setScalar(0.75);
+    pearl2.position.set(-0.145, 0.135, -0.125);
+    g.add(pearl2);
+
+    // 6. 暖金浮光细环：雪地远景一眼醒目
+    var aura = new THREE.Mesh(geoms.naigaiAura, mats.naigaiAura);
+    aura.position.y = -0.01;
+    g.add(aura);
+
+    g.scale.setScalar(1.06);
+    return g;
   }
 
   function spawnCoin(group, lane, x, y, z) {
-    var m = new THREE.Mesh(geoms.coin, mats.coin);
+    var m = createNaigaiMesh();
     m.position.set(x, y, z);
     group.add(m);
     activeItems.push({
@@ -664,9 +936,11 @@
       lane: lane,
       x: x,
       y: y,
+      baseY: y,
       z: z,
       mesh: m,
-      collected: false
+      collected: false,
+      magnetized: false
     });
   }
 
@@ -894,16 +1168,30 @@
         chunks.splice(i, 1);
       }
     }
-    // 清理过期的 item 引用并让金币/道具旋转漂浮
+    // 回收已远落身后的冰窟排程记录
+    for (var sc = scheduledChasms.length - 1; sc >= 0; sc--) {
+      if (scheduledChasms[sc].zExit > playerZ + C.VIEW_BEHIND + 45) {
+        scheduledChasms.splice(sc, 1);
+      }
+    }
+    // 清理过期的 item 引用并让 3D 奶盖杯 / 道具轻盈旋转漂浮
+    var nowMs = Date.now();
     for (var j = activeItems.length - 1; j >= 0; j--) {
       var it = activeItems[j];
       if (it.z > playerZ + C.VIEW_BEHIND + 15) {
         activeItems.splice(j, 1);
         continue;
       }
-      if ((it.type === 'coin' || it.type === 'power') && !it.collected && it.mesh.visible) {
-        it.mesh.rotation.y += dt * (it.type === 'coin' ? 3.2 : 2.1);
-        it.mesh.position.y = (it.y || 0.72) + Math.sin(it.z * 0.6 + Date.now() * 0.005) * 0.08;
+      if (it.type === 'coin' && !it.collected && it.mesh.visible) {
+        if (!it.magnetized) {
+          var phase = it.z * 0.62 + nowMs * 0.0046;
+          it.mesh.rotation.y += dt * 2.75;
+          it.mesh.rotation.z = Math.sin(phase * 0.75) * 0.13;
+          it.mesh.position.y = (it.baseY || it.y || 0.74) + Math.sin(phase) * 0.09;
+        }
+      } else if (it.type === 'power' && !it.collected && it.mesh.visible) {
+        it.mesh.rotation.y += dt * 2.1;
+        it.mesh.position.y = (it.y || 0.72) + Math.sin(it.z * 0.6 + nowMs * 0.005) * 0.08;
       }
     }
     if (campGroup && campGroup.userData.flame) {
@@ -919,7 +1207,14 @@
     }
     chunks.length = 0;
     activeItems.length = 0;
+    scheduledChasms.length = 0;
     SR.SnowCanvas.resetAll();
+    if (SR.Setpieces && typeof SR.Setpieces.clearAll === 'function') {
+      SR.Setpieces.clearAll();
+    }
+    var spCfg = getSpCfg();
+    nextChasmDist = spCfg.CHASM_FIRST_MIN + Math.random() * (spCfg.CHASM_FIRST_MAX - spCfg.CHASM_FIRST_MIN);
+    lastSetpieceDist = 0;
     nextChunkZ = 20;
     chunkIdx = 0;
     nextCoinDist = 45;

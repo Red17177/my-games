@@ -101,11 +101,18 @@
 
   var HANGAR_KEY = 'naiwa_shooter_hangar_v1';
   var HANGAR_DEFS = [
-    { key: 'atk', name: '主炮攻击力', desc: '每级 +15% 主炮与僚机伤害', max: 5, baseCost: 30, stepCost: 35 },
-    { key: 'hp', name: '最大生命值', desc: '每级 +1 格护甲上限', max: 5, baseCost: 25, stepCost: 30 },
-    { key: 'overdrive', name: '狂笑暴走时长', desc: '每级 +1.2 秒金色暴走', max: 5, baseCost: 30, stepCost: 35 },
-    { key: 'magnet', name: '金币吸引范围', desc: '每级 +45px 自动吸金币', max: 5, baseCost: 20, stepCost: 25 }
+    { key: 'atk', name: '主炮攻击力', desc: '每级 +15% 主炮与僚机伤害', max: 5, costs: [2, 4, 7, 9, 12] },
+    { key: 'hp', name: '最大生命值', desc: '每级 +1 格护甲上限', max: 5, costs: [2, 4, 6, 8, 10] },
+    { key: 'overdrive', name: '狂笑暴走时长', desc: '每级 +1.2 秒金色暴走', max: 5, costs: [2, 4, 7, 9, 12] },
+    { key: 'magnet', name: '星核与补给吸引范围', desc: '每级 +45px 自动吸取星核与补给', max: 5, costs: [2, 3, 5, 6, 8] }
   ];
+
+  function getHangarUpgradeCost(def, level) {
+    if (!def || !def.costs) return 0;
+    var lv = Math.max(0, Math.floor(level || 0));
+    if (lv >= def.max || lv >= def.costs.length) return 0;
+    return def.costs[lv];
+  }
 
   global.NaiwaShooterConfig = {
     LOGICAL_W: LOGICAL_W,
@@ -116,6 +123,7 @@
     WEAPONS: WEAPONS,
     STAGES: STAGES,
     HANGAR_KEY: HANGAR_KEY,
-    HANGAR_DEFS: HANGAR_DEFS
+    HANGAR_DEFS: HANGAR_DEFS,
+    getHangarUpgradeCost: getHangarUpgradeCost
   };
 })(window);

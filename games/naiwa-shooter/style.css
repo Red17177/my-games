@@ -400,8 +400,81 @@ html, body {
 
 .btn-sm { padding: 5px 10px; font-size: 11px; }
 .btn-primary { background: linear-gradient(135deg, #ffe45e, #f29d18); color: #211503; }
+.btn-primary:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.45); }
 .btn-secondary { background: rgba(125, 211, 252, 0.18); border: 1px solid rgba(125, 211, 252, 0.45); color: #e0f2fe; }
 .btn-ghost { background: rgba(255, 255, 255, 0.08); color: #dce7fa; }
+
+.naigai-wallet-pill,
+.naigai-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.naigai-ico {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.naigai-unit {
+  font-size: 11px;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.hangar-balance-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.hangar-balance-line strong {
+  color: #ffe045;
+  font-size: 16px;
+  font-family: "Consolas", monospace;
+}
+
+.hangar-mig-tip {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  color: #fef08a;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.hangar-footnote {
+  margin: -4px 0 12px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.hangar-upgrade-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 84px;
+}
+
+.metric-naigai {
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+}
+
+.metric-sub {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
 
 @media (max-width: 540px) {
   .arcade-frame {

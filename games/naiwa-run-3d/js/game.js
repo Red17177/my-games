@@ -40,7 +40,16 @@
     terrain: 'snow',
     flipJump: false,
     jumpStartY: 0,
-    jumpPeakVy: 0
+    jumpPeakVy: 0,
+    laneVel: 0,
+    earlyJumpTimer: 0,
+    vineSwinging: false,
+    vineSwingAngle: 0,
+    vineSwingVel: 0,
+    vinePrevAngle: 0,
+    vineCameraBlend: 0,
+    lastFallSafePos: null,
+    lastCrashReason: ''
   };
 
   var run = {
@@ -92,6 +101,15 @@
   var bannerTimer = null;
   var footLVec = new THREE.Vector3();
   var footRVec = new THREE.Vector3();
+  var vfxPosScratch = { x: 0, y: 0, z: 0 };
+  var vfxStateScratch = { pos: vfxPosScratch, laneVel: 0, speed: 12, isLaughing: false, isVineSwinging: false };
+  var spPlayerScratch = {
+    x: 0, y: 0, z: 0, vy: 0,
+    grounded: true, sliding: false, slideTimer: 0,
+    targetLane: 1, jumpPressed: false
+  };
+  var actionHintLastText = '';
+  var actionHintLastMode = '';
   var runSubmitted = false;
 
   // ------------------------------------------------------------------
@@ -100,6 +118,40 @@
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
+
+  // ---------------- 全站统一【奶盖】钱包工具 ----------------
+  function getWalletBalance() {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getBalance === 'function') {
+      return Math.max(0, Math.floor(Number(global.PlayroomStore.getBalance()) || 0));
+    }
+    return 0;
+  }
+
+  function fmtCoins(n) {
+    if (global.PlayroomStore && typeof global.PlayroomStore.formatCoins === 'function') {
+      return global.PlayroomStore.formatCoins(n);
+    }
+    return String(Math.max(0, Math.floor(Number(n) || 0)));
+  }
+
+  function fmtExact(n) {
+    return Math.max(0, Math.floor(Number(n) || 0)).toLocaleString();
+  }
+
+  function naigaiSvg(size) {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getNaigaiIconSvg === 'function') {
+      return global.PlayroomStore.getNaigaiIconSvg(size || 18);
+    }
+    return '🧋';
+  }
+
+  function hydrateNaigaiIcons() {
+    var slots = document.querySelectorAll('.naigai-icon-slot');
+    for (var i = 0; i < slots.length; i++) {
+      var sz = Number(slots[i].getAttribute('data-size')) || 18;
+      slots[i].innerHTML = naigaiSvg(sz);
+    }
+  }
 
   function detectQuality() {
     var q = SR.Save.data.settings.quality || 'auto';
@@ -165,6 +217,21 @@
     }, 950);
   }
 
+  function setActionHint(text, mode) {
+    if (!dom.actionHintPill) return;
+    var nextText = text || '';
+    var nextMode = mode || '';
+    if (nextText === actionHintLastText && nextMode === actionHintLastMode) return;
+    actionHintLastText = nextText;
+    actionHintLastMode = nextMode;
+    if (!nextText) {
+      dom.actionHintPill.classList.add('hidden');
+      return;
+    }
+    dom.actionHintPill.textContent = nextText;
+    dom.actionHintPill.className = 'action-hint-pill' + (nextMode ? (' ' + nextMode) : '');
+  }
+
   // ------------------------------------------------------------------
   // 场景初始化与皮肤切换
   // ------------------------------------------------------------------
@@ -208,6 +275,12 @@
     scene.add(previewSpot);
 
     SR.Effects.init(scene, { lowQuality: lowQuality });
+    if (SR.LaughTrailVFX && typeof SR.LaughTrailVFX.init === 'function') {
+      SR.LaughTrailVFX.init(scene, { lowQuality: lowQuality });
+    }
+    if (SR.Setpieces && typeof SR.Setpieces.init === 'function') {
+      SR.Setpieces.init(scene, { lowQuality: lowQuality });
+    }
     SR.World.init(scene, { lowQuality: lowQuality });
 
     hatMesh = buildPlayerHat();
@@ -287,6 +360,15 @@
     player.prevZ = 0;
     player.terrain = 'plank';
     player.flipJump = false;
+    player.laneVel = 0;
+    player.earlyJumpTimer = 0;
+    player.vineSwinging = false;
+    player.vineSwingAngle = 0;
+    player.vineSwingVel = 0;
+    player.vinePrevAngle = 0;
+    player.vineCameraBlend = 0;
+    player.lastFallSafePos = null;
+    player.lastCrashReason = '';
 
     run.speed = C.SPEED_START;
     run.distance = 0;
@@ -314,8 +396,15 @@
     run.dangerTimer = 0;
     runSubmitted = false;
 
+    setActionHint('', '');
     if (hatMesh) hatMesh.visible = false;
     SR.Effects.clearRunEffects();
+    if (SR.LaughTrailVFX && typeof SR.LaughTrailVFX.reset === 'function') {
+      SR.LaughTrailVFX.reset();
+    }
+    if (SR.Setpieces && typeof SR.Setpieces.clearAll === 'function') {
+      SR.Setpieces.clearAll();
+    }
     SR.World.reset();
     SR.Audio.stopRageLaugh();
     SR.Audio.playSlideLoop(false);
@@ -361,15 +450,21 @@
     if (act === 'left') {
       if (player.targetLane > 0) {
         player.targetLane--;
-        SR.Audio.playStep(player.terrain, -1);
+        if (!player.vineSwinging) SR.Audio.playStep(player.terrain, -1);
       }
     } else if (act === 'right') {
       if (player.targetLane < 2) {
         player.targetLane++;
-        SR.Audio.playStep(player.terrain, 1);
+        if (!player.vineSwinging) SR.Audio.playStep(player.terrain, 1);
       }
     } else if (act === 'jump') {
-      if (player.grounded) {
+      // 提前 0.3s 宽容跳跃缓冲：靠近冰窟起跳或藤蔓后半段花式腾空均可顺手触发
+      var earlyBuf = (C.SETPIECES && C.SETPIECES.VINE_EARLY_JUMP_BUFFER) || 0.32;
+      player.earlyJumpTimer = earlyBuf;
+      if (SR.Setpieces && typeof SR.Setpieces.triggerVineAction === 'function') {
+        SR.Setpieces.triggerVineAction();
+      }
+      if (!player.vineSwinging && player.grounded) {
         var boots = run.bootsTimer > 0;
         player.vy = boots ? C.JUMP_V * 1.32 : C.JUMP_V;
         player.grounded = false;
@@ -380,12 +475,14 @@
         player.jumpPeakVy = player.vy;
         SR.Audio.playSlideLoop(false);
         SR.Audio.playJump(boots);
-        if (player.terrain === 'deep' || player.terrain === 'snow' || run.rageTimer > 0) {
+        var inChasm = SR.Setpieces && typeof SR.Setpieces.isInsideChasm === 'function' && SR.Setpieces.isInsideChasm(player.z, 0.5);
+        if (!inChasm && (player.terrain === 'deep' || player.terrain === 'snow' || run.rageTimer > 0)) {
           SR.SnowCanvas.stampCrater(player.x, player.z, 0.48, player.terrain === 'deep', run.rageTimer > 0);
           SR.Effects.burstSnow(player.x, 0.08, player.z, 10, 2.8, 3.6, run.rageTimer > 0 ? 'fire' : 'snow');
         }
       }
     } else if (act === 'slide') {
+      if (player.vineSwinging) return;
       if (!player.grounded) {
         player.vy = Math.min(player.vy, -24);
         player.fastFall = true;
@@ -413,6 +510,16 @@
     setDangerUi(false);
 
     SR.Effects.spawnShockwave(player.x, player.z, 8.5);
+    if (wasRage && SR.LaughTrailVFX && typeof SR.LaughTrailVFX.triggerBurst === 'function') {
+      vfxPosScratch.x = player.x;
+      vfxPosScratch.y = player.y;
+      vfxPosScratch.z = player.z;
+      SR.LaughTrailVFX.triggerBurst(vfxPosScratch, {
+        laneVel: player.laneVel,
+        speed: run.speed * C.RAGE_FACTOR,
+        isVineSwinging: player.vineSwinging
+      });
+    }
     if (SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.32);
 
     if (!wasRage) {
@@ -426,6 +533,79 @@
     if (!dom.dangerOverlay) return;
     if (on) dom.dangerOverlay.classList.remove('hidden');
     else dom.dangerOverlay.classList.add('hidden');
+  }
+
+  function nearestLaneIndex(x) {
+    var best = 1;
+    var bestDist = 999;
+    for (var i = 0; i < C.LANES.length; i++) {
+      var d = Math.abs(x - C.LANES[i]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function handleSetpieceObstacleHit(spRes, isRage) {
+    var hp = spRes.hitPos || { x: player.x, y: 0, z: player.z };
+    var debrisKind = spRes.kind === 'rolling_snowball' ? 'snowman' : 'low_log';
+
+    if (isRage) {
+      if (SR.Setpieces && typeof SR.Setpieces.smashObstacle === 'function') {
+        SR.Setpieces.smashObstacle(spRes.setpieceId);
+      }
+      run.smashed++;
+      run.score += C.SMASH_SCORE;
+      SR.Audio.playSmash();
+      SR.Effects.spawnSmashDebris(hp.x, 0, hp.z, debrisKind);
+      if (SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.22);
+      spawnFloatText('💥 狂笑震碎 +' + C.SMASH_SCORE, 'gold');
+      return false;
+    }
+
+    if (player.invuln > 0) {
+      if (SR.Setpieces && typeof SR.Setpieces.smashObstacle === 'function') {
+        SR.Setpieces.smashObstacle(spRes.setpieceId);
+      }
+      SR.Effects.spawnSmashDebris(hp.x, 0, hp.z, debrisKind);
+      return false;
+    }
+
+    if (run.hasHat) {
+      run.hasHat = false;
+      if (hatMesh) hatMesh.visible = false;
+      player.invuln = 1.4;
+      if (SR.Setpieces && typeof SR.Setpieces.smashObstacle === 'function') {
+        SR.Setpieces.smashObstacle(spRes.setpieceId);
+      }
+      SR.Audio.playSmash();
+      SR.Effects.spawnSmashDebris(hp.x, 0, hp.z, debrisKind);
+      if (SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.25);
+      showCenterBanner('🧢 雷锋帽挡下一劫！', '护盾碎裂，继续稳住向前冲！', 'info');
+      return false;
+    }
+
+    if (spRes.isSideGraze && run.dangerTimer <= 0) {
+      if (SR.Setpieces && typeof SR.Setpieces.smashObstacle === 'function') {
+        SR.Setpieces.smashObstacle(spRes.setpieceId);
+      }
+      player.invuln = 0.85;
+      run.speed = Math.max(C.SPEED_START * 0.88, run.speed * 0.82);
+      run.dangerTimer = C.CHASER_DANGER_TIME;
+      run.chaserDist = C.CHASER_NEAR;
+      setDangerUi(true);
+      SR.Audio.playStumble();
+      SR.Audio.playYetiRoar();
+      SR.Effects.spawnSmashDebris(hp.x, 0, hp.z, debrisKind);
+      if (SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.35);
+      showCenterBanner('⚠️ 擦撞雪障！', '雪怪带着巨型雪球贴到背后喘气啦！', 'warn');
+      return false;
+    }
+
+    triggerCrash(spRes.kind === 'cracked_ice' ? 'ice' : 'obstacle');
+    return true;
   }
 
   // ------------------------------------------------------------------
@@ -457,12 +637,13 @@
     if (run.magnetTimer > 0) run.magnetTimer = Math.max(0, run.magnetTimer - dt);
     if (run.bootsTimer > 0) run.bootsTimer = Math.max(0, run.bootsTimer - dt);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+    if (player.earlyJumpTimer > 0) player.earlyJumpTimer = Math.max(0, player.earlyJumpTimer - dt);
 
     player.terrain = SR.World.getTerrainAt(player.x, player.z);
     var terrainMult = 1.0;
     if (isRage) {
       terrainMult = C.RAGE_FACTOR;
-    } else if (player.grounded) {
+    } else if (player.grounded && !player.vineSwinging) {
       if (player.terrain === 'deep') terrainMult = C.DEEP_SNOW_FACTOR;
       else if (player.terrain === 'ice') terrainMult = C.ICE_FACTOR;
     }
@@ -470,15 +651,189 @@
     var effSpeed = run.speed * terrainMult;
     player.prevX = player.x;
     player.prevZ = player.z;
-    player.z -= effSpeed * dt;
-    var dz = player.prevZ - player.z;
+    var prevPhase = player.phase;
+    var groundY = 0;
+    var lean = 0;
+
+    if (!player.vineSwinging) {
+      player.z -= effSpeed * dt;
+
+      // 变道（冰面滑冰带惯性飘逸）
+      var targetX = C.LANES[player.targetLane];
+      var laneLerp = (player.grounded && player.terrain === 'ice' && !isRage)
+        ? (1 - Math.exp(-C.LANE_SWITCH_SPEED * C.ICE_LANE_DRIFT * dt))
+        : (1 - Math.exp(-C.LANE_SWITCH_SPEED * dt));
+      var dxMove = (targetX - player.x) * laneLerp;
+      player.x += dxMove;
+      lean = clamp(-dxMove * 1.35, -0.32, 0.32);
+
+      // 垂直物理与斜坡高台支撑
+      groundY = SR.World.getSurfaceHeight(player.x, player.z);
+      var overChasmNow = SR.Setpieces && typeof SR.Setpieces.isInsideChasm === 'function' && SR.Setpieces.isInsideChasm(player.z, -0.4);
+      if (!player.grounded) {
+        var prevVy = player.vy;
+        player.vy -= C.GRAVITY * dt;
+        player.y += player.vy * dt;
+        if (player.y <= groundY) {
+          player.y = groundY;
+          player.grounded = true;
+          var heavy = player.fastFall || Math.abs(prevVy) > 15;
+          player.vy = 0;
+          player.fastFall = false;
+          player.flipJump = false;
+          if (!overChasmNow) {
+            SR.Audio.playLand(player.terrain, heavy);
+            if (groundY < 0.1 && (player.terrain === 'deep' || player.terrain === 'snow' || isRage)) {
+              var rad = heavy ? 0.92 : (player.terrain === 'deep' ? 0.72 : 0.56);
+              SR.SnowCanvas.stampCrater(player.x, player.z, rad, player.terrain === 'deep', isRage);
+              SR.Effects.emitLand(player.x, player.z, player.terrain, heavy, isRage);
+              if (player.terrain === 'deep') run.footprints += 2;
+            }
+            if (heavy && SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.16);
+            if (player.slideTimer > 0) SR.Audio.playSlideLoop(true, player.terrain);
+          }
+        }
+      } else {
+        if (player.y > groundY + 0.12) {
+          player.grounded = false;
+        } else {
+          player.y = groundY;
+        }
+      }
+
+      // 滑铲计时与雪痕犁沟
+      if (player.slideTimer > 0) {
+        player.slideTimer -= dt;
+        if (player.grounded && groundY < 0.1 && !overChasmNow) {
+          if (player.terrain === 'deep' || player.terrain === 'snow' || isRage) {
+            SR.SnowCanvas.stampFurrow(player.prevX, player.prevZ, player.x, player.z, player.terrain === 'deep' ? 0.82 : 0.68, player.terrain === 'deep', isRage);
+            run.footprints++;
+          }
+          SR.Effects.emitSlide(player.x, player.z, player.terrain, isRage);
+        }
+        if (player.slideTimer <= 0) {
+          player.slideTimer = 0;
+          SR.Audio.playSlideLoop(false);
+        }
+      } else {
+        SR.Audio.playSlideLoop(false);
+      }
+
+      // 跑步相位推进
+      player.phase += effSpeed * dt * (isRage ? 2.6 : 2.35);
+    } else {
+      player.grounded = false;
+      player.slideTimer = 0;
+      SR.Audio.playSlideLoop(false);
+    }
+
+    // 奇观场景「抓藤蔓跳冰窟」与 4 种全新立体障碍更新及交互状态机
+    var spRes = null;
+    if (SR.Setpieces && typeof SR.Setpieces.update === 'function') {
+      spPlayerScratch.x = player.x;
+      spPlayerScratch.y = player.y;
+      spPlayerScratch.z = player.z;
+      spPlayerScratch.vy = player.vy;
+      spPlayerScratch.grounded = player.grounded;
+      spPlayerScratch.sliding = player.slideTimer > 0;
+      spPlayerScratch.slideTimer = player.slideTimer;
+      spPlayerScratch.targetLane = player.targetLane;
+      spPlayerScratch.jumpPressed = player.earlyJumpTimer > 0;
+
+      SR.Setpieces.update(dt, spPlayerScratch);
+      spRes = SR.Setpieces.checkInteraction(spPlayerScratch);
+
+      if (spRes && spRes.type === 'vine_grab') {
+        player.vineSwinging = true;
+        player.earlyJumpTimer = 0;
+        player.grounded = false;
+        player.slideTimer = 0;
+        player.vy = 0;
+        player.fastFall = false;
+        player.flipJump = false;
+        SR.Audio.playSlideLoop(false);
+        SR.Audio.playJump(true);
+        if (spRes.playerPos) {
+          player.x = spRes.playerPos.x;
+          player.y = spRes.playerPos.y;
+          player.z = spRes.playerPos.z;
+        }
+        player.vineSwingAngle = spRes.swingAngle || 0;
+        player.vinePrevAngle = player.vineSwingAngle;
+        player.vineSwingVel = 0;
+        run.score += (spRes.score || 300);
+        spawnFloatText(spRes.label || '🌿 飞跃冰窟 +300', 'gold');
+        if (SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.14);
+        setActionHint('🌿 藤蔓摆荡中 · 后半段再按 ↑ 花式腾空！', '');
+      } else if (spRes && spRes.type === 'vine_swinging') {
+        player.vineSwinging = true;
+        if (spRes.playerPos) {
+          player.x = spRes.playerPos.x;
+          player.y = spRes.playerPos.y;
+          player.z = spRes.playerPos.z;
+        }
+        var nextSwingAng = spRes.swingAngle || 0;
+        player.vineSwingVel = clamp((nextSwingAng - player.vinePrevAngle) / Math.max(0.001, dt), -6.5, 6.5);
+        player.vinePrevAngle = nextSwingAng;
+        player.vineSwingAngle = nextSwingAng;
+        if (spRes.fancyArmed) {
+          setActionHint('✨ 花式腾空已蓄力！', 'fancy');
+        } else if (spRes.canFancyJump) {
+          setActionHint('✨ 再按 ↑ 触发花式腾空 +200！', 'fancy');
+        } else {
+          setActionHint('🌿 抓紧藤蔓飞跃冰窟！', '');
+        }
+      } else if (spRes && spRes.type === 'vine_land') {
+        player.vineSwinging = false;
+        player.earlyJumpTimer = 0;
+        if (spRes.playerPos) {
+          player.x = spRes.playerPos.x;
+          player.y = spRes.playerPos.y;
+          player.z = spRes.playerPos.z;
+        }
+        player.grounded = false;
+        player.vy = spRes.releaseVy || 8.0;
+        player.flipJump = !!spRes.flip;
+        player.fastFall = false;
+        player.targetLane = nearestLaneIndex(player.x);
+        player.lane = player.targetLane;
+        player.invuln = Math.max(player.invuln, 0.7);
+        if (spRes.bonusScore > 0) run.score += spRes.bonusScore;
+        SR.Audio.playJump(!!spRes.fancy);
+        spawnFloatText(spRes.label || '🌿 飞跃冰窟落地！', spRes.fancy ? 'gold' : 'sky');
+        setActionHint('', '');
+      } else if (spRes && spRes.type === 'vine_prompt') {
+        setActionHint(spRes.inGrabWindow ? '↑ 立即跳跃抓藤蔓！' : '↑ 跳跃抓藤蔓！', spRes.inGrabWindow ? 'urgent' : '');
+      } else if (spRes && spRes.type === 'chasm_fall') {
+        player.vineSwinging = false;
+        player.earlyJumpTimer = 0;
+        player.lastFallSafePos = spRes.safeLandPos
+          ? { x: spRes.safeLandPos.x, y: spRes.safeLandPos.y, z: spRes.safeLandPos.z }
+          : null;
+        setActionHint('', '');
+        triggerCrash('chasm');
+        return;
+      } else if (spRes && spRes.type === 'obstacle_hit') {
+        setActionHint('', '');
+        if (handleSetpieceObstacleHit(spRes, isRage)) return;
+      } else {
+        setActionHint('', '');
+      }
+    }
+
+    // 相机冰窟纵深感过渡（靠近预警微拉远，抓藤蔓摆荡时充分拉远展示冰窟裂谷）
+    var vineCamTarget = player.vineSwinging ? 1.0 : ((spRes && spRes.type === 'vine_prompt') ? 0.42 : 0.0);
+    player.vineCameraBlend = lerp(player.vineCameraBlend, vineCamTarget, 1 - Math.exp(-5.0 * dt));
+
+    var dz = Math.max(0, player.prevZ - player.z);
+    player.laneVel = (player.x - player.prevX) / Math.max(0.001, dt);
 
     run.distance += dz;
-    if (player.grounded && player.terrain === 'deep' && !isRage) run.deepDist += dz;
-    if (player.grounded && player.terrain === 'ice') run.iceDist += dz;
+    if (player.grounded && !player.vineSwinging && player.terrain === 'deep' && !isRage) run.deepDist += dz;
+    if (player.grounded && !player.vineSwinging && player.terrain === 'ice') run.iceDist += dz;
 
     // 积分与里程碑检测
-    var scoreMult = (player.terrain === 'deep' && player.grounded && !isRage)
+    var scoreMult = (player.terrain === 'deep' && player.grounded && !player.vineSwinging && !isRage)
       ? C.DEEP_SNOW_SCORE_MULT
       : (isRage ? 1.8 : 1.0);
     run.score += dz * C.SCORE_PER_M * scoreMult;
@@ -487,6 +842,7 @@
       var hitMs = ms[run.nextMilestoneIdx];
       run.nextMilestoneIdx++;
       triggerRage('突破 ' + hitMs + ' 分');
+      isRage = true;
     }
 
     // 生态切换检测
@@ -500,80 +856,20 @@
     scene.background.lerp(new THREE.Color(targetBio.fog), Math.min(1, dt * 1.4));
     scene.fog.color.copy(scene.background);
 
-    // 变道（冰面滑冰带惯性飘逸）
-    var targetX = C.LANES[player.targetLane];
-    var laneLerp = (player.grounded && player.terrain === 'ice' && !isRage)
-      ? (1 - Math.exp(-C.LANE_SWITCH_SPEED * C.ICE_LANE_DRIFT * dt))
-      : (1 - Math.exp(-C.LANE_SWITCH_SPEED * dt));
-    var dxMove = (targetX - player.x) * laneLerp;
-    player.x += dxMove;
-    var lean = clamp(-dxMove * 1.35, -0.32, 0.32);
-
-    // 垂直物理与斜坡高台支撑
-    var groundY = SR.World.getSurfaceHeight(player.x, player.z);
-    if (!player.grounded) {
-      var prevVy = player.vy;
-      player.vy -= C.GRAVITY * dt;
-      player.y += player.vy * dt;
-      if (player.y <= groundY) {
-        player.y = groundY;
-        player.grounded = true;
-        var heavy = player.fastFall || Math.abs(prevVy) > 15;
-        player.vy = 0;
-        player.fastFall = false;
-        player.flipJump = false;
-        SR.Audio.playLand(player.terrain, heavy);
-        if (groundY < 0.1 && (player.terrain === 'deep' || player.terrain === 'snow' || isRage)) {
-          var rad = heavy ? 0.92 : (player.terrain === 'deep' ? 0.72 : 0.56);
-          SR.SnowCanvas.stampCrater(player.x, player.z, rad, player.terrain === 'deep', isRage);
-          SR.Effects.emitLand(player.x, player.z, player.terrain, heavy, isRage);
-          if (player.terrain === 'deep') run.footprints += 2;
-        }
-        if (heavy && SR.Save.data.settings.shake) shakeAmt = Math.max(shakeAmt, 0.16);
-        if (player.slideTimer > 0) SR.Audio.playSlideLoop(true, player.terrain);
-      }
-    } else {
-      if (player.y > groundY + 0.12) {
-        player.grounded = false;
-      } else {
-        player.y = groundY;
-      }
-    }
-
-    // 滑铲计时与雪痕犁沟
-    if (player.slideTimer > 0) {
-      player.slideTimer -= dt;
-      if (player.grounded && groundY < 0.1) {
-        if (player.terrain === 'deep' || player.terrain === 'snow' || isRage) {
-          SR.SnowCanvas.stampFurrow(player.prevX, player.prevZ, player.x, player.z, player.terrain === 'deep' ? 0.82 : 0.68, player.terrain === 'deep', isRage);
-          run.footprints++;
-        }
-        SR.Effects.emitSlide(player.x, player.z, player.terrain, isRage);
-      }
-      if (player.slideTimer <= 0) {
-        player.slideTimer = 0;
-        SR.Audio.playSlideLoop(false);
-      }
-    } else {
-      SR.Audio.playSlideLoop(false);
-    }
-
-    // 跑步相位与左/右脚雪印（步幅约 1.3m 一步，左右脚双排密集踩雪）
-    var prevPhase = player.phase;
-    player.phase += effSpeed * dt * (isRage ? 2.6 : 2.35);
-
-    // 角色动画姿态
+    // 角色动画姿态（常态 run 前后摆臂 / 狂笑暴走 laughRun 弯腰捧腹 / 抓藤蔓 vineSwing 摆荡）
     if (activeChar) {
       syncCharTransformForState();
       var poseMode = 'run';
       var airProg = 0;
-      if (!player.grounded) {
+      if (player.vineSwinging) {
+        poseMode = 'vineSwing';
+      } else if (!player.grounded) {
         poseMode = 'jump';
         airProg = clamp(1 - (player.vy + 14) / 28, 0, 1);
       } else if (player.slideTimer > 0) {
         poseMode = 'slide';
       } else if (isRage) {
-        poseMode = 'rage';
+        poseMode = 'laughRun';
       } else if (player.terrain === 'ice') {
         poseMode = 'skate';
       }
@@ -581,9 +877,13 @@
         mode: poseMode,
         phase: player.phase,
         t: run.time,
+        dt: dt,
         air: airProg,
         flip: player.flipJump,
-        lean: lean
+        lean: player.vineSwinging ? 0 : lean,
+        swingAngle: player.vineSwingAngle,
+        swingVel: player.vineSwingVel,
+        handMode: 'both'
       });
       if (player.invuln > 0) {
         activeChar.model.visible = Math.floor(player.invuln * 16) % 2 === 0;
@@ -591,12 +891,13 @@
         activeChar.model.visible = true;
       }
 
-      // 检测左/右脚踩地时机并盖印记
+      // 检测左/右脚踩地时机并盖印记（摆荡与冰窟内不盖雪印）
       activeChar.group.updateMatrixWorld(true);
       activeChar.footWorld(-1, footLVec);
       activeChar.footWorld(1, footRVec);
 
-      if (player.grounded && player.slideTimer <= 0 && groundY < 0.1) {
+      var inChasmStep = SR.Setpieces && typeof SR.Setpieces.isInsideChasm === 'function' && SR.Setpieces.isInsideChasm(player.z, 0.5);
+      if (player.grounded && !player.vineSwinging && !inChasmStep && player.slideTimer <= 0 && groundY < 0.1) {
         var stepCurr = Math.floor(player.phase / Math.PI);
         var stepPrev = Math.floor(prevPhase / Math.PI);
         if (stepCurr !== stepPrev) {
@@ -612,7 +913,18 @@
           SR.Effects.emitStep(fx, fz, player.terrain, isRage);
         }
       }
-      SR.Effects.updateTrails(isRage, footLVec, footRVec, dt);
+    }
+
+    // 接入新版 4 层狂笑流光拖尾（已卸载旧版 SR.Effects.updateTrails）
+    if (SR.LaughTrailVFX && typeof SR.LaughTrailVFX.update === 'function') {
+      vfxPosScratch.x = player.x;
+      vfxPosScratch.y = player.y;
+      vfxPosScratch.z = player.z;
+      vfxStateScratch.laneVel = player.laneVel;
+      vfxStateScratch.speed = effSpeed;
+      vfxStateScratch.isLaughing = isRage;
+      vfxStateScratch.isVineSwinging = player.vineSwinging;
+      SR.LaughTrailVFX.update(dt, vfxStateScratch);
     }
 
     // 更新世界、刷出前方段与更新雪怪雪球追兵
@@ -651,17 +963,21 @@
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       if (it.type === 'coin' && !it.collected) {
+        it.magnetized = false;
         if (run.magnetTimer > 0) {
           var dxm = player.x - it.x;
           var dym = (player.y + 0.55) - it.y;
           var dzm = player.z - it.z;
           var distSq = dxm * dxm + dym * dym + dzm * dzm;
-          if (distSq < 58) {
-            var pull = Math.min(1, dt * 13);
+          if (distSq < 64) {
+            it.magnetized = true;
+            var pull = Math.min(1, dt * 15);
             it.x += dxm * pull;
             it.y += dym * pull;
             it.z += dzm * pull;
             it.mesh.position.set(it.x, it.y, it.z);
+            it.mesh.rotation.y += dt * 11;
+            it.mesh.scale.setScalar(0.84);
           }
         }
         if (Math.abs(player.x - it.x) < 0.72 && Math.abs(player.z - it.z) < 0.75 && Math.abs((player.y + 0.5) - it.y) < 0.95) {
@@ -671,7 +987,10 @@
           run.coinCombo++;
           run.score += C.COIN_SCORE;
           SR.Audio.playCoin(run.coinCombo);
-          SR.Effects.burstSnow(it.x, it.y, it.z, 5, 1.8, 2.5, 'fire');
+          SR.Effects.burstSnow(it.x, it.y, it.z, 6, 1.9, 2.6, 'fire');
+          if (run.coinCombo % 5 === 0) {
+            spawnFloatText('🧋 奶盖豆 +' + C.COIN_SCORE + '分', 'gold');
+          }
         }
       } else if (it.type === 'power' && !it.collected) {
         if (Math.abs(player.x - it.x) < 0.85 && Math.abs(player.z - it.z) < 0.85 && Math.abs((player.y + 0.55) - it.y) < 1.1) {
@@ -679,7 +998,7 @@
           it.mesh.visible = false;
           applyPowerup(it.ptype);
         }
-      } else if (it.type === 'obs' && !it.hit) {
+      } else if (it.type === 'obs' && !it.hit && !player.vineSwinging) {
         var dz = Math.abs(player.z - it.z);
         var def = it.def;
         // 擦身而过判定（同排不同道快速通过）
@@ -771,7 +1090,11 @@
     }
   }
 
-  function triggerCrash() {
+  function triggerCrash(reason) {
+    player.lastCrashReason = reason || 'obstacle';
+    player.vineSwinging = false;
+    player.earlyJumpTimer = 0;
+    setActionHint('', '');
     SR.Audio.playCrash();
     SR.Audio.stopBgm();
     SR.Input.setActive(false);
@@ -804,29 +1127,68 @@
     }
     run.revivesUsed++;
     hideAllModals();
+    setActionHint('', '');
     state = 'play';
-    player.invuln = 2.2;
+
+    // 若跌落冰窟或正位于冰窟区内，强制安全传送至冰窟对岸并给足无敌保护
+    var safeChasmPos = player.lastFallSafePos ||
+      (SR.Setpieces && typeof SR.Setpieces.getSafeRevivePos === 'function' ? SR.Setpieces.getSafeRevivePos(player.z) : null);
+    var rescuedAcrossChasm = false;
+    if (safeChasmPos) {
+      rescuedAcrossChasm = true;
+      run.distance += Math.max(0, player.z - safeChasmPos.z);
+      player.x = safeChasmPos.x;
+      player.z = safeChasmPos.z;
+      player.prevX = safeChasmPos.x;
+      player.prevZ = safeChasmPos.z;
+      player.lane = 1;
+      player.targetLane = 1;
+      player.invuln = 2.6;
+      SR.World.update(player.z, 0.016);
+    } else {
+      player.invuln = 2.2;
+    }
+
+    player.lastFallSafePos = null;
+    player.lastCrashReason = '';
+    player.vineSwinging = false;
+    player.vineCameraBlend = 0;
+    player.earlyJumpTimer = 0;
     player.y = 0;
     player.vy = 0;
     player.grounded = true;
+    player.slideTimer = 0;
+    player.fastFall = false;
+    player.flipJump = false;
     run.dangerTimer = 0;
     run.chaserDist = C.CHASER_FAR;
-    // 震飞附近障碍物保证复活落地安全
+    syncCharTransformForState();
+
+    // 震飞附近常规障碍与新立体障碍保证复活落地安全
     SR.World.items.forEach(function (it) {
-      if (it.type === 'obs' && Math.abs(it.z - player.z) < 18) {
+      if (it.type === 'obs' && Math.abs(it.z - player.z) < 22) {
         it.hit = true;
         it.mesh.visible = false;
       }
     });
+    if (SR.Setpieces && typeof SR.Setpieces.dismissNear === 'function') {
+      SR.Setpieces.dismissNear(player.z, 22);
+    }
     SR.Effects.spawnShockwave(player.x, player.z, 9);
     SR.Audio.startBgm();
     SR.Input.setActive(true);
-    showCenterBanner('🍠 啃口烤红薯满血复活！', '冲鸭！把雪怪甩开！', 'rage');
+    if (rescuedAcrossChasm) {
+      showCenterBanner('🍠 烤红薯传送冰窟对岸！', '安全落地并获得短暂无敌保护！', 'rage');
+    } else {
+      showCenterBanner('🍠 啃口烤红薯满血复活！', '冲鸭！把雪怪甩开！', 'rage');
+    }
   }
 
   function finishRun() {
     hideAllModals();
+    setActionHint('', '');
     state = 'over';
+    player.vineSwinging = false;
     SR.Input.setActive(false);
     SR.Audio.stopBgm();
     SR.Audio.stopRageLaugh();
@@ -834,12 +1196,11 @@
 
     var finalScore = Math.floor(run.score);
     var finalDist = Math.floor(run.distance);
-    var bonus = Math.floor(finalScore / 1000) * C.END_BONUS_PER_1000;
+    var durationSec = Math.floor(run.time);
     var res = SR.Save.applyRun({
       score: finalScore,
       distance: finalDist,
       coins: run.coins,
-      bonus: bonus,
       potatoes: run.potatoes,
       deep: Math.floor(run.deepDist),
       ice: Math.floor(run.iceDist),
@@ -848,27 +1209,35 @@
       smashed: run.smashed,
       slides: run.slides,
       near: run.near,
-      time: Math.floor(run.time)
+      time: durationSec
     });
 
+    var naigaiEarned = 0;
+    var naigaiReason = '';
     if (!runSubmitted && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       runSubmitted = true;
       var badge = finalDist + 'm · ' + currentSkinObj.name + ' | ' + run.rages + '暴走';
-      global.PlayroomStore.submitScore(C.GAME_ID, finalScore, {
+      var subRes = global.PlayroomStore.submitScore(C.GAME_ID, finalScore, {
         gameTitle: C.GAME_TITLE,
         distance: finalDist,
+        durationSec: durationSec,
         skin: currentSkinObj.name,
         rages: run.rages,
         footprints: run.footprints,
         badge: badge
       });
+      if (subRes && subRes.coins) {
+        naigaiEarned = Math.max(0, Math.floor(Number(subRes.coins.earned) || 0));
+        naigaiReason = subRes.coins.reason || '';
+      }
     }
 
     if (res.newBest && finalScore > 300) {
       SR.Audio.playChuckle(currentSkinObj.laughRate || 1.0, 1.6);
     }
 
-    renderOverModal(finalScore, finalDist, bonus, res);
+    renderOverModal(finalScore, finalDist, naigaiEarned, naigaiReason, res);
+    refreshTopCurrency();
   }
 
   // ------------------------------------------------------------------
@@ -888,14 +1257,19 @@
       previewSpot.intensity = 0;
       var isRage = run.rageTimer > 0;
       var aspect = camera.aspect || 1.77;
+      var vineBlend = clamp(player.vineCameraBlend || 0, 0, 1);
       var back = aspect < 0.85 ? 7.3 : (isRage ? 6.6 : 6.1);
       var height = aspect < 0.85 ? 3.85 : (isRage ? 3.35 : 3.15);
       if (run.dangerTimer > 0) {
         back += 1.9;
         height += 1.55;
       }
+      // 靠近冰窟/抓藤蔓摆荡时相机略微拉远抬升，展示冰窟裂谷纵深感
+      back += vineBlend * 2.4;
+      height += vineBlend * 1.15;
+
       var tx = player.x * 0.65;
-      var ty = height + player.y * 0.65;
+      var ty = height + player.y * (0.65 - vineBlend * 0.12);
       var tz = player.z + back;
       var sm = 1 - Math.exp(-8.5 * dt);
       camPos.x = lerp(camPos.x, tx, sm);
@@ -903,12 +1277,17 @@
       camPos.z = tz;
 
       camLook.x = lerp(camLook.x, player.x * 0.82, sm);
-      camLook.y = lerp(camLook.y, player.y * 0.65 + 0.85, sm);
-      camLook.z = player.z - 8.5;
+      camLook.y = lerp(camLook.y, player.y * 0.62 + 0.85 - vineBlend * 0.45, sm);
+      camLook.z = player.z - (8.5 + vineBlend * 5.0);
 
-      var targetFov = aspect < 0.85 ? (isRage ? 68 : 62) : (isRage ? 58 : 50);
-      if (Math.abs(camera.fov - targetFov) > 0.1) {
-        camera.fov = lerp(camera.fov, targetFov, Math.min(1, dt * 5));
+      // 狂笑拖尾 FOV 推背感平滑叠加 + 抓藤蔓略微增广视角
+      var baseFov = aspect < 0.85 ? 62 : (aspect < 1.15 ? 57 : 50);
+      var vfxFovBoost = (SR.LaughTrailVFX && typeof SR.LaughTrailVFX.getCameraFovBoost === 'function')
+        ? SR.LaughTrailVFX.getCameraFovBoost()
+        : (isRage ? 8 : 0);
+      var targetFov = baseFov + vfxFovBoost + vineBlend * 4.5;
+      if (Math.abs(camera.fov - targetFov) > 0.04) {
+        camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-8.0 * dt));
         camera.updateProjectionMatrix();
       }
     }
@@ -1020,7 +1399,8 @@
 
     // 脚下地形标签
     var tName = '普通雪道', tCls = 'snow';
-    if (run.rageTimer > 0) { tName = '🔥 灼热融雪免疫'; tCls = 'rage'; }
+    if (player.vineSwinging) { tName = '🌿 藤蔓飞跃冰窟'; tCls = 'ice'; }
+    else if (run.rageTimer > 0) { tName = '🔥 灼热融雪免疫'; tCls = 'rage'; }
     else if (player.terrain === 'deep') { tName = '❄️ 深雪 -12% · 积分x1.5'; tCls = 'deep'; }
     else if (player.terrain === 'ice') { tName = '🧊 冰面微加速 · 飘逸'; tCls = 'ice'; }
     else if (player.terrain === 'plank') { tName = '🪵 松林木栈道'; tCls = 'plank'; }
@@ -1052,7 +1432,13 @@
 
   function refreshTopCurrency() {
     var d = SR.Save.data;
-    if (dom.menuCoins) dom.menuCoins.textContent = d.coins.toLocaleString();
+    var bal = getWalletBalance();
+    if (dom.menuCoins) {
+      dom.menuCoins.textContent = fmtCoins(bal);
+    }
+    if (dom.menuNaigaiPill) {
+      dom.menuNaigaiPill.title = '全站奶盖余额：' + fmtExact(bal) + ' 奶盖';
+    }
     if (dom.menuPotatoes) dom.menuPotatoes.textContent = d.potatoes;
     if (dom.menuBest) dom.menuBest.textContent = '最高 ' + d.best.toLocaleString() + ' 分';
     var sk = C.SKINS.find(function (s) { return s.id === d.skin; }) || C.SKINS[0];
@@ -1069,6 +1455,7 @@
 
   function backToMenu() {
     hideAllModals();
+    setActionHint('', '');
     SR.Input.setActive(false);
     SR.Audio.stopRageLaugh();
     SR.Audio.playSlideLoop(false);
@@ -1076,6 +1463,15 @@
     setDangerUi(false);
     dom.hud.classList.add('hidden');
     state = 'menu';
+    player.vineSwinging = false;
+    player.vineCameraBlend = 0;
+    SR.Effects.clearRunEffects();
+    if (SR.LaughTrailVFX && typeof SR.LaughTrailVFX.reset === 'function') {
+      SR.LaughTrailVFX.reset();
+    }
+    if (SR.Setpieces && typeof SR.Setpieces.clearAll === 'function') {
+      SR.Setpieces.clearAll();
+    }
     SR.World.reset();
     loadSkinModel(SR.Save.data.skin);
     refreshTopCurrency();
@@ -1096,7 +1492,9 @@
 
   function renderWardrobe() {
     var d = SR.Save.data;
-    dom.wardrobeCoins.textContent = d.coins.toLocaleString();
+    var bal = getWalletBalance();
+    if (dom.wardrobeCoins) dom.wardrobeCoins.textContent = fmtCoins(bal);
+    if (dom.wardrobeNaigaiPill) dom.wardrobeNaigaiPill.title = '全站奶盖余额：' + fmtExact(bal) + ' 奶盖';
     dom.tabSkins.classList.toggle('active', wardrobeTab === 'skins');
     dom.tabPrints.classList.toggle('active', wardrobeTab === 'prints');
 
@@ -1120,13 +1518,20 @@
         dom.btnSkinAction.textContent = equipped ? '✓ 已穿戴出战' : '穿戴上场';
       } else {
         dom.skinProgressWrap.classList.remove('hidden');
-        var pct = Math.min(100, Math.floor((d.coins / sk.price) * 100));
+        var pct = sk.price > 0 ? Math.min(100, Math.floor((bal / sk.price) * 100)) : 100;
         dom.skinProgressFill.style.width = pct + '%';
-        dom.skinProgressText.textContent = '攒币进度：' + d.coins.toLocaleString() + ' / ' + sk.price.toLocaleString() + ' (' + pct + '%)';
-        var canBuy = d.coins >= sk.price;
+        dom.skinProgressText.innerHTML = naigaiSvg(14) +
+          '<span>奶盖进度：' + fmtCoins(bal) + ' / ' + fmtCoins(sk.price) + ' (' + pct + '%)</span>' +
+          '<span class="over-naigai-sub">[' + fmtExact(bal) + ' / ' + fmtExact(sk.price) + ']</span>';
+        var canBuy = bal >= sk.price;
         dom.btnSkinAction.disabled = !canBuy;
-        dom.btnSkinAction.className = canBuy ? 'btn-primary' : 'btn-locked';
-        dom.btnSkinAction.textContent = canBuy ? ('🪙 ' + sk.price.toLocaleString() + ' 解锁购买') : ('还差 ' + (sk.price - d.coins).toLocaleString() + ' 金币');
+        dom.btnSkinAction.className = canBuy ? 'btn-primary btn-with-icon' : 'btn-locked';
+        if (canBuy) {
+          dom.btnSkinAction.innerHTML = naigaiSvg(16) + '<span>' + fmtCoins(sk.price) + ' 奶盖解锁</span>';
+        } else {
+          var lack = Math.max(0, sk.price - bal);
+          dom.btnSkinAction.textContent = '还差 ' + fmtCoins(lack) + ' 奶盖（精确 ' + fmtExact(lack) + '）';
+        }
       }
 
       // 底部缩略切换胶囊
@@ -1166,21 +1571,32 @@
   function renderMissionModal() {
     var st = SR.Save.loginStatus();
     var streak = st.streak;
-    dom.loginStrip.innerHTML = C.DAILY_LOGIN.map(function (rew, idx) {
+    dom.loginStrip.innerHTML = C.DAILY_LOGIN.map(function (rawRew, idx) {
+      var rew = (typeof rawRew === 'number')
+        ? { coins: Math.min(35, Math.max(10, rawRew)), potatoes: idx === 6 ? 2 : 1 }
+        : rawRew;
       var claimed = st.claimedToday ? (idx <= (streak - 1) % 7) : (idx < streak % 7);
       var isToday = !st.claimedToday && idx === (streak % 7);
       return '<div class="login-day ' + (claimed ? 'claimed ' : '') + (isToday ? 'today' : '') + '">' +
         '<span>第' + (idx + 1) + '天</span>' +
-        '<strong>🪙' + rew + (idx === 6 ? '+2🍠' : '') + '</strong>' +
+        '<span class="login-pot">🍠×' + (rew.potatoes || 1) + '</span>' +
+        '<strong>' + naigaiSvg(12) + '+' + (rew.coins || 0) + '</strong>' +
         '</div>';
     }).join('');
     dom.btnClaimLogin.disabled = st.claimedToday;
-    dom.btnClaimLogin.textContent = st.claimedToday ? '✓ 今日已签到' : ('领取今日 🪙 ' + st.reward);
+    if (st.claimedToday) {
+      dom.btnClaimLogin.textContent = '✓ 今日已签到';
+    } else {
+      dom.btnClaimLogin.innerHTML = '<span>领取 🍠×' + (st.potatoes || 1) + ' + </span>' + naigaiSvg(15) + '<span>+' + (st.reward || 0) + ' 奶盖</span>';
+    }
 
     var missions = SR.Save.data.daily.missions;
     dom.missionList.innerHTML = missions.map(function (m, i) {
       var pct = Math.min(100, Math.round((m.progress / Math.max(1, m.n)) * 100));
-      var btnTxt = m.claimed ? '已领' : (m.done ? ('领 🪙' + m.reward) : (m.progress + '/' + m.n));
+      var potN = m.potatoes || 1;
+      var btnTxt = m.claimed
+        ? '已领'
+        : (m.done ? ('领 🍠×' + potN + ' +' + m.reward + '奶盖') : (m.progress + '/' + m.n));
       return '<div class="mission-row">' +
         '<div class="m-main"><div class="m-title">' + m.text + '</div>' +
         '<div class="m-bar"><div class="m-fill" style="width:' + pct + '%"></div></div></div>' +
@@ -1203,25 +1619,34 @@
   // ---------------- 复活 & 结算面板 ----------------
   function openReviveModal(need, totalPot) {
     dom.reviveCostText.textContent = '消耗 ' + need + ' 个烤红薯（共有 ' + totalPot + ' 个）';
-    dom.btnReviveUse.textContent = '🍠 吃 ' + need + ' 个烤红薯原地复活';
+    dom.btnReviveUse.textContent = player.lastCrashReason === 'chasm'
+      ? ('🍠 吃 ' + need + ' 个烤红薯传送冰窟对岸复活')
+      : ('🍠 吃 ' + need + ' 个烤红薯原地复活');
     dom.reviveModal.classList.remove('hidden');
   }
 
-  function renderOverModal(score, dist, bonus, res) {
+  function renderOverModal(score, dist, naigaiEarned, naigaiReason, res) {
     var d = SR.Save.data;
+    var bal = getWalletBalance();
     dom.overNewBest.classList.toggle('hidden', !res.newBest);
     dom.overScore.textContent = score.toLocaleString();
     dom.overDist.textContent = dist + 'm';
     dom.overDeep.textContent = Math.floor(run.deepDist) + 'm / ' + run.footprints + '印';
     dom.overRage.textContent = run.rages + '次 / 碎' + run.smashed + '障';
-    dom.overCoins.textContent = '+' + (run.coins + bonus) + '（含结算+' + bonus + '）';
+    var subTag = naigaiReason === 'cooldown'
+      ? '<span class="over-naigai-sub">（冷却中）</span>'
+      : ((naigaiReason === 'daily_cap' || naigaiReason === 'game_daily_cap')
+        ? '<span class="over-naigai-sub">（达上限）</span>'
+        : '<span class="over-naigai-sub">（结算发放）</span>');
+    dom.overCoins.innerHTML = naigaiSvg(15) + '<span>+' + naigaiEarned + ' 奶盖</span>' + subTag;
     dom.overBest.textContent = d.best.toLocaleString() + ' 分';
 
-    // 下一件未解锁皮肤攒币目标提示
+    // 下一件未解锁皮肤奶盖进度条提示
     var nextSkin = C.SKINS.find(function (s) { return !d.owned[s.id]; });
     if (nextSkin) {
-      var pct = Math.min(100, Math.floor((d.coins / nextSkin.price) * 100));
-      dom.overGoalText.textContent = '距离「' + nextSkin.name + '」还差 ' + Math.max(0, nextSkin.price - d.coins).toLocaleString() + ' 金币';
+      var pct = nextSkin.price > 0 ? Math.min(100, Math.floor((bal / nextSkin.price) * 100)) : 100;
+      var lack = Math.max(0, nextSkin.price - bal);
+      dom.overGoalText.textContent = '距离「' + nextSkin.name + '」还差 ' + fmtCoins(lack) + ' 奶盖（精确 ' + fmtExact(lack) + ' · 当前 ' + fmtCoins(bal) + '）';
       dom.overGoalFill.style.width = pct + '%';
       dom.overGoalBox.classList.remove('hidden');
     } else {
@@ -1229,7 +1654,7 @@
     }
 
     var notes = [];
-    if (res.completed.length) notes.push('📋 完成 ' + res.completed.length + ' 项每日任务，记得去领取金币！');
+    if (res.completed.length) notes.push('📋 完成 ' + res.completed.length + ' 项每日任务，记得去领取烤红薯与奶盖！');
     if (res.unlockedPrints.length) notes.push('👣 解锁新雪痕脚印：' + res.unlockedPrints.map(function (p) { return p.name; }).join('、'));
     dom.overNotice.textContent = notes.join(' ');
     dom.overNotice.classList.toggle('hidden', !notes.length);
@@ -1344,7 +1769,7 @@
         SR.Audio.playChuckle(sk.laughRate || 1.0, 1.5);
         showToast('🎉 恭喜解锁并穿戴「' + sk.name + '」！');
       } else {
-        showToast('金币不足，再去雪地里多攒点吧！');
+        showToast('奶盖不足，再去雪地里多跑几局攒点吧！');
       }
       renderWardrobe();
       refreshTopCurrency();
@@ -1384,9 +1809,16 @@
     dom.btnMissionClose.addEventListener('click', function () { dom.missionModal.classList.add('hidden'); refreshTopCurrency(); });
     dom.btnClaimLogin.addEventListener('click', function () {
       var rew = SR.Save.claimLogin();
-      if (rew > 0) {
+      if (rew) {
         SR.Audio.playCoin(3);
-        showToast('🎁 签到成功，获得 ' + rew + ' 金币！');
+        var msg = '🎁 签到成功，获得 🍠×' + (rew.potatoes || 1);
+        if (rew.coinsGranted > 0) {
+          msg += ' + ' + rew.coinsGranted + ' 奶盖';
+          if (rew.capped) msg += '（已达今日福利上限）';
+        } else if (rew.coinsRequested > 0 && rew.capped) {
+          msg += '（今日奶盖福利已达上限）';
+        }
+        showToast(msg + '！');
         renderMissionModal();
         refreshTopCurrency();
       }
@@ -1396,9 +1828,17 @@
       if (!btn) return;
       var idx = Number(btn.getAttribute('data-mi'));
       var rew = SR.Save.claimMission(idx);
-      if (rew > 0) {
+      if (rew) {
         SR.Audio.playCoin(5);
-        showToast('🎉 任务奖励 +' + rew + ' 金币！');
+        var msg = '🎉 任务奖励 🍠×' + (rew.potatoes || 1);
+        if (rew.allDoneBonus > 0) msg += ' + 全清加赠 🍠×' + rew.allDoneBonus;
+        if (rew.coinsGranted > 0) {
+          msg += ' + ' + rew.coinsGranted + ' 奶盖';
+          if (rew.capped) msg += '（已达今日福利上限）';
+        } else if (rew.coinsRequested > 0 && rew.capped) {
+          msg += '（今日奶盖福利已达上限）';
+        }
+        showToast(msg + '！');
         renderMissionModal();
         refreshTopCurrency();
       }
@@ -1491,11 +1931,11 @@
   function cacheDom() {
     var ids = [
       'canvas', 'hud', 'hudScore', 'hudDist', 'hudCoins', 'hudTerrain', 'rageBox', 'rageLabel', 'rageFill', 'hudPowers',
-      'btnHudMute', 'btnHudRestart', 'btnHudPause', 'dangerOverlay', 'centerBanner', 'bannerTitle', 'bannerSub',
+      'btnHudMute', 'btnHudRestart', 'btnHudPause', 'dangerOverlay', 'centerBanner', 'bannerTitle', 'bannerSub', 'actionHintPill',
       'floatLayer', 'toast', 'fpsBadge',
-      'menuOverlay', 'menuCoins', 'menuPotatoes', 'menuBest', 'menuSkinTag', 'missionDot',
+      'menuOverlay', 'menuNaigaiPill', 'menuCoins', 'menuPotatoes', 'menuBest', 'menuSkinTag', 'missionDot',
       'btnStart', 'btnWardrobe', 'btnMissions', 'btnMenuLb', 'btnMenuSettings', 'btnMenuMute',
-      'wardrobeModal', 'wardrobeCoins', 'wardrobeDragZone', 'wardrobeLoading', 'btnWardrobeClose',
+      'wardrobeModal', 'wardrobeNaigaiPill', 'wardrobeCoins', 'wardrobeDragZone', 'wardrobeLoading', 'btnWardrobeClose',
       'tabSkins', 'tabPrints', 'skinPanel', 'printPanel', 'skinName', 'skinRarity', 'skinDesc', 'skinIndex',
       'skinProgressWrap', 'skinProgressFill', 'skinProgressText', 'btnSkinPrev', 'btnSkinNext', 'btnLaughTest',
       'btnSkinAction', 'skinStrip', 'printList',
@@ -1513,6 +1953,28 @@
   function init() {
     SR.Save.load();
     cacheDom();
+    hydrateNaigaiIcons();
+
+    if (global.PlayroomStore && typeof global.PlayroomStore.onWalletUpdate === 'function') {
+      global.PlayroomStore.onWalletUpdate(function () {
+        refreshTopCurrency();
+        if (state === 'wardrobe' && dom.wardrobeModal && !dom.wardrobeModal.classList.contains('hidden')) {
+          renderWardrobe();
+        }
+        if (state === 'over' && dom.overModal && !dom.overModal.classList.contains('hidden')) {
+          var d = SR.Save.data;
+          var bal = getWalletBalance();
+          var nextSkin = C.SKINS.find(function (s) { return !d.owned[s.id]; });
+          if (nextSkin) {
+            var pct = nextSkin.price > 0 ? Math.min(100, Math.floor((bal / nextSkin.price) * 100)) : 100;
+            var lack = Math.max(0, nextSkin.price - bal);
+            dom.overGoalText.textContent = '距离「' + nextSkin.name + '」还差 ' + fmtCoins(lack) + ' 奶盖（精确 ' + fmtExact(lack) + ' · 当前 ' + fmtCoins(bal) + '）';
+            dom.overGoalFill.style.width = pct + '%';
+          }
+        }
+      });
+    }
+
     var s = SR.Save.data.settings;
     SR.Audio.setVolumes(s.music, s.sfx);
     SR.Audio.setMuted(!!s.muted);
@@ -1524,6 +1986,11 @@
     initThree();
     bindEvents();
     refreshTopCurrency();
+
+    var migNotice = SR.Save.getMigrationNotice();
+    if (migNotice && migNotice.migrated && migNotice.legacy > 0) {
+      showToast('🧋 旧雪地金币 ' + migNotice.legacy + ' 已按 2.5:1 折算为 +' + migNotice.added + ' 奶盖！');
+    }
 
     loadSkinModel(SR.Save.data.skin).then(function () {
       SR.ready = true;

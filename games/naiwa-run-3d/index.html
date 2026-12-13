@@ -9,6 +9,52 @@
   <meta name="theme-color" content="#9fc4ea" />
   <title>奶蛙快跑 · 雪林大冒险 3D</title>
   <link rel="stylesheet" href="./style.css" />
+  <style>
+    .action-hint-pill {
+      position: absolute;
+      left: 50%;
+      top: calc(env(safe-area-inset-top, 10px) + 58px);
+      transform: translateX(-50%);
+      z-index: 14;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(16, 30, 50, 0.78);
+      border: 1.5px solid rgba(255, 214, 79, 0.85);
+      color: #fff8d6;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(10, 24, 44, 0.28);
+      backdrop-filter: blur(6px);
+      animation: actionHintPulse 0.72s ease-in-out infinite alternate;
+    }
+    .action-hint-pill.urgent {
+      background: linear-gradient(135deg, rgba(255, 145, 24, 0.92), rgba(255, 86, 20, 0.92));
+      border-color: #fff6b8;
+      color: #ffffff;
+    }
+    .action-hint-pill.fancy {
+      background: linear-gradient(135deg, rgba(255, 184, 34, 0.92), rgba(255, 108, 22, 0.92));
+      border-color: #fff9cc;
+      color: #ffffff;
+    }
+    @keyframes actionHintPulse {
+      from { transform: translateX(-50%) scale(0.97); opacity: 0.9; }
+      to { transform: translateX(-50%) scale(1.04); opacity: 1; }
+    }
+    @media (max-width: 640px) {
+      .action-hint-pill {
+        top: calc(env(safe-area-inset-top, 10px) + 112px);
+        font-size: 13px;
+        padding: 5px 13px;
+      }
+    }
+  </style>
 </head>
 <body>
   <div id="app" class="snowrun-app">
@@ -24,6 +70,9 @@
       <div id="bannerTitle" class="banner-title"></div>
       <div id="bannerSub" class="banner-sub"></div>
     </div>
+
+    <!-- 画布上方轻巧互动提示胶囊（靠近冰窟/藤蔓摆荡时动态闪现） -->
+    <div id="actionHintPill" class="action-hint-pill hidden" aria-live="polite">↑ 跳跃抓藤蔓！</div>
 
     <!-- 局内加分/震碎浮动提示层 -->
     <div id="floatLayer" class="float-layer" aria-hidden="true"></div>
@@ -44,8 +93,8 @@
             <span class="label">距离</span>
             <strong id="hudDist">0m</strong>
           </div>
-          <div class="stat-pill coin-pill">
-            <span>🪙</span>
+          <div class="stat-pill coin-pill" title="本局拾取奶盖豆（每颗 +15 分）">
+            <span class="naigai-icon-slot" data-size="16"></span>
             <strong id="hudCoins">0</strong>
           </div>
         </div>
@@ -73,7 +122,7 @@
       <div class="menu-top">
         <div class="menu-top-left">
           <a class="pill-btn back-btn" href="../../index.html" title="返回游戏合集大厅">← 大厅</a>
-          <div class="currency-pill" title="总金币"><span>🪙</span><strong id="menuCoins">0</strong></div>
+          <div id="menuNaigaiPill" class="currency-pill naigai-pill" title="全站奶盖钱包"><span class="naigai-icon-slot" data-size="18"></span><strong id="menuCoins">0</strong></div>
           <div class="currency-pill" title="雪地烤红薯（复活道具）"><span>🍠</span><strong id="menuPotatoes">1</strong></div>
         </div>
         <div class="menu-top-right">
@@ -115,7 +164,7 @@
           <button type="button" id="tabSkins" class="tab-btn active">🐸 角色皮肤</button>
           <button type="button" id="tabPrints" class="tab-btn">👣 雪痕印记</button>
         </div>
-        <div class="currency-pill"><span>🪙</span><strong id="wardrobeCoins">0</strong></div>
+        <div id="wardrobeNaigaiPill" class="currency-pill naigai-pill" title="全站奶盖钱包"><span class="naigai-icon-slot" data-size="18"></span><strong id="wardrobeCoins">0</strong></div>
       </div>
 
       <!-- 中部透明拖拽区域用于 360° 旋转 3D 奶蛙模型 -->
@@ -148,7 +197,7 @@
         </div>
 
         <div id="printPanel" class="hidden">
-          <p class="print-hint">雪痕印记全部由踩雪、暴走与探索成就免费解锁，金币专心留给皮肤！</p>
+          <p class="print-hint">雪痕印记全部由踩雪、暴走与探索成就免费解锁，奶盖专心留给皮肤！</p>
           <div id="printList" class="print-list"></div>
         </div>
       </div>
@@ -162,12 +211,12 @@
           <button type="button" id="btnMissionClose" class="close-btn">✕</button>
         </div>
         <div class="login-section">
-          <div class="section-sub">连续七日签到（第 7 天加赠 2 个烤红薯）</div>
+          <div class="section-sub">连续七日签到（以烤红薯为主，附赠全站奶盖福利）</div>
           <div id="loginStrip" class="login-strip"></div>
-          <button type="button" id="btnClaimLogin" class="btn-primary full-btn">领取今日签到奖励</button>
+          <button type="button" id="btnClaimLogin" class="btn-primary full-btn btn-with-icon">领取今日签到奖励</button>
         </div>
         <div class="mission-section">
-          <div class="section-sub">今日挑战（全部领完再赠 1 个烤红薯）</div>
+          <div class="section-sub">今日挑战（奖励烤红薯与奶盖，全部领完再赠 1 个烤红薯）</div>
           <div id="missionList" class="mission-list"></div>
         </div>
       </div>
@@ -252,7 +301,7 @@
           <div class="metric-item"><span>奔跑距离</span><strong id="overDist">0m</strong></div>
           <div class="metric-item"><span>深雪踩痕</span><strong id="overDeep">0m / 0印</strong></div>
           <div class="metric-item"><span>狂笑暴走</span><strong id="overRage">0次</strong></div>
-          <div class="metric-item"><span>本局金币</span><strong id="overCoins">+0</strong></div>
+          <div class="metric-item"><span>本局奶盖</span><strong id="overCoins" class="over-naigai-val">+0 奶盖</strong></div>
           <div class="metric-item"><span>个人最高</span><strong id="overBest">0 分</strong></div>
         </div>
         <div id="overGoalBox" class="goal-box">
@@ -312,6 +361,8 @@
   <script src="./js/models.js"></script>
   <script src="./js/snow-canvas.js"></script>
   <script src="./js/effects.js"></script>
+  <script src="./js/vfx-trail.js"></script>
+  <script src="./js/setpieces.js"></script>
   <script src="./js/world.js"></script>
   <script src="./js/input.js"></script>
   <script src="./js/game.js"></script>

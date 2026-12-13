@@ -9,6 +9,25 @@
   var BOARD_STORAGE_KEY = 'playroom_leaderboards_v2';
   var TOP_LIMIT = 10;
 
+  // -------------------- 【奶盖】全站统一货币配置 --------------------
+  var WALLET_STORAGE_KEY = 'playroom_wallet_v1';
+  var COIN_BOARD_ID = 'naiwa-coins';
+  var DAILY_COIN_CAP = 1500;
+  var DAILY_BONUS_CAP = 80;
+  var GAME_DAILY_SOFT_CAP = 600;
+  var COIN_CLOUD_THROTTLE_MS = 15000;
+  var WALLET_SIG_SALT = 'red17_naigai_v1_clay';
+
+  var walletListeners = [];
+  var naigaiSvgSeq = 0;
+  var lastCoinCloudUploadAt = 0;
+  var lastCoinCloudUploadedTot = -1;
+  var coinCloudUploadTimer = null;
+  var lastMarioScore = 0;
+  var lastMarioStage = '';
+  var lastLaughingSessionSec = 0;
+  var naigaiToastTimer = null;
+
   // -------------------- Supabase 云端排行榜配置 --------------------
   var SUPABASE_REST_URL = 'https://gippgiqmwrhoeizcloow.supabase.co/rest/v1/leaderboard';
   var SUPABASE_KEY = 'sb_publishable_gmZq4XOMTVtM2QhmC54wDQ_jq0rZjDs';
@@ -465,6 +484,39 @@
           return 'x' + combo + ' · ' + hits + ' 次';
         } }
       ]
+    },
+    {
+      id: 'naiwa-run-3d',
+      title: '奶蛙快跑',
+      boardTitle: '雪地3D狂奔与暴走冲刺榜 · TOP 10',
+      metricLabel: '狂奔总分',
+      unit: '分',
+      coverImage: './games/naiwa-run-3d/cover.svg',
+      playPath: './games/naiwa-run-3d/index.html',
+      enabled: true,
+      description: '统计雪地 3D 跑酷最高总分、奔跑距离与皮肤、暴走与雪痕战绩。',
+      columns: [
+        { label: '距离 / 皮肤', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-run-3d');
+          var meta = e.meta || {};
+          var dist = Math.max(0, Math.floor(safeNum(meta.distance || meta.distanceM, 0)));
+          var skin = safeStr(meta.skin, '');
+          if (skin === '--') skin = '';
+          if (dist > 0 && skin) return dist + 'm · ' + skin;
+          if (dist > 0) return dist + 'm';
+          return skin || '--';
+        } },
+        { label: '暴走 / 雪痕', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-run-3d');
+          var meta = e.meta || {};
+          var rages = Math.max(0, Math.floor(safeNum(meta.rages, 0)));
+          var fp = Math.max(0, Math.floor(safeNum(meta.footprints, 0)));
+          if (rages > 0 && fp > 0) return rages + '暴走 · ' + fp + '雪痕';
+          if (rages > 0) return rages + '暴走';
+          if (fp > 0) return fp + '雪痕';
+          return '0暴走';
+        } }
+      ]
     }
   ];
 
@@ -853,6 +905,30 @@
       return packCloudBadge(col0, col1, 20);
     }
 
+    if (gameId === 'naiwa-run-3d') {
+      var r3Dist = Math.max(0, Math.floor(safeNum(m.distance || m.distanceM, 0)));
+      var r3Skin = safeStr(m.skin, '');
+      if (r3Skin === '--') r3Skin = '';
+      r3Skin = r3Skin ? sliceSafe(r3Skin, 4) : '';
+      var r3Rages = Math.max(0, Math.floor(safeNum(m.rages, 0)));
+      var r3Fp = Math.max(0, Math.floor(safeNum(m.footprints, 0)));
+      col0 = r3Dist > 0 ? (r3Skin ? (r3Dist + 'm·' + r3Skin) : (r3Dist + 'm')) : (r3Skin || '--');
+      if (r3Rages > 0 && r3Fp > 0) {
+        col1 = r3Rages + '暴·' + r3Fp + '痕';
+      } else if (r3Rages > 0) {
+        col1 = r3Rages + '暴走';
+      } else if (r3Fp > 0) {
+        col1 = r3Fp + '雪痕';
+      } else {
+        col1 = '0暴走';
+      }
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === COIN_BOARD_ID) {
+      return buildCoinCloudBadge(safeNum(m.balance, 0), safeNum(m.totalEarned, 0));
+    }
+
     var fallback = safeStr(m.badge, '');
     if (fallback === '--') fallback = '';
     if (fallback.indexOf('|') !== -1) {
@@ -950,10 +1026,18 @@
         boardListeners[i](gameId, cloudStatus);
       } catch (e) {}
     }
-    if (typeof document !== 'undefined' && modalCurrentGameId && (!gameId || gameId === modalCurrentGameId)) {
-      var overlay = document.getElementById('playroomLbModalOverlay');
-      if (overlay) {
-        refreshOpenModal(modalCurrentGameId);
+    if (typeof document !== 'undefined') {
+      if (modalCurrentGameId && (!gameId || gameId === modalCurrentGameId)) {
+        var overlay = document.getElementById('playroomLbModalOverlay');
+        if (overlay) {
+          refreshOpenModal(modalCurrentGameId);
+        }
+      }
+      if (!gameId || gameId === COIN_BOARD_ID) {
+        var coinOverlay = document.getElementById('playroomCoinLbModalOverlay');
+        if (coinOverlay) {
+          refreshOpenCoinModal();
+        }
       }
     }
   }
@@ -1063,9 +1147,10 @@
   function syncLeaderboard(gameId) {
     if (!gameId) return Promise.resolve(getLeaderboard(gameId));
     cloudStatus.syncing = true;
+    var rowLimit = gameId === COIN_BOARD_ID ? 50 : TOP_LIMIT;
     var query = '?game_id=eq.' + encodeURIComponent(gameId) +
       '&select=id,game_id,nickname,score,badge,created_at' +
-      '&order=score.desc,created_at.asc&limit=' + TOP_LIMIT;
+      '&order=score.desc,created_at.asc&limit=' + rowLimit;
 
     return fetchWithTimeout(SUPABASE_REST_URL + query, {
       method: 'GET',
@@ -1078,15 +1163,15 @@
       cloudStatus.syncing = false;
       cloudStatus.lastSyncAt = Date.now();
       var boards = readCloudBoards();
-      boards[gameId] = Array.isArray(rows) ? rows.slice(0, TOP_LIMIT) : [];
+      boards[gameId] = Array.isArray(rows) ? rows.slice(0, rowLimit) : [];
       saveCloudBoards(boards);
       notifyBoardListeners(gameId);
-      return getLeaderboard(gameId);
+      return gameId === COIN_BOARD_ID ? getCoinLeaderboard() : getLeaderboard(gameId);
     }).catch(function () {
       cloudStatus.online = false;
       cloudStatus.syncing = false;
       notifyBoardListeners(gameId);
-      return getLeaderboard(gameId);
+      return gameId === COIN_BOARD_ID ? getCoinLeaderboard() : getLeaderboard(gameId);
     });
   }
 
@@ -1248,6 +1333,697 @@
     return merged.slice(0, TOP_LIMIT);
   }
 
+  // -------------------- 【奶盖】立体软陶 SVG 图标 & 单字母格式化 --------------------
+  function getNaigaiIconSvg(size, uidPrefix) {
+    var sz = Math.max(12, Math.round(safeNum(size, 24)));
+    var p = (uidPrefix !== undefined && uidPrefix !== null && String(uidPrefix).trim())
+      ? String(uidPrefix).trim().replace(/[^a-zA-Z0-9_-]/g, '')
+      : '';
+    if (!p) {
+      naigaiSvgSeq += 1;
+      p = 'ng' + naigaiSvgSeq;
+    }
+    var idShd = p + '_shd';
+    var idCup = p + '_cup';
+    var idCupHl = p + '_cuphl';
+    var idFoam = p + '_foam';
+    var idDrip = p + '_drip';
+    var idSwirl = p + '_swirl';
+    var idCaramel = p + '_crml';
+
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="' + sz + '" height="' + sz + '" role="img" aria-label="奶盖" style="display:inline-block;vertical-align:middle;flex-shrink:0;">' +
+      '<defs>' +
+        '<radialGradient id="' + idShd + '" cx="50%" cy="50%" r="50%">' +
+          '<stop offset="0%" stop-color="#6B3A10" stop-opacity="0.34"/>' +
+          '<stop offset="68%" stop-color="#8C4E18" stop-opacity="0.14"/>' +
+          '<stop offset="100%" stop-color="#8C4E18" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '<linearGradient id="' + idCup + '" x1="16%" y1="12%" x2="86%" y2="92%">' +
+          '<stop offset="0%" stop-color="#F2B85B"/>' +
+          '<stop offset="36%" stop-color="#DC8D2E"/>' +
+          '<stop offset="76%" stop-color="#B55F16"/>' +
+          '<stop offset="100%" stop-color="#8A410C"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="' + idCupHl + '" cx="32%" cy="34%" r="60%">' +
+          '<stop offset="0%" stop-color="#FFE7B3" stop-opacity="0.72"/>' +
+          '<stop offset="55%" stop-color="#F9C971" stop-opacity="0.22"/>' +
+          '<stop offset="100%" stop-color="#F9C971" stop-opacity="0"/>' +
+        '</radialGradient>' +
+        '<radialGradient id="' + idFoam + '" cx="34%" cy="24%" r="72%">' +
+          '<stop offset="0%" stop-color="#FFFFFF"/>' +
+          '<stop offset="46%" stop-color="#FFFBF2"/>' +
+          '<stop offset="78%" stop-color="#F4E8D4"/>' +
+          '<stop offset="100%" stop-color="#E2D0B4"/>' +
+        '</radialGradient>' +
+        '<linearGradient id="' + idDrip + '" x1="50%" y1="0%" x2="50%" y2="100%">' +
+          '<stop offset="0%" stop-color="#FFFDF8" stop-opacity="0"/>' +
+          '<stop offset="58%" stop-color="#E9D8BE" stop-opacity="0.45"/>' +
+          '<stop offset="100%" stop-color="#D2BC9C" stop-opacity="0.72"/>' +
+        '</linearGradient>' +
+        '<radialGradient id="' + idSwirl + '" cx="36%" cy="28%" r="70%">' +
+          '<stop offset="0%" stop-color="#FFFFFF"/>' +
+          '<stop offset="55%" stop-color="#FFF9EC"/>' +
+          '<stop offset="100%" stop-color="#E7D6BC"/>' +
+        '</radialGradient>' +
+        '<linearGradient id="' + idCaramel + '" x1="20%" y1="10%" x2="85%" y2="90%">' +
+          '<stop offset="0%" stop-color="#FFE082"/>' +
+          '<stop offset="48%" stop-color="#F2A92C"/>' +
+          '<stop offset="100%" stop-color="#C86D12"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<ellipse cx="32" cy="57.5" rx="19.5" ry="4.4" fill="url(#' + idShd + ')"/>' +
+      '<path d="M13 30.5 C13 27.2 51 27.2 51 30.5 L47.4 49.4 C46.7 53.9 40.5 56.4 32 56.4 C23.5 56.4 17.3 53.9 16.6 49.4 Z" fill="url(#' + idCup + ')"/>' +
+      '<path d="M15.2 32.5 C15.2 30 48.8 30 48.8 32.5 L46 48.5 C45.4 52.1 40 54.4 32 54.4 C24 54.4 18.6 52.1 18 48.5 Z" fill="url(#' + idCupHl + ')"/>' +
+      '<path d="M17.8 35.5 C19.8 35.5 21.4 44.8 23 51.2 C20.4 50.3 18.7 48.6 18.2 46 Z" fill="#FFE7B6" opacity="0.42"/>' +
+      '<path d="M21 52.6 Q32 56 43 52.6" fill="none" stroke="#FAD082" stroke-width="1.5" stroke-linecap="round" opacity="0.46"/>' +
+      '<path d="M13.6 32.2 C14.4 36.2 16 39.8 18.2 39.9 C20.4 40 20.8 37.3 22.8 37.4 C25.2 37.5 25.8 44.5 29.3 44.5 C32.8 44.5 33.4 37 36.4 36.9 C39.1 36.8 39.6 41.7 42.5 41.4 C45.2 41.1 45.7 36.4 47.4 36.8 C49.1 37.2 50.5 35.6 50.9 32.6 Z" fill="#6F3208" opacity="0.22"/>' +
+      '<path d="M10.5 30.4 C9.6 21.4 18.2 14.4 32 14.4 C45.8 14.4 54.4 21.4 53.5 30.4 C53 34.4 49.9 36 47.6 34.8 C45.8 33.8 45.4 39.2 42.5 39.6 C39.5 40 39.1 34.7 36.2 34.9 C33.2 35.1 32.8 42.6 29 42.6 C25.2 42.6 24.8 35.6 21.8 35.6 C19.2 35.6 18.8 38.8 16 38.4 C13.2 38 11.1 34.7 10.5 30.4 Z" fill="url(#' + idFoam + ')"/>' +
+      '<path d="M11.6 31.6 C12.4 35 14 37.6 16.2 37.9 C18.8 38.2 19.3 35.1 21.8 35.1 C25 35.1 25.5 42 29 42 C32.5 42 33 34.6 36.2 34.4 C39.3 34.2 39.8 39.4 42.5 39.1 C45.2 38.8 45.6 33.4 47.6 34.3 C49.6 35.2 52.1 34 52.8 30.8 C52.4 34.4 49.6 36.2 47.4 35.1 C45.6 34.2 45.4 39.5 42.5 39.9 C39.4 40.3 39 35 36.2 35.2 C33.2 35.4 32.8 42.9 29 42.9 C25.1 42.9 24.7 35.9 21.8 35.9 C19.1 35.9 18.8 39 16 38.6 C13.2 38.2 11.4 35.2 11.6 31.6 Z" fill="url(#' + idDrip + ')"/>' +
+      '<ellipse cx="22.4" cy="22.4" rx="7.2" ry="3.7" transform="rotate(-18 22.4 22.4)" fill="#FFFFFF" opacity="0.86"/>' +
+      '<ellipse cx="29" cy="39.2" rx="1.55" ry="2.15" fill="#FFFFFF" opacity="0.74"/>' +
+      '<ellipse cx="42.5" cy="36.6" rx="1.15" ry="1.65" fill="#FFFFFF" opacity="0.66"/>' +
+      '<path d="M21.4 17.6 C21.4 11.8 26.8 9.1 31.8 9.1 C35.5 9.1 38 7.5 37.6 6.1 C40.6 7.3 42.3 10.8 41.7 14.3 C41.2 16.9 39.2 19.1 35.5 19.7 C31 20.5 23.7 20.3 21.4 17.6 Z" fill="url(#' + idSwirl + ')"/>' +
+      '<path d="M25.4 16.5 C29 18.2 35 17.9 38.4 15.2" fill="none" stroke="#DCC8AA" stroke-width="1.45" stroke-linecap="round" opacity="0.78"/>' +
+      '<path d="M25.4 13.7 C27.4 11.3 31.2 10.4 34.4 10.8" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" opacity="0.92"/>' +
+      '<circle cx="44.5" cy="21.5" r="2.15" fill="url(#' + idCaramel + ')"/>' +
+      '<circle cx="43.8" cy="20.8" r="0.68" fill="#FFFDF8" opacity="0.92"/>' +
+      '<circle cx="17.4" cy="28.3" r="1.45" fill="url(#' + idCaramel + ')" opacity="0.92"/>' +
+      '<circle cx="38.2" cy="24.5" r="1.15" fill="#F8C652" opacity="0.9"/>' +
+      '<circle cx="26.5" cy="26.3" r="0.95" fill="#F4B73E" opacity="0.78"/>' +
+      '<circle cx="48.2" cy="27.2" r="0.9" fill="#FFFFFF" opacity="0.88"/>' +
+    '</svg>';
+  }
+
+  function formatCoins(n) {
+    var num = Number(n);
+    if (!isFinite(num) || isNaN(num) || num <= 0) return '0';
+    if (num < 1000) return String(Math.floor(num));
+    var units = [
+      { v: 1e3, s: 'K' },
+      { v: 1e6, s: 'M' },
+      { v: 1e9, s: 'B' },
+      { v: 1e12, s: 'T' },
+      { v: 1e15, s: 'Q' }
+    ];
+    var idx = 0;
+    for (var i = units.length - 1; i >= 0; i--) {
+      if (num >= units[i].v) {
+        idx = i;
+        break;
+      }
+    }
+    var scaled = Math.round((num / units[idx].v) * 10) / 10;
+    if (scaled >= 1000 && idx < units.length - 1) {
+      idx += 1;
+      scaled = Math.round((num / units[idx].v) * 10) / 10;
+    }
+    var txt = (scaled % 1 === 0) ? String(Math.round(scaled)) : scaled.toFixed(1).replace(/\.0$/, '');
+    return txt + units[idx].s;
+  }
+
+  function formatExactNumber(n) {
+    var v = Math.max(0, Math.floor(safeNum(n, 0)));
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function getNaigaiRankTitle(totalEarned) {
+    var t = Math.max(0, Math.floor(safeNum(totalEarned, 0)));
+    if (t >= 10000) return '奶盖大亨';
+    if (t >= 2500) return '奶盖富豪';
+    if (t >= 500) return '甜品师';
+    return '奶盖新秀';
+  }
+
+  function buildCoinCloudBadge(bal, tot) {
+    var col0 = '余' + formatCoins(bal);
+    var col1 = getNaigaiRankTitle(tot);
+    return packCloudBadge(col0, col1, 20);
+  }
+
+  // -------------------- 17 款游戏归一化发币标杆与钱包内核 --------------------
+  var COIN_PROFILES = {
+    'naiwa-jump':            { minScore: 15,   midScore: 220,   topScore: 650,   avgMin: 2.0,  cooldownSec: 20 },
+    'naiwa-defense':         { minScore: 1200, midScore: 8000,  topScore: 16000, avgMin: 4.5,  cooldownSec: 45 },
+    'tank-trouble':          { minScore: 300,  midScore: 2400,  topScore: 5000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-trial':           { minScore: 1500, midScore: 15000, topScore: 36000, avgMin: 6.5,  cooldownSec: 60 },
+    'naiwa-trial-nightmare': { minScore: 1200, midScore: 14000, topScore: 36000, avgMin: 7.0,  cooldownSec: 60, maxCap: 86 },
+    'naiwa-mario':           { minScore: 800,  midScore: 4500,  topScore: 10000, avgMin: 2.5,  cooldownSec: 25 },
+    'naigua-run':            { minScore: 180,  midScore: 1500,  topScore: 3600,  avgMin: 2.0,  cooldownSec: 20 },
+    'laughing-naiwa':        { minScore: 900,  midScore: 2400,  topScore: 5000,  avgMin: 1.5,  cooldownSec: 45 },
+    'naiwa-snake':           { minScore: 150,  midScore: 1800,  topScore: 4500,  avgMin: 3.0,  cooldownSec: 30 },
+    'naiwa-shooter':         { minScore: 1500, midScore: 14000, topScore: 32000, avgMin: 4.0,  cooldownSec: 40 },
+    'naiwa-war':             { minScore: 400,  midScore: 2800,  topScore: 4500,  avgMin: 3.0,  cooldownSec: 30 },
+    'naiwa-quest':           { minScore: 600,  midScore: 3400,  topScore: 5800,  avgMin: 3.0,  cooldownSec: 30 },
+    'naiwa-crisis':          { minScore: 1500, midScore: 16000, topScore: 38000, avgMin: 5.0,  cooldownSec: 50 },
+    'naiwa-puzzle':          { minScore: 800,  midScore: 3200,  topScore: 5800,  avgMin: 1.2,  cooldownSec: 25 },
+    'naiwa-slope':           { minScore: 1500, midScore: 28000, topScore: 90000, avgMin: 2.5,  cooldownSec: 25 },
+    'thunder-crash':         { minScore: 3500, midScore: 24000, topScore: 52000, avgMin: 0.55, cooldownSec: 18 },
+    'naiwa-run-3d':          { minScore: 1200, midScore: 11000, topScore: 28000, avgMin: 3.0,  cooldownSec: 30 }
+  };
+
+  function getLocalDayKey(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
+  }
+
+  function fnv1aHash(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return ('00000000' + h.toString(16)).slice(-8);
+  }
+
+  function serializeNumMap(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    var keys = Object.keys(obj).sort();
+    var parts = [];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      parts.push(k + ':' + Math.max(0, Math.floor(safeNum(obj[k], 0))));
+    }
+    return parts.join(',');
+  }
+
+  function computeWalletSig(uid, w) {
+    var payload = [
+      WALLET_SIG_SALT,
+      String(uid || ''),
+      '1',
+      Math.max(0, Math.floor(safeNum(w.bal, 0))),
+      Math.max(0, Math.floor(safeNum(w.tot, 0))),
+      String(w.day || ''),
+      Math.max(0, Math.floor(safeNum(w.dTot, 0))),
+      Math.max(0, Math.floor(safeNum(w.dBonus, 0))),
+      serializeNumMap(w.dG),
+      serializeNumMap(w.lTs)
+    ].join('|');
+    return fnv1aHash(payload);
+  }
+
+  function createEmptyWallet(dayKey) {
+    var uid = getUid();
+    var w = {
+      v: 1,
+      bal: 0,
+      tot: 0,
+      day: dayKey || getLocalDayKey(),
+      dTot: 0,
+      dBonus: 0,
+      dG: {},
+      lTs: {},
+      sig: ''
+    };
+    w.sig = computeWalletSig(uid, w);
+    return w;
+  }
+
+  function sanitizeNumMap(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (var k in raw) {
+      if (!Object.prototype.hasOwnProperty.call(raw, k)) continue;
+      var v = Math.max(0, Math.floor(safeNum(raw[k], 0)));
+      if (v > 0) out[String(k).slice(0, 40)] = v;
+    }
+    return out;
+  }
+
+  function saveWalletState(w) {
+    var uid = getUid();
+    var clean = {
+      v: 1,
+      bal: Math.max(0, Math.floor(safeNum(w.bal, 0))),
+      tot: Math.max(0, Math.floor(safeNum(w.tot, 0))),
+      day: String(w.day || getLocalDayKey()),
+      dTot: Math.max(0, Math.floor(safeNum(w.dTot, 0))),
+      dBonus: Math.max(0, Math.floor(safeNum(w.dBonus, 0))),
+      dG: sanitizeNumMap(w.dG),
+      lTs: sanitizeNumMap(w.lTs),
+      sig: ''
+    };
+    if (clean.tot < clean.bal) clean.tot = clean.bal;
+    clean.sig = computeWalletSig(uid, clean);
+    writeJsonStorage(WALLET_STORAGE_KEY, clean);
+    return clean;
+  }
+
+  function loadWalletState() {
+    var uid = getUid();
+    var today = getLocalDayKey();
+    var parsed = readJsonStorage(WALLET_STORAGE_KEY, null);
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) {
+      return createEmptyWallet(today);
+    }
+    var w = {
+      v: 1,
+      bal: Math.max(0, Math.floor(safeNum(parsed.bal, 0))),
+      tot: Math.max(0, Math.floor(safeNum(parsed.tot, 0))),
+      day: typeof parsed.day === 'string' && parsed.day ? parsed.day : today,
+      dTot: Math.max(0, Math.floor(safeNum(parsed.dTot, 0))),
+      dBonus: Math.max(0, Math.floor(safeNum(parsed.dBonus, 0))),
+      dG: sanitizeNumMap(parsed.dG),
+      lTs: sanitizeNumMap(parsed.lTs),
+      sig: typeof parsed.sig === 'string' ? parsed.sig : ''
+    };
+    var expectedSig = computeWalletSig(uid, w);
+    if (!w.sig || w.sig !== expectedSig) {
+      var resetW = createEmptyWallet(today);
+      writeJsonStorage(WALLET_STORAGE_KEY, resetW);
+      return resetW;
+    }
+    if (w.day !== today) {
+      w.day = today;
+      w.dTot = 0;
+      w.dBonus = 0;
+      w.dG = {};
+      return saveWalletState(w);
+    }
+    return w;
+  }
+
+  function toPublicWallet(w) {
+    return {
+      balance: w.bal,
+      totalEarned: w.tot,
+      todayEarned: w.dTot,
+      dailyCap: DAILY_COIN_CAP,
+      todayBonusEarned: w.dBonus,
+      dailyBonusCap: DAILY_BONUS_CAP
+    };
+  }
+
+  function notifyWalletListeners(w) {
+    var pub = toPublicWallet(w || loadWalletState());
+    for (var i = 0; i < walletListeners.length; i++) {
+      try {
+        walletListeners[i](pub);
+      } catch (e) {}
+    }
+    if (typeof document !== 'undefined' && document.getElementById('playroomCoinLbModalOverlay')) {
+      refreshOpenCoinModal();
+    }
+  }
+
+  function pushCoinLeaderboardNow(w) {
+    var state = w || loadWalletState();
+    var tot = Math.max(0, Math.floor(safeNum(state.tot, 0)));
+    if (tot <= 0) return;
+    if (tot === lastCoinCloudUploadedTot && (Date.now() - lastCoinCloudUploadAt) < COIN_CLOUD_THROTTLE_MS) {
+      return;
+    }
+    lastCoinCloudUploadAt = Date.now();
+    lastCoinCloudUploadedTot = tot;
+    var nick = getNickname().trim().slice(0, 16) || '奶蛙玩家';
+    var uploadItem = {
+      clientPatch: CURRENT_SYNC_EPOCH,
+      syncEpoch: CURRENT_SYNC_EPOCH,
+      body: {
+        game_id: COIN_BOARD_ID,
+        nickname: nick,
+        score: Math.min(99999999, tot),
+        badge: buildCoinCloudBadge(state.bal, tot)
+      },
+      localRunId: 'coin_' + getUid() + '_' + tot
+    };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      cloudStatus.online = false;
+      enqueuePendingUpload(uploadItem);
+    } else {
+      uploadPayloadToSupabase(uploadItem).catch(function () {
+        cloudStatus.online = false;
+        enqueuePendingUpload(uploadItem);
+      });
+    }
+  }
+
+  function scheduleCoinLeaderboardSync(w) {
+    var state = w || loadWalletState();
+    if (!state || state.tot <= 0) return;
+    var now = Date.now();
+    var elapsed = now - lastCoinCloudUploadAt;
+    if (elapsed >= COIN_CLOUD_THROTTLE_MS) {
+      if (coinCloudUploadTimer) {
+        clearTimeout(coinCloudUploadTimer);
+        coinCloudUploadTimer = null;
+      }
+      pushCoinLeaderboardNow(state);
+    } else if (!coinCloudUploadTimer) {
+      var waitMs = Math.max(100, COIN_CLOUD_THROTTLE_MS - elapsed);
+      coinCloudUploadTimer = setTimeout(function () {
+        coinCloudUploadTimer = null;
+        pushCoinLeaderboardNow(loadWalletState());
+      }, waitMs);
+    }
+  }
+
+  function computeConcaveNorm(score, profile) {
+    if (score < profile.minScore) return 0;
+    if (score >= profile.topScore) return 1.0;
+    if (score <= profile.midScore) {
+      var span1 = Math.max(1, profile.midScore - profile.minScore);
+      var t1 = Math.max(0, Math.min(1, (score - profile.minScore) / span1));
+      return 0.15 + 0.50 * Math.pow(t1, 0.72);
+    }
+    var span2 = Math.max(1, profile.topScore - profile.midScore);
+    var t2 = Math.max(0, Math.min(1, (score - profile.midScore) / span2));
+    return 0.65 + 0.35 * Math.pow(t2, 0.65);
+  }
+
+  function getDecayRate(gameTodayEarned) {
+    if (gameTodayEarned <= 150) return 1.0;
+    if (gameTodayEarned <= 300) return 0.75;
+    if (gameTodayEarned <= 500) return 0.50;
+    return 0.25;
+  }
+
+  function resolveEffectiveRunScore(gameId, cleanScore, cleanMeta) {
+    var m = cleanMeta || {};
+
+    if (gameId === 'laughing-naiwa') {
+      if (m.source === 'leaderboard_open') {
+        return { blocked: true, reason: 'leaderboard_open', score: 0 };
+      }
+      var laughSec = safeNum(m.laughSec, 0);
+      var maxDb = safeNum(m.maxDb, 0);
+      if (laughSec < 3 || maxDb < 65) {
+        return { blocked: true, reason: 'insufficient_activity', score: 0 };
+      }
+      if (lastLaughingSessionSec > 0 && laughSec <= lastLaughingSessionSec + 1.5) {
+        return { blocked: true, reason: 'insufficient_activity', score: 0 };
+      }
+      return { blocked: false, score: cleanScore, laughSec: laughSec };
+    }
+
+    if (gameId === 'naiwa-puzzle') {
+      if (m.levelScore !== undefined && safeNum(m.levelScore, 0) > 0) {
+        return { blocked: false, score: Math.floor(safeNum(m.levelScore, 0)) };
+      }
+      var lv = Math.max(1, Math.min(7, Math.floor(safeNum(m.level, 1))));
+      var cTime = safeNum(m.clearTimeSec, 0);
+      if (cTime <= 0) {
+        return { blocked: true, reason: 'no_level_clear', score: 0 };
+      }
+      var targetSec = 15 + lv * 12;
+      var baseLvScore = 1200 + lv * 420;
+      var speedRatio = Math.max(0, Math.min(1, (targetSec * 1.8 - cTime) / (targetSec * 1.3)));
+      var estScore = Math.round(baseLvScore + speedRatio * 1600);
+      return { blocked: false, score: estScore };
+    }
+
+    if (gameId === 'naiwa-mario') {
+      if (m.stageDeltaScore !== undefined && isFinite(Number(m.stageDeltaScore)) && Number(m.stageDeltaScore) >= 0) {
+        var explicitDelta = Math.floor(Number(m.stageDeltaScore));
+        lastMarioScore = cleanScore;
+        lastMarioStage = safeStr(m.stage, '');
+        if (m.allCleared) lastMarioScore = 0;
+        return { blocked: false, score: explicitDelta };
+      }
+      var curStage = safeStr(m.stage, '');
+      var isNewRun = cleanScore < lastMarioScore || (curStage.indexOf('1-1') === 0 && lastMarioStage && lastMarioStage.indexOf('1-1') !== 0);
+      var delta = isNewRun ? cleanScore : Math.max(0, cleanScore - lastMarioScore);
+      lastMarioScore = m.allCleared ? 0 : cleanScore;
+      lastMarioStage = curStage;
+      return { blocked: false, score: delta };
+    }
+
+    return { blocked: false, score: cleanScore };
+  }
+
+  function awardRunCoins(gameId, cleanScore, cleanMeta, isPersonalBest, now) {
+    var w = loadWalletState();
+    if (!gameId || gameId === COIN_BOARD_ID) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'reserved_board',
+        decayRate: 1,
+        pbBonus: 0
+      };
+    }
+
+    var profile = COIN_PROFILES[gameId];
+    if (!profile) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'unsupported_game',
+        decayRate: 1,
+        pbBonus: 0
+      };
+    }
+
+    var gameToday = Math.max(0, Math.floor(safeNum(w.dG[gameId], 0)));
+    var decayRate = getDecayRate(gameToday);
+
+    var resolved = resolveEffectiveRunScore(gameId, cleanScore, cleanMeta);
+    if (resolved.blocked) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: resolved.reason || 'blocked',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    var effScore = Math.max(0, safeNum(resolved.score, 0));
+    if (effScore < profile.minScore) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'below_min_score',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    var tsNow = now || Date.now();
+    var lastTs = Math.max(0, Math.floor(safeNum(w.lTs[gameId], 0)));
+    if (lastTs > 0 && (tsNow - lastTs) < profile.cooldownSec * 1000) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'cooldown',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    if (w.dTot >= DAILY_COIN_CAP) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'daily_cap',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    if (gameToday >= GAME_DAILY_SOFT_CAP) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: 'game_daily_cap',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    var norm = computeConcaveNorm(effScore, profile);
+    var baseCap = profile.maxCap
+      ? profile.maxCap
+      : Math.max(7, Math.min(90, Math.round(12 * profile.avgMin)));
+
+    var rawBase = norm * baseCap * decayRate;
+    var baseRounded = Math.max(1, Math.round(rawBase));
+    var withPbRounded = isPersonalBest ? Math.max(baseRounded, Math.round(rawBase * 1.15)) : baseRounded;
+    var pbBonusAmt = isPersonalBest ? Math.max(0, withPbRounded - baseRounded) : 0;
+
+    var remGame = Math.max(0, GAME_DAILY_SOFT_CAP - gameToday);
+    var remGlobal = Math.max(0, DAILY_COIN_CAP - w.dTot);
+    var earned = Math.min(withPbRounded, remGame, remGlobal);
+
+    if (earned <= 0) {
+      return {
+        earned: 0,
+        balance: w.bal,
+        totalEarned: w.tot,
+        reason: remGlobal <= 0 ? 'daily_cap' : 'game_daily_cap',
+        decayRate: decayRate,
+        pbBonus: 0
+      };
+    }
+
+    if (pbBonusAmt > earned) pbBonusAmt = 0;
+
+    w.bal += earned;
+    w.tot += earned;
+    w.dTot += earned;
+    w.dG[gameId] = gameToday + earned;
+    w.lTs[gameId] = tsNow;
+    w = saveWalletState(w);
+
+    if (gameId === 'laughing-naiwa' && resolved.laughSec > 0) {
+      lastLaughingSessionSec = resolved.laughSec;
+    }
+
+    notifyWalletListeners(w);
+    scheduleCoinLeaderboardSync(w);
+
+    return {
+      earned: earned,
+      balance: w.bal,
+      totalEarned: w.tot,
+      reason: earned < withPbRounded ? 'capped_ok' : 'ok',
+      decayRate: decayRate,
+      pbBonus: pbBonusAmt
+    };
+  }
+
+  function ensureNaigaiToastStyle() {
+    if (typeof document === 'undefined' || document.getElementById('playroom-naigai-toast-style')) return;
+    var st = document.createElement('style');
+    st.id = 'playroom-naigai-toast-style';
+    st.textContent =
+      '.pr-ng-toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-18px);z-index:10060;display:inline-flex;align-items:center;gap:8px;padding:9px 16px 9px 12px;border-radius:999px;background:linear-gradient(180deg,#FFFFFF 0%,#FFF9EE 100%);border:1.5px solid rgba(244,169,30,0.48);color:#1A1918;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;font-weight:700;box-shadow:0 12px 30px rgba(26,25,24,0.14),0 2px 6px rgba(244,169,30,0.18);pointer-events:none;opacity:0;transition:opacity 0.24s ease,transform 0.28s cubic-bezier(0.22,1,0.36,1);white-space:nowrap;max-width:calc(100vw - 24px);}' +
+      '.pr-ng-toast.is-show{opacity:1;transform:translate(-50%,0);}' +
+      '.pr-ng-toast-add{color:#C86D00;font-weight:800;}' +
+      '.pr-ng-toast-sep{color:#B8B0A4;font-weight:400;}' +
+      '.pr-ng-toast-bal{color:#5A554E;font-weight:600;font-size:12px;}';
+    (document.head || document.body).appendChild(st);
+  }
+
+  function showNaigaiToast(earned, balance) {
+    if (typeof document === 'undefined' || !document.body) return;
+    var addVal = Math.max(0, Math.floor(safeNum(earned, 0)));
+    if (addVal <= 0) return;
+    ensureNaigaiToastStyle();
+
+    var existing = document.getElementById('playroomNaigaiToast');
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+    if (naigaiToastTimer) {
+      clearTimeout(naigaiToastTimer);
+      naigaiToastTimer = null;
+    }
+
+    var el = document.createElement('div');
+    el.id = 'playroomNaigaiToast';
+    el.className = 'pr-ng-toast';
+    el.innerHTML =
+      getNaigaiIconSvg(20) +
+      '<span class="pr-ng-toast-add">+' + addVal + ' 奶盖</span>' +
+      '<span class="pr-ng-toast-sep">·</span>' +
+      '<span class="pr-ng-toast-bal">余额 ' + formatCoins(balance) + '</span>';
+    document.body.appendChild(el);
+
+    setTimeout(function () {
+      if (el) el.classList.add('is-show');
+    }, 16);
+
+    naigaiToastTimer = setTimeout(function () {
+      if (el) el.classList.remove('is-show');
+      setTimeout(function () {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      }, 280);
+    }, 2800);
+  }
+
+  function getWallet() {
+    return toPublicWallet(loadWalletState());
+  }
+
+  function getBalance() {
+    return loadWalletState().bal;
+  }
+
+  function spendCoins(amount, reason) {
+    var w = loadWalletState();
+    var cost = Math.floor(safeNum(amount, 0));
+    if (cost <= 0) {
+      return { ok: false, balance: w.bal, reason: 'invalid_amount' };
+    }
+    if (w.bal < cost) {
+      return { ok: false, balance: w.bal, reason: 'insufficient_balance' };
+    }
+    w.bal -= cost;
+    w = saveWalletState(w);
+    notifyWalletListeners(w);
+    return { ok: true, balance: w.bal, reason: safeStr(reason, 'spend') };
+  }
+
+  function grantBonusCoins(gameId, amount, reason) {
+    var w = loadWalletState();
+    var req = Math.max(0, Math.floor(safeNum(amount, 0)));
+    var rem = Math.max(0, DAILY_BONUS_CAP - w.dBonus);
+    if (req <= 0) {
+      return { granted: 0, balance: w.bal, capped: rem <= 0 };
+    }
+    var granted = Math.min(req, rem);
+    var capped = req > rem;
+    if (granted > 0) {
+      w.bal += granted;
+      w.tot += granted;
+      w.dBonus += granted;
+      w = saveWalletState(w);
+      notifyWalletListeners(w);
+      scheduleCoinLeaderboardSync(w);
+    }
+    return { granted: granted, balance: w.bal, capped: capped };
+  }
+
+  function migrateLegacyCoins(gameId, legacyAmount, divisor) {
+    var w = loadWalletState();
+    var gid = safeStr(gameId, '').replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!gid || gid === '--') {
+      return { migrated: false, added: 0, balance: w.bal };
+    }
+    var migKey = 'playroom_coin_mig_' + gid + '_v1';
+    if (readStorage(migKey)) {
+      return { migrated: false, added: 0, balance: w.bal };
+    }
+    var rawLegacy = Math.max(0, safeNum(legacyAmount, 0));
+    var div = safeNum(divisor, 1);
+    if (div <= 0) div = 1;
+    var added = rawLegacy > 0 ? Math.ceil(rawLegacy / div) : 0;
+
+    writeStorage(migKey, JSON.stringify({
+      v: 1,
+      at: Date.now(),
+      legacy: rawLegacy,
+      divisor: div,
+      added: added
+    }));
+
+    if (added > 0) {
+      w.bal += added;
+      w.tot += added;
+      w = saveWalletState(w);
+      notifyWalletListeners(w);
+      scheduleCoinLeaderboardSync(w);
+    }
+
+    return { migrated: true, added: added, balance: w.bal };
+  }
+
+  function onWalletUpdate(cb) {
+    if (typeof cb === 'function') {
+      walletListeners.push(cb);
+    }
+  }
+
   // 提交单局成绩（仅记录本版本上线后的新对局成绩）
   function submitScore(gameId, score, meta) {
     var uid = getUid();
@@ -1318,6 +2094,11 @@
       }
     }
 
+    var coinResult = awardRunCoins(cloudGameId, cleanScore, cleanMeta, isPersonalBest, now);
+    if (coinResult.earned > 0 && !cleanMeta.silentCoinToast) {
+      showNaigaiToast(coinResult.earned, coinResult.balance);
+    }
+
     var combined = getLeaderboard(gameId);
     var rank = -1;
     for (var j = 0; j < combined.length; j++) {
@@ -1340,7 +2121,8 @@
       runRank: runRank,
       isTop10: rank !== -1,
       isPersonalBest: isPersonalBest,
-      board: combined
+      board: combined,
+      coins: coinResult
     };
   }
 
@@ -1652,6 +2434,390 @@
     return overlay;
   }
 
+  // -------------------- 【奶盖排行榜】暖瓷风弹窗（独立保留 ID: 'naiwa-coins'） --------------------
+  function parseCoinBadge(entry) {
+    var raw = safeStr(entry && (entry.badge || (entry.meta && entry.meta.badge)), '');
+    var balText = '--';
+    var tierText = getNaigaiRankTitle(entry ? entry.score : 0);
+    if (raw && raw !== '--') {
+      var pipeIdx = raw.indexOf('|');
+      if (pipeIdx !== -1) {
+        var left = raw.slice(0, pipeIdx).trim();
+        var right = raw.slice(pipeIdx + 1).trim();
+        if (left) balText = left.indexOf('余') === 0 ? left.slice(1).trim() : left;
+        if (right) tierText = right;
+      } else {
+        balText = raw.indexOf('余') === 0 ? raw.slice(1).trim() : raw;
+      }
+    }
+    return {
+      balanceText: balText || '--',
+      tier: tierText
+    };
+  }
+
+  function getCoinLeaderboard() {
+    var myUid = getUid();
+    var myNick = getNickname();
+    var myCloudIds = getMyCloudIdSet();
+    var cloudBoards = readCloudBoards();
+    var rawCloudList = Array.isArray(cloudBoards[COIN_BOARD_ID]) ? cloudBoards[COIN_BOARD_ID] : [];
+    var w = loadWalletState();
+
+    var bestByKey = {};
+    var hasMe = false;
+
+    for (var i = 0; i < rawCloudList.length; i++) {
+      var item = normalizeCloudRow(rawCloudList[i], myCloudIds, myUid, COIN_BOARD_ID);
+      if (!item) continue;
+      var key = item.isMe ? ('__me__:' + myUid) : ('nick:' + item.nickname.toLowerCase());
+      if (item.isMe) hasMe = true;
+      var prev = bestByKey[key];
+      if (!prev || item.score > prev.score || (item.score === prev.score && item.updatedAt > prev.updatedAt)) {
+        bestByKey[key] = item;
+      }
+    }
+
+    if (w.tot > 0) {
+      var meKey = '__me__:' + myUid;
+      var liveBadge = buildCoinCloudBadge(w.bal, w.tot);
+      var existingMe = bestByKey[meKey];
+      var liveScore = existingMe ? Math.max(existingMe.score, w.tot) : w.tot;
+      bestByKey[meKey] = {
+        runId: existingMe ? existingMe.runId : ('coin_local_' + myUid),
+        cloudId: existingMe ? existingMe.cloudId : '',
+        gameId: COIN_BOARD_ID,
+        uid: myUid,
+        nickname: myNick,
+        score: liveScore,
+        badge: liveBadge,
+        exactBalance: w.bal,
+        isCloud: !!(existingMe && existingMe.isCloud),
+        isMe: true,
+        meta: { badge: liveBadge, gameId: COIN_BOARD_ID, balance: w.bal, totalEarned: liveScore },
+        updatedAt: existingMe && existingMe.score > w.tot ? existingMe.updatedAt : Date.now()
+      };
+      hasMe = true;
+    }
+
+    var merged = [];
+    for (var k in bestByKey) {
+      if (Object.prototype.hasOwnProperty.call(bestByKey, k)) {
+        merged.push(bestByKey[k]);
+      }
+    }
+
+    merged.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.updatedAt - b.updatedAt;
+    });
+
+    return merged.slice(0, TOP_LIMIT);
+  }
+
+  function ensureCoinModalStyle() {
+    if (typeof document === 'undefined' || document.getElementById('playroom-coin-lb-modal-style')) return;
+    var st = document.createElement('style');
+    st.id = 'playroom-coin-lb-modal-style';
+    st.textContent =
+      '.pr-clb-overlay{position:fixed;inset:0;z-index:10020;background:rgba(26,25,24,0.52);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:14px;font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;box-sizing:border-box;}' +
+      '.pr-clb-card{width:min(680px,100%);max-width:100%;max-height:90vh;overflow-y:auto;background:#F7F5F0;border:1.5px solid rgba(26,25,24,0.10);border-radius:20px;padding:20px;color:#1A1918;box-shadow:0 24px 56px rgba(26,25,24,0.20);box-sizing:border-box;}' +
+      '.pr-clb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;}' +
+      '.pr-clb-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}' +
+      '.pr-clb-head h3{margin:0;font-size:19px;font-weight:800;color:#1A1918;letter-spacing:-0.01em;}' +
+      '.pr-clb-sub{margin:4px 0 0;font-size:12px;color:#6B6862;display:flex;flex-wrap:wrap;align-items:center;gap:8px;}' +
+      '.pr-clb-cloud-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(22,163,74,0.10);border:1px solid rgba(22,163,74,0.28);color:#15803D;}' +
+      '.pr-clb-cloud-tag.is-offline{background:rgba(107,104,98,0.10);border-color:rgba(107,104,98,0.25);color:#6B6862;}' +
+      '.pr-clb-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;}' +
+      '.pr-clb-btn{background:#FFFFFF;border:1px solid rgba(26,25,24,0.12);color:#1A1918;border-radius:10px;padding:5px 10px;font-size:13px;font-weight:700;cursor:pointer;transition:background 0.15s ease;}' +
+      '.pr-clb-btn:hover{background:#EFECE5;}' +
+      '.pr-clb-wallet-box{background:#FFFFFF;border:1px solid rgba(244,169,30,0.34);border-radius:14px;padding:12px 14px;margin-bottom:14px;box-shadow:0 6px 18px rgba(26,25,24,0.04);}' +
+      '.pr-clb-wallet-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px;}' +
+      '.pr-clb-stat{background:#FAF7F0;border:1px solid rgba(26,25,24,0.06);border-radius:10px;padding:8px 10px;}' +
+      '.pr-clb-stat-label{font-size:11px;color:#6B6862;margin-bottom:2px;}' +
+      '.pr-clb-stat-val{font-size:15px;font-weight:800;color:#1A1918;display:flex;align-items:center;gap:4px;word-break:break-all;}' +
+      '.pr-clb-stat-val.is-amber{color:#B46500;}' +
+      '.pr-clb-prog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#6B6862;margin-bottom:5px;}' +
+      '.pr-clb-prog-head strong{color:#1A1918;}' +
+      '.pr-clb-prog-track{height:7px;border-radius:999px;background:#EFECE5;overflow:hidden;}' +
+      '.pr-clb-prog-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#F4A91E 0%,#E67E22 100%);transition:width 0.3s ease;}' +
+      '.pr-clb-table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;background:#FFFFFF;border:1px solid rgba(26,25,24,0.08);border-radius:14px;}' +
+      '.pr-clb-table{width:100%;min-width:520px;border-collapse:collapse;font-size:12.5px;color:#1A1918;}' +
+      '.pr-clb-table th,.pr-clb-table td{padding:9px 10px;text-align:left;border-bottom:1px solid rgba(26,25,24,0.07);white-space:nowrap;}' +
+      '.pr-clb-table th{background:#FAF8F3;color:#6B6862;font-size:11px;font-weight:700;}' +
+      '.pr-clb-table tbody tr:last-child td{border-bottom:none;}' +
+      '.pr-clb-table tr.is-me{background:rgba(244,169,30,0.12);}' +
+      '.pr-clb-table tr.is-empty td{color:#A39E95;}' +
+      '.pr-clb-num{font-weight:800;color:#B46500;}' +
+      '.pr-clb-bal{font-weight:700;color:#4B4741;}' +
+      '.pr-clb-tier{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#FFF4DB;border:1px solid rgba(244,169,30,0.42);color:#9A5F00;}' +
+      '.pr-clb-me-tag{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:999px;background:#1A1918;color:#FFFFFF;font-size:10px;font-weight:700;}' +
+      '.pr-clb-foot{margin-top:12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:11.5px;color:#6B6862;}' +
+      '@media (max-width:520px){.pr-clb-card{padding:14px;}.pr-clb-wallet-stats{grid-template-columns:1fr;gap:7px;}}';
+    (document.head || document.body).appendChild(st);
+  }
+
+  function closeCoinLeaderboardModal() {
+    if (typeof document === 'undefined') return;
+    var el = document.getElementById('playroomCoinLbModalOverlay');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  function renderCoinModalContent(card) {
+    var board = getCoinLeaderboard();
+    var w = getWallet();
+    var myUid = getUid();
+    var myNick = getNickname();
+    var myTier = getNaigaiRankTitle(w.totalEarned);
+
+    card.innerHTML = '';
+
+    var head = document.createElement('div');
+    head.className = 'pr-clb-head';
+
+    var titleWrap = document.createElement('div');
+    var titleRow = document.createElement('div');
+    titleRow.className = 'pr-clb-title-row';
+    titleRow.innerHTML = getNaigaiIconSvg(24, 'clb_head');
+    var h3 = document.createElement('h3');
+    h3.textContent = '奶盖排行榜';
+    titleRow.appendChild(h3);
+
+    var sub = document.createElement('p');
+    sub.className = 'pr-clb-sub';
+    var subText = document.createElement('span');
+    subText.textContent = '按累计获取奶盖排名 · 消费不掉榜 · TOP ' + TOP_LIMIT;
+    sub.appendChild(subText);
+
+    var statusTag = document.createElement('span');
+    statusTag.id = 'pr-clb-sync-tag';
+    if (cloudStatus.syncing) {
+      statusTag.className = 'pr-clb-cloud-tag';
+      statusTag.textContent = '同步全服榜中...';
+    } else if (cloudStatus.online) {
+      statusTag.className = 'pr-clb-cloud-tag';
+      statusTag.textContent = '全服实时榜';
+    } else {
+      statusTag.className = 'pr-clb-cloud-tag is-offline';
+      statusTag.textContent = '离线缓存榜';
+    }
+    sub.appendChild(statusTag);
+
+    titleWrap.appendChild(titleRow);
+    titleWrap.appendChild(sub);
+
+    var actions = document.createElement('div');
+    actions.className = 'pr-clb-actions';
+
+    var refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'pr-clb-btn';
+    refreshBtn.title = '刷新奶盖排行榜';
+    refreshBtn.textContent = '↻';
+    refreshBtn.addEventListener('click', function () {
+      var tag = document.getElementById('pr-clb-sync-tag');
+      if (tag) {
+        tag.className = 'pr-clb-cloud-tag';
+        tag.textContent = '同步全服榜中...';
+      }
+      syncLeaderboard(COIN_BOARD_ID);
+    });
+
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'pr-clb-btn';
+    closeBtn.textContent = '✕';
+    closeBtn.addEventListener('click', closeCoinLeaderboardModal);
+
+    actions.appendChild(refreshBtn);
+    actions.appendChild(closeBtn);
+    head.appendChild(titleWrap);
+    head.appendChild(actions);
+    card.appendChild(head);
+
+    var walletBox = document.createElement('div');
+    walletBox.className = 'pr-clb-wallet-box';
+
+    var statsGrid = document.createElement('div');
+    statsGrid.className = 'pr-clb-wallet-stats';
+
+    var statBal = document.createElement('div');
+    statBal.className = 'pr-clb-stat';
+    statBal.innerHTML =
+      '<div class="pr-clb-stat-label">当前精确余额</div>' +
+      '<div class="pr-clb-stat-val is-amber">' + getNaigaiIconSvg(18, 'clb_bal') + '<span>' + formatExactNumber(w.balance) + '</span></div>';
+
+    var statTot = document.createElement('div');
+    statTot.className = 'pr-clb-stat';
+    statTot.innerHTML =
+      '<div class="pr-clb-stat-label">累计获取奶盖</div>' +
+      '<div class="pr-clb-stat-val">' + formatExactNumber(w.totalEarned) + '</div>';
+
+    var statTier = document.createElement('div');
+    statTier.className = 'pr-clb-stat';
+    statTier.innerHTML =
+      '<div class="pr-clb-stat-label">我的段位 · ' + myNick.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>' +
+      '<div class="pr-clb-stat-val"><span class="pr-clb-tier">' + myTier + '</span></div>';
+
+    statsGrid.appendChild(statBal);
+    statsGrid.appendChild(statTot);
+    statsGrid.appendChild(statTier);
+    walletBox.appendChild(statsGrid);
+
+    var pct = Math.max(0, Math.min(100, Math.round((w.todayEarned / DAILY_COIN_CAP) * 100)));
+    var progHead = document.createElement('div');
+    progHead.className = 'pr-clb-prog-head';
+    progHead.innerHTML =
+      '<span>今日对局获取进度（全站硬顶 ' + DAILY_COIN_CAP + '）</span>' +
+      '<strong>' + w.todayEarned + ' / ' + DAILY_COIN_CAP + ' (' + pct + '%)</strong>';
+
+    var progTrack = document.createElement('div');
+    progTrack.className = 'pr-clb-prog-track';
+    var progFill = document.createElement('div');
+    progFill.className = 'pr-clb-prog-fill';
+    progFill.style.width = pct + '%';
+    progTrack.appendChild(progFill);
+
+    walletBox.appendChild(progHead);
+    walletBox.appendChild(progTrack);
+    card.appendChild(walletBox);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'pr-clb-table-wrap';
+    var table = document.createElement('table');
+    table.className = 'pr-clb-table';
+
+    var thead = document.createElement('thead');
+    var htr = document.createElement('tr');
+    var headers = ['排名', '玩家昵称', '累计奶盖', '当前余额', '奶盖段位', '记录时间'];
+    for (var hi = 0; hi < headers.length; hi++) {
+      var th = document.createElement('th');
+      th.textContent = headers[hi];
+      htr.appendChild(th);
+    }
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    var medals = ['🥇', '🥈', '🥉'];
+    for (var i = 0; i < TOP_LIMIT; i++) {
+      var entry = board[i] || null;
+      var tr = document.createElement('tr');
+      var isMeRow = !!(entry && (entry.isMe || entry.uid === myUid));
+      if (isMeRow) tr.className = 'is-me';
+      else if (!entry) tr.className = 'is-empty';
+
+      var tdRank = document.createElement('td');
+      tdRank.textContent = i < 3 ? (medals[i] + ' #' + (i + 1)) : ('#' + (i + 1));
+      tr.appendChild(tdRank);
+
+      var tdName = document.createElement('td');
+      if (entry) {
+        tdName.textContent = entry.nickname;
+        if (isMeRow) {
+          var meTag = document.createElement('span');
+          meTag.className = 'pr-clb-me-tag';
+          meTag.textContent = '我';
+          tdName.appendChild(meTag);
+        }
+      } else {
+        tdName.textContent = '虚位以待';
+      }
+      tr.appendChild(tdName);
+
+      var tdTotal = document.createElement('td');
+      if (entry) {
+        tdTotal.className = 'pr-clb-num';
+        tdTotal.textContent = formatCoins(entry.score);
+        tdTotal.title = formatExactNumber(entry.score) + ' 奶盖';
+      } else {
+        tdTotal.textContent = '--';
+      }
+      tr.appendChild(tdTotal);
+
+      var parsedBadge = entry ? parseCoinBadge(entry) : null;
+      var tdBal = document.createElement('td');
+      if (entry) {
+        tdBal.className = 'pr-clb-bal';
+        if (typeof entry.exactBalance === 'number') {
+          tdBal.textContent = formatCoins(entry.exactBalance);
+          tdBal.title = formatExactNumber(entry.exactBalance) + ' 奶盖';
+        } else {
+          tdBal.textContent = parsedBadge.balanceText;
+        }
+      } else {
+        tdBal.textContent = '--';
+      }
+      tr.appendChild(tdBal);
+
+      var tdTier = document.createElement('td');
+      if (entry) {
+        var tierSpan = document.createElement('span');
+        tierSpan.className = 'pr-clb-tier';
+        tierSpan.textContent = parsedBadge.tier;
+        tdTier.appendChild(tierSpan);
+      } else {
+        tdTier.textContent = '--';
+      }
+      tr.appendChild(tdTier);
+
+      var tdTime = document.createElement('td');
+      tdTime.textContent = entry ? formatTs(entry.updatedAt) : '--';
+      tr.appendChild(tdTime);
+
+      tbody.appendChild(tr);
+    }
+
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    card.appendChild(wrap);
+
+    var foot = document.createElement('div');
+    foot.className = 'pr-clb-foot';
+    foot.textContent = '全站 17 款游戏共用【奶盖】钱包 · 每日福利上限 ' + DAILY_BONUS_CAP + ' 奶盖（今日已领 ' + w.todayBonusEarned + '）';
+    card.appendChild(foot);
+  }
+
+  function refreshOpenCoinModal() {
+    if (typeof document === 'undefined') return;
+    var overlay = document.getElementById('playroomCoinLbModalOverlay');
+    if (!overlay) return;
+    var card = overlay.querySelector('.pr-clb-card');
+    if (!card) return;
+    renderCoinModalContent(card);
+  }
+
+  function openCoinLeaderboardModal() {
+    if (typeof document === 'undefined') return null;
+    closeModal();
+    closeCoinLeaderboardModal();
+    ensureCoinModalStyle();
+
+    var w = loadWalletState();
+    if (w.tot > 0 && w.tot > lastCoinCloudUploadedTot) {
+      scheduleCoinLeaderboardSync(w);
+    }
+
+    cloudStatus.syncing = true;
+
+    var overlay = document.createElement('div');
+    overlay.id = 'playroomCoinLbModalOverlay';
+    overlay.className = 'pr-clb-overlay';
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) closeCoinLeaderboardModal();
+    });
+
+    var card = document.createElement('div');
+    card.className = 'pr-clb-card';
+    renderCoinModalContent(card);
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    syncLeaderboard(COIN_BOARD_ID);
+    return overlay;
+  }
+
   // 初始化时立即清理旧队列，断网时也进行清理。
   getUid();
   readCurrentPendingUploads();
@@ -1659,6 +2825,11 @@
     window.addEventListener('online', function () {
       cloudStatus.online = true;
       flushPendingUploads();
+    });
+    window.addEventListener('storage', function (e) {
+      if (e && e.key === WALLET_STORAGE_KEY) {
+        notifyWalletListeners(loadWalletState());
+      }
     });
   }
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -1674,6 +2845,7 @@
 
   global.PlayroomStore = {
     TOP_LIMIT: TOP_LIMIT,
+    COIN_BOARD_ID: COIN_BOARD_ID,
     getUid: getUid,
     getNickname: getNickname,
     setNickname: setNickname,
@@ -1689,6 +2861,17 @@
     getCloudStatus: getCloudStatus,
     onLeaderboardUpdate: onLeaderboardUpdate,
     openModal: openModal,
-    closeModal: closeModal
+    closeModal: closeModal,
+    getNaigaiIconSvg: getNaigaiIconSvg,
+    formatCoins: formatCoins,
+    getWallet: getWallet,
+    getBalance: getBalance,
+    spendCoins: spendCoins,
+    grantBonusCoins: grantBonusCoins,
+    migrateLegacyCoins: migrateLegacyCoins,
+    onWalletUpdate: onWalletUpdate,
+    getCoinLeaderboard: getCoinLeaderboard,
+    openCoinLeaderboardModal: openCoinLeaderboardModal,
+    closeCoinLeaderboardModal: closeCoinLeaderboardModal
   };
 })(window);

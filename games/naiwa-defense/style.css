@@ -171,6 +171,7 @@ a {
   right: max(10px, env(safe-area-inset-right));
   z-index: 40;
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -182,6 +183,11 @@ a {
   align-items: center;
   gap: 6px;
   pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.hud-stats {
+  margin-right: auto;
 }
 
 .hud-pill,
@@ -200,6 +206,8 @@ a {
   color: var(--clay-ink);
   font-weight: 800;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .hud-pill {
@@ -402,38 +410,47 @@ a {
 
 .toast-notice {
   position: absolute;
-  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px);
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 56px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 46;
+  z-index: 98;
   padding: 7px 16px;
   border-radius: 999px;
-  background: rgba(63, 42, 20, 0.88);
+  background: rgba(63, 42, 20, 0.92);
   color: #fff6df;
   border: 2px solid #f7ca57;
   font-size: 13px;
   font-weight: 800;
   pointer-events: none;
   white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ==================== 底部轻量星座上阵条 ==================== */
 .tower-roster-bar {
   position: absolute;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: max(10px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 35;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(255, 250, 236, 0.86);
+  background: rgba(255, 250, 236, 0.88);
   border: 2px solid #e2c184;
   box-shadow: 0 3px 0 rgba(164, 121, 56, 0.55);
   max-width: calc(100% - 24px);
   pointer-events: auto;
+}
+
+.tower-roster-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
 }
 
 .roster-hint {
@@ -929,10 +946,59 @@ a {
 }
 
 .stage-card-visual {
+  position: relative;
   padding: 14px 12px;
   border-radius: 18px;
   border: 2px solid transparent;
   text-align: center;
+}
+
+.stage-lock-pill {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 10px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: rgba(58, 43, 25, 0.88);
+  border: 1.5px solid #e6c687;
+  color: #fff6dc;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+}
+
+.stage-card.is-locked {
+  filter: grayscale(0.68);
+  opacity: 0.78;
+  border-color: #cfc6b4;
+  background: #f4f0e8;
+  cursor: not-allowed;
+}
+
+.stage-card.is-locked:hover {
+  transform: none;
+}
+
+.stage-card.is-locked .stage-lock-pill {
+  display: inline-flex;
+}
+
+.stage-card.is-locked .stage-medal-slot {
+  background: #e5dfd3;
+  color: #7c7264;
+}
+
+.stage-card.is-locked .btn-play-stage {
+  background: linear-gradient(180deg, #c7c0b3, #9e9688);
+  border-color: #e2dcd1;
+  box-shadow: 0 3px 0 #756e62;
+  color: #f8f5ef;
+}
+
+.stage-card.is-locked-shake {
+  animation: ndShakeLocked 0.32s ease;
 }
 
 .stage-scene-emoji {
@@ -1288,6 +1354,13 @@ a {
   100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
+@keyframes ndShakeLocked {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
 /* ==================== 移动端与小屏横竖屏自适应 ==================== */
 @media (max-width: 900px) {
   .select-header {
@@ -1356,8 +1429,10 @@ a {
     padding: 0 7px;
   }
 
+  /* 手机横屏底栏：保持单行紧凑并留足底部手势条安全间距 */
   .tower-roster-bar {
-    padding: 4px 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 4px 12px max(10px, env(safe-area-inset-bottom));
     gap: 6px;
   }
 
@@ -1382,7 +1457,146 @@ a {
   }
 }
 
-/* 虚拟横屏状态下优化选关与 HUD 密度 */
+/* 手机竖屏 / 窄屏专属双行顶栏 + 底部 2×3 炮塔网格（排除虚拟横屏） */
+@media (max-width: 640px), (orientation: portrait) {
+  .app-shell:not(.is-virtual-landscape) .top-hud {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, env(safe-area-inset-right));
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 4px;
+    row-gap: 5px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-nav {
+    order: 1;
+    gap: 4px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-center {
+    order: 2;
+    gap: 4px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-right {
+    order: 3;
+    gap: 4px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-stats {
+    order: 4;
+    flex-basis: 100%;
+    margin-right: 0;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-pill,
+  .app-shell:not(.is-virtual-landscape) .hud-icon-btn,
+  .app-shell:not(.is-virtual-landscape) .hud-wave-pill {
+    height: 31px;
+    font-size: 11.5px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-pill {
+    padding: 0 8px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-icon-btn {
+    min-width: 31px;
+    padding: 0 6px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-wave-pill {
+    padding: 0 9px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .wave-stage-name {
+    display: none;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .wave-count {
+    font-size: 12px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-next-wave-btn {
+    height: 29px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-stat-pill {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-stats .stat-val {
+    font-size: 13.5px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .hud-label,
+  .app-shell:not(.is-virtual-landscape) .hud-landscape-text {
+    display: none;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .boss-banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 74px);
+    width: calc(100% - 20px);
+    max-width: 400px;
+  }
+
+  /* 竖屏底栏改为 2 行 × 3 列网格，一次性完整展示 6 座本关炮塔 */
+  .app-shell:not(.is-virtual-landscape) .tower-roster-bar {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    transform: none;
+    max-width: none;
+    width: auto;
+    border-radius: 18px;
+    padding: 7px 10px max(10px, env(safe-area-inset-bottom));
+  }
+
+  .app-shell:not(.is-virtual-landscape) .tower-roster-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .roster-hint {
+    display: block;
+    text-align: center;
+    font-size: 11px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .roster-chips {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .roster-chip {
+    justify-content: center;
+    padding: 5px 4px;
+    border-radius: 11px;
+    font-size: 11px;
+  }
+
+  .app-shell:not(.is-virtual-landscape) .toast-notice {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 104px);
+  }
+}
+
+/* 虚拟横屏状态下优化选关、HUD 与底栏手势安全区 */
+.app-shell.is-virtual-landscape .tower-roster-bar {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
 .app-shell.is-virtual-landscape .stage-card-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;

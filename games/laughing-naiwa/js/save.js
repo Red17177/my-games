@@ -1,4 +1,4 @@
-/* 会大笑的奶蛙 3D · 存档系统（localStorage）：笑点币 / 3D 皮肤解锁 / 战绩 / 每日逗蛙任务 */
+/* 会大笑的奶蛙 3D · 存档系统（localStorage）：全站奶盖钱包接入 / 旧币无损迁移 / 3D 皮肤解锁 / 战绩 / 每日逗蛙任务 */
 (function (global) {
   'use strict';
   var LN = global.LN = global.LN || {};
@@ -14,6 +14,7 @@
     return {
       v: 1,
       coins: 0,
+      naigaiMigrated: false,
       owned: { naiwa: true },
       skin: 'naiwa',
       scene: 'studio',
@@ -46,6 +47,7 @@
 
   var data = defaults();
   var listeners = [];
+  var lastMigration = null;
 
   function pickMissions(seedStr) {
     var h = 2166136261;
@@ -71,20 +73,96 @@
     return out;
   }
 
+  function normalizeMissionRewards() {
+    if (!data.daily || !Array.isArray(data.daily.missions)) return false;
+    var changed = false;
+    data.daily.missions.forEach(function (m) {
+      var tpl = C.MISSION_POOL.find(function (p) { return p.id === m.id; });
+      if (tpl) {
+        var tierIdx = tpl.n.indexOf(m.n);
+        if (tierIdx === -1) tierIdx = 0;
+        var expectedReward = tpl.reward[tierIdx];
+        if (m.reward !== expectedReward) {
+          m.reward = expectedReward;
+          changed = true;
+        }
+      } else if (m.reward < 8 || m.reward > 15) {
+        m.reward = Math.max(8, Math.min(15, Math.round((Number(m.reward) || 10) / 5)));
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
   function ensureDaily() {
     var t = todayKey();
     if (!data.daily || data.daily.day !== t) {
       data.daily = { day: t, missions: pickMissions(t + '#ln3d'), stats: {} };
       save();
+      return;
+    }
+    if (normalizeMissionRewards()) {
+      save();
     }
   }
 
+  function getBalance() {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getBalance === 'function') {
+      return Math.max(0, Math.floor(Number(global.PlayroomStore.getBalance()) || 0));
+    }
+    return 0;
+  }
+
   function load() {
+    lastMigration = null;
     try {
       var raw = global.localStorage && global.localStorage.getItem(C.SAVE_KEY);
       if (raw) data = merge(defaults(), JSON.parse(raw));
     } catch (e) { data = defaults(); }
-    data.coins = Math.max(0, Math.floor(Number(data.coins) || 0));
+
+    if (!data.owned || typeof data.owned !== 'object') {
+      data.owned = { naiwa: true };
+    } else {
+      data.owned.naiwa = true;
+    }
+
+    var needSave = false;
+
+    // 兼容旧皮肤 ID 无损迁移（nainaiwa -> naimei，nailong -> naiyan）
+    var skinAlias = { nainaiwa: 'naimei', nailong: 'naiyan' };
+    Object.keys(skinAlias).forEach(function (oldId) {
+      var newId = skinAlias[oldId];
+      if (data.owned && data.owned[oldId]) {
+        data.owned[newId] = true;
+        delete data.owned[oldId];
+        needSave = true;
+      }
+      if (data.skin === oldId) {
+        data.skin = newId;
+        needSave = true;
+      }
+    });
+
+    var legacyCoins = Math.max(0, Math.floor(Number(data.coins) || 0));
+    if (legacyCoins > 0 && !data.naigaiMigrated) {
+      if (global.PlayroomStore && typeof global.PlayroomStore.migrateLegacyCoins === 'function') {
+        var div = Number(C.LEGACY_COIN_DIVISOR) || 7.5;
+        var migRes = global.PlayroomStore.migrateLegacyCoins(C.GAME_ID, legacyCoins, div);
+        data.coins = 0;
+        data.naigaiMigrated = true;
+        lastMigration = {
+          legacyCoins: legacyCoins,
+          added: migRes ? (migRes.added || 0) : 0,
+          migrated: !!(migRes && migRes.migrated),
+          balance: migRes ? (migRes.balance || 0) : getBalance()
+        };
+        needSave = true;
+      }
+    } else if (legacyCoins > 0 && data.naigaiMigrated) {
+      data.coins = 0;
+      needSave = true;
+    }
+
     if (!C.SKINS.some(function (s) { return s.id === data.skin && data.owned[s.id]; })) {
       data.skin = 'naiwa';
     }
@@ -92,6 +170,7 @@
       data.scene = 'studio';
     }
     ensureDaily();
+    if (needSave) save();
     return data;
   }
 
@@ -107,23 +186,22 @@
     saveTimer = setTimeout(function () { saveTimer = null; save(); }, 250);
   }
 
-  function addCoins(n) {
-    var amt = Math.floor(Number(n) || 0);
-    if (amt <= 0) return data.coins;
-    data.coins += amt;
-    save();
-    return data.coins;
-  }
-
   function buySkin(id) {
     var sk = C.SKINS.find(function (s) { return s.id === id; });
-    if (!sk || data.owned[id]) return false;
-    if (data.coins < sk.price) return false;
-    data.coins -= sk.price;
+    if (!sk || data.owned[id]) return { ok: false, reason: 'already_owned', balance: getBalance() };
+    if (sk.price > 0) {
+      if (!global.PlayroomStore || typeof global.PlayroomStore.spendCoins !== 'function') {
+        return { ok: false, reason: 'store_unavailable', balance: getBalance() };
+      }
+      var res = global.PlayroomStore.spendCoins(sk.price, C.GAME_ID + ':skin:' + id);
+      if (!res || !res.ok) {
+        return { ok: false, reason: (res && res.reason) || 'insufficient_balance', balance: res ? res.balance : getBalance() };
+      }
+    }
     data.owned[id] = true;
     data.skin = id;
     save();
-    return true;
+    return { ok: true, skin: sk, balance: getBalance() };
   }
 
   function equipSkin(id) {
@@ -160,11 +238,26 @@
 
   function claimDaily(idx) {
     var m = data.daily.missions[idx];
-    if (!m || !m.done || m.claimed) return 0;
-    m.claimed = true;
-    data.coins += m.reward;
-    save();
-    return m.reward;
+    if (!m || !m.done || m.claimed) {
+      return { ok: false, granted: 0, capped: false, balance: getBalance() };
+    }
+    if (!global.PlayroomStore || typeof global.PlayroomStore.grantBonusCoins !== 'function') {
+      return { ok: false, granted: 0, capped: false, balance: getBalance() };
+    }
+    var reqAmt = Math.max(8, Math.min(15, Math.floor(Number(m.reward) || 10)));
+    var res = global.PlayroomStore.grantBonusCoins(C.GAME_ID, reqAmt, 'daily_mission:' + m.id);
+    var granted = res ? (res.granted || 0) : 0;
+    var capped = !!(res && res.capped);
+    if (granted > 0 || capped) {
+      m.claimed = true;
+      save();
+    }
+    return {
+      ok: granted > 0,
+      granted: granted,
+      capped: capped,
+      balance: res ? (res.balance || 0) : getBalance()
+    };
   }
 
   function recordFinale(peakDb, laughSec, score) {
@@ -196,8 +289,9 @@
     save: save,
     saveSoon: saveSoon,
     get data() { return data; },
+    getBalance: getBalance,
+    getLastMigration: function () { return lastMigration; },
     onChange: function (fn) { listeners.push(fn); },
-    addCoins: addCoins,
     buySkin: buySkin,
     equipSkin: equipSkin,
     equipScene: equipScene,

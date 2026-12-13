@@ -691,6 +691,7 @@
     // 进度与状态
     this.state = 'menu'; // menu | playing | paused | respawning | clearing | stageClear | gameOver
     this.score = 0;
+    this._stageStartScore = 0;
     this.coins = 0;
     this.lives = 3;
     this.flagBonus = 0;
@@ -1208,6 +1209,7 @@
     stopLaughAudio();
     this._laughPlayedForClear = false;
     this.score = 0;
+    this._stageStartScore = 0;
     this.coins = 0;
     this.lives = 3;
     this.runElapsedSec = 0;
@@ -1350,10 +1352,12 @@
       var stLabel = allCleared ? '全7关通关' : (this.level ? (this.level.code + ' ' + this.level.name) : '1-1');
       global.PlayroomStore.submitScore('naiwa-mario', this.score, {
         stage: stLabel,
+        stageDeltaScore: Math.max(0, this.score - (this._stageStartScore || 0)),
         clearTime: Math.round(this.runElapsedSec || 0),
         allCleared: !!allCleared
       });
     }
+    this._stageStartScore = this.score;
     this._syncModals();
   };
 
@@ -1378,9 +1382,11 @@
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       global.PlayroomStore.submitScore('naiwa-mario', this.score, {
         stage: this.level ? (this.level.code + ' ' + this.level.name) : '1-1',
+        stageDeltaScore: Math.max(0, this.score - (this._stageStartScore || 0)),
         clearTime: Math.round(this.runElapsedSec || 0)
       });
     }
+    this._stageStartScore = this.score;
     this._syncModals();
   };
 

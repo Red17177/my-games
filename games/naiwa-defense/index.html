@@ -19,13 +19,16 @@
       </div>
     </div>
 
+    <!-- 轻量浮动提示（置于顶层，确保选关界面与战场内均清晰可见） -->
+    <div id="toastNotice" class="toast-notice hidden" role="status" aria-live="polite"></div>
+
     <!-- 主游戏舞台 -->
     <main id="gameStage" class="stage-wrap" aria-label="保卫奶蛙战场">
       <canvas id="gameCanvas" aria-label="保卫奶蛙塔防画布"></canvas>
 
       <!-- 保卫萝卜式清新顶栏 HUD -->
       <header id="topHud" class="top-hud hidden" role="banner">
-        <div class="hud-group hud-left">
+        <div class="hud-group hud-nav">
           <a id="btnBackLobby" class="hud-pill hud-btn-back" href="../../index.html" title="返回游戏大厅" aria-label="返回大厅">
             <span class="hud-ico" aria-hidden="true">←</span>
             <span class="hud-label">大厅</span>
@@ -34,6 +37,9 @@
             <span class="hud-ico" aria-hidden="true">🗺️</span>
             <span class="hud-label">选关</span>
           </button>
+        </div>
+
+        <div class="hud-group hud-stats">
           <div class="hud-stat-pill hud-gold-pill" title="当前奶蛙金币">
             <span class="stat-ico" aria-hidden="true">🪙</span>
             <strong id="hudGold" class="stat-val">460</strong>
@@ -86,13 +92,12 @@
         </div>
       </div>
 
-      <!-- 轻量浮动提示 -->
-      <div id="toastNotice" class="toast-notice hidden" role="status" aria-live="polite"></div>
-
       <!-- 底部轻量上阵星座条（查看本关 6 座星座塔与快捷说明） -->
       <aside id="towerRosterBar" class="tower-roster-bar hidden" aria-label="本关上阵星座炮塔">
-        <div class="roster-hint" id="rosterHintText">点草地建塔 · 点障碍物集火爆金币</div>
-        <div id="rosterChips" class="roster-chips"></div>
+        <div class="tower-roster-inner">
+          <div class="roster-hint" id="rosterHintText">点草地建塔 · 点障碍物集火爆金币</div>
+          <div id="rosterChips" class="roster-chips"></div>
+        </div>
       </aside>
 
       <!-- 选塔 / 升级 / 卖塔 悬浮轮盘容器 -->
@@ -152,6 +157,7 @@
               <span class="stage-medal-slot" data-medal-slot="0">未通关</span>
             </div>
             <div class="stage-card-visual">
+              <div class="stage-lock-pill" data-lock-slot="0" aria-hidden="true">🔒 通关上一关解锁</div>
               <div class="stage-scene-emoji" aria-hidden="true">🌿☀️🍪</div>
               <h2 class="stage-card-title">晨曦草坪</h2>
               <p class="stage-card-desc">10 波攻势 · 曲折绿野小道与美味饼干宝箱，轻松上手星座配队。</p>
@@ -179,6 +185,7 @@
               <span class="stage-medal-slot" data-medal-slot="1">未通关</span>
             </div>
             <div class="stage-card-visual">
+              <div class="stage-lock-pill" data-lock-slot="1" aria-hidden="true">🔒 通关上一关解锁</div>
               <div class="stage-scene-emoji" aria-hidden="true">🏛️🌅🧀</div>
               <h2 class="stage-card-title">黄金砂岩</h2>
               <p class="stage-card-desc">11 波攻势 · 螺旋古道中心绝佳火力位，解锁光环、激光、剧毒与击退流！</p>
@@ -206,6 +213,7 @@
               <span class="stage-medal-slot" data-medal-slot="2">未通关</span>
             </div>
             <div class="stage-card-visual">
+              <div class="stage-lock-pill" data-lock-slot="2" aria-hidden="true">🔒 通关上一关解锁</div>
               <div class="stage-scene-emoji" aria-hidden="true">🌌✨💎</div>
               <h2 class="stage-card-title">星穹神殿</h2>
               <p class="stage-card-desc">12 波决战 · 星座王牌全明星阵容，直面最后四位黄金圣斗士终极试炼！</p>

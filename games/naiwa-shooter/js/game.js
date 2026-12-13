@@ -17,7 +17,9 @@
       if (raw) {
         var parsed = JSON.parse(raw);
         for (var k in base) {
-          if (typeof parsed[k] === 'number' && parsed[k] >= 0) base[k] = parsed[k];
+          if (typeof parsed[k] === 'number' && isFinite(parsed[k]) && parsed[k] >= 0) {
+            base[k] = Math.floor(parsed[k]);
+          }
         }
       }
     } catch (e) {}
@@ -28,6 +30,52 @@
     try {
       if (global.localStorage) global.localStorage.setItem(Cfg.HANGAR_KEY, JSON.stringify(h));
     } catch (e) {}
+  }
+
+  function getWalletBalance() {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getBalance === 'function') {
+      return Math.max(0, Math.floor(global.PlayroomStore.getBalance() || 0));
+    }
+    return 0;
+  }
+
+  function formatNaigai(n) {
+    if (global.PlayroomStore && typeof global.PlayroomStore.formatCoins === 'function') {
+      return global.PlayroomStore.formatCoins(n);
+    }
+    return String(Math.max(0, Math.floor(Number(n) || 0)));
+  }
+
+  function getNaigaiSvg(size, uidPrefix) {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getNaigaiIconSvg === 'function') {
+      return global.PlayroomStore.getNaigaiIconSvg(size, uidPrefix);
+    }
+    return '🥛';
+  }
+
+  function getUpgradeCost(def, level) {
+    if (Cfg && typeof Cfg.getHangarUpgradeCost === 'function') {
+      return Cfg.getHangarUpgradeCost(def, level);
+    }
+    if (def && Array.isArray(def.costs)) {
+      return def.costs[level] || 0;
+    }
+    return 0;
+  }
+
+  function migrateLegacyHangarCoins(hangar) {
+    if (!hangar || !(hangar.coins > 0)) return null;
+    if (!global.PlayroomStore || typeof global.PlayroomStore.migrateLegacyCoins !== 'function') {
+      return null;
+    }
+    var legacyCoins = Math.floor(hangar.coins);
+    var res = global.PlayroomStore.migrateLegacyCoins('naiwa-shooter', legacyCoins, 15);
+    hangar.coins = 0;
+    saveHangar(hangar);
+    if (res && res.migrated && res.added > 0) {
+      return { legacy: legacyCoins, added: res.added, balance: res.balance };
+    }
+    return null;
   }
 
   function buildDemoPoster() {
@@ -43,13 +91,13 @@
     this.canvas = document.getElementById('gameCanvas');
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
     this.hangar = loadHangar();
+    this.migrationInfo = migrateLegacyHangarCoins(this.hangar);
 
     this.state = 'menu'; // menu | playing | paused | ended
     this.selectedWeapon = 'bubble_spread';
     this.selectedDiff = 'arcade';
     this.stageIdx = 0;
     this.score = 0;
-    this.runCoins = 0;
     this.kills = 0;
 
     this.player = new Player(this.selectedWeapon, this.hangar);
@@ -80,6 +128,12 @@
     this.resize();
     this.refreshHangarUi();
     this.syncModals();
+    var self = this;
+    if (global.PlayroomStore && typeof global.PlayroomStore.onWalletUpdate === 'function') {
+      global.PlayroomStore.onWalletUpdate(function () {
+        self.refreshHangarUi();
+      });
+    }
     this.rafId = requestAnimationFrame(this._boundLoop);
   }
 
@@ -88,7 +142,7 @@
     this.dom = {
       hudStage: $('hudStage'),
       hudScore: $('hudScore'),
-      hudCoins: $('hudCoins'),
+      hudCharge: $('hudCharge'),
       hudHpFill: $('hudHpFill'),
       hudHpText: $('hudHpText'),
       hudPower: $('hudPower'),
@@ -108,12 +162,15 @@
       startModal: $('startModal'),
       difficultyPicker: $('difficultyPicker'),
       weaponPicker: $('weaponPicker'),
+      startNaigaiIcon: $('startNaigaiIcon'),
       hangarCoins: $('hangarCoins'),
       btnOpenHangar: $('btnOpenHangar'),
       btnStart: $('btnStart'),
       btnBoardStart: $('btnBoardStart'),
       hangarModal: $('hangarModal'),
+      hangarNaigaiIcon: $('hangarNaigaiIcon'),
       hangarModalCoins: $('hangarModalCoins'),
+      hangarMigTip: $('hangarMigTip'),
       hangarList: $('hangarList'),
       btnCloseHangar: $('btnCloseHangar'),
       pauseModal: $('pauseModal'),
@@ -128,6 +185,7 @@
       endStage: $('endStage'),
       endKills: $('endKills'),
       endCoins: $('endCoins'),
+      endBalance: $('endBalance'),
       btnRetry: $('btnRetry'),
       btnBoardEnd: $('btnBoardEnd'),
       btnEndMenu: $('btnEndMenu')
@@ -147,20 +205,41 @@
 
   NaiwaShooterGame.prototype.refreshHangarUi = function () {
     var self = this;
-    if (this.dom.hangarCoins) this.dom.hangarCoins.textContent = String(this.hangar.coins);
-    if (this.dom.hangarModalCoins) this.dom.hangarModalCoins.textContent = String(this.hangar.coins);
+    var balance = getWalletBalance();
+    var balText = formatNaigai(balance);
+
+    if (this.dom.startNaigaiIcon && !this.dom.startNaigaiIcon.innerHTML) {
+      this.dom.startNaigaiIcon.innerHTML = getNaigaiSvg(16, 'ng_start_bar');
+    }
+    if (this.dom.hangarNaigaiIcon && !this.dom.hangarNaigaiIcon.innerHTML) {
+      this.dom.hangarNaigaiIcon.innerHTML = getNaigaiSvg(18, 'ng_hangar_head');
+    }
+    if (this.dom.hangarCoins) this.dom.hangarCoins.textContent = balText;
+    if (this.dom.hangarModalCoins) this.dom.hangarModalCoins.textContent = balText;
+    if (this.dom.hangarMigTip) {
+      if (this.migrationInfo && this.migrationInfo.added > 0) {
+        this.dom.hangarMigTip.textContent = '已自动将旧机库 ' + this.migrationInfo.legacy + ' 金币按 15:1 无损折算为 +' + formatNaigai(this.migrationInfo.added) + ' 奶盖并存入全站钱包！';
+        this.dom.hangarMigTip.classList.remove('hidden');
+      } else {
+        this.dom.hangarMigTip.classList.add('hidden');
+      }
+    }
     if (!this.dom.hangarList) return;
 
     var html = '';
     for (var i = 0; i < Cfg.HANGAR_DEFS.length; i++) {
       var def = Cfg.HANGAR_DEFS[i];
       var lv = this.hangar[def.key] || 0;
-      var cost = def.baseCost + lv * def.stepCost;
+      var cost = getUpgradeCost(def, lv);
       var maxed = lv >= def.max;
+      var canBuy = !maxed && cost > 0 && balance >= cost;
+      var btnInner = maxed
+        ? '已满级'
+        : ('<span>升级</span>' + getNaigaiSvg(14, 'ng_upg_' + def.key) + '<span>' + formatNaigai(cost) + '</span>');
       html += '<div class="hangar-item">' +
         '<div><b>' + def.name + ' Lv.' + lv + '/' + def.max + '</b><span>' + def.desc + '</span></div>' +
-        '<button type="button" class="btn-primary btn-sm" data-upgrade="' + def.key + '"' + (maxed || this.hangar.coins < cost ? ' disabled' : '') + '>' +
-        (maxed ? '已满级' : ('升级 ' + cost + '🪙')) + '</button></div>';
+        '<button type="button" class="btn-primary btn-sm hangar-upgrade-btn" data-upgrade="' + def.key + '"' + (canBuy ? '' : ' disabled') + '>' +
+        btnInner + '</button></div>';
     }
     this.dom.hangarList.innerHTML = html;
 
@@ -174,9 +253,12 @@
         }
         if (!d) return;
         var curLv = self.hangar[key] || 0;
-        var price = d.baseCost + curLv * d.stepCost;
-        if (curLv < d.max && self.hangar.coins >= price) {
-          self.hangar.coins -= price;
+        if (curLv >= d.max) return;
+        var price = getUpgradeCost(d, curLv);
+        if (price <= 0) return;
+        if (!global.PlayroomStore || typeof global.PlayroomStore.spendCoins !== 'function') return;
+        var spendRes = global.PlayroomStore.spendCoins(price, 'naiwa-shooter:' + key + ':lv' + (curLv + 1));
+        if (spendRes && spendRes.ok) {
           self.hangar[key] = curLv + 1;
           saveHangar(self.hangar);
           if (Audio) Audio.playPowerup();
@@ -195,7 +277,6 @@
     var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
     this.stageIdx = 0;
     this.score = 0;
-    this.runCoins = 0;
     this.kills = 0;
     this.warningBannerTimer = 0;
     this.stageBannerTimer = 2.0;
@@ -377,9 +458,9 @@
     if (Audio && pk.kind !== 'star') Audio.playPowerup();
 
     if (pk.kind === 'coin' || pk.kind === 'star') {
-      var val = pk.kind === 'star' ? 1 : 3;
-      this.runCoins += val;
-      this.score += Math.round((pk.kind === 'star' ? 18 : 35) * diff.scoreMul);
+      var isStar = pk.kind === 'star';
+      this.score += Math.round((isStar ? 22 : 45) * diff.scoreMul);
+      p.addOverdriveCharge(isStar ? 0.9 : 2.8, this.bullets, Audio);
     } else if (pk.kind === 'power') {
       if (p.powerLv < 4) {
         p.powerLv += 1;
@@ -511,7 +592,11 @@
     var wpn = Cfg.WEAPONS[this.selectedWeapon] || Cfg.WEAPONS.bubble_spread;
     if (this.dom.hudStage) this.dom.hudStage.textContent = st.name;
     if (this.dom.hudScore) this.dom.hudScore.textContent = String(this.score);
-    if (this.dom.hudCoins) this.dom.hudCoins.textContent = String(this.runCoins);
+    if (this.dom.hudCharge) {
+      this.dom.hudCharge.textContent = p.overdriveTimer > 0
+        ? ('暴走 ' + p.overdriveTimer.toFixed(1) + 's')
+        : (Math.min(100, Math.floor(p.overdriveCharge || 0)) + '%');
+    }
     if (this.dom.hudHpFill) this.dom.hudHpFill.style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     if (this.dom.hudHpText) this.dom.hudHpText.textContent = p.hp + '/' + p.maxHp;
     if (this.dom.hudPower) this.dom.hudPower.textContent = 'Lv.' + p.powerLv + ' ' + wpn.name.slice(0, 4);
@@ -539,12 +624,24 @@
     this.state = 'ended';
     if (Audio && !win) Audio.stopLaughMp3();
 
-    this.hangar.coins += this.runCoins;
-    saveHangar(this.hangar);
-
     var st = Cfg.STAGES[this.stageIdx] || Cfg.STAGES[0];
     var diff = Cfg.DIFFICULTIES[this.selectedDiff] || Cfg.DIFFICULTIES.arcade;
     if (win) this.score += Math.round(3500 * diff.scoreMul);
+
+    var earned = 0;
+    var balance = getWalletBalance();
+    var coinReason = '';
+    if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+      var res = global.PlayroomStore.submitScore('naiwa-shooter', this.score, {
+        stage: st.name,
+        kills: this.kills
+      });
+      if (res && res.coins) {
+        earned = Math.max(0, Math.floor(res.coins.earned || 0));
+        if (typeof res.coins.balance === 'number') balance = Math.max(0, Math.floor(res.coins.balance));
+        coinReason = res.coins.reason || '';
+      }
+    }
 
     if (this.dom.endBadge) this.dom.endBadge.textContent = win ? '★ ALL CLEAR ★' : 'MISSION OVER';
     if (this.dom.endTitle) this.dom.endTitle.textContent = win ? '全关制霸 · 空战神话！' : '战机坠落…';
@@ -552,14 +649,20 @@
     if (this.dom.endScore) this.dom.endScore.textContent = String(this.score);
     if (this.dom.endStage) this.dom.endStage.textContent = st.name;
     if (this.dom.endKills) this.dom.endKills.textContent = this.kills + ' / ⚡' + this.player.grazes;
-    if (this.dom.endCoins) this.dom.endCoins.textContent = '+' + this.runCoins + ' 🪙';
-
-    if (global.PlayroomStore && global.PlayroomStore.submitScore) {
-      global.PlayroomStore.submitScore('naiwa-shooter', this.score, {
-        stage: st.name,
-        kills: this.kills
-      });
+    if (this.dom.endCoins) {
+      this.dom.endCoins.innerHTML = getNaigaiSvg(16, 'ng_end_earned') + '<span>+' + formatNaigai(earned) + ' 奶盖</span>';
     }
+    if (this.dom.endBalance) {
+      var note = '最新余额 ' + formatNaigai(balance) + ' 奶盖';
+      if (earned === 0) {
+        if (coinReason === 'cooldown') note += '（结算冷却中）';
+        else if (coinReason === 'daily_cap' || coinReason === 'game_daily_cap') note += '（今日已达上限）';
+        else if (coinReason === 'below_min_score') note += '（未达起算分）';
+      }
+      this.dom.endBalance.textContent = note;
+    }
+
+    this.refreshHangarUi();
     this.syncModals();
   };
 

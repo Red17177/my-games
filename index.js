@@ -18,10 +18,23 @@
   var tabLeaderboard = document.getElementById('tab-leaderboard');
   var btnHeaderRandom = document.getElementById('btn-header-random');
 
+  var naigaiBalanceBtn = document.getElementById('naigaiBalanceBtn');
+  var naigaiBalanceIcon = document.getElementById('naigaiBalanceIcon');
+  var naigaiBalanceText = document.getElementById('naigaiBalanceText');
+
   var passportWrap = document.getElementById('passport-wrap');
   var passportTrigger = document.getElementById('passport-trigger');
   var passportPopover = document.getElementById('passport-popover');
   var passportClose = document.getElementById('passport-close');
+  var passportNaigaiCard = document.getElementById('passport-naigai-card');
+  var passportNaigaiBalanceWrap = document.getElementById('passport-naigai-balance-wrap');
+  var passportNaigaiIcon = document.getElementById('passport-naigai-icon');
+  var passportNaigaiVal = document.getElementById('passport-naigai-val');
+  var passportGotoNaigaiLb = document.getElementById('passport-goto-naigai-lb');
+  var passportNaigaiTodayLabel = document.getElementById('passport-naigai-today-label');
+  var passportNaigaiTodayText = document.getElementById('passport-naigai-today-text');
+  var passportNaigaiProgressBar = document.getElementById('passport-naigai-progressbar');
+  var passportNaigaiBarFill = document.getElementById('passport-naigai-bar-fill');
   var nickValueEl = document.getElementById('player-nick-value');
   var rankedCountPillEl = document.getElementById('passport-ranked-count');
   var statRankedEl = document.getElementById('passport-stat-ranked');
@@ -341,7 +354,244 @@
     mountEmoji();
   }
 
-  // ==================== 1. 玩家战绩护照 & 同步状态 ====================
+  // ==================== 1. 奶盖钱包与玩家战绩护照 & 同步状态 ====================
+  var lastKnownNaigaiBalance = null;
+  var naigaiBumpTimer = null;
+  var naigaiIconSourceMode = '';
+
+  function getStore() {
+    if (window.PlayroomStore) {
+      Store = window.PlayroomStore;
+      return Store;
+    }
+    return Store || null;
+  }
+
+  // 轻量兜底单字母换算（防加载时序问题，优先委托 PlayroomStore.formatCoins）
+  function formatCoins(n) {
+    var s = getStore();
+    if (s && typeof s.formatCoins === 'function') {
+      try {
+        var formatted = s.formatCoins(n);
+        if (formatted !== undefined && formatted !== null && formatted !== '') {
+          return String(formatted);
+        }
+      } catch (e) {}
+    }
+    var num = Number(n);
+    if (!isFinite(num) || num <= 0) return '0';
+    var abs = Math.floor(num);
+    if (abs < 1000) return String(abs);
+    var units = [
+      { v: 1e15, s: 'Q' },
+      { v: 1e12, s: 'T' },
+      { v: 1e9, s: 'B' },
+      { v: 1e6, s: 'M' },
+      { v: 1e3, s: 'K' }
+    ];
+    for (var i = 0; i < units.length; i++) {
+      if (abs >= units[i].v) {
+        var scaled = abs / units[i].v;
+        var decimals = scaled >= 100 ? 0 : (scaled >= 10 ? 1 : 2);
+        var rounded = Number(scaled.toFixed(decimals));
+        if (rounded >= 1000 && i > 0) {
+          return '1' + units[i - 1].s;
+        }
+        return rounded.toFixed(decimals).replace(/\.0+$/, '').replace(/(\.\d*[1-9])0+$/, '$1') + units[i].s;
+      }
+    }
+    return String(abs);
+  }
+
+  function formatExactCoins(n) {
+    var num = Math.max(0, Math.floor(Number(n) || 0));
+    try {
+      return num.toLocaleString('en-US');
+    } catch (e) {
+      return String(num);
+    }
+  }
+
+  function buildFallbackNaigaiSvg(size, uidPrefix) {
+    var sz = Math.max(14, Number(size) || 20);
+    var p = String(uidPrefix || 'ng').replace(/[^a-zA-Z0-9_-]/g, '');
+    return (
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + sz + '" height="' + sz + '" viewBox="0 0 32 32" fill="none" aria-hidden="true">' +
+        '<defs>' +
+          '<linearGradient id="' + p + '-cup" x1="6" y1="12" x2="26" y2="29" gradientUnits="userSpaceOnUse">' +
+            '<stop offset="0%" stop-color="#F6C56B"/>' +
+            '<stop offset="55%" stop-color="#E39B35"/>' +
+            '<stop offset="100%" stop-color="#BA6F16"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + p + '-foam" x1="7" y1="5" x2="25" y2="17" gradientUnits="userSpaceOnUse">' +
+            '<stop offset="0%" stop-color="#FFFFFF"/>' +
+            '<stop offset="70%" stop-color="#FFF5DF"/>' +
+            '<stop offset="100%" stop-color="#F5DFB3"/>' +
+          '</linearGradient>' +
+          '<radialGradient id="' + p + '-shine" cx="35%" cy="28%" r="48%">' +
+            '<stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>' +
+            '<stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>' +
+          '</radialGradient>' +
+        '</defs>' +
+        '<ellipse cx="16" cy="28.2" rx="9" ry="2.2" fill="#8C5308" fill-opacity="0.22"/>' +
+        '<path d="M7.5 13.5H24.5L22.6 25.5C22.3 27.1 20.9 28.2 19.3 28.2H12.7C11.1 28.2 9.7 27.1 9.4 25.5L7.5 13.5Z" fill="url(#' + p + '-cup)" stroke="#9A5B0B" stroke-width="1.2" stroke-linejoin="round"/>' +
+        '<path d="M5.5 12.8C5.5 8.8 8.7 5.8 12.6 5.8C13.7 4.7 15.2 4.1 16.8 4.2C19.2 4.3 21.2 5.7 22 7.8C24.7 8.1 26.7 10.2 26.5 12.8C26.4 14.9 24.6 16.4 22.5 16.4C21.3 16.4 20.5 15.8 19.6 16.5C18.6 17.3 17.4 17.8 16 17.8C14.5 17.8 13.4 17.1 12.4 16.4C11.5 15.8 10.5 16.4 9.3 16.4C7.2 16.4 5.5 14.9 5.5 12.8Z" fill="url(#' + p + '-foam)" stroke="#C6872B" stroke-width="1.2" stroke-linejoin="round"/>' +
+        '<ellipse cx="12.8" cy="9.4" rx="4.2" ry="2.4" fill="url(#' + p + '-shine)"/>' +
+        '<circle cx="13.2" cy="20.4" r="1.35" fill="#6E3B07"/>' +
+        '<circle cx="18.8" cy="20.4" r="1.35" fill="#6E3B07"/>' +
+        '<path d="M14.3 22.7C15 23.5 17 23.5 17.7 22.7" stroke="#6E3B07" stroke-width="1.35" stroke-linecap="round"/>' +
+      '</svg>'
+    );
+  }
+
+  function getNaigaiIconSvgSafe(size, uidPrefix) {
+    var s = getStore();
+    if (s && typeof s.getNaigaiIconSvg === 'function') {
+      try {
+        var svg = s.getNaigaiIconSvg(size, uidPrefix);
+        if (typeof svg === 'string' && svg.indexOf('<svg') !== -1) {
+          return { svg: svg, mode: 'store' };
+        }
+      } catch (e) {}
+    }
+    return { svg: buildFallbackNaigaiSvg(size, uidPrefix), mode: 'fallback' };
+  }
+
+  function ensureNaigaiIcons() {
+    var s = getStore();
+    var targetMode = (s && typeof s.getNaigaiIconSvg === 'function') ? 'store' : 'fallback';
+    if (naigaiIconSourceMode === targetMode && naigaiBalanceIcon && naigaiBalanceIcon.childNodes.length > 0) {
+      return;
+    }
+    if (naigaiBalanceIcon) {
+      var hdrRes = getNaigaiIconSvgSafe(20, 'hdr-naigai');
+      naigaiBalanceIcon.innerHTML = hdrRes.svg;
+      targetMode = hdrRes.mode;
+    }
+    if (passportNaigaiIcon) {
+      var ppRes = getNaigaiIconSvgSafe(24, 'pp-naigai');
+      passportNaigaiIcon.innerHTML = ppRes.svg;
+    }
+    naigaiIconSourceMode = targetMode;
+  }
+
+  function readWalletSafe(walletOverride) {
+    var raw = walletOverride;
+    if (!raw || typeof raw !== 'object') {
+      var s = getStore();
+      if (s && typeof s.getWallet === 'function') {
+        try {
+          raw = s.getWallet();
+        } catch (e) {
+          raw = null;
+        }
+      }
+    }
+    raw = (raw && typeof raw === 'object') ? raw : {};
+    var balance = Math.max(0, Math.floor(Number(raw.balance) || 0));
+    var totalEarned = Math.max(0, Math.floor(Number(raw.totalEarned) || 0));
+    var todayEarned = Math.max(0, Math.floor(Number(raw.todayEarned) || 0));
+    var dailyCap = Math.max(0, Math.floor(Number(raw.dailyCap) || 0));
+    return {
+      balance: balance,
+      totalEarned: totalEarned,
+      todayEarned: todayEarned,
+      dailyCap: dailyCap
+    };
+  }
+
+  function triggerNaigaiBump() {
+    if (!naigaiBalanceBtn) return;
+    naigaiBalanceBtn.classList.remove('is-bumped');
+    void naigaiBalanceBtn.offsetWidth;
+    naigaiBalanceBtn.classList.add('is-bumped');
+    if (naigaiBumpTimer) clearTimeout(naigaiBumpTimer);
+    naigaiBumpTimer = setTimeout(function () {
+      if (naigaiBalanceBtn) naigaiBalanceBtn.classList.remove('is-bumped');
+    }, 520);
+  }
+
+  function refreshNaigaiUI(walletOverride, options) {
+    options = options || {};
+    ensureNaigaiIcons();
+
+    var wallet = readWalletSafe(walletOverride);
+    var shortBalance = formatCoins(wallet.balance);
+    var exactBalance = formatExactCoins(wallet.balance);
+    var exactTotal = formatExactCoins(wallet.totalEarned);
+
+    if (naigaiBalanceText) {
+      naigaiBalanceText.textContent = shortBalance;
+    }
+
+    if (naigaiBalanceBtn) {
+      naigaiBalanceBtn.setAttribute('title', '当前奶盖精确余额：' + exactBalance + ' · 点击查看奶盖排行榜');
+      naigaiBalanceBtn.setAttribute('aria-label', '当前奶盖余额 ' + exactBalance + '，点击查看奶盖排行榜');
+    }
+
+    if (!options.silent && lastKnownNaigaiBalance !== null && wallet.balance > lastKnownNaigaiBalance) {
+      triggerNaigaiBump();
+    }
+    lastKnownNaigaiBalance = wallet.balance;
+
+    var balanceTip = '精确余额：' + exactBalance + ' 奶盖' + (wallet.totalEarned > 0 ? (' · 累计获得：' + exactTotal) : '');
+    if (passportNaigaiVal) {
+      passportNaigaiVal.textContent = shortBalance;
+      passportNaigaiVal.setAttribute('title', balanceTip);
+    }
+    if (passportNaigaiBalanceWrap) {
+      passportNaigaiBalanceWrap.setAttribute('title', balanceTip);
+    }
+
+    var pct = 0;
+    var isCapped = false;
+    if (wallet.dailyCap > 0) {
+      pct = Math.max(0, Math.min(100, Math.round((wallet.todayEarned / wallet.dailyCap) * 100)));
+      isCapped = wallet.todayEarned >= wallet.dailyCap;
+      if (passportNaigaiTodayLabel) {
+        passportNaigaiTodayLabel.textContent = isCapped ? '今日已赚（已满额）' : '今日已赚进度';
+      }
+      if (passportNaigaiTodayText) {
+        passportNaigaiTodayText.textContent = formatCoins(wallet.todayEarned) + ' / ' + formatCoins(wallet.dailyCap);
+        passportNaigaiTodayText.setAttribute(
+          'title',
+          '今日已赚 ' + formatExactCoins(wallet.todayEarned) + ' / 上限 ' + formatExactCoins(wallet.dailyCap) + ' 奶盖'
+        );
+      }
+    } else {
+      pct = wallet.todayEarned > 0 ? 100 : 0;
+      if (passportNaigaiTodayLabel) {
+        passportNaigaiTodayLabel.textContent = '今日已赚';
+      }
+      if (passportNaigaiTodayText) {
+        passportNaigaiTodayText.textContent = formatCoins(wallet.todayEarned) + ' 奶盖';
+        passportNaigaiTodayText.setAttribute('title', '今日已赚 ' + formatExactCoins(wallet.todayEarned) + ' 奶盖');
+      }
+    }
+
+    if (passportNaigaiBarFill) {
+      passportNaigaiBarFill.style.width = pct + '%';
+    }
+    if (passportNaigaiProgressBar) {
+      passportNaigaiProgressBar.setAttribute('aria-valuenow', String(pct));
+    }
+    if (passportNaigaiCard) {
+      passportNaigaiCard.classList.toggle('is-capped', isCapped);
+    }
+  }
+
+  function openNaigaiLeaderboard() {
+    setPassportOpen(false);
+    var s = getStore();
+    if (s && typeof s.openCoinLeaderboardModal === 'function') {
+      try {
+        s.openCoinLeaderboardModal();
+        return true;
+      } catch (e) {}
+    }
+    return false;
+  }
+
   function computePlayerSummary() {
     var totalBoards = games.length;
     var rankedCount = 0;
@@ -410,6 +660,7 @@
     if (statRankedEl) statRankedEl.textContent = summary.rankedCount + ' / ' + summary.totalBoards;
     if (statBestEl) statBestEl.textContent = summary.bestRank > 0 ? ('全服第 ' + summary.bestRank + ' 名') : '待冲榜';
 
+    refreshNaigaiUI();
     updateCloudIndicators();
   }
 
@@ -474,6 +725,18 @@
     passportGotoLb.addEventListener('click', function () {
       setPassportOpen(false);
       switchHallView('leaderboard');
+    });
+  }
+
+  if (naigaiBalanceBtn) {
+    naigaiBalanceBtn.addEventListener('click', function () {
+      openNaigaiLeaderboard();
+    });
+  }
+
+  if (passportGotoNaigaiLb) {
+    passportGotoNaigaiLb.addEventListener('click', function () {
+      openNaigaiLeaderboard();
     });
   }
 
@@ -1417,6 +1680,14 @@
     });
   }
 
+  // 奶盖钱包实时变动监听
+  var liveStore = getStore();
+  if (liveStore && typeof liveStore.onWalletUpdate === 'function') {
+    liveStore.onWalletUpdate(function (wallet) {
+      refreshNaigaiUI(wallet);
+    });
+  }
+
   // 云端排行榜更新自动刷新大厅数据
   if (Store && typeof Store.onLeaderboardUpdate === 'function') {
     Store.onLeaderboardUpdate(function (updatedGameId) {
@@ -1435,6 +1706,7 @@
   }
 
   window.addEventListener('storage', function () {
+    refreshNaigaiUI();
     refreshPassportUI();
     renderHeroSlide(heroIndex);
     renderCatalog();
@@ -1447,7 +1719,23 @@
     }
   });
 
-  // 启动渲染
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      refreshNaigaiUI();
+      refreshPassportUI();
+    }
+  });
+
+  window.addEventListener('focus', function () {
+    refreshNaigaiUI();
+  });
+
+  window.addEventListener('pageshow', function () {
+    refreshNaigaiUI();
+  });
+
+  // 启动渲染（静默首帧初始化奶盖图标与数值）
+  refreshNaigaiUI(null, { silent: true });
   refreshPassportUI();
   initHero();
   renderCategoryPills();

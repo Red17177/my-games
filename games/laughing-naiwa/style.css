@@ -72,13 +72,20 @@ button, a { font-family: inherit; cursor: pointer; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 7px 12px;
+  padding: 6px 12px 6px 9px;
   border-radius: 999px;
-  background: rgba(23, 32, 48, 0.84);
+  background: rgba(23, 32, 48, 0.86);
   color: #ffe26b;
   font-size: 13px;
   font-weight: 900;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+.naigai-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
 }
 .icon-btn {
   width: 38px;
@@ -221,7 +228,12 @@ button, a { font-family: inherit; cursor: pointer; }
   white-space: nowrap;
 }
 .float-tip.weak { color: #e11d48; font-size: 17px; }
-.float-tip.coin { color: #d97706; }
+.float-tip.coin {
+  color: #d97706;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .float-tip.resist { color: #64748b; }
 @keyframes floatUp {
   0% { opacity: 0; transform: translate(-50%, 6px) scale(0.9); }
@@ -408,6 +420,11 @@ button, a { font-family: inherit; cursor: pointer; }
   color: #fff;
   font-size: 12px;
   font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .btn-skin.owned { background: #1e293b; }
 .btn-skin.equipped { background: #16a34a; cursor: default; }
@@ -542,7 +559,16 @@ button, a { font-family: inherit; cursor: pointer; }
 
 .res-badge { font-size: 42px; margin-bottom: 4px; }
 .res-desc { font-size: 13px; color: #475569; margin: 6px 0; }
-.res-reward { font-size: 16px; font-weight: 900; color: #ea580c; margin-bottom: 8px; }
+.res-reward {
+  font-size: 16px;
+  font-weight: 900;
+  color: #ea580c;
+  margin-bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
 
 @media (max-width: 640px) {
   .top-hud { flex-wrap: wrap; }

@@ -202,17 +202,18 @@
       }
     }
 
-    // 4. 补给品 & 自动吸金
-    var magnetR = player ? player.magnetRadius : 110;
+    // 4. 星核与补给自动吸引（受机库 magnet 升级加成）
+    var magnetR = player ? player.magnetRadius : 115;
     for (var p = this.pickups.length - 1; p >= 0; p--) {
       var pk = this.pickups[p];
       pk.vy = Math.min(185, pk.vy + 220 * dt);
-      if (player && (pk.kind === 'coin' || pk.kind === 'star' || pk.y > Cfg.LOGICAL_H * 0.65)) {
+      if (player) {
         var dx = player.x - pk.x;
         var dy = player.y - pk.y;
         var d2 = Math.hypot(dx, dy);
-        if (d2 < (pk.kind === 'star' ? 280 : magnetR) || player.y < 230) {
-          var pull = pk.kind === 'star' ? 460 : 380;
+        var pullRange = pk.kind === 'star' ? Math.max(280, magnetR + 60) : magnetR;
+        if (d2 < pullRange || player.y < 230) {
+          var pull = pk.kind === 'star' ? 460 : 390;
           pk.x += (dx / Math.max(1, d2)) * pull * dt;
           pk.y += (dy / Math.max(1, d2)) * pull * dt;
         }
@@ -305,17 +306,86 @@
       }
     }
 
-    // 补给品
-    var pickupLabel = { coin: '🪙', star: '✦', power: 'P', wingman: 'W', shield: '🛡', bomb: '😂', hp: '♥', overdrive: '⚡' };
-    var pickupColor = { coin: '#facc15', star: '#fde047', power: '#f97316', wingman: '#38bdf8', shield: '#60a5fa', bomb: '#fb7185', hp: '#4ade80', overdrive: '#ffe045' };
+    // 补给品（小奶盖能量星核 / 消弹星核粒子 / 强化道具，零 shadowBlur）
+    var pickupLabel = { power: 'P', wingman: 'W', shield: '🛡', bomb: '😂', hp: '♥', overdrive: '⚡' };
+    var pickupColor = { power: '#f97316', wingman: '#38bdf8', shield: '#60a5fa', bomb: '#fb7185', hp: '#4ade80', overdrive: '#ffe045' };
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (var p = 0; p < this.pickups.length; p++) {
       var pk = this.pickups[p];
       if (pk.kind === 'star') {
+        var sx = pk.x;
+        var sy = pk.y;
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 8.5, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = '#fde047';
         ctx.beginPath();
-        ctx.arc(pk.x, pk.y, 5, 0, Math.PI * 2);
+        ctx.moveTo(sx, sy - 6.5);
+        ctx.lineTo(sx + 2.2, sy - 2.2);
+        ctx.lineTo(sx + 6.5, sy);
+        ctx.lineTo(sx + 2.2, sy + 2.2);
+        ctx.lineTo(sx, sy + 6.5);
+        ctx.lineTo(sx - 2.2, sy + 2.2);
+        ctx.lineTo(sx - 6.5, sy);
+        ctx.lineTo(sx - 2.2, sy - 2.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      if (pk.kind === 'coin') {
+        var cx = pk.x;
+        var cy = pk.y;
+        ctx.fillStyle = 'rgba(255, 224, 102, 0.26)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10.8, 0, Math.PI * 2);
+        ctx.stroke();
+        // 迷你焦糖奶盖杯身
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.moveTo(cx - 5.8, cy - 0.5);
+        ctx.lineTo(cx + 5.8, cy - 0.5);
+        ctx.lineTo(cx + 4.3, cy + 6.6);
+        ctx.quadraticCurveTo(cx, cy + 8.0, cx - 4.3, cy + 6.6);
+        ctx.closePath();
+        ctx.fill();
+        // 杯身高光
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(cx - 4.1, cy + 0.5);
+        ctx.lineTo(cx - 1.7, cy + 0.5);
+        ctx.lineTo(cx - 2.4, cy + 5.6);
+        ctx.lineTo(cx - 3.6, cy + 5.2);
+        ctx.closePath();
+        ctx.fill();
+        // 奶油绵密顶盖
+        ctx.fillStyle = '#fffdf5';
+        ctx.beginPath();
+        ctx.arc(cx, cy - 2.2, 6.2, Math.PI, 0);
+        ctx.lineTo(cx + 6.2, cy - 0.2);
+        ctx.quadraticCurveTo(cx + 3.2, cy + 2.0, cx + 1.2, cy + 0.3);
+        ctx.quadraticCurveTo(cx - 0.6, cy + 2.6, cx - 2.8, cy + 0.4);
+        ctx.quadraticCurveTo(cx - 4.8, cy + 1.8, cx - 6.2, cy - 0.2);
+        ctx.closePath();
+        ctx.fill();
+        // 顶盖高光与焦糖点缀
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(cx - 2.2, cy - 4.6, 2.2, 1.1, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(cx + 2.8, cy - 3.5, 1.15, 0, Math.PI * 2);
         ctx.fill();
         continue;
       }

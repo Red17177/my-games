@@ -16,8 +16,8 @@
     <header class="top-hud" role="banner">
       <div class="hud-left">
         <a class="pill-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
-        <div class="coin-pill" title="笑点币：用于解锁 5 套 3D 奶蛙皮肤">
-          <span>🪙</span><strong id="coinCount">0</strong>
+        <div class="coin-pill" id="coinPill" title="奶盖：全站通用货币，可解锁 5 套 3D 奶蛙皮肤">
+          <span id="coinIcon" class="naigai-ico" aria-hidden="true"></span><strong id="coinCount">0</strong>
         </div>
       </div>
 
@@ -117,7 +117,7 @@
         <div id="resBadge" class="res-badge">🏆</div>
         <h3 id="resTitle">挑战成功！</h3>
         <p id="resDesc" class="res-desc"></p>
-        <div id="resReward" class="res-reward">+35 笑点币</div>
+        <div id="resReward" class="res-reward">挑战通关！</div>
         <div class="modal-actions">
           <button type="button" id="btnResClose" class="btn-secondary">继续互动</button>
           <button type="button" id="btnResRetry" class="btn-primary">再来一次</button>

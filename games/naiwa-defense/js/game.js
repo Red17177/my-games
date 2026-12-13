@@ -20,6 +20,7 @@
   }
 
   var SAVE_KEY = 'naiwa_defense_progress_v1';
+  var UNLOCK_STAGE_KEY = 'naiwa_defense_unlocked_stage_v1';
   var CONFETTI_COLORS = ['#ffd23f', '#ff6b5a', '#6ec84f', '#4eb7f5', '#ff9ec2', '#b983ff', '#fff7a8'];
 
   // ==================== 工具函数 ====================
@@ -49,16 +50,31 @@
     return 0;
   }
 
-  // ==================== 本地存档（记录每关最高分与金/银/铜奶蛙） ====================
+  // ==================== 本地存档（记录每关最高分、金/银/铜奶蛙与顺序解锁进度） ====================
+  function normalizeUnlockedStage(rawVal) {
+    var maxIdx = Math.max(0, Config.STAGES.length - 1);
+    var n = parseInt(rawVal, 10);
+    if (isNaN(n)) return 0;
+    return clamp(n, 0, maxIdx);
+  }
+
   function loadSave() {
-    var fallback = { stages: [{}, {}, {}], muted: false };
+    var fallback = { stages: [{}, {}, {}], unlockedStageIndex: 0, muted: false };
     try {
+      var unlockRaw = global.localStorage && global.localStorage.getItem(UNLOCK_STAGE_KEY);
       var raw = global.localStorage && global.localStorage.getItem(SAVE_KEY);
-      if (!raw) return fallback;
-      var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return fallback;
+      var parsed = raw ? JSON.parse(raw) : null;
+      if (!parsed || typeof parsed !== 'object') {
+        fallback.unlockedStageIndex = unlockRaw !== null ? normalizeUnlockedStage(unlockRaw) : 0;
+        return fallback;
+      }
       if (!Array.isArray(parsed.stages)) parsed.stages = [{}, {}, {}];
       while (parsed.stages.length < Config.STAGES.length) parsed.stages.push({});
+      if (unlockRaw !== null) {
+        parsed.unlockedStageIndex = normalizeUnlockedStage(unlockRaw);
+      } else {
+        parsed.unlockedStageIndex = normalizeUnlockedStage(parsed.unlockedStageIndex);
+      }
       return parsed;
     } catch (_e) {
       return fallback;
@@ -68,9 +84,41 @@
   function writeSave(data) {
     try {
       if (global.localStorage) {
+        var unlocked = normalizeUnlockedStage(data && data.unlockedStageIndex);
+        data.unlockedStageIndex = unlocked;
+        global.localStorage.setItem(UNLOCK_STAGE_KEY, String(unlocked));
         global.localStorage.setItem(SAVE_KEY, JSON.stringify(data));
       }
     } catch (_e) {}
+  }
+
+  function isStageUnlocked(stageIdx) {
+    var idx = stageIdx | 0;
+    if (idx < 0 || idx >= Config.STAGES.length) return false;
+    var unlocked = normalizeUnlockedStage(saveData && saveData.unlockedStageIndex);
+    return idx <= unlocked;
+  }
+
+  function getLockedStageHint(stageIdx) {
+    var idx = stageIdx | 0;
+    if (idx > 0 && Config.STAGES[idx - 1]) {
+      var prev = Config.STAGES[idx - 1];
+      return '🔒 请先通关「' + prev.chapter + ' · ' + prev.name + '」解锁';
+    }
+    return '🔒 通关上一关后自动解锁';
+  }
+
+  function unlockNextStageAfterClear(clearedIdx) {
+    var idx = clearedIdx | 0;
+    var nextIdx = idx + 1;
+    var curUnlocked = normalizeUnlockedStage(saveData && saveData.unlockedStageIndex);
+    if (nextIdx < Config.STAGES.length && nextIdx > curUnlocked) {
+      saveData.unlockedStageIndex = nextIdx;
+      writeSave(saveData);
+      return true;
+    }
+    writeSave(saveData);
+    return false;
   }
 
   // ==================== DOM 缓存 ====================
@@ -446,10 +494,17 @@
   }
 
   function getLayoutOpts() {
+    var isPortraitMode = !virtualLandscape && (stageCssW <= 640 || stageCssH > stageCssW);
+    if (isPortraitMode) {
+      return {
+        hudTop: 76,
+        hudBottom: 112
+      };
+    }
     var compact = stageCssH < 480 || stageCssW < 720;
     return {
       hudTop: compact ? 44 : 58,
-      hudBottom: compact ? 38 : 48
+      hudBottom: compact ? 46 : 54
     };
   }
 
@@ -562,19 +617,38 @@
   function refreshStageSelectCards() {
     for (var i = 0; i < Config.STAGES.length; i++) {
       var rec = (saveData.stages && saveData.stages[i]) || {};
+      var unlocked = isStageUnlocked(i);
+      var cardEl = document.querySelector('.stage-card[data-stage-index="' + i + '"]');
       var medalEl = document.querySelector('[data-medal-slot="' + i + '"]');
       var bestEl = document.querySelector('[data-best-slot="' + i + '"]');
+      var lockEl = document.querySelector('[data-lock-slot="' + i + '"]');
+      var playBtn = cardEl ? cardEl.querySelector('.btn-play-stage') : null;
+
+      if (cardEl) {
+        cardEl.classList.toggle('is-locked', !unlocked);
+        cardEl.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
+      }
+      if (lockEl) {
+        lockEl.textContent = (i > 0 && Config.STAGES[i - 1])
+          ? ('🔒 通关' + Config.STAGES[i - 1].chapter + '解锁')
+          : '🔒 通关上一关解锁';
+      }
       if (medalEl) {
         medalEl.classList.remove('medal-gold', 'medal-silver', 'medal-bronze');
-        if (rec.medal && Config.RATINGS[rec.medal]) {
+        if (!unlocked) {
+          medalEl.textContent = '🔒 未解锁';
+        } else if (rec.medal && Config.RATINGS[rec.medal]) {
           medalEl.textContent = Config.RATINGS[rec.medal].shortLabel;
           medalEl.classList.add('medal-' + rec.medal);
         } else {
-          medalEl.textContent = '开放直选';
+          medalEl.textContent = i === 0 ? '已解锁 · 可出击' : '新解锁 · 待挑战';
         }
       }
+      if (playBtn) {
+        playBtn.textContent = !unlocked ? '🔒 未解锁' : (rec.medal ? '再次挑战' : '出击防守');
+      }
       if (bestEl) {
-        bestEl.textContent = rec.bestScore ? ('最高分 ' + rec.bestScore) : '最高分 --';
+        bestEl.textContent = (unlocked && rec.bestScore) ? ('最高分 ' + rec.bestScore) : '最高分 --';
       }
     }
   }
@@ -736,11 +810,21 @@
   }
 
   function startStage(stageIdx) {
+    var targetIdx = Math.max(0, Math.min(Config.STAGES.length - 1, stageIdx | 0));
+    if (!isStageUnlocked(targetIdx)) {
+      safeAudio('playUiClick');
+      showToast(getLockedStageHint(targetIdx), 2200);
+      if (game.screen === 'select') {
+        refreshStageSelectCards();
+      }
+      return false;
+    }
+
     safeAudio('unlock');
     safeAudio('stopVictoryLaugh');
     safeAudio('playUiClick');
 
-    var stage = Config.getStageByIndex(stageIdx);
+    var stage = Config.getStageByIndex(targetIdx);
     game.stageIndex = stage.index;
     game.stage = stage;
     buildPathData(stage);
@@ -1087,7 +1171,10 @@
   // ==================== 画布点击交互（集火敌人/障碍物、选塔、建塔） ====================
   function handleCanvasPointerDown(e) {
     if (game.screen !== 'playing' || game.phase !== 'playing') return;
-    if (!currentLayout) resizeCanvas();
+    var latestSize = getStageCssSize();
+    if (!currentLayout || latestSize.width !== stageCssW || latestSize.height !== stageCssH) {
+      resizeCanvas();
+    }
     safeAudio('unlock');
 
     var pt = getCanvasLocalPoint(e);
@@ -2594,12 +2681,19 @@
     var stars = medal ? medalRank(medal.id) : 0;
     var score = computeFinalScore(isVictory);
 
-    // 写入本地关卡最佳成绩
+    // 写入本地关卡最佳成绩、最高奶蛙星级与顺序通关解锁进度
     var rec = saveData.stages[game.stageIndex] || {};
     if (score > (rec.bestScore || 0)) rec.bestScore = score;
     if (medal && medalRank(medal.id) > medalRank(rec.medal)) rec.medal = medal.id;
+    if (stars > (rec.stars || 0)) rec.stars = stars;
+    if (isVictory) rec.cleared = true;
     saveData.stages[game.stageIndex] = rec;
-    writeSave(saveData);
+
+    if (isVictory) {
+      unlockNextStageAfterClear(game.stageIndex);
+    } else {
+      writeSave(saveData);
+    }
 
     // 上报全局排行榜
     submitScoreSafely(score, stars);
@@ -2630,7 +2724,8 @@
     if (dom.resStatObs) dom.resStatObs.textContent = game.obstaclesBroken + '/' + game.totalObstacles;
     if (dom.resStatScore) dom.resStatScore.textContent = String(score);
 
-    var hasNextStage = isVictory && (game.stageIndex + 1) < Config.STAGES.length;
+    var nextStageIdx = game.stageIndex + 1;
+    var hasNextStage = isVictory && nextStageIdx < Config.STAGES.length && isStageUnlocked(nextStageIdx);
     if (dom.btnResultNext) {
       dom.btnResultNext.classList.toggle('hidden', !hasNextStage);
     }
@@ -2647,6 +2742,9 @@
     game.phase = 'victory_celebration';
     game.victoryDelayTimer = 2.35;
     game.confettiEmitTimer = 0.25;
+
+    // 防守成功即刻写入下一关解锁进度，防止庆祝动画期间刷新丢失进度
+    unlockNextStageAfterClear(game.stageIndex);
 
     game.naiwaState.mood = 'victory';
     game.naiwaState.hurtTimer = 0;
@@ -2771,7 +2869,7 @@
       canvas.addEventListener('pointerdown', handleCanvasPointerDown);
     }
 
-    // 选关卡片：3 大章节全部开放直选不锁门
+    // 选关卡片：必须通关前一关才解锁下一关，未解锁关卡拦截并轻提示
     if (dom.stageCardGrid) {
       dom.stageCardGrid.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('.btn-play-stage') : null;
@@ -2779,9 +2877,18 @@
         var targetEl = btn || card;
         if (!targetEl) return;
         var idx = parseInt(targetEl.getAttribute('data-stage-index'), 10);
-        if (!isNaN(idx)) {
-          startStage(idx);
+        if (isNaN(idx)) return;
+        if (!isStageUnlocked(idx)) {
+          safeAudio('playUiClick');
+          if (card) {
+            card.classList.remove('is-locked-shake');
+            void card.offsetWidth;
+            card.classList.add('is-locked-shake');
+          }
+          showToast(getLockedStageHint(idx), 2200);
+          return;
         }
+        startStage(idx);
       });
     }
 
@@ -2950,6 +3057,7 @@
     canvas = dom.gameCanvas;
     ctx = canvas ? canvas.getContext('2d') : null;
 
+    writeSave(saveData);
     if (saveData.muted && Audio && typeof Audio.setMuted === 'function') {
       Audio.setMuted(true);
     }
@@ -2973,6 +3081,7 @@
     startStage: startStage,
     showStageSelect: showStageSelect,
     toggleLandscapeMode: toggleLandscapeMode,
+    isStageUnlocked: isStageUnlocked,
     getState: function () { return game; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

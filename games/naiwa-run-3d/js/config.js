@@ -50,7 +50,7 @@
     DEEP_SNOW_SCORE_MULT: 1.5, // 深雪区“踩雪解压”积分加成
     NEAR_MISS_SCORE: 40,
     SMASH_SCORE: 60,
-    COIN_SCORE: 5,
+    COIN_SCORE: 15,            // 跑道拾取 3D 奶盖豆提供更高局内得分，助力暴走充能与冲榜
 
     // ---------------- 道具 ----------------
     POWER: {
@@ -60,29 +60,28 @@
       boots: { name: '弹簧棉靴', icon: '👢', time: 10 }
     },
 
-    // ---------------- 经济（金币很难攒！） ----------------
-    // 平均每局约 40~70 金币（熟练后 90+），约 1000~1300 金币/小时
-    // 最便宜皮肤 ≈ 玩半天（2.5~3 小时），最贵的奶豪 ≈ 两天高强度游玩
-    COIN_ROW_GAP_MIN: 115,     // 金币串最小间距（米）
+    // ---------------- 经济（接入全站统一【奶盖】货币） ----------------
+    // 跑道拾取奶盖豆只加局内得分；局末统一由 PlayroomStore.submitScore 结算发放奶盖
+    // 皮肤价格按旧价 2.5 : 1 等比折算，保证 5 套 3D 皮肤的实际肝度完全不变
+    COIN_ROW_GAP_MIN: 115,     // 奶盖豆串最小间距（米）
     COIN_ROW_GAP_MAX: 190,
     COIN_ROW_LEN: [4, 6],
-    END_BONUS_PER_1000: 2,     // 每 1000 分结算奖励 2 金币
     REVIVE_COST: [1, 2, 4, 8], // 复活消耗烤红薯
 
     SKINS: [
       { id: 'naiwa', name: '奶蛙', price: 0, rarity: '初始', color: '#ffd23f',
-        desc: '捂着肚子狂笑的原味奶蛙，免费陪你踩雪。', laughRate: 1.0 },
-      { id: 'nainaiwa', name: '奶奶蛙', price: 3000, rarity: '稀有', color: '#ff9fb2',
-        desc: '慈祥又魔性的奶奶蛙，笑起来整片林子都在抖。', laughRate: 0.92 },
-      { id: 'naishu', name: '奶叔', price: 7500, rarity: '史诗', color: '#8fd3ff',
+        desc: '爱踩雪狂笑的原味奶蛙，免费陪你冲雪林。', laughRate: 1.0 },
+      { id: 'naimei', name: '奶妹', price: 1200, rarity: '稀有', color: '#ff9fb2',
+        desc: '软萌又鬼马的奶妹，笑起来整片林子都在抖。', laughRate: 1.06 },
+      { id: 'naishu', name: '奶叔', price: 3000, rarity: '史诗', color: '#8fd3ff',
         desc: '东北林场老把式奶叔，踩雪稳如老狗。', laughRate: 0.85 },
-      { id: 'nailong', name: '奶龙', price: 14000, rarity: '传说', color: '#ffb347',
-        desc: '圆滚滚的奶龙，雪地里最亮的那团小太阳。', laughRate: 1.08 },
-      { id: 'naihao', name: '奶豪', price: 24000, rarity: '至尊', color: '#7cff6b',
+      { id: 'naiyan', name: '奶炎', price: 5600, rarity: '传说', color: '#ffb347',
+        desc: '炽热拉风的奶炎，雪地里最耀眼的那团小火球。', laughRate: 0.94 },
+      { id: 'naihao', name: '奶豪', price: 9600, rarity: '至尊', color: '#7cff6b',
         desc: '黑衣潮酷的奶豪，至尊限定，两天肝出来的排面！', laughRate: 0.96 }
     ],
 
-    // 雪痕脚印样式：靠成就解锁（不花金币，保证金币只用于皮肤）
+    // 雪痕脚印样式：靠成就解锁（不花奶盖，保证奶盖专心留给皮肤）
     PRINTS: [
       { id: 'frog', name: '蛙掌印', desc: '默认：三趾蛙掌', req: null },
       { id: 'heart', name: '爱心印', desc: '累计踩出 3000 个深雪脚印', req: { stat: 'footprints', n: 3000 } },
@@ -91,25 +90,56 @@
       { id: 'bottle', name: '奶瓶印', desc: '单局最高分达到 30000', req: { stat: 'best', n: 30000 } }
     ],
 
-    DAILY_LOGIN: [30, 50, 70, 90, 110, 140, 200],
+    // 七日签到：以烤红薯 🍠 为主 + 受全站每日福利上限控制的适量奶盖（10~35）
+    DAILY_LOGIN: [
+      { coins: 10, potatoes: 1 },
+      { coins: 15, potatoes: 1 },
+      { coins: 18, potatoes: 1 },
+      { coins: 22, potatoes: 1 },
+      { coins: 25, potatoes: 2 },
+      { coins: 30, potatoes: 2 },
+      { coins: 35, potatoes: 3 }
+    ],
 
+    // 每日挑战：以烤红薯 🍠 为主 + 适量奶盖福利（10~20）
     MISSION_POOL: [
-      { id: 'deep', text: '单局在深雪中奔跑 {n} 米', stat: 'runDeep', n: [250, 400, 600], reward: [40, 60, 90] },
-      { id: 'ice', text: '单局在冰面上滑行 {n} 米', stat: 'runIce', n: [200, 350, 500], reward: [40, 60, 90] },
-      { id: 'dist', text: '单局跑到 {n} 米', stat: 'runDist', n: [1500, 2500, 4000], reward: [50, 80, 120] },
-      { id: 'score', text: '单局获得 {n} 分', stat: 'runScore', n: [3000, 6000, 12000], reward: [50, 80, 120] },
-      { id: 'rage', text: '累计触发 {n} 次狂笑暴走', stat: 'dayRages', n: [3, 6, 10], reward: [40, 70, 100] },
-      { id: 'smash', text: '累计震碎 {n} 个雪人/圆木', stat: 'daySmash', n: [10, 25, 45], reward: [40, 70, 100] },
-      { id: 'slide', text: '累计滑铲犁雪 {n} 次', stat: 'daySlides', n: [20, 40, 70], reward: [30, 50, 80] },
-      { id: 'coins', text: '累计拾取 {n} 枚金币', stat: 'dayCoins', n: [60, 120, 200], reward: [30, 50, 80] },
-      { id: 'near', text: '累计擦身而过 {n} 次', stat: 'dayNear', n: [10, 25, 45], reward: [40, 60, 90] },
-      { id: 'prints', text: '累计踩出 {n} 个深雪脚印', stat: 'dayPrints', n: [300, 600, 1000], reward: [30, 50, 80] }
+      { id: 'deep', text: '单局在深雪中奔跑 {n} 米', stat: 'runDeep', n: [250, 400, 600], reward: [10, 15, 20], potatoes: [1, 1, 2] },
+      { id: 'ice', text: '单局在冰面上滑行 {n} 米', stat: 'runIce', n: [200, 350, 500], reward: [10, 15, 20], potatoes: [1, 1, 2] },
+      { id: 'dist', text: '单局跑到 {n} 米', stat: 'runDist', n: [1500, 2500, 4000], reward: [12, 16, 20], potatoes: [1, 1, 2] },
+      { id: 'score', text: '单局获得 {n} 分', stat: 'runScore', n: [3000, 6000, 12000], reward: [12, 16, 20], potatoes: [1, 1, 2] },
+      { id: 'rage', text: '累计触发 {n} 次狂笑暴走', stat: 'dayRages', n: [3, 6, 10], reward: [10, 15, 20], potatoes: [1, 1, 2] },
+      { id: 'smash', text: '累计震碎 {n} 个雪人/圆木', stat: 'daySmash', n: [10, 25, 45], reward: [10, 15, 20], potatoes: [1, 1, 2] },
+      { id: 'slide', text: '累计滑铲犁雪 {n} 次', stat: 'daySlides', n: [20, 40, 70], reward: [10, 14, 18], potatoes: [1, 1, 2] },
+      { id: 'coins', text: '累计拾取 {n} 颗奶盖豆', stat: 'dayCoins', n: [60, 120, 200], reward: [10, 14, 18], potatoes: [1, 1, 2] },
+      { id: 'near', text: '累计擦身而过 {n} 次', stat: 'dayNear', n: [10, 25, 45], reward: [10, 15, 20], potatoes: [1, 1, 2] },
+      { id: 'prints', text: '累计踩出 {n} 个深雪脚印', stat: 'dayPrints', n: [300, 600, 1000], reward: [10, 14, 18], potatoes: [1, 1, 2] }
     ],
 
     BIOMES: [
       { id: 'forest', name: '东北松林木栈道', fog: 0xdfeaf5, sky: [0x9fc4ea, 0xeaf3fb] },
       { id: 'creek', name: '冰冻小溪', fog: 0xd9e8f6, sky: [0x8cb8e6, 0xe4f0fb] },
       { id: 'logging', name: '伐木雪场', fog: 0xe8e3dc, sky: [0xb0c6dd, 0xf3ece2] }
-    ]
+    ],
+
+    // ---------------- 中后期节奏与奇观/新障碍编排 ----------------
+    SETPIECES: {
+      INTRO_SAFE_DIST: 250,          // 0 ~ 250m：经典教学与流畅起跑
+      UNLOCK_DIST: {
+        rolling_snowball: 250,       // 250m+：滚落大雪球
+        icicle_gate: 340,            // 340m+：冰柱矮拱门（滑铲钻过）
+        cracked_ice: 460,            // 460m+：裂纹薄冰陷阱（跳跃或变道）
+        sliding_log: 620             // 620m+：横移雪原滚木（滑槽预警）
+      },
+      CHASM_FIRST_MIN: 350,          // 首处「抓藤蔓跳冰窟」出现区间（米）
+      CHASM_FIRST_MAX: 410,
+      CHASM_GAP_MIN: 350,            // 后续每隔 350 ~ 500m 刷出一处冰窟奇观
+      CHASM_GAP_MAX: 500,
+      CHASM_LEN_MIN: 22,             // 冰窟跨度（22 ~ 26m）
+      CHASM_LEN_MAX: 26,
+      CHASM_CLEAR_BUFFER: 25,        // 冰窟前后各 25m 清空杂乱障碍与斜坡
+      SNOWBALL_AFTER_CHASM_PAD: 55,  // 冰窟对岸 55m 内不刷滚落雪球，防止滚入落地区
+      SETPIECE_ROW_MIN_GAP: 14,      // 两个新立体障碍之间的最小间距（米）
+      VINE_EARLY_JUMP_BUFFER: 0.32   // 提前 0.3s 跳跃宽容抓取窗口（秒）
+    }
   };
 })(window);

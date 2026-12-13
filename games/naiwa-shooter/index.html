@@ -18,7 +18,7 @@
           <a class="hud-pill back-link" href="../../index.html">← 大厅</a>
           <div class="hud-pill"><span id="hudStage">1关 晴空云海</span></div>
           <div class="hud-pill"><span>分</span> <strong id="hudScore">0</strong></div>
-          <div class="hud-pill"><span>🪙</span> <strong id="hudCoins">0</strong></div>
+          <div class="hud-pill" title="拾取星核与擦弹充能，满 100% 触发狂笑暴走"><span>✦</span> <strong id="hudCharge">0%</strong></div>
           <button type="button" class="hud-pill icon-btn" id="btnMute" title="静音">🔊</button>
           <button type="button" class="hud-pill icon-btn" id="btnPause" title="暂停">⏸</button>
         </div>
@@ -99,7 +99,7 @@
           </div>
 
           <div class="hangar-bar">
-            <span>机库金币：<strong id="hangarCoins">0</strong> 🪙</span>
+            <span class="naigai-wallet-pill">奶盖：<span class="naigai-ico" id="startNaigaiIcon"></span><strong id="hangarCoins">0</strong></span>
             <button type="button" class="btn-secondary btn-sm" id="btnOpenHangar">🔧 机库强化</button>
             <span class="poster-inline-tip">拖拽/WASD · Shift减速 · Space必杀</span>
           </div>
@@ -117,8 +117,10 @@
         <div class="modal-card">
           <div class="badge">NAIWA HANGAR</div>
           <h2>机库强化（永久保存）</h2>
-          <p class="desc">当前持有金币：<strong id="hangarModalCoins">0</strong> 🪙</p>
+          <p class="desc hangar-balance-line">当前持有奶盖：<span class="naigai-ico" id="hangarNaigaiIcon"></span><strong id="hangarModalCoins">0</strong> <span class="naigai-unit">奶盖</span></p>
+          <p class="hangar-mig-tip hidden" id="hangarMigTip"></p>
           <div class="hangar-list" id="hangarList"></div>
+          <p class="hangar-footnote">全站通用奶盖 · 对局结算按战绩统一发放</p>
           <div class="modal-actions">
             <button type="button" class="btn-primary" id="btnCloseHangar">完成返回</button>
           </div>
@@ -148,7 +150,11 @@
             <div class="metric"><span>总得分</span><strong id="endScore">0</strong></div>
             <div class="metric"><span>到达关卡</span><strong id="endStage">1关</strong></div>
             <div class="metric"><span>击落敌机 / 擦弹</span><strong id="endKills">0</strong></div>
-            <div class="metric"><span>收获金币</span><strong id="endCoins">0</strong></div>
+            <div class="metric metric-naigai">
+              <span>本局赢得奶盖</span>
+              <strong id="endCoins" class="naigai-inline">+0 奶盖</strong>
+              <small class="metric-sub" id="endBalance">最新余额 0 奶盖</small>
+            </div>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn-primary" id="btnRetry">再次出击</button>

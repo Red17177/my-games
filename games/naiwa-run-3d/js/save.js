@@ -1,8 +1,11 @@
-/* 奶蛙快跑 · 存档（localStorage）：金币 / 皮肤 / 成就 / 每日任务 / 签到 */
+/* 奶蛙快跑 · 存档（localStorage）：皮肤 / 烤红薯 / 雪痕成就 / 每日任务 / 签到
+ * 货币余额已全面迁移至全站统一【奶盖】钱包（PlayroomStore），本地仅留一次性旧币迁移兼容
+ */
 (function (global) {
   'use strict';
   var SR = global.SR = global.SR || {};
   var C = SR.CONFIG;
+  var LEGACY_COIN_DIVISOR = 2.5;
 
   function todayKey(d) {
     d = d || new Date();
@@ -18,8 +21,9 @@
   function defaults() {
     return {
       v: 1,
-      coins: 0,
-      potatoes: 1,               // 烤红薯（复活道具）
+      coins: 0,                  // 旧版雪地金币字段（已迁移清零，不再写入）
+      naigaiMigrated: false,     // 旧余额 2.5:1 迁移标记
+      potatoes: 1,               // 烤红薯（独立复活道具，原机制不变）
       owned: { naiwa: true },
       skin: 'naiwa',
       prints: { frog: true },
@@ -28,7 +32,7 @@
       bestDist: 0,
       stats: { runs: 0, distance: 0, footprints: 0, rages: 0, smashed: 0, coinsTotal: 0, playSec: 0, best: 0 },
       settings: { music: 0.6, sfx: 0.9, muted: false, quality: 'auto', shake: true, fps: false, tutorial: true },
-      daily: { day: '', missions: [], stats: {} },
+      daily: { day: '', ver: 2, missions: [], stats: {} },
       login: { last: '', streak: 0, claimedDay: '' }
     };
   }
@@ -48,15 +52,59 @@
 
   var data = defaults();
   var listeners = [];
+  var lastMigration = null;
+
+  function getBalance() {
+    if (global.PlayroomStore && typeof global.PlayroomStore.getBalance === 'function') {
+      return Math.max(0, Math.floor(Number(global.PlayroomStore.getBalance()) || 0));
+    }
+    return 0;
+  }
 
   function load() {
     try {
       var raw = global.localStorage && global.localStorage.getItem(C.SAVE_KEY);
       if (raw) data = merge(defaults(), JSON.parse(raw));
     } catch (e) { data = defaults(); }
+    // 兼容旧皮肤 ID 迁移（nainaiwa -> naimei，nailong -> naiyan）
+    var skinAlias = { nainaiwa: 'naimei', nailong: 'naiyan' };
+    var skinMigrated = false;
+    Object.keys(skinAlias).forEach(function (oldId) {
+      var newId = skinAlias[oldId];
+      if (data.owned && data.owned[oldId]) {
+        data.owned[newId] = true;
+        delete data.owned[oldId];
+        skinMigrated = true;
+      }
+      if (data.skin === oldId) {
+        data.skin = newId;
+        skinMigrated = true;
+      }
+    });
     if (!C.SKINS.some(function (s) { return s.id === data.skin && data.owned[s.id]; })) data.skin = 'naiwa';
-    data.coins = Math.max(0, Math.floor(Number(data.coins) || 0));
+    if (skinMigrated) save();
+    var legacyCoins = Math.max(0, Math.floor(Number(data.coins) || 0));
     data.potatoes = Math.max(0, Math.floor(Number(data.potatoes) || 0));
+
+    // 老玩家旧雪地金币按 2.5 : 1 一次性无损向上取整迁移至全站【奶盖】钱包，随后清零保存
+    lastMigration = null;
+    if (legacyCoins > 0) {
+      if (!data.naigaiMigrated && global.PlayroomStore && typeof global.PlayroomStore.migrateLegacyCoins === 'function') {
+        var migRes = global.PlayroomStore.migrateLegacyCoins(C.GAME_ID, legacyCoins, LEGACY_COIN_DIVISOR);
+        lastMigration = {
+          legacy: legacyCoins,
+          added: migRes ? (migRes.added || 0) : 0,
+          migrated: !!(migRes && migRes.migrated)
+        };
+        data.coins = 0;
+        data.naigaiMigrated = true;
+        save();
+      } else if (data.naigaiMigrated) {
+        data.coins = 0;
+        save();
+      }
+    }
+
     ensureDaily();
     return data;
   }
@@ -85,19 +133,59 @@
       var idx = Math.floor(rnd() * pool.length);
       var m = pool.splice(idx, 1)[0];
       var tier = Math.min(2, Math.floor(rnd() * 3));
-      out.push({ id: m.id, stat: m.stat, n: m.n[tier], reward: m.reward[tier], text: m.text.replace('{n}', m.n[tier]), done: false, claimed: false, progress: 0 });
+      out.push({
+        id: m.id,
+        stat: m.stat,
+        n: m.n[tier],
+        reward: m.reward[tier],
+        potatoes: m.potatoes ? m.potatoes[tier] : 1,
+        text: m.text.replace('{n}', m.n[tier]),
+        done: false,
+        claimed: false,
+        progress: 0
+      });
     }
     return out;
   }
+
+  function upgradeLegacyDailyMissions() {
+    var missions = Array.isArray(data.daily.missions) ? data.daily.missions : [];
+    var poolById = {};
+    C.MISSION_POOL.forEach(function (p) { poolById[p.id] = p; });
+    missions.forEach(function (m) {
+      var tpl = poolById[m.id];
+      if (!tpl) {
+        m.reward = Math.min(20, Math.max(10, Math.round((Number(m.reward) || 12) / LEGACY_COIN_DIVISOR)));
+        m.potatoes = m.potatoes || 1;
+        return;
+      }
+      var tier = tpl.n.indexOf(m.n);
+      if (tier < 0) tier = 1;
+      m.reward = tpl.reward[tier];
+      m.potatoes = tpl.potatoes ? tpl.potatoes[tier] : 1;
+      m.text = tpl.text.replace('{n}', m.n);
+    });
+    data.daily.ver = 2;
+  }
+
   function ensureDaily() {
     var t = todayKey();
     if (data.daily.day !== t) {
-      data.daily = { day: t, missions: pickMissions(t + '#naiwa'), stats: {} };
+      data.daily = { day: t, ver: 2, missions: pickMissions(t + '#naiwa'), stats: {} };
+      save();
+    } else if (data.daily.ver !== 2) {
+      upgradeLegacyDailyMissions();
       save();
     }
   }
 
-  // ---------------- 签到 ----------------
+  // ---------------- 签到（以烤红薯为主 + 受控奶盖福利） ----------------
+  function getLoginEntry(idx) {
+    var raw = C.DAILY_LOGIN[Math.max(0, idx) % C.DAILY_LOGIN.length];
+    if (typeof raw === 'number') return { coins: Math.min(35, Math.max(10, raw)), potatoes: idx === 6 ? 2 : 1 };
+    return { coins: raw.coins || 0, potatoes: raw.potatoes || 0 };
+  }
+
   function loginStatus() {
     var t = todayKey();
     var claimedToday = data.login.claimedDay === t;
@@ -106,23 +194,45 @@
       if (!data.login.last || daysBetween(data.login.last, t) > 1) streak = 0;
     }
     var idx = claimedToday ? (streak - 1) % 7 : streak % 7;
-    return { claimedToday: claimedToday, streak: streak, nextIdx: idx, reward: C.DAILY_LOGIN[Math.max(0, idx) % 7] };
+    var entry = getLoginEntry(Math.max(0, idx));
+    return {
+      claimedToday: claimedToday,
+      streak: streak,
+      nextIdx: idx,
+      reward: entry.coins,
+      potatoes: entry.potatoes,
+      entry: entry
+    };
   }
+
   function claimLogin() {
     var st = loginStatus();
-    if (st.claimedToday) return 0;
+    if (st.claimedToday) return null;
     var t = todayKey();
+    var dayIdx = st.streak % 7;
+    var entry = getLoginEntry(dayIdx);
     data.login.streak = st.streak + 1;
     data.login.last = t;
     data.login.claimedDay = t;
-    var reward = C.DAILY_LOGIN[st.streak % 7];
-    data.coins += reward;
-    if ((st.streak % 7) === 6) data.potatoes += 2; // 第七天额外 2 个烤红薯
+
+    var potGain = entry.potatoes || 0;
+    if (potGain > 0) data.potatoes += potGain;
+
+    var bonusRes = { granted: 0, capped: false };
+    if (entry.coins > 0 && global.PlayroomStore && typeof global.PlayroomStore.grantBonusCoins === 'function') {
+      bonusRes = global.PlayroomStore.grantBonusCoins(C.GAME_ID, entry.coins, 'daily_login_day_' + (dayIdx + 1));
+    }
+
     save();
-    return reward;
+    return {
+      coinsRequested: entry.coins,
+      coinsGranted: bonusRes ? (bonusRes.granted || 0) : 0,
+      capped: !!(bonusRes && bonusRes.capped),
+      potatoes: potGain
+    };
   }
 
-  // ---------------- 结算 ----------------
+  // ---------------- 结算（不再直接写钱包，奶盖由 PlayroomStore.submitScore 统一发放） ----------------
   function applyRun(run) {
     ensureDaily();
     var s = data.stats;
@@ -137,7 +247,6 @@
     if (newBest) data.best = run.score;
     if (run.distance > data.bestDist) data.bestDist = run.distance;
     s.best = data.best;
-    data.coins += run.coins + run.bonus;
     data.potatoes += run.potatoes || 0;
 
     var ds = data.daily.stats;
@@ -158,13 +267,28 @@
 
   function claimMission(i) {
     var m = data.daily.missions[i];
-    if (!m || !m.done || m.claimed) return 0;
+    if (!m || !m.done || m.claimed) return null;
     m.claimed = true;
-    data.coins += m.reward;
+
+    var potGain = Math.max(0, Math.floor(Number(m.potatoes) || 1));
     // 三个任务全部领取：额外 1 个烤红薯
-    if (data.daily.missions.every(function (x) { return x.claimed; })) data.potatoes += 1;
+    var allDoneBonus = data.daily.missions.every(function (x) { return x.claimed; }) ? 1 : 0;
+    data.potatoes += potGain + allDoneBonus;
+
+    var bonusRes = { granted: 0, capped: false };
+    var reqCoins = Math.max(0, Math.floor(Number(m.reward) || 0));
+    if (reqCoins > 0 && global.PlayroomStore && typeof global.PlayroomStore.grantBonusCoins === 'function') {
+      bonusRes = global.PlayroomStore.grantBonusCoins(C.GAME_ID, reqCoins, 'daily_mission_' + m.id);
+    }
+
     save();
-    return m.reward;
+    return {
+      coinsRequested: reqCoins,
+      coinsGranted: bonusRes ? (bonusRes.granted || 0) : 0,
+      capped: !!(bonusRes && bonusRes.capped),
+      potatoes: potGain,
+      allDoneBonus: allDoneBonus
+    };
   }
 
   function printProgress(p) {
@@ -185,8 +309,11 @@
   function buySkin(id) {
     var sk = C.SKINS.find(function (s) { return s.id === id; });
     if (!sk || data.owned[id]) return false;
-    if (data.coins < sk.price) return false;
-    data.coins -= sk.price;
+    if (sk.price > 0) {
+      if (!global.PlayroomStore || typeof global.PlayroomStore.spendCoins !== 'function') return false;
+      var sp = global.PlayroomStore.spendCoins(sk.price, 'naiwa-run-3d:skin:' + id);
+      if (!sp || !sp.ok) return false;
+    }
     data.owned[id] = true;
     data.skin = id;
     save();
@@ -214,6 +341,8 @@
     save: save,
     saveSoon: saveSoon,
     get data() { return data; },
+    getBalance: getBalance,
+    getMigrationNotice: function () { return lastMigration; },
     onChange: function (fn) { listeners.push(fn); },
     ensureDaily: ensureDaily,
     loginStatus: loginStatus,

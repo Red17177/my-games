@@ -125,7 +125,7 @@ p {
   margin-inline: auto;
   min-height: var(--header-h);
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 10px 0;
@@ -136,6 +136,7 @@ p {
   align-items: center;
   gap: 11px;
   min-height: 44px;
+  min-width: 0;
   padding-right: 4px;
   flex-shrink: 0;
 }
@@ -152,6 +153,7 @@ p {
   font-size: 14px;
   font-weight: 900;
   letter-spacing: -0.02em;
+  flex-shrink: 0;
   box-shadow: 0 6px 14px rgba(230, 57, 70, 0.26);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
@@ -164,6 +166,7 @@ p {
 .brand-text {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   line-height: 1.15;
 }
 
@@ -235,10 +238,111 @@ p {
   color: var(--accent-hover);
 }
 
+/* 顶栏右侧：奶盖实时余额胶囊 + 玩家战绩护照（绝对防重合） */
+.header-right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.naigai-pill {
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 5px 10px 5px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(217, 152, 34, 0.42);
+  background: linear-gradient(180deg, #FFFDF7 0%, #FDF3D8 100%);
+  color: #6E4300;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px rgba(180, 120, 18, 0.10);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease, background 0.16s ease;
+}
+
+.naigai-pill:hover {
+  border-color: rgba(217, 152, 34, 0.72);
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCECC4 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 6px 16px rgba(217, 152, 34, 0.18);
+  transform: translateY(-1px);
+}
+
+.naigai-pill:active {
+  transform: translateY(0);
+}
+
+.naigai-pill.is-bumped {
+  animation: naigaiBump 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes naigaiBump {
+  0% {
+    transform: scale(1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px rgba(180, 120, 18, 0.10);
+  }
+  42% {
+    transform: scale(1.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 0 0 4px rgba(244, 169, 30, 0.24), 0 8px 18px rgba(217, 152, 34, 0.24);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px rgba(180, 120, 18, 0.10);
+  }
+}
+
+.naigai-pill-icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(154, 95, 0, 0.16));
+}
+
+.naigai-pill-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.naigai-pill-val {
+  font-size: 13.5px;
+  font-weight: 850;
+  letter-spacing: -0.01em;
+  color: #6E4300;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.naigai-pill-rank {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(244, 169, 30, 0.20);
+  color: #9A5F00;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.naigai-pill:hover .naigai-pill-rank {
+  background: rgba(244, 169, 30, 0.34);
+  color: #7A4900;
+  transform: scale(1.06);
+}
+
 /* 玩家战绩护照胶囊 + 展开面板 */
 .passport-wrap {
   position: relative;
-  justify-self: end;
+  flex-shrink: 0;
 }
 
 .passport-pill {
@@ -253,6 +357,8 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(26, 25, 24, 0.05);
   transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
 }
@@ -319,7 +425,7 @@ p {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: min(340px, calc(100vw - 28px));
+  width: min(356px, calc(100vw - 28px));
   padding: 18px;
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -384,6 +490,146 @@ p {
 .icon-close-btn:hover {
   background: var(--surface-soft);
   color: var(--text);
+}
+
+/* 护照面板内：奶盖余额与今日已赚进度卡片 */
+.passport-naigai-card {
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #FFFDF6 0%, #FBF1D7 100%);
+  border: 1px solid rgba(217, 152, 34, 0.30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86);
+}
+
+.passport-naigai-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.passport-naigai-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  cursor: help;
+}
+
+.passport-naigai-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(217, 152, 34, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.passport-naigai-icon svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.passport-naigai-nums {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.passport-naigai-val {
+  font-size: 18px;
+  font-weight: 850;
+  color: #6E4300;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.btn-naigai-sm {
+  appearance: none;
+  cursor: pointer;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(217, 152, 34, 0.44);
+  background: #FFFFFF;
+  color: #875200;
+  font-size: 11.5px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(180, 120, 18, 0.10);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.13s ease;
+}
+
+.btn-naigai-sm:hover {
+  background: #FFF7E0;
+  border-color: rgba(217, 152, 34, 0.78);
+  color: #5C3600;
+  transform: translateY(-1px);
+}
+
+.btn-naigai-sm:active {
+  transform: translateY(0);
+}
+
+.passport-naigai-progress-row {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(154, 95, 0, 0.18);
+}
+
+.passport-naigai-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+
+.passport-naigai-today-label {
+  color: #8C6324;
+  font-weight: 650;
+}
+
+.passport-naigai-today-val {
+  color: #6E4300;
+  font-weight: 750;
+  cursor: help;
+}
+
+.passport-naigai-bar-track {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(154, 95, 0, 0.13);
+  overflow: hidden;
+}
+
+.passport-naigai-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, #F6B93B 0%, #E58E26 100%);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.passport-naigai-card.is-capped .passport-naigai-bar-fill {
+  background: linear-gradient(90deg, #22C55E 0%, #16A34A 100%);
+}
+
+.passport-naigai-card.is-capped .passport-naigai-today-label {
+  color: #15803D;
 }
 
 .passport-stats-row {
@@ -2095,9 +2341,25 @@ p {
   }
 }
 
+@media (max-width: 1040px) {
+  .header-inner {
+    gap: 10px;
+  }
+
+  .nav-pill {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  .passport-meta {
+    max-width: 100px;
+  }
+}
+
 @media (max-width: 900px) {
   .header-inner {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
     row-gap: 10px;
     padding: 10px 0 12px;
   }
@@ -2168,46 +2430,84 @@ p {
     width: calc(100% - 28px);
   }
 
+  .header-inner {
+    column-gap: 8px;
+  }
+
   .page-shell {
     padding-top: 16px;
   }
 
+  .brand-mark {
+    gap: 7px;
+    padding-right: 0;
+    min-height: 38px;
+  }
+
   .brand-badge {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    font-size: 13px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    font-size: 12px;
   }
 
   .brand-name {
-    font-size: 15.5px;
+    font-size: 14.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .brand-sub {
     display: none;
   }
 
-  .passport-pill {
-    padding: 4px 10px 4px 6px;
+  .header-right {
     gap: 6px;
   }
 
+  .naigai-pill {
+    min-height: 36px;
+    padding: 4px 8px 4px 7px;
+    gap: 5px;
+  }
+
+  .naigai-pill-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .naigai-pill-val {
+    font-size: 12.5px;
+  }
+
+  .naigai-pill-rank {
+    width: 16px;
+    height: 16px;
+  }
+
+  .passport-pill {
+    min-height: 36px;
+    padding: 3px 8px 3px 5px;
+    gap: 5px;
+  }
+
   .passport-avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 14px;
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
   }
 
   .passport-meta {
-    max-width: 96px;
+    max-width: 74px;
   }
 
   .passport-nick {
     font-size: 12px;
   }
 
+  /* 窄屏下自动折叠护照次要副文案，防重合与折行 */
   .passport-rank-tag {
-    font-size: 10.5px;
+    display: none;
   }
 
   /* 手机端护照面板居中防裁切 */
@@ -2344,6 +2644,115 @@ p {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
+  }
+}
+
+/* 极窄手机屏深度防重合（< 420px） */
+@media (max-width: 419px) {
+  .header-inner {
+    width: calc(100% - 20px);
+    column-gap: 6px;
+  }
+
+  .brand-mark {
+    gap: 6px;
+  }
+
+  .brand-badge {
+    width: 27px;
+    height: 27px;
+    border-radius: 8px;
+    font-size: 11px;
+  }
+
+  .brand-name {
+    font-size: 13.5px;
+  }
+
+  .header-right {
+    gap: 5px;
+  }
+
+  .naigai-pill {
+    min-height: 34px;
+    padding: 3px 7px 3px 6px;
+    gap: 4px;
+  }
+
+  .naigai-pill-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .naigai-pill-val {
+    font-size: 12px;
+  }
+
+  .naigai-pill-rank {
+    width: 14px;
+    height: 14px;
+  }
+
+  .passport-pill {
+    min-height: 34px;
+    padding: 3px 7px 3px 4px;
+    gap: 4px;
+  }
+
+  .passport-avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+  }
+
+  .passport-meta {
+    max-width: 54px;
+  }
+
+  .passport-nick {
+    font-size: 11.5px;
+  }
+
+  .passport-caret {
+    font-size: 10px;
+  }
+
+  .passport-naigai-top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+/* 超窄屏 320px~359px 兜底防溢出 */
+@media (max-width: 359px) {
+  .brand-badge {
+    width: 24px;
+    height: 24px;
+    font-size: 10.5px;
+  }
+
+  .brand-name {
+    font-size: 12.5px;
+  }
+
+  .header-right {
+    gap: 4px;
+  }
+
+  .naigai-pill {
+    padding: 3px 6px 3px 5px;
+  }
+
+  .naigai-pill-rank {
+    display: none;
+  }
+
+  .passport-meta {
+    max-width: 44px;
+  }
+
+  .passport-caret {
+    display: none;
   }
 }
 
