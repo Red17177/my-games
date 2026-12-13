@@ -166,9 +166,9 @@
 
     // 若 PlayroomStore 中已有历史最高记录，同步取较大值
     try {
-      if (global.PlayroomStore && typeof global.PlayroomStore.getPersonalBest === 'function') {
-        var pb = global.PlayroomStore.getPersonalBest(CFG.GAME_ID);
-        var pbScore = typeof pb === 'number' ? pb : (pb && pb.score ? Number(pb.score) : 0);
+      if (global.PlayroomStore && typeof global.PlayroomStore.getPlayerBest === 'function') {
+        var pb = global.PlayroomStore.getPlayerBest(CFG.GAME_ID);
+        var pbScore = pb && pb.entry && pb.entry.score ? Number(pb.entry.score) : 0;
         if (isFinite(pbScore) && pbScore > val) val = Math.floor(pbScore);
       }
     } catch (e) {}

@@ -194,7 +194,7 @@
     });
   }
 
-  // ==================== 题材分类系统（覆盖 14 款及未来新作） ====================
+  // ==================== 题材分类系统（覆盖全站作品及未来新作） ====================
   var CATEGORIES = [
     { id: 'all', label: '全部' },
     { id: 'naiwa', label: '奶蛙宇宙' },
@@ -592,13 +592,27 @@
     return false;
   }
 
+  function getLeaderboardGameListExcludingCoins() {
+    if (!Store || typeof Store.getLeaderboardGames !== 'function') return [];
+    var coinId = Store.COIN_BOARD_ID || 'naiwa-coins';
+    var rawList = Store.getLeaderboardGames();
+    if (!Array.isArray(rawList)) return [];
+    var filtered = [];
+    for (var i = 0; i < rawList.length; i++) {
+      var item = rawList[i];
+      if (!item || item.id === coinId) continue;
+      filtered.push(item);
+    }
+    return filtered;
+  }
+
   function computePlayerSummary() {
     var totalBoards = games.length;
     var rankedCount = 0;
     var bestRank = Infinity;
 
     if (Store && typeof Store.getLeaderboardGames === 'function' && typeof Store.getPlayerBest === 'function') {
-      var lbGames = Store.getLeaderboardGames();
+      var lbGames = getLeaderboardGameListExcludingCoins();
       totalBoards = lbGames.length || games.length;
       for (var i = 0; i < lbGames.length; i++) {
         var item = lbGames[i];
@@ -643,7 +657,8 @@
       var syncText = status.syncing
         ? '🌐 正在同步全服榜单...'
         : (status.online ? '🌐 全服实时榜已连接' : '📴 离线缓存模式');
-      sectionNote.textContent = '全站 ' + games.length + ' 款作品 TOP 10 · ' + syncText;
+      var lbBoardCount = getLeaderboardGameListExcludingCoins().length || games.length;
+      sectionNote.textContent = '全站 ' + lbBoardCount + ' 款作品 TOP 10 · ' + syncText;
     }
   }
 
@@ -815,7 +830,7 @@
 
   function getOrderedLeaderboardGames() {
     if (!Store || typeof Store.getLeaderboardGames !== 'function') return [];
-    return orderGamesByDefaultRecommendation(Store.getLeaderboardGames());
+    return orderGamesByDefaultRecommendation(getLeaderboardGameListExcludingCoins());
   }
   function buildHeroGames() {
     var selected = [];

@@ -742,6 +742,10 @@
     safeAudio('playUiClick');
     var store = global.PlayroomStore;
     if (store) {
+      if (typeof store.openModal === 'function') {
+        store.openModal(Config.GAME_ID);
+        return;
+      }
       if (typeof store.openLeaderboardModal === 'function') {
         store.openLeaderboardModal(Config.GAME_ID);
         return;

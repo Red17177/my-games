@@ -152,7 +152,7 @@
       description: '穿梭东北松林木栈道、冰冻小溪与伐木雪场的 3D 解压踩雪跑酷！实时动态 Canvas 踩出双排深脚印、起跳雪窝与滑铲深雪沟，触发 7 秒「暖炉狂笑暴走」脚拖灼热橙色光带震碎雪人、震飞身后暴走大雪怪与巨型雪球，攒金币解锁五套带骨骼 3D 奶蛙皮肤（至尊奶豪等你肝出来）！',
       tags: ['3D跑酷', '踩雪解压', '全端适配'],
       path: './games/naiwa-run-3d/index.html',
-      coverImage: './games/naiwa-run-3d/cover.svg',
+      coverImage: './games/naiwa-run-3d/cover.svg?v=2',
       coverEmoji: '🐸'
     }
   ];

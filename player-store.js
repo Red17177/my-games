@@ -489,32 +489,34 @@
       id: 'naiwa-run-3d',
       title: '奶蛙快跑',
       boardTitle: '雪地3D狂奔与暴走冲刺榜 · TOP 10',
-      metricLabel: '狂奔总分',
+      metricLabel: '奔跑积分',
       unit: '分',
       coverImage: './games/naiwa-run-3d/cover.svg',
       playPath: './games/naiwa-run-3d/index.html',
       enabled: true,
-      description: '统计雪地 3D 跑酷最高总分、奔跑距离与皮肤、暴走与雪痕战绩。',
+      description: '统计雪地 3D 跑酷最高奔跑积分、最远距离与皮肤、狂笑暴走与雪痕战绩。',
       columns: [
-        { label: '距离 / 皮肤', render: function (e) {
+        { label: '最远距离 / 皮肤', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-run-3d');
-          var meta = e.meta || {};
+          var meta = (e && e.meta) || {};
           var dist = Math.max(0, Math.floor(safeNum(meta.distance || meta.distanceM, 0)));
           var skin = safeStr(meta.skin, '');
           if (skin === '--') skin = '';
           if (dist > 0 && skin) return dist + 'm · ' + skin;
           if (dist > 0) return dist + 'm';
-          return skin || '--';
+          if (skin) return skin;
+          return renderCloudColumn(e, 0, 'naiwa-run-3d');
         } },
-        { label: '暴走 / 雪痕', render: function (e) {
+        { label: '狂笑暴走 / 雪痕', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-run-3d');
-          var meta = e.meta || {};
-          var rages = Math.max(0, Math.floor(safeNum(meta.rages, 0)));
-          var fp = Math.max(0, Math.floor(safeNum(meta.footprints, 0)));
-          if (rages > 0 && fp > 0) return rages + '暴走 · ' + fp + '雪痕';
-          if (rages > 0) return rages + '暴走';
-          if (fp > 0) return fp + '雪痕';
-          return '0暴走';
+          var meta = (e && e.meta) || {};
+          var hasLocal = meta.rages !== undefined || meta.footprints !== undefined;
+          if (hasLocal) {
+            var rages = Math.max(0, Math.floor(safeNum(meta.rages, 0)));
+            var fp = Math.max(0, Math.floor(safeNum(meta.footprints, 0)));
+            return rages + '暴 · ' + fp + '印';
+          }
+          return renderCloudColumn(e, 1, 'naiwa-run-3d');
         } }
       ]
     }
@@ -736,8 +738,10 @@
     return sliceSafe(raw, 6) || '第一宫';
   }
 
-  function buildCloudBadge(gameId, meta) {
-    var m = meta || {};
+  function buildCloudBadge(gameId, metaOrScore, maybeMeta) {
+    var m = (typeof metaOrScore === 'object' && metaOrScore !== null)
+      ? metaOrScore
+      : (maybeMeta && typeof maybeMeta === 'object' ? maybeMeta : {});
     var col0 = '';
     var col1 = '';
 
@@ -907,21 +911,13 @@
 
     if (gameId === 'naiwa-run-3d') {
       var r3Dist = Math.max(0, Math.floor(safeNum(m.distance || m.distanceM, 0)));
-      var r3Skin = safeStr(m.skin, '');
-      if (r3Skin === '--') r3Skin = '';
-      r3Skin = r3Skin ? sliceSafe(r3Skin, 4) : '';
+      var r3Skin = safeStr(m.skin, '奶蛙');
+      if (r3Skin === '--') r3Skin = '奶蛙';
+      r3Skin = sliceSafe(r3Skin, 2) || '奶蛙';
       var r3Rages = Math.max(0, Math.floor(safeNum(m.rages, 0)));
       var r3Fp = Math.max(0, Math.floor(safeNum(m.footprints, 0)));
-      col0 = r3Dist > 0 ? (r3Skin ? (r3Dist + 'm·' + r3Skin) : (r3Dist + 'm')) : (r3Skin || '--');
-      if (r3Rages > 0 && r3Fp > 0) {
-        col1 = r3Rages + '暴·' + r3Fp + '痕';
-      } else if (r3Rages > 0) {
-        col1 = r3Rages + '暴走';
-      } else if (r3Fp > 0) {
-        col1 = r3Fp + '雪痕';
-      } else {
-        col1 = '0暴走';
-      }
+      col0 = r3Dist + 'm·' + r3Skin;
+      col1 = r3Rages + '暴·' + r3Fp + '印';
       return packCloudBadge(col0, col1, 20);
     }
 
@@ -1043,8 +1039,15 @@
   }
 
   function allowsCloudScore(gameId) {
-    // 拼图提交的是存档累计最高分。大笑奶蛙的打开榜单和结算共用同一提交入口。
-    return gameId !== 'naiwa-puzzle' && gameId !== 'laughing-naiwa';
+    var gid = safeStr(gameId, '');
+    if (!gid || gid === '--') return false;
+    if (gid === COIN_BOARD_ID) return true;
+    for (var i = 0; i < LEADERBOARD_GAMES.length; i++) {
+      if (LEADERBOARD_GAMES[i].id === gid && LEADERBOARD_GAMES[i].enabled !== false) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function isCurrentUpload(item) {
@@ -2774,7 +2777,13 @@
 
     var foot = document.createElement('div');
     foot.className = 'pr-clb-foot';
-    foot.textContent = '全站 17 款游戏共用【奶盖】钱包 · 每日福利上限 ' + DAILY_BONUS_CAP + ' 奶盖（今日已领 ' + w.todayBonusEarned + '）';
+    var totalGameCount = 0;
+    for (var gc = 0; gc < LEADERBOARD_GAMES.length; gc++) {
+      if (LEADERBOARD_GAMES[gc] && LEADERBOARD_GAMES[gc].id !== COIN_BOARD_ID) {
+        totalGameCount++;
+      }
+    }
+    foot.textContent = '全站 ' + totalGameCount + ' 款游戏共用【奶盖】钱包 · 每日福利上限 ' + DAILY_BONUS_CAP + ' 奶盖（今日已领 ' + w.todayBonusEarned + '）';
     card.appendChild(foot);
   }
 
@@ -2853,6 +2862,8 @@
     getLeaderboardGameConfig: getLeaderboardGameConfig,
     getLeaderboard: getLeaderboard,
     submitScore: submitScore,
+    buildCloudBadge: buildCloudBadge,
+    allowsCloudScore: allowsCloudScore,
     getPlayerRank: getPlayerBest,
     getPlayerBest: getPlayerBest,
     syncLeaderboard: syncLeaderboard,

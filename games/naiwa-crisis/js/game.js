@@ -200,10 +200,15 @@
   }
 
   function openCrisisLeaderboardModal() {
+    var store = global.PlayroomStore;
+    if (store && typeof store.openModal === 'function') {
+      store.openModal(CFG.GAME_ID || 'naiwa-crisis');
+      return;
+    }
+
     var existing = document.getElementById('crisisLbOverlay');
     if (existing) existing.remove();
 
-    var store = global.PlayroomStore;
     var board = (store && typeof store.getLeaderboard === 'function')
       ? store.getLeaderboard(CFG.GAME_ID || 'naiwa-crisis')
       : [];

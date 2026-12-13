@@ -1216,7 +1216,7 @@
     var naigaiReason = '';
     if (!runSubmitted && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
       runSubmitted = true;
-      var badge = finalDist + 'm · ' + currentSkinObj.name + ' | ' + run.rages + '暴走';
+      var badge = finalDist + 'm·' + currentSkinObj.name + '|' + run.rages + '暴·' + run.footprints + '印';
       var subRes = global.PlayroomStore.submitScore(C.GAME_ID, finalScore, {
         gameTitle: C.GAME_TITLE,
         distance: finalDist,
@@ -1662,8 +1662,12 @@
     dom.overModal.classList.remove('hidden');
   }
 
-  // ---------------- 排行榜弹窗（兼容 PlayroomStore 云端 + 本地） ----------------
+  // ---------------- 排行榜弹窗（优先使用全站统一 PlayroomStore.openModal，离线降级本地弹窗） ----------------
   function openLeaderboard() {
+    if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
+      global.PlayroomStore.openModal(C.GAME_ID);
+      return;
+    }
     dom.lbModal.classList.remove('hidden');
     renderLeaderboard();
     if (global.PlayroomStore && typeof global.PlayroomStore.syncLeaderboard === 'function') {
