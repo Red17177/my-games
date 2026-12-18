@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="弹弓拆楼打奶蛙封面">
+  <defs>
+    <linearGradient id="slSky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3ca2f5"/>
+      <stop offset="68%" stop-color="#b5e7ff"/>
+      <stop offset="100%" stop-color="#e5f8ff"/>
+    </linearGradient>
+    <linearGradient id="slGrass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#76d64e"/>
+      <stop offset="100%" stop-color="#3f912c"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#slSky)"/>
+  <circle cx="90" cy="68" r="34" fill="#fff9c4" opacity="0.9"/>
+  <path d="M0,275 Q180,248 360,275 T640,268 L640,360 L0,360 Z" fill="url(#slGrass)"/>
+  <!-- 抛物线虚线 -->
+  <path d="M136,204 Q280,58 432,146" fill="none" stroke="#ffffff" stroke-width="5" stroke-dasharray="10 10" stroke-linecap="round"/>
+  <!-- 弹弓 -->
+  <g transform="translate(152,276)">
+    <path d="M0,0 L0,-54 L-22,-98 M0,-54 L22,-98" fill="none" stroke="#6d4c41" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="-20" y1="-94" x2="-46" y2="-74" stroke="#4e342e" stroke-width="5"/>
+    <line x1="20" y1="-94" x2="-46" y2="-74" stroke="#4e342e" stroke-width="5"/>
+  </g>
+  <!-- 呆萌小怪弹药：火红爆脾气圆怪在弹弓上 + 冰蓝三胞胎 + 橘团子怪 -->
+  <g transform="translate(106,202)">
+    <circle r="22" fill="#ff5252" stroke="#991b1b" stroke-width="3"/>
+    <circle cx="-7" cy="-4" r="5" fill="#fff"/><circle cx="-6" cy="-4" r="2.5" fill="#111"/>
+    <circle cx="8" cy="-4" r="5" fill="#fff"/><circle cx="9" cy="-4" r="2.5" fill="#111"/>
+    <path d="M-8,8 Q0,3 8,8" stroke="#7f1d1d" stroke-width="2.5" fill="none"/>
+    <path d="M0,-22 Q6,-34 14,-30" stroke="#78350f" stroke-width="3" fill="none"/>
+    <circle cx="15" cy="-30" r="5" fill="#ffd43b"/>
+  </g>
+  <g transform="translate(56,282)">
+    <circle r="16" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+    <circle cx="-5" cy="-3" r="4" fill="#fff"/><circle cx="-4" cy="-3" r="2" fill="#111"/>
+    <circle cx="5" cy="-3" r="4" fill="#fff"/><circle cx="6" cy="-3" r="2" fill="#111"/>
+  </g>
+  <g transform="translate(96,288)">
+    <circle r="18" fill="#fb923c" stroke="#9a3412" stroke-width="2.5"/>
+    <circle cx="-5" cy="-3" r="4" fill="#fff"/><circle cx="-4" cy="-3" r="2" fill="#111"/>
+    <circle cx="6" cy="-3" r="4" fill="#fff"/><circle cx="7" cy="-3" r="2" fill="#111"/>
+  </g>
+  <!-- 右侧积木堡垒 + 被砸飞的经典奶蛙目标 -->
+  <g transform="translate(465,274)">
+    <rect x="-82" y="-110" width="18" height="110" rx="3" fill="#c68b59" stroke="#6d4c41" stroke-width="2.5"/>
+    <rect x="64" y="-110" width="18" height="110" rx="3" fill="#c68b59" stroke="#6d4c41" stroke-width="2.5"/>
+    <rect x="-92" y="-128" width="184" height="20" rx="4" fill="#d49b6a" stroke="#6d4c41" stroke-width="2.5"/>
+    <rect x="-56" y="-186" width="16" height="58" rx="3" fill="#90e0ef" stroke="#0284c7" stroke-width="2"/>
+    <rect x="40" y="-186" width="16" height="58" rx="3" fill="#90e0ef" stroke="#0284c7" stroke-width="2"/>
+    <rect x="-66" y="-202" width="132" height="16" rx="4" fill="#c68b59" stroke="#6d4c41" stroke-width="2.5"/>
+    <!-- TNT 箱 -->
+    <rect x="-24" y="-48" width="48" height="48" rx="6" fill="#ef4444" stroke="#7f1d1d" stroke-width="3"/>
+    <text x="0" y="-18" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="900" fill="#fde047">TNT</text>
+    <!-- 经典奶蛙目标（上层） -->
+    <g transform="translate(0,-156)">
+      <path d="M0,-24 C14,-24 22,-10 22,6 C22,20 14,28 0,28 C-14,28 -22,20 -22,6 C-22,-10 -14,-24 0,-24 Z" fill="#ffd53d" stroke="#9e5d07" stroke-width="2.5"/>
+      <ellipse cx="0" cy="10" rx="14" ry="13" fill="#fff7dd"/>
+      <circle cx="-7" cy="-12" r="5" fill="#fff"/><circle cx="-7" cy="-12" r="3" fill="#2e9d5b"/><circle cx="-7" cy="-12" r="1.5" fill="#111"/>
+      <circle cx="7" cy="-12" r="5" fill="#fff"/><circle cx="7" cy="-12" r="3" fill="#2e9d5b"/><circle cx="7" cy="-12" r="1.5" fill="#111"/>
+      <path d="M-7,-2 Q0,4 7,-2" stroke="#5c1a1b" stroke-width="2.2" fill="none"/>
+      <path d="M-16,-18 Q0,-34 16,-18 Z" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    </g>
+    <!-- 经典奶蛙目标（被炸飞） -->
+    <g transform="translate(96,-142) rotate(24)">
+      <path d="M0,-22 C12,-22 20,-8 20,6 C20,18 12,24 0,24 C-12,24 -20,18 -20,6 C-20,-8 -12,-22 0,-22 Z" fill="#ffd53d" stroke="#9e5d07" stroke-width="2.5"/>
+      <ellipse cx="0" cy="8" rx="12" ry="11" fill="#fff7dd"/>
+      <circle cx="-6" cy="-10" r="4.5" fill="#fff"/><circle cx="-6" cy="-10" r="2.6" fill="#2e9d5b"/>
+      <circle cx="6" cy="-10" r="4.5" fill="#fff"/><circle cx="6" cy="-10" r="2.6" fill="#2e9d5b"/>
+      <ellipse cx="0" cy="-1" rx="5" ry="6" fill="#5c1a1b"/>
+    </g>
+  </g>
+  <!-- 顶部标题角标（全站统一规范） -->
+  <g transform="translate(22, 20)">
+    <rect width="240" height="58" rx="15" fill="#221512" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">弹弓拆楼打奶蛙</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FECACA">呆萌小怪弹射 · 物理拆楼解压</text>
+  </g>
+</svg>

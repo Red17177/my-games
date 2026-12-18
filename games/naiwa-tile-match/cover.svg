@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="奶了个蛙封面">
+  <defs>
+    <linearGradient id="ntSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60C5F8"/>
+      <stop offset="48%" stop-color="#BAE6FD"/>
+      <stop offset="100%" stop-color="#D9F99D"/>
+    </linearGradient>
+    <radialGradient id="ntSun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFBEB" stop-opacity="0.98"/>
+      <stop offset="45%" stop-color="#FDE047" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FDE047" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ntHillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A3E635"/>
+      <stop offset="100%" stop-color="#65A30D"/>
+    </linearGradient>
+    <linearGradient id="ntHillFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#84CC16"/>
+      <stop offset="100%" stop-color="#3F6212"/>
+    </linearGradient>
+    <linearGradient id="ntTileFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="100%" stop-color="#F6E9CB"/>
+    </linearGradient>
+    <linearGradient id="ntTileDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B9AC93"/>
+      <stop offset="100%" stop-color="#8C7E66"/>
+    </linearGradient>
+    <linearGradient id="ntWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A16227"/>
+      <stop offset="60%" stop-color="#7C4616"/>
+      <stop offset="100%" stop-color="#5B320E"/>
+    </linearGradient>
+    <radialGradient id="ntNaiwaBody" cx="36%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#FFF5A8"/>
+      <stop offset="44%" stop-color="#FFD43B"/>
+      <stop offset="86%" stop-color="#EBA81F"/>
+      <stop offset="100%" stop-color="#C97E0E"/>
+    </radialGradient>
+    <radialGradient id="ntNaiwaBelly" cx="45%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="70%" stop-color="#FFF6DC"/>
+      <stop offset="100%" stop-color="#E7D1A4"/>
+    </radialGradient>
+    <radialGradient id="ntBurst" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#F59E0B" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ntShadow" x="-15%" y="-15%" width="135%" height="145%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#291A0A" flood-opacity="0.34"/>
+    </filter>
+
+    <!-- 复用正版暖黄无脖奶蛙底座 -->
+    <g id="naiwaBase">
+      <ellipse cx="-8" cy="18" rx="5.5" ry="3.2" fill="#7A4E24" stroke="#4E2F12" stroke-width="1.3"/>
+      <ellipse cx="8" cy="18" rx="5.5" ry="3.2" fill="#7A4E24" stroke="#4E2F12" stroke-width="1.3"/>
+      <path d="M0,-18 C13,-18 18,-6 19,5 C20,16 12,20 0,20 C-12,20 -20,16 -19,5 C-18,-6 -13,-18 0,-18 Z" fill="url(#ntNaiwaBody)" stroke="#6B421A" stroke-width="1.6"/>
+      <ellipse cx="0" cy="8" rx="12.5" ry="10.2" fill="url(#ntNaiwaBelly)"/>
+      <ellipse cx="-14.5" cy="6" rx="4" ry="2.8" transform="rotate(-28 -14.5 6)" fill="#8B5A2B" stroke="#533214" stroke-width="1.2"/>
+      <ellipse cx="14.5" cy="6" rx="4" ry="2.8" transform="rotate(28 14.5 6)" fill="#8B5A2B" stroke="#533214" stroke-width="1.2"/>
+      <ellipse cx="-10.5" cy="-2" rx="3" ry="1.9" fill="#FF8A65" opacity="0.45"/>
+      <ellipse cx="10.5" cy="-2" rx="3" ry="1.9" fill="#FF8A65" opacity="0.45"/>
+      <circle cx="-6.8" cy="-7.5" r="4.5" fill="#51CF66" stroke="#4E3415" stroke-width="1.2"/>
+      <circle cx="-6.8" cy="-7.5" r="2.4" fill="#1E2D1A"/>
+      <circle cx="-8" cy="-8.7" r="1.1" fill="#FFFFFF"/>
+      <circle cx="6.8" cy="-7.5" r="4.5" fill="#51CF66" stroke="#4E3415" stroke-width="1.2"/>
+      <circle cx="6.8" cy="-7.5" r="2.4" fill="#1E2D1A"/>
+      <circle cx="5.6" cy="-8.7" r="1.1" fill="#FFFFFF"/>
+      <path d="M-2.8,-3 Q0,-0.5 2.8,-3" fill="none" stroke="#6B421A" stroke-width="1.3" stroke-linecap="round"/>
+    </g>
+
+    <!-- 立体厚边亮牌底 -->
+    <g id="tileBright">
+      <rect x="0" y="7" width="66" height="72" rx="12" fill="#A6783A"/>
+      <rect x="0" y="4" width="66" height="72" rx="12" fill="#D8B57C"/>
+      <rect x="0" y="0" width="66" height="72" rx="12" fill="url(#ntTileFace)" stroke="#CFA463" stroke-width="1.8"/>
+      <rect x="3" y="3" width="60" height="66" rx="9" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.2"/>
+    </g>
+
+    <!-- 被压住的暗牌底 -->
+    <g id="tileDim">
+      <rect x="0" y="6" width="66" height="72" rx="12" fill="#685944"/>
+      <rect x="0" y="0" width="66" height="72" rx="12" fill="url(#ntTileDark)" stroke="#7A6B54" stroke-width="1.6"/>
+    </g>
+  </defs>
+
+  <!-- 阳光草地背景 -->
+  <rect width="640" height="360" fill="url(#ntSky)"/>
+  <circle cx="556" cy="54" r="96" fill="url(#ntSun)"/>
+  <g fill="#FFFFFF" opacity="0.86">
+    <ellipse cx="145" cy="54" rx="44" ry="16"/>
+    <circle cx="128" cy="44" r="18"/>
+    <circle cx="156" cy="46" r="14"/>
+    <ellipse cx="445" cy="70" rx="38" ry="13"/>
+    <circle cx="432" cy="62" r="15"/>
+  </g>
+  <path d="M-40,220 Q180,150 380,210 T680,185 L680,360 L-40,360 Z" fill="url(#ntHillBack)"/>
+  <path d="M-30,272 Q220,218 450,266 T680,245 L680,360 L-30,360 Z" fill="url(#ntHillFront)"/>
+
+  <!-- 左侧盲堆牌叠 -->
+  <g filter="url(#ntShadow)" transform="translate(56, 134)">
+    <use href="#tileDim" x="0" y="36"/>
+    <use href="#tileDim" x="2" y="24"/>
+    <use href="#tileDim" x="4" y="12"/>
+    <use href="#tileBright" x="6" y="0"/>
+    <g transform="translate(39, 39)">
+      <use href="#naiwaBase"/>
+      <path d="M-16,-12 C-17,-26 17,-26 16,-12 Q0,-17 -16,-12 Z" fill="#FA5252" stroke="#9B1C1C" stroke-width="1.4"/>
+      <polygon points="0,-27 6,-21 0,-19 -6,-21" fill="#37B24D"/>
+    </g>
+  </g>
+
+  <!-- 右侧盲堆牌叠 -->
+  <g filter="url(#ntShadow)" transform="translate(514, 134)">
+    <use href="#tileDim" x="0" y="36"/>
+    <use href="#tileDim" x="-2" y="24"/>
+    <use href="#tileDim" x="-4" y="12"/>
+    <use href="#tileBright" x="-6" y="0"/>
+    <g transform="translate(27, 39)">
+      <use href="#naiwaBase"/>
+      <circle cx="0" cy="-1" r="22" fill="#74C0FC" fill-opacity="0.22" stroke="#339AF0" stroke-width="2.2"/>
+      <path d="M-14,-11 A18,18 0 0,1 -3,-18" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- 中央立体叠层奶蛙牌堆 -->
+  <g filter="url(#ntShadow)">
+    <use href="#tileDim" x="176" y="136"/>
+    <use href="#tileDim" x="246" y="136"/>
+    <use href="#tileDim" x="316" y="136"/>
+    <use href="#tileDim" x="386" y="136"/>
+    <use href="#tileDim" x="176" y="64"/>
+    <use href="#tileDim" x="386" y="64"/>
+  </g>
+
+  <g filter="url(#ntShadow)">
+    <use href="#tileDim" x="210" y="96"/>
+    <use href="#tileDim" x="282" y="96"/>
+    <use href="#tileDim" x="354" y="96"/>
+  </g>
+
+  <!-- 顶层左：奶茶奶蛙 -->
+  <g filter="url(#ntShadow)" transform="translate(198, 114)">
+    <use href="#tileBright"/>
+    <g transform="translate(33, 40)">
+      <use href="#naiwaBase"/>
+      <line x1="7" y1="-18" x2="15" y2="-29" stroke="#9C4221" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M-16,-14 C-17,-25 17,-25 16,-14 Q8,-10 0,-13 Q-8,-10 -16,-14 Z" fill="#FFFDF7" stroke="#8C5A2B" stroke-width="1.4"/>
+      <circle cx="-5" cy="-18" r="2.2" fill="#3B2314"/>
+      <circle cx="4" cy="-19" r="2.2" fill="#3B2314"/>
+    </g>
+  </g>
+
+  <!-- 顶层右：猫咪奶蛙 -->
+  <g filter="url(#ntShadow)" transform="translate(366, 114)">
+    <use href="#tileBright"/>
+    <g transform="translate(33, 40)">
+      <use href="#naiwaBase"/>
+      <polygon points="-15,-12 -18,-26 -5,-17" fill="#FFA94D" stroke="#6B421A" stroke-width="1.3"/>
+      <polygon points="15,-12 18,-26 5,-17" fill="#FFA94D" stroke="#6B421A" stroke-width="1.3"/>
+      <circle cx="0" cy="18" r="4" fill="#FFD43B" stroke="#8C5A12" stroke-width="1.2"/>
+    </g>
+  </g>
+
+  <!-- 顶层中上：皇冠奶蛙（C位微浮高亮） -->
+  <g filter="url(#ntShadow)" transform="translate(282, 76)">
+    <rect x="-3" y="-3" width="72" height="84" rx="14" fill="none" stroke="#FDE047" stroke-width="2.6" opacity="0.88"/>
+    <use href="#tileBright"/>
+    <g transform="translate(33, 40)">
+      <use href="#naiwaBase"/>
+      <polygon points="-14,-15 -16,-27 -6,-21 0,-29 6,-21 16,-27 14,-15" fill="#FFD43B" stroke="#7F4F00" stroke-width="1.4"/>
+      <circle cx="0" cy="-20" r="2.4" fill="#FA5252"/>
+      <circle cx="-9" cy="-19" r="1.8" fill="#339AF0"/>
+      <circle cx="9" cy="-19" r="1.8" fill="#339AF0"/>
+    </g>
+  </g>
+
+  <!-- 顶层中下：煎蛋奶蛙 -->
+  <g filter="url(#ntShadow)" transform="translate(282, 152)">
+    <use href="#tileBright"/>
+    <g transform="translate(33, 40)">
+      <use href="#naiwaBase"/>
+      <path d="M-18,-13 C-20,-23 20,-23 18,-13 Q0,-9 -18,-13 Z" fill="#FFFFFF" stroke="#C9975B" stroke-width="1.3"/>
+      <ellipse cx="0" cy="-18" rx="7.5" ry="5.5" fill="#FF922B"/>
+    </g>
+  </g>
+
+  <!-- 底部 7 格木质消除槽 + 三消金光爆发 -->
+  <g transform="translate(114, 266)" filter="url(#ntShadow)">
+    <rect x="0" y="6" width="412" height="72" rx="16" fill="#462409"/>
+    <rect x="0" y="0" width="412" height="72" rx="16" fill="url(#ntWood)" stroke="#E8BC79" stroke-width="2.6"/>
+
+    <g fill="#2B1606" fill-opacity="0.52" stroke="#FFE2A6" stroke-opacity="0.24" stroke-width="1.2">
+      <rect x="12" y="10" width="50" height="52" rx="9"/>
+      <rect x="68" y="10" width="50" height="52" rx="9"/>
+      <rect x="124" y="10" width="50" height="52" rx="9"/>
+      <rect x="180" y="10" width="50" height="52" rx="9"/>
+      <rect x="236" y="10" width="50" height="52" rx="9"/>
+      <rect x="292" y="10" width="50" height="52" rx="9"/>
+      <rect x="348" y="10" width="50" height="52" rx="9"/>
+    </g>
+
+    <circle cx="93" cy="34" r="78" fill="url(#ntBurst)"/>
+
+    <!-- 槽位 1~3：3 张小黄鸭奶蛙三消爆发 -->
+    <g transform="translate(14, 11) scale(0.70)">
+      <use href="#tileBright"/>
+      <g transform="translate(33, 40)">
+        <use href="#naiwaBase"/>
+        <ellipse cx="0" cy="-21" rx="9" ry="6" fill="#FFE066" stroke="#9C6B00" stroke-width="1.4"/>
+        <ellipse cx="10" cy="-21" rx="3.5" ry="2" fill="#FF6B00"/>
+      </g>
+    </g>
+    <g transform="translate(70, 9) scale(0.73)">
+      <rect x="-3" y="-3" width="72" height="84" rx="14" fill="none" stroke="#FEF08A" stroke-width="3"/>
+      <use href="#tileBright"/>
+      <g transform="translate(33, 40)">
+        <use href="#naiwaBase"/>
+        <ellipse cx="0" cy="-21" rx="9" ry="6" fill="#FFE066" stroke="#9C6B00" stroke-width="1.4"/>
+        <ellipse cx="10" cy="-21" rx="3.5" ry="2" fill="#FF6B00"/>
+      </g>
+    </g>
+    <g transform="translate(126, 11) scale(0.70)">
+      <use href="#tileBright"/>
+      <g transform="translate(33, 40)">
+        <use href="#naiwaBase"/>
+        <ellipse cx="0" cy="-21" rx="9" ry="6" fill="#FFE066" stroke="#9C6B00" stroke-width="1.4"/>
+        <ellipse cx="10" cy="-21" rx="3.5" ry="2" fill="#FF6B00"/>
+      </g>
+    </g>
+
+    <!-- 槽位 4：寿司奶蛙 -->
+    <g transform="translate(182, 11) scale(0.70)">
+      <use href="#tileBright"/>
+      <g transform="translate(33, 40)">
+        <use href="#naiwaBase"/>
+        <rect x="-18" y="-26" width="36" height="12" rx="6" fill="#FF6B6B" stroke="#9B2C2C" stroke-width="1.4"/>
+        <rect x="-5" y="-27" width="10" height="14" fill="#1E293B"/>
+      </g>
+    </g>
+
+    <g fill="#FEF08A">
+      <polygon points="93,-12 96,-4 104,-1 96,2 93,10 90,2 82,-1 90,-4"/>
+      <circle cx="48" cy="2" r="3.5"/>
+      <circle cx="144" cy="-2" r="4"/>
+      <circle cx="166" cy="14" r="2.6"/>
+      <circle cx="24" cy="12" r="2.8"/>
+    </g>
+    <text x="93" y="-12" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="900" fill="#FEF08A" stroke="#78350F" stroke-width="3" paint-order="stroke">三消连击 +150!</text>
+  </g>
+
+  <!-- 左上角全站统一深色金边标题徽章 -->
+  <g transform="translate(22, 20)">
+    <rect x="0" y="0" width="236" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="29" font-family="PingFang SC, Microsoft YaHei, system-ui, sans-serif" font-size="22" font-weight="900" fill="#FFE680">奶了个蛙</text>
+    <text x="16" y="48" font-family="PingFang SC, Microsoft YaHei, system-ui, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">立体叠层三消 · 12变体奶蛙</text>
+  </g>
+</svg>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>燃烧的奶蛙 · Burning Naiwa</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <div class="stat-pill"><span>波次</span><strong id="hudWave">第 1 波</strong></div>
+        <div class="stat-pill hp-pill">
+          <span>城墙</span>
+          <div class="hp-bar"><div id="hpFill" class="hp-fill"></div></div>
+          <strong id="hudHp">100</strong>
+        </div>
+        <div class="stat-pill gold"><span>得分</span><strong id="hudScore">0</strong></div>
+      </div>
+      <div class="hud-right">
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn" type="button">🔊</button>
+        <button id="btnRestart" class="hud-btn" type="button">↻ 重开</button>
+      </div>
+    </header>
+
+    <div class="bottom-dock">
+      <div class="veggie-bar" id="veggieBar">
+        <button class="veg-slot active" data-veg="tomato" type="button">
+          <span class="veg-key">1</span>
+          <span class="veg-ico">🍅</span>
+          <span class="veg-name">番茄蛙</span>
+          <div class="cd-mask"></div>
+        </button>
+        <button class="veg-slot" data-veg="chili" type="button">
+          <span class="veg-key">2</span>
+          <span class="veg-ico">🌶️</span>
+          <span class="veg-name">辣椒蛙</span>
+          <div class="cd-mask"></div>
+        </button>
+        <button class="veg-slot" data-veg="onion" type="button">
+          <span class="veg-key">3</span>
+          <span class="veg-ico">🧅</span>
+          <span class="veg-name">洋葱蛙</span>
+          <div class="cd-mask"></div>
+        </button>
+        <button class="veg-slot" data-veg="potato" type="button">
+          <span class="veg-key">4</span>
+          <span class="veg-ico">🥔</span>
+          <span class="veg-name">土豆蛙</span>
+          <div class="cd-mask"></div>
+        </button>
+        <button class="veg-slot" data-veg="pea" type="button">
+          <span class="veg-key">5</span>
+          <span class="veg-ico">🫛</span>
+          <span class="veg-name">豌豆蛙</span>
+          <div class="cd-mask"></div>
+        </button>
+      </div>
+
+      <button id="btnFever" class="fever-btn" type="button" disabled>
+        <div class="fever-fill" id="feverFill"></div>
+        <span class="fever-label" id="feverLabel">🔥 怒火 0%</span>
+      </button>
+    </div>
+
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-badge">BURNING NAIWA · 蓄力弹射塔防</div>
+        <h1>🔥 燃烧的奶蛙</h1>
+        <p class="modal-desc">正版暖黄奶蛙化身蔬菜五侠守卫菜园！拉住左侧弹弓<strong>长按蓄满燃烧条</strong>，松手射出烈焰燃烧奶蛙，轰退变异害虫与铁头猪 Boss！</p>
+        <div class="veg-legend">
+          <div>🍅 <strong>番茄蛙</strong><small>0秒CD·燃烧贯通</small></div>
+          <div>🌶️ <strong>辣椒蛙</strong><small>爆裂火海灼烧</small></div>
+          <div>🧅 <strong>洋葱蛙</strong><small>紫雾减速控场</small></div>
+          <div>🥔 <strong>土豆蛙</strong><small>千斤坠震退</small></div>
+          <div>🫛 <strong>豌豆蛙</strong><small>三连/五连齐射</small></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">🔥 守卫菜园</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="overModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge" id="overBadge">防线失守！</div>
+        <h2 id="overTitle">菜园保卫战结算</h2>
+        <div class="result-grid">
+          <div class="res-cell"><span>最终得分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>坚守波次</span><strong id="resWave">第 1 波</strong></div>
+          <div class="res-cell"><span>击退害虫</span><strong id="resKills">0</strong></div>
+          <div class="res-cell"><span>燃烧命中</span><strong id="resBurn">0 次</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnAgain" class="btn-primary" type="button">↻ 再守一局</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

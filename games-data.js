@@ -23,8 +23,8 @@
     {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
-      description: '驾驶霓虹战车穿梭变幻迷宫！支持单人混战、本地双人对决、4 倍巨型要塞合作打 Boss（围攻双阶段 OMEGA 重装要塞）与联机沙盒。',
-      tags: ['动作迷宫', '合作Boss', '双人/触屏'],
+      description: '驾驶霓虹战车穿梭变幻迷宫！新增 6 大 AI 天梯 1v1 单挑（Doubao→DeepSeek→Grok→Gemini→Claude→终极不可战胜 GPT，九局五胜），并支持单人混战、双人对决与合作打 Boss。',
+      tags: ['1v1 AI单挑', '动作迷宫', '合作Boss'],
       path: './games/tank-trouble/index.html',
       coverImage: './games/tank-trouble/cover.svg',
       coverEmoji: '🎯'
@@ -131,8 +131,8 @@
     {
       id: 'naiwa-slope',
       title: '奶蛙大滑坡（Naiwa Big Slope）',
-      description: '森林斜坡上的疯狂越野大逃亡！单键跳跃后空翻叠加火焰狂飙，骑上奶鱼、长条奶蛙、始祖鸟与奶黄越野车冲破黄色木屋，甩开身后翻滚的泥石流！',
-      tags: ['斜坡越野', '坐骑叠乘', '触屏适配'],
+      description: '完全复刻《滑雪大冒险》机制与数值的雪山逃亡！单键起跳、空中长按 360° 后空翻叠满 8 倍黄焰→蓝焰碎石加速，骑乘并叠乘企鹅、双形态雪怪、老鹰与雪地摩托冲破木屋、甩开滚滚雪崩！',
+      tags: ['滑雪冒险', '坐骑叠乘', '触屏适配'],
       path: './games/naiwa-slope/index.html',
       coverImage: './games/naiwa-slope/cover.svg',
       coverEmoji: '🏂'
@@ -152,8 +152,170 @@
       description: '穿梭东北松林木栈道、冰冻小溪与伐木雪场的 3D 解压踩雪跑酷！实时动态 Canvas 踩出双排深脚印、起跳雪窝与滑铲深雪沟，触发 7 秒「暖炉狂笑暴走」脚拖灼热橙色光带震碎雪人、震飞身后暴走大雪怪与巨型雪球，攒金币解锁五套带骨骼 3D 奶蛙皮肤（至尊奶豪等你肝出来）！',
       tags: ['3D跑酷', '踩雪解压', '全端适配'],
       path: './games/naiwa-run-3d/index.html',
-      coverImage: './games/naiwa-run-3d/cover.svg?v=2',
+      coverImage: './games/naiwa-run-3d/cover.svg?v=4',
       coverEmoji: '🐸'
+    },
+    {
+      id: 'mochi-merge',
+      title: '团子烘焙屋（Mochi Bakery Merge）',
+      description: '暖瓷软陶风 3D 物理合成解压小游戏！左右落位放下 Q 弹甜点小动物，从蓝莓马卡龙小鸡一路合成至终极「皇冠舒芙蕾猫」，连击触发最高双倍加分，攒满能量还能轻晃玻璃罐绝境翻盘！',
+      tags: ['3D合成', '解压休闲', '全端适配'],
+      path: './games/mochi-merge/index.html',
+      coverImage: './games/mochi-merge/cover.svg',
+      coverEmoji: '🧁'
+    },
+    {
+      id: 'claw-machine',
+      title: '星云盲盒抓机（Pastel Capsule Claw）',
+      description: '3D 复古霓虹桌面盲盒抓机！支持正面/侧面双视角切换与地面瞄准光环，每局 6 枚代币抓取 6 款原创星云盲盒玩偶与马卡龙扭蛋，触发最高双倍连抓倍率并点亮专属盲盒展示架！',
+      tags: ['3D抓机', '盲盒收藏', '全端适配'],
+      path: './games/claw-machine/index.html',
+      coverImage: './games/claw-machine/cover.svg',
+      coverEmoji: '🧸'
+    },
+    {
+      id: 'neon-pinball',
+      title: '霓虹肉鸽弹珠台（Neon Roguelike Pinball）',
+      description: '暗夜霓虹风 2D 物理肉鸽弹珠街机！6 次子步高精度碰撞、左右发光挡板与弹簧发射道，击碎顶部 TNT 连锁砖阵、穿过 ×3 旋转传送门，每过一波三选一解锁分身球、穿透激光、黑洞引力等 7 大肉鸽遗物！',
+      tags: ['物理弹珠', '肉鸽构筑', '全端适配'],
+      path: './games/neon-pinball/index.html',
+      coverImage: './games/neon-pinball/cover.svg',
+      coverEmoji: '🔮'
+    },
+    {
+      id: 'piano-tiles',
+      title: '星光别踩白块（Starlight Piano Tiles）',
+      description: '高对比四轨星光钢琴音游！只踩亮色琴键、绝不碰白块，内含街机无尽、经典 50 块竞速与禅意 30 秒三大模式，支持经典钢琴黑/粉樱马卡龙/赛博霓虹三套主题、5 首内置钢琴曲目与长按/FEVER ×2/皇冠块！',
+      tags: ['节奏音游', '手速冲榜', '全端适配'],
+      path: './games/piano-tiles/index.html',
+      coverImage: './games/piano-tiles/cover.svg',
+      coverEmoji: '🎹'
+    },
+    {  
+      id: 'naiwa-hillclimb',
+      title: '奶蛙越野登山车（Naiwa Hill Climb）',
+      description: '双弹簧避震物理越野爬坡！控油门与刹车稳住重心飞跃空翻、捡红油桶续命，挑战阿尔卑斯草原、极地冰川与月球低重力三大地形，在车库永久改装引擎、避震、抓地力与油箱！',
+      tags: ['物理越野', '车库改装', '全端适配'],
+      path: './games/naiwa-hillclimb/index.html',
+      coverImage: './games/naiwa-hillclimb/cover.svg?v=2',
+      coverEmoji: '🚙'
+    },
+    {
+      id: 'slingshot-naiwa',
+      title: '弹弓拆楼打奶蛙（Slingshot Naiwa）',
+      description: '呆萌小怪军团物理弹弓拆迁！拉弹弓发射团子怪、冰蓝三胞胎、爆脾气圆怪与疾风小翼怪，轰塌木板/冰块/石柱/TNT 堡垒，把躲在里面贱笑的经典奶蛙全部击飞！',
+      tags: ['物理弹弓', '拆楼解压', '全端适配'],
+      path: './games/slingshot-naiwa/index.html',
+      coverImage: './games/slingshot-naiwa/cover.svg?v=2',
+      coverEmoji: '🎯'
+    },
+    {
+      id: 'naiwa-hook',
+      title: '奶蛙飞索大冒险（Naiwa Hook）',
+      description: '单键丝滑物理摆荡闯关！长按抓住浮空岛金色锚环荡出星光圆弧，松手借惯性飞跃，配合弹簧床与霓虹加速环叠加连荡倍率冲过终点门！',
+      tags: ['单键飞索', '物理摆荡', '全端适配'],
+      path: './games/naiwa-hook/index.html',
+      coverImage: './games/naiwa-hook/cover.svg?v=2',
+      coverEmoji: '🪢'
+    },
+    {
+      id: 'naiwa-brick',
+      title: '奶蛙弹球破砖机（Naiwa Brick Breaker）',
+      description: '暗夜霓虹肉鸽弹球打砖块！拉激光瞄准线发射成群奶蛙能量球疯狂连环弹射，吃 +1 球、引爆 TNT，每 3 波三选一解锁连锁闪电、烈焰溅射、暴击核心与冰霜护盾！',
+      tags: ['肉鸽破砖', '满屏弹射', '全端适配'],
+      path: './games/naiwa-brick/index.html',
+      coverImage: './games/naiwa-brick/cover.svg?v=2',
+      coverEmoji: '⚡'
+    },
+    {
+      id: 'burning-naiwa',
+      title: '燃烧的奶蛙（Burning Naiwa）',
+      description: '致敬经典《燃烧的蔬菜》的弹弓蓄力炙烤守城！拉弓把辣椒奶蛙、冰块奶蛙、炸弹奶蛙与分裂奶蛙蓄力烤至「燃烧状态」再发射，轰飞成群蔬菜怪与巨型紫萝卜王！',
+      tags: ['弹弓守城', '蓄力燃烧', '全端适配'],
+      path: './games/burning-naiwa/index.html',
+      coverImage: './games/burning-naiwa/cover.svg?v=2',
+      coverEmoji: '🔥'
+    },
+    {
+      id: 'naiwa-gate-rush',
+      title: '奶蛙大军冲冲冲（Naiwa Gate Rush）',
+      description: '超解压天空大桥倍率门突突突！左右走位穿过蓝色 ×2 / +N 增兵门避开红色减兵门，率领数十只奶蛙大军端起加特林疯狂扫射油桶，终极集火轰爆巨型熔岩奶蛙 Boss！',
+      tags: ['倍率增兵', '爽快扫射', '全端适配'],
+      path: './games/naiwa-gate-rush/index.html',
+      coverImage: './games/naiwa-gate-rush/cover.svg?v=2',
+      coverEmoji: '🔫'
+    },
+    {
+      id: 'save-naiwa',
+      title: '救救柴犬奶蛙（Save Shiba Naiwa）',
+      description: '魔性一笔画线物理护盾闯关！用有限墨水为软萌柴犬奶蛙画出真实重力护盾，在岩浆池、尖刺与斜坡地形中死守 6 秒抵挡凶萌虎头蜂奶蛙狂轰乱炸，省墨冲三星！',
+      tags: ['一笔画线', '物理解谜', '全端适配'],
+      path: './games/save-naiwa/index.html',
+      coverImage: './games/save-naiwa/cover.svg?v=2',
+      coverEmoji: '🐝'
+    },
+    {
+      id: 'naiwa-tower-math',
+      title: '奶蛙爬塔比大小（Naiwa Tower Math）',
+      description: '上头战力数字算术爬塔！指挥骑士奶蛙精算加减乘除顺序，先斩弱怪吸收战力、巧夺圣剑翻倍、避开诅咒陷阱，一刀劈飞喷火恶龙奶蛙救出塔顶皇冠宝箱奶蛙！',
+      tags: ['算术爬塔', '策略益智', '全端适配'],
+      path: './games/naiwa-tower-math/index.html',
+      coverImage: './games/naiwa-tower-math/cover.svg?v=2',
+      coverEmoji: '⚔️'
+    },
+    {
+      id: 'naiwa-black-hole',
+      title: '黑洞大嘴奶蛙（Naiwa Black Hole）',
+      description: '90 秒玩具城大吞噬竞技！化身紫金漩涡大嘴奶蛙从 Lv.1 路障锥、汉堡、小汽车一路吞噬进化至 Lv.8，连整栋摩天大楼与对手黑洞统统吸入肚中冲刺全城第一！',
+      tags: ['黑洞吞噬', '90秒竞技', '全端适配'],
+      path: './games/naiwa-black-hole/index.html',
+      coverImage: './games/naiwa-black-hole/cover.svg?v=2',
+      coverEmoji: '🌀'
+    },
+    {
+      id: 'naiwa-pull-pin',
+      title: '拔针救奶蛙（Naiwa Pull Pin）',
+      description: '经典地牢物理拔插销解谜！点击或拖动金色圆环按顺序抽针，用清水冷却熔岩成石块、借巨石与岩浆制服鲨鱼奶蛙，护送红围巾探险奶蛙安全抱回全部金币！',
+      tags: ['拔针解谜', '物理机关', '全端适配'],
+      path: './games/naiwa-pull-pin/index.html',
+      coverImage: './games/naiwa-pull-pin/cover.svg',
+      coverEmoji: '📍'
+    },
+    {
+      id: 'naiwa-tile-match',
+      title: '奶了个蛙（Naiwa Tile Match）',
+      description: '上头立体叠层三消闯关！从第 1 关热身草地一路挑战至 150 张牌的奶蛙圣殿，集齐 3 张同款职业奶蛙牌放入 7 格木槽即刻消除，善用移出、撤回与洗牌三大道具破局！',
+      tags: ['立体三消', '叠层闯关', '全端适配'],
+      path: './games/naiwa-tile-match/index.html',
+      coverImage: './games/naiwa-tile-match/cover.svg',
+      coverEmoji: '🧩'
+    },
+    {
+      id: 'naiwa-parking-jam',
+      title: '奶蛙停车大挪移（Naiwa Parking Jam）',
+      description: '烧脑滑块挪车解谜！沿车身方向挪动校车奶蛙、跑车奶蛙、冰淇淋车与警车奶蛙，避开护栏与交警老奶奶奶蛙，在有限步数内丝滑清空整座阳光玩具停车场！',
+      tags: ['滑块挪车', '策略益智', '全端适配'],
+      path: './games/naiwa-parking-jam/index.html',
+      coverImage: './games/naiwa-parking-jam/cover.svg',
+      coverEmoji: '🚗'
+    },
+    {
+      id: 'naiwa-ocean-eat',
+      title: '奶蛙大鱼吃小鱼（Naiwa Ocean Eat）',
+      description: '阳光珊瑚礁大吞噬进化！化身小鱼苗奶蛙追吃小鱼苗一路进化至小丑鱼、刺豚、章鱼、锤头鲨与 Lv.6 霸王虎鲸奶蛙，连吃 5 条开启 Frenzy ×2 狂暴翻倍吞噬！',
+      tags: ['大鱼吃小鱼', '吞噬进化', '全端适配'],
+      path: './games/naiwa-ocean-eat/index.html',
+      coverImage: './games/naiwa-ocean-eat/cover.svg',
+      coverEmoji: '🐳'
+    },
+    {
+      id: 'naiwa-tower-bloxx',
+      title: '奶蛙叠叠乐摩天塔（Naiwa Tower Bloxx）',
+      description: '超治愈公寓叠高高节奏挑战！看准红吊钩钟摆过中线精准落楼，偏差 ≤ 8% 触发 PERFECT 金光连击稳住晃动塔身，一路从蓝天草地直冲夕阳云端与银河星空！',
+      tags: ['叠楼挑战', '节奏手感', '全端适配'],
+      path: './games/naiwa-tower-bloxx/index.html',
+      coverImage: './games/naiwa-tower-bloxx/cover.svg',
+      coverEmoji: '🏗️'
     }
   ];
 })();

@@ -547,8 +547,12 @@
       ctx.shadowColor = pal.glow;
       ctx.shadowBlur = 12;
       ctx.fillStyle = pal.secondary;
-      ctx.strokeStyle = pal.primary;
-      ctx.lineWidth = 2;
+      const edgeStroke = pal.rim || pal.primary;
+      const coreColor = pal.isBlackBoss ? '#ff3b5c' : pal.primary;
+      const labelColor = pal.labelColor || pal.primary;
+
+      ctx.strokeStyle = edgeStroke;
+      ctx.lineWidth = pal.isBlackBoss ? 2.4 : 2;
       ctx.beginPath();
       ctx.roundRect(-halfL, -halfW + 2, cfg.bodyLength, cfg.bodyWidth - 4, 5);
       ctx.fill();
@@ -556,14 +560,14 @@
       ctx.restore();
 
       // 车头朝向指示灯条
-      ctx.fillStyle = pal.primary;
+      ctx.fillStyle = pal.isBlackBoss ? '#ff3b5c' : pal.primary;
       ctx.fillRect(halfL - 4, -halfW + 6, 2.5, cfg.bodyWidth - 12);
 
       // 炮管（带后坐力回缩）
       const bLen = cfg.barrelLength - recoil;
       const bW = tank.weapon === 'gatling' ? cfg.barrelWidth + 2 : cfg.barrelWidth;
       ctx.fillStyle = tank.weapon === 'normal' ? pal.barrel : weaponSpec.color;
-      ctx.strokeStyle = '#0a1220';
+      ctx.strokeStyle = pal.isBlackBoss ? '#e2e8f0' : '#0a1220';
       ctx.lineWidth = 1.2;
 
       if (tank.weapon === 'gatling') {
@@ -580,16 +584,16 @@
       // 中心炮塔圆顶
       ctx.beginPath();
       ctx.arc(0, 0, 8.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#0f1c34';
+      ctx.fillStyle = pal.isBlackBoss ? '#05070c' : '#0f1c34';
       ctx.fill();
       ctx.lineWidth = 2;
-      ctx.strokeStyle = pal.primary;
+      ctx.strokeStyle = edgeStroke;
       ctx.stroke();
 
       // 炮塔中央能源核心点（颜色指示当前装备武器）
       ctx.beginPath();
       ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-      ctx.fillStyle = tank.weapon === 'normal' ? pal.primary : weaponSpec.color;
+      ctx.fillStyle = tank.weapon === 'normal' ? coreColor : weaponSpec.color;
       ctx.fill();
 
       ctx.restore();
@@ -598,8 +602,8 @@
       ctx.save();
       ctx.font = '700 9px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = pal.primary;
-      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = labelColor;
+      ctx.globalAlpha = 0.92;
       const badge =
         tank.weapon === 'normal'
           ? tank.name

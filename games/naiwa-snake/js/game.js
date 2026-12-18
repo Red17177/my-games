@@ -267,73 +267,139 @@
     global.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
 
     if (this.canvas) {
+      var lastTouchMs = 0;
       this.canvas.addEventListener('mousemove', function (e) {
+        if (performance.now() - lastTouchMs < 600) return;
         self.pointerActive = true;
         self.mouseScreenX = e.clientX;
         self.mouseScreenY = e.clientY;
       });
       this.canvas.addEventListener('mousedown', function (e) {
+        if (performance.now() - lastTouchMs < 600) return;
         if (e.button === 0) self.mouseDownBoost = true;
       });
       global.addEventListener('mouseup', function () { self.mouseDownBoost = false; });
     }
 
-    // 移动端虚拟摇杆与加速按钮
+    // 移动端虚拟摇杆与加速按钮（支持左半屏随点随控 + 原摇杆区 + 多指互不干扰）
+    var joyTouchId = null;
+    var joyOriginX = 0;
+    var joyOriginY = 0;
+    var updateJoyAt = function (clientX, clientY) {
+      var dx = clientX - joyOriginX;
+      var dy = clientY - joyOriginY;
+      var maxR = 42;
+      var dist = Math.hypot(dx, dy);
+      if (dist > 6) {
+        self.joyActive = true;
+        self.joyAngle = Math.atan2(dy, dx);
+        self.joyMag = Math.min(1, dist / maxR);
+      }
+      var clamped = Math.min(maxR, dist);
+      var kx = dist > 0 ? (dx / dist) * clamped : 0;
+      var ky = dist > 0 ? (dy / dist) * clamped : 0;
+      if (self.dom.joystickKnob) {
+        self.dom.joystickKnob.style.transform = 'translate(calc(-50% + ' + kx.toFixed(1) + 'px), calc(-50% + ' + ky.toFixed(1) + 'px))';
+      }
+    };
+    var endJoy = function () {
+      joyTouchId = null;
+      self.joyActive = false;
+      if (self.dom.joystickKnob) self.dom.joystickKnob.style.transform = 'translate(-50%, -50%)';
+    };
+    var onJoyEndEvent = function (e) {
+      if (joyTouchId === null) return;
+      for (var i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joyTouchId) {
+          endJoy();
+          return;
+        }
+      }
+    };
+
     if (this.dom.joystickZone) {
-      var joyTouchId = null;
-      var updateJoy = function (clientX, clientY) {
-        var rect = self.dom.joystickZone.getBoundingClientRect();
-        var cx = rect.left + rect.width * 0.5;
-        var cy = rect.top + rect.height * 0.5;
-        var dx = clientX - cx;
-        var dy = clientY - cy;
-        var maxR = 42;
-        var dist = Math.hypot(dx, dy);
-        if (dist > 6) {
-          self.joyActive = true;
-          self.joyAngle = Math.atan2(dy, dx);
-          self.joyMag = Math.min(1, dist / maxR);
-        }
-        var clamped = Math.min(maxR, dist);
-        var kx = dist > 0 ? (dx / dist) * clamped : 0;
-        var ky = dist > 0 ? (dy / dist) * clamped : 0;
-        if (self.dom.joystickKnob) {
-          self.dom.joystickKnob.style.transform = 'translate(calc(-50% + ' + kx.toFixed(1) + 'px), calc(-50% + ' + ky.toFixed(1) + 'px))';
-        }
-      };
       this.dom.joystickZone.addEventListener('touchstart', function (e) {
         if (!e.changedTouches.length) return;
+        lastTouchMs = performance.now();
         e.preventDefault();
+        if (joyTouchId !== null) return;
+        var rect = self.dom.joystickZone.getBoundingClientRect();
+        joyOriginX = rect.left + rect.width * 0.5;
+        joyOriginY = rect.top + rect.height * 0.5;
         joyTouchId = e.changedTouches[0].identifier;
-        updateJoy(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        updateJoyAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
       }, { passive: false });
       this.dom.joystickZone.addEventListener('touchmove', function (e) {
         for (var i = 0; i < e.changedTouches.length; i++) {
           if (e.changedTouches[i].identifier === joyTouchId) {
             e.preventDefault();
-            updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+            updateJoyAt(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
           }
         }
       }, { passive: false });
-      var endJoy = function () {
-        joyTouchId = null;
-        self.joyActive = false;
-        if (self.dom.joystickKnob) self.dom.joystickKnob.style.transform = 'translate(-50%, -50%)';
-      };
-      this.dom.joystickZone.addEventListener('touchend', endJoy);
-      this.dom.joystickZone.addEventListener('touchcancel', endJoy);
+      this.dom.joystickZone.addEventListener('touchend', onJoyEndEvent);
+      this.dom.joystickZone.addEventListener('touchcancel', onJoyEndEvent);
+    }
+
+    if (this.canvas) {
+      this.canvas.addEventListener('touchstart', function (e) {
+        if (self.state !== 'playing' || !e.changedTouches.length) return;
+        lastTouchMs = performance.now();
+        if (joyTouchId !== null) return;
+        var t = e.changedTouches[0];
+        if (t.clientX <= global.innerWidth * 0.58) {
+          e.preventDefault();
+          joyTouchId = t.identifier;
+          joyOriginX = t.clientX;
+          joyOriginY = t.clientY;
+          updateJoyAt(t.clientX, t.clientY);
+        }
+      }, { passive: false });
+      this.canvas.addEventListener('touchmove', function (e) {
+        if (joyTouchId === null) return;
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            e.preventDefault();
+            updateJoyAt(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+          }
+        }
+      }, { passive: false });
+      this.canvas.addEventListener('touchend', onJoyEndEvent);
+      this.canvas.addEventListener('touchcancel', onJoyEndEvent);
     }
 
     if (this.dom.btnTouchBoost) {
+      var boostTouchId = null;
       var setBoost = function (on) {
         self.touchBoost = on;
         self.dom.btnTouchBoost.classList.toggle('active', on);
       };
-      this.dom.btnTouchBoost.addEventListener('touchstart', function (e) { e.preventDefault(); setBoost(true); }, { passive: false });
-      this.dom.btnTouchBoost.addEventListener('touchend', function () { setBoost(false); });
-      this.dom.btnTouchBoost.addEventListener('touchcancel', function () { setBoost(false); });
-      this.dom.btnTouchBoost.addEventListener('mousedown', function () { setBoost(true); });
-      global.addEventListener('mouseup', function () { setBoost(false); });
+      this.dom.btnTouchBoost.addEventListener('touchstart', function (e) {
+        lastTouchMs = performance.now();
+        e.preventDefault();
+        if (e.changedTouches.length) boostTouchId = e.changedTouches[0].identifier;
+        setBoost(true);
+      }, { passive: false });
+      var onBoostTouchEnd = function (e) {
+        if (boostTouchId === null) { setBoost(false); return; }
+        for (var i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === boostTouchId) {
+            boostTouchId = null;
+            setBoost(false);
+            return;
+          }
+        }
+      };
+      this.dom.btnTouchBoost.addEventListener('touchend', onBoostTouchEnd);
+      this.dom.btnTouchBoost.addEventListener('touchcancel', onBoostTouchEnd);
+      this.dom.btnTouchBoost.addEventListener('mousedown', function () {
+        if (performance.now() - lastTouchMs < 600) return;
+        setBoost(true);
+      });
+      global.addEventListener('mouseup', function () {
+        if (performance.now() - lastTouchMs < 600) return;
+        setBoost(false);
+      });
     }
 
     global.addEventListener('resize', function () { self.resize(); });
@@ -461,16 +527,18 @@
       }
     }
 
-    // 平滑摄像机
+    // 平滑摄像机（修复超宽屏 viewW > world.width 时镜头偏移 Bug）
+    var maxCamX = Math.max(0, this.world.width - this.viewW);
+    var maxCamY = Math.max(0, this.world.height - this.viewH);
     if (this.state === 'playing' && this.player) {
-      var tx = Math.max(0, Math.min(this.world.width - this.viewW, this.player.x - this.viewW * 0.5));
-      var ty = Math.max(0, Math.min(this.world.height - this.viewH, this.player.y - this.viewH * 0.5));
+      var tx = this.viewW >= this.world.width ? (this.world.width - this.viewW) * 0.5 : Math.max(0, Math.min(maxCamX, this.player.x - this.viewW * 0.5));
+      var ty = this.viewH >= this.world.height ? (this.world.height - this.viewH) * 0.5 : Math.max(0, Math.min(maxCamY, this.player.y - this.viewH * 0.5));
       this.camX += (tx - this.camX) * Math.min(1, dt * 8);
       this.camY += (ty - this.camY) * Math.min(1, dt * 8);
     } else if (this.state === 'menu' && this.snakes.length > 0) {
       var leader = this.snakes[0];
-      var mtx = Math.max(0, Math.min(this.world.width - this.viewW, leader.x - this.viewW * 0.5));
-      var mty = Math.max(0, Math.min(this.world.height - this.viewH, leader.y - this.viewH * 0.5));
+      var mtx = this.viewW >= this.world.width ? (this.world.width - this.viewW) * 0.5 : Math.max(0, Math.min(maxCamX, leader.x - this.viewW * 0.5));
+      var mty = this.viewH >= this.world.height ? (this.world.height - this.viewH) * 0.5 : Math.max(0, Math.min(maxCamY, leader.y - this.viewH * 0.5));
       this.camX += (mtx - this.camX) * Math.min(1, dt * 3);
       this.camY += (mty - this.camY) * Math.min(1, dt * 3);
     }
@@ -573,8 +641,14 @@
     ctx.translate(-this.camX, -this.camY);
 
     this.world.draw(ctx, this.camX, this.camY, this.viewW, this.viewH, this.timeSec);
+    var leaderSnake = null;
+    for (var li = 0; li < this.snakes.length; li++) {
+      if (this.snakes[li].alive && (!leaderSnake || this.snakes[li].lengthFloat > leaderSnake.lengthFloat)) {
+        leaderSnake = this.snakes[li];
+      }
+    }
     for (var i = 0; i < this.snakes.length; i++) {
-      this.snakes[i].draw(ctx, this.camX, this.camY, this.viewW, this.viewH, this.timeSec);
+      this.snakes[i].draw(ctx, this.camX, this.camY, this.viewW, this.viewH, this.timeSec, this.snakes[i] === leaderSnake);
     }
 
     ctx.restore();

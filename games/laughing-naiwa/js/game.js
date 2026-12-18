@@ -830,11 +830,46 @@
     dom.memeBottom.addEventListener('input', drawMemeCanvas);
     dom.btnSaveMeme.addEventListener('click', function () {
       drawMemeCanvas();
-      var a = document.createElement('a');
-      a.download = 'naiwa-3d-meme.png';
-      a.href = dom.memeCanvas.toDataURL('image/png');
-      a.click();
-      showToast('表情包 PNG 已导出！');
+      var triggerLinkDownload = function (href, revokeAfter) {
+        var a = document.createElement('a');
+        a.download = 'naiwa-3d-meme.png';
+        a.href = href;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          if (a.parentNode) a.parentNode.removeChild(a);
+          if (revokeAfter && global.URL && global.URL.revokeObjectURL) {
+            try { global.URL.revokeObjectURL(href); } catch (_) {}
+          }
+        }, 1000);
+      };
+      var isIos = /iP(hone|ad|od)/i.test(navigator.userAgent || '');
+      if (dom.memeCanvas.toBlob) {
+        dom.memeCanvas.toBlob(function (blob) {
+          if (!blob) {
+            triggerLinkDownload(dom.memeCanvas.toDataURL('image/png'), false);
+            showToast('表情包 PNG 已导出！');
+            return;
+          }
+          if (isIos && navigator.share && navigator.canShare) {
+            try {
+              var file = new File([blob], 'naiwa-3d-meme.png', { type: 'image/png' });
+              if (navigator.canShare({ files: [file] })) {
+                navigator.share({ files: [file], title: '奶蛙表情包' }).catch(function () {});
+                showToast('已调起系统分享保存表情包！');
+                return;
+              }
+            } catch (_) {}
+          }
+          var url = (global.URL || global.webkitURL).createObjectURL(blob);
+          triggerLinkDownload(url, true);
+          showToast(isIos ? '已导出，如未自动保存可长按预览图保存' : '表情包 PNG 已导出！');
+        }, 'image/png');
+      } else {
+        triggerLinkDownload(dom.memeCanvas.toDataURL('image/png'), false);
+        showToast('表情包 PNG 已导出！');
+      }
     });
 
     dom.btnCancelChallenge.addEventListener('click', function () { endChallenge(false); });

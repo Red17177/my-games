@@ -57,6 +57,8 @@ body {
   flex-direction: column;
   width: 100vw;
   height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
 }
 
 /* ==================== Top HUD ==================== */
@@ -265,6 +267,7 @@ body {
   display: block;
   max-width: 100%;
   max-height: calc(100vh - 122px);
+  max-height: calc(100dvh - 122px);
   width: auto;
   height: auto;
   background: #0a101d;
@@ -318,14 +321,18 @@ body {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(10, 17, 31, 0.86);
+  background: rgba(10, 17, 31, 0.88);
   border: 1px solid var(--border-subtle);
   font-size: 11px;
   color: var(--text-dim);
   white-space: nowrap;
+  max-width: calc(100% - 400px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
   z-index: 10;
 }
 
@@ -398,12 +405,12 @@ kbd {
 
 .modal-card {
   width: 100%;
-  max-width: 720px;
+  max-width: 790px;
   background: var(--bg-card);
   border: 1px solid rgba(0, 240, 255, 0.34);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-glow);
-  padding: 26px 28px;
+  padding: 24px 26px;
   position: relative;
   overflow: hidden;
 }
@@ -453,6 +460,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
 }
@@ -565,13 +573,13 @@ kbd {
 /* Tabs */
 .tab-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
   padding: 5px;
   background: rgba(7, 12, 22, 0.85);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .tab-btn {
@@ -580,11 +588,14 @@ kbd {
   background: transparent;
   color: var(--text-dim);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  padding: 9px 10px;
+  padding: 9px 6px;
   border-radius: 7px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: all 0.16s ease;
 }
 
@@ -599,6 +610,16 @@ kbd {
   box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
 }
 
+.tab-btn-duel {
+  color: #c4b5fd;
+}
+
+.tab-btn-duel.active {
+  color: #07101f;
+  background: linear-gradient(135deg, #00f0ff, #a855f7);
+  box-shadow: 0 0 20px rgba(168, 85, 247, 0.42);
+}
+
 .tab-btn-boss {
   color: #ffd166;
 }
@@ -607,6 +628,167 @@ kbd {
   color: #1a060b;
   background: linear-gradient(135deg, #ff9f1c, #ff3b5c);
   box-shadow: 0 0 20px rgba(255, 59, 92, 0.42);
+}
+
+/* 1v1 AI 单挑卡片区 */
+.duel-rule-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: rgba(11, 20, 38, 0.86);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+}
+
+.duel-rule-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: #07101f;
+  background: linear-gradient(135deg, #00f0ff, #7dd3fc);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.duel-rule-note {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.duel-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.duel-ai-card {
+  appearance: none;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: rgba(11, 18, 34, 0.92);
+  border: 1.5px solid rgba(140, 160, 194, 0.22);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+
+.duel-ai-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ai-accent, rgba(0, 240, 255, 0.55));
+  background: rgba(17, 27, 48, 0.96);
+}
+
+.duel-ai-card.active {
+  border-color: var(--ai-accent, var(--neon-cyan));
+  background: rgba(20, 32, 58, 0.98);
+  box-shadow: 0 0 0 1px var(--ai-accent, var(--neon-cyan)), 0 0 18px var(--ai-glow, rgba(0, 240, 255, 0.28));
+}
+
+.duel-ai-card.is-god {
+  background: linear-gradient(135deg, rgba(16, 18, 28, 0.98), rgba(6, 8, 14, 0.98));
+}
+
+.duel-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.duel-card-name-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.duel-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+}
+
+.duel-card-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.duel-color-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  flex-shrink: 0;
+}
+
+.duel-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.duel-clear-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.duel-clear-badge.cleared {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.duel-config-row {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+
+.duel-selected-summary {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(8, 14, 26, 0.9);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.duel-selected-summary strong {
+  color: var(--text-main);
+}
+
+.btn-primary.btn-duel-next {
+  background: linear-gradient(135deg, #a855f7, #00f0ff);
+  color: #07101f;
 }
 
 .segmented.seg-two {
@@ -973,6 +1155,19 @@ kbd {
   .minimap-panel {
     display: none;
   }
+  .controls-bar {
+    max-width: calc(100% - 24px);
+  }
+  .tab-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tab-btn-duel {
+    grid-column: 1 / -1;
+  }
+  .duel-ai-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .duel-config-row,
   .config-grid,
   .dual-keys-card,
   .online-form-grid {

@@ -32,6 +32,8 @@ html, body {
   aspect-ratio: 480 / 800;
   max-width: 100vw;
   max-height: 100vh;
+  max-width: 100dvw;
+  max-height: 100dvh;
   background: #0b142d;
   overflow: hidden;
   border-left: 1px solid rgba(125, 211, 252, 0.22);
@@ -480,6 +482,8 @@ html, body {
   .arcade-frame {
     width: 100vw;
     height: 100vh;
+    width: 100dvw;
+    height: 100dvh;
     aspect-ratio: auto;
     border: none;
   }

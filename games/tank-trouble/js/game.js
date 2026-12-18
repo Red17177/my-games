@@ -97,6 +97,7 @@
           id: entry.id,
           name: entry.name,
           isAI: !!entry.isAI,
+          aiTier: entry.aiTier || null,
           isRemote: !!entry.isRemote,
           team: entry.team || null,
           palette: entry.palette,
@@ -302,13 +303,18 @@
           cmd = src ? src.sample(tank, this, dt) : TT.Input.emptyCommand();
         }
 
+        const aiProf = tank.aiTier && TT.Config.AI_PROFILES ? TT.Config.AI_PROFILES[tank.aiTier] : null;
+        const turnMult = (aiProf && aiProf.turnSpeedMult) || 1;
+        const fwdMult = (aiProf && aiProf.forwardSpeedMult) || 1;
+        const revMult = (aiProf && aiProf.backwardSpeedMult) || 1;
+
         // 平滑转向
         const turn = P.clamp(cmd.turn || 0, -1, 1);
-        tank.angle = P.normalizeAngle(tank.angle + turn * cfg.turnSpeed * dt);
+        tank.angle = P.normalizeAngle(tank.angle + turn * cfg.turnSpeed * turnMult * dt);
 
         // 前进与后退
         const throttle = P.clamp(cmd.throttle || 0, -1, 1);
-        const moveSpeed = throttle >= 0 ? throttle * cfg.forwardSpeed : throttle * cfg.backwardSpeed;
+        const moveSpeed = throttle >= 0 ? throttle * cfg.forwardSpeed * fwdMult : throttle * cfg.backwardSpeed * revMult;
         const oldX = tank.x;
         const oldY = tank.y;
 
@@ -333,6 +339,9 @@
         // 开火
         if (cmd.fire) {
           TT.Weapons.fire(tank, this);
+          if (aiProf && aiProf.cooldownMult && tank.fireCooldown > 0) {
+            tank.fireCooldown *= aiProf.cooldownMult;
+          }
         }
       }
 
@@ -453,7 +462,9 @@
 
       // 大厅默认配置
       this.settings = {
-        mode: 'solo',         // solo | versus | coopBoss | online
+        mode: 'duel',         // duel | solo | versus | coopBoss | online
+        duelAiId: 'doubao',
+        duelMazeSize: 'standard',
         soloAiCount: 2,
         soloDifficulty: 'tactical',
         soloTargetScore: 5,
@@ -463,6 +474,8 @@
         coopPlayers: 1,
         coopDifficulty: 'normal'
       };
+
+      this.duelClears = this._loadDuelClears();
 
       // 对局运行态
       this.state = 'lobby'; // lobby | playing | paused | betweenRounds | matchOver
@@ -538,11 +551,15 @@
         winnerTitle: $('winnerTitle'),
         winnerSub: $('winnerSub'),
         finalScoreList: $('finalScoreList'),
+        btnNextDuelAi: $('btnNextDuelAi'),
         btnRematch: $('btnRematch'),
         btnTankLeaderboard: $('btnTankLeaderboard'),
         btnMatchLobby: $('btnMatchLobby'),
 
         lobbyOverlay: $('lobbyOverlay'),
+        duelAiGrid: $('duelAiGrid'),
+        duelSelectedSummary: $('duelSelectedSummary'),
+        btnStartDuel: $('btnStartDuel'),
         btnStartSolo: $('btnStartSolo'),
         btnStartVersus: $('btnStartVersus'),
         btnStartCoopBoss: $('btnStartCoopBoss'),
@@ -585,6 +602,19 @@
           panels.forEach((p) => p.classList.toggle('active', p.id === 'tab-' + key));
         });
       });
+
+      // 1v1 AI 单挑 6 档选择与迷宫规模
+      this._renderDuelAiCards();
+      this._bindSegmented('duelMazeSizeGroup', (v) => {
+        this.settings.duelMazeSize = v || 'standard';
+      });
+
+      if (this.dom.btnStartDuel) {
+        this.dom.btnStartDuel.addEventListener('click', () => {
+          TT.Audio.ensureContext();
+          this.startMatch('duel');
+        });
+      }
 
       // 单人配置分段按钮
       this._bindSegmented('soloAiCountGroup', (v) => {
@@ -758,6 +788,18 @@
         this.returnToLobby();
       });
 
+      if (this.dom.btnNextDuelAi) {
+        this.dom.btnNextDuelAi.addEventListener('click', () => {
+          const tiers = TT.Config.DUEL_TIERS || [];
+          const idx = tiers.findIndex((t) => t.id === this.settings.duelAiId);
+          if (idx >= 0 && idx + 1 < tiers.length) {
+            this.settings.duelAiId = tiers[idx + 1].id;
+            this._renderDuelAiCards();
+            this.startMatch('duel');
+          }
+        });
+      }
+
       this.dom.btnRematch.addEventListener('click', () => {
         this.startMatch(this.settings.mode);
       });
@@ -885,9 +927,120 @@
       }
     }
 
+    _loadDuelClears() {
+      try {
+        const raw = global.localStorage && global.localStorage.getItem('tank_trouble_duel_clears_v1');
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    _saveDuelClear(aiId, p1Score, aiScore, elapsedSec) {
+      if (!aiId) return;
+      const prev = this.duelClears[aiId];
+      const margin = p1Score - aiScore;
+      if (!prev || margin > prev.margin || (margin === prev.margin && elapsedSec < prev.sec)) {
+        this.duelClears[aiId] = {
+          scoreText: p1Score + ':' + aiScore,
+          margin: margin,
+          sec: elapsedSec
+        };
+        try {
+          if (global.localStorage) {
+            global.localStorage.setItem('tank_trouble_duel_clears_v1', JSON.stringify(this.duelClears));
+          }
+        } catch (_) {}
+      }
+    }
+
+    _getDuelTier(id) {
+      const tiers = TT.Config.DUEL_TIERS || [];
+      return tiers.find((t) => t.id === id) || tiers[0] || null;
+    }
+
+    _renderDuelAiCards() {
+      const grid = this.dom.duelAiGrid;
+      if (!grid) return;
+      const tiers = TT.Config.DUEL_TIERS || [];
+      grid.innerHTML = tiers
+        .map((t) => {
+          const active = t.id === this.settings.duelAiId;
+          const rec = this.duelClears && this.duelClears[t.id];
+          const accent = t.palette.rim || t.palette.primary;
+          const dotBg = t.palette.isBlackBoss ? '#0b0e14' : t.palette.primary;
+          return (
+            '<button type="button" class="duel-ai-card' +
+            (active ? ' active' : '') +
+            (t.palette.isBlackBoss ? ' is-god' : '') +
+            '" data-ai-id="' +
+            t.id +
+            '" style="--ai-accent:' +
+            accent +
+            ';--ai-glow:' +
+            t.palette.glow +
+            '">' +
+            '<div class="duel-card-top">' +
+            '<span class="duel-card-name-wrap">' +
+            '<span class="duel-color-dot" style="background:' +
+            dotBg +
+            ';box-shadow:0 0 8px ' +
+            t.palette.glow +
+            '"></span>' +
+            '<span class="duel-card-name" style="color:' +
+            accent +
+            '">' +
+            t.name +
+            '</span>' +
+            '</span>' +
+            '<span class="duel-color-tag">' +
+            t.colorLabel +
+            '</span>' +
+            '</div>' +
+            '<div class="duel-card-meta">' +
+            '<span>' +
+            t.title +
+            '</span>' +
+            '<span class="duel-clear-badge' +
+            (rec ? ' cleared' : '') +
+            '">' +
+            (rec ? '✓ ' + rec.scoreText : '未通关') +
+            '</span>' +
+            '</div>' +
+            '</button>'
+          );
+        })
+        .join('');
+
+      grid.querySelectorAll('.duel-ai-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          this.settings.duelAiId = card.getAttribute('data-ai-id') || 'doubao';
+          this._renderDuelAiCards();
+        });
+      });
+
+      const selected = this._getDuelTier(this.settings.duelAiId);
+      if (this.dom.duelSelectedSummary && selected) {
+        const accent = selected.palette.rim || selected.palette.primary;
+        this.dom.duelSelectedSummary.innerHTML =
+          '<strong style="color:' +
+          accent +
+          '">' +
+          selected.name +
+          '（' +
+          selected.colorLabel +
+          '色 · ' +
+          selected.title +
+          '）</strong><br/>' +
+          selected.desc;
+      }
+    }
+
     _updateNetBadge() {
       const badge = this.dom.netStatusBadge;
-      if (this.settings.mode === 'online' && this.netAdapter) {
+      if (this.settings.mode === 'duel') {
+        badge.textContent = '1v1 · BO9';
+      } else if (this.settings.mode === 'online' && this.netAdapter) {
         const tag = this.netAdapter.transport.toUpperCase();
         const ping = this.netAdapter.rttMs != null ? ' ' + this.netAdapter.rttMs + 'ms' : '';
         badge.textContent = tag + ping;
@@ -939,7 +1092,31 @@
       const palettes = TT.Config.PALETTES;
       const roster = [];
 
-      if (mode === 'solo') {
+      if (mode === 'duel') {
+        const tier = this._getDuelTier(this.settings.duelAiId);
+        this.targetScore = (tier && tier.targetScore) || 5;
+        this.mazeSizeKey = this.settings.duelMazeSize || 'standard';
+        this.dom.p2ControlHint.classList.add('hidden');
+
+        roster.push({
+          id: 'p1',
+          name: 'PLAYER 1',
+          isAI: false,
+          palette: palettes[0],
+          score: 0,
+          createInputSource: () => TT.Input.createKeyboardSource('solo')
+        });
+
+        roster.push({
+          id: 'ai_duel',
+          name: tier ? tier.name : 'Doubao',
+          isAI: true,
+          aiTier: tier ? tier.id : 'doubao',
+          palette: tier ? tier.palette : palettes[1],
+          score: 0,
+          createInputSource: () => TT.AI.createSource(tier ? tier.id : 'doubao')
+        });
+      } else if (mode === 'solo') {
         this.targetScore = this.settings.soloTargetScore;
         this.mazeSizeKey = this.settings.soloMazeSize;
         this.dom.p2ControlHint.classList.add('hidden');
@@ -1132,7 +1309,10 @@
       this.renderer.resizeForMaze(this.world.maze);
 
       this.state = 'playing';
-      if (this.settings.mode === 'coopBoss') {
+      if (this.settings.mode === 'duel') {
+        const tier = this._getDuelTier(this.settings.duelAiId);
+        this.dom.roundBadge.textContent = '1v1 ' + (tier ? tier.name : 'AI') + ' · R' + this.roundNumber;
+      } else if (this.settings.mode === 'coopBoss') {
         const diffCfg =
           TT.Config.COOP_BOSS &&
           TT.Config.COOP_BOSS.DIFFICULTIES &&
@@ -1175,6 +1355,7 @@
       this.dom.lobbyOverlay.classList.remove('hidden');
       this.dom.btnPause.textContent = '⏸ 暂停';
       if (this.dom.bossHudBar) this.dom.bossHudBar.classList.add('hidden');
+      this._renderDuelAiCards();
       this._syncTouchUI();
       this._restartLoop();
     }
@@ -1272,21 +1453,8 @@
         })
         .join('');
 
+      if (this.dom.btnNextDuelAi) this.dom.btnNextDuelAi.classList.add('hidden');
       this.dom.matchOverOverlay.classList.remove('hidden');
-
-      if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
-        const humanDmg = entries
-          .filter(function (it) { return !it.isAI; })
-          .reduce(function (sum, it) { return sum + (it.damage || 0); }, 0);
-        const coopScore = isWin
-          ? Math.max(500, Math.round(humanDmg + 2500 - sec * 3))
-          : Math.max(50, Math.round(humanDmg));
-        global.PlayroomStore.submitScore('tank-trouble', coopScore, {
-          modeLabel: '合作Boss·' + diffLabel,
-          damage: Math.round(humanDmg),
-          clearTime: sec
-        });
-      }
     }
 
     _handleTankDestroyed(victim, killerId, weaponId) {
@@ -1356,14 +1524,25 @@
       this._updateBossHud();
       this._syncTouchUI();
 
+      const isDuel = this.settings.mode === 'duel';
+      const duelTier = isDuel ? this._getDuelTier(this.settings.duelAiId) : null;
+      const humanWin = !winner.isAI;
       const crownEl = this.dom.matchOverOverlay
         ? this.dom.matchOverOverlay.querySelector('.victory-crown')
         : null;
-      if (crownEl) crownEl.textContent = '★ VICTORY ★';
+      if (crownEl) {
+        crownEl.textContent = isDuel
+          ? (humanWin ? '★ 1v1 AI 单挑胜利 ★' : '✖ 1v1 AI 单挑落败 ✖')
+          : '★ VICTORY ★';
+      }
 
-      this.dom.winnerTitle.textContent = winner.name + ' 夺得冠军';
-      this.dom.winnerTitle.style.color = winner.palette.primary;
-      this.dom.winnerSub.textContent = '历经 ' + this.roundNumber + ' 个回合，率先斩获 ' + this.targetScore + ' 分！';
+      this.dom.winnerTitle.textContent = isDuel
+        ? (humanWin ? '击败 ' + (duelTier ? duelTier.name : 'AI') + '！' : (duelTier ? duelTier.name : 'AI') + ' 赢下九局五胜')
+        : winner.name + ' 夺得冠军';
+      this.dom.winnerTitle.style.color = winner.palette.labelColor || winner.palette.rim || winner.palette.primary;
+      this.dom.winnerSub.textContent = isDuel
+        ? '九局五胜制 · 历经 ' + this.roundNumber + ' 回合分出胜负，战绩已计入单挑天梯榜'
+        : '历经 ' + this.roundNumber + ' 个回合，率先斩获 ' + this.targetScore + ' 分！';
 
       const sorted = this.roster.slice().sort(function (a, b) {
         return b.score - a.score;
@@ -1372,6 +1551,8 @@
       this.dom.finalScoreList.innerHTML = sorted
         .map(function (item, idx) {
           const isTop = item.id === winner.id;
+          const dotColor = item.palette.isBlackBoss ? '#0b0e14' : item.palette.primary;
+          const dotGlow = item.palette.rim || item.palette.primary;
           return (
             '<div class="final-score-row' +
             (isTop ? ' winner' : '') +
@@ -1380,34 +1561,62 @@
             (idx + 1) +
             '</span>' +
             '<span class="final-dot" style="background:' +
-            item.palette.primary +
+            dotColor +
+            ';border:1.5px solid ' +
+            dotGlow +
             ';box-shadow:0 0 8px ' +
-            item.palette.primary +
+            dotGlow +
             '"></span>' +
             '<span class="final-name">' +
             item.name +
             '</span>' +
             '<span class="final-pts">' +
             item.score +
-            ' PTS</span>' +
+            ' 胜</span>' +
             '</div>'
           );
         })
         .join('');
 
+      if (this.dom.btnNextDuelAi) {
+        const tiers = TT.Config.DUEL_TIERS || [];
+        const curIdx = duelTier ? tiers.findIndex(function (t) { return t.id === duelTier.id; }) : -1;
+        const hasNext = isDuel && humanWin && curIdx >= 0 && curIdx + 1 < tiers.length;
+        this.dom.btnNextDuelAi.classList.toggle('hidden', !hasNext);
+        if (hasNext) {
+          this.dom.btnNextDuelAi.textContent = '挑战下一位：' + tiers[curIdx + 1].name;
+        }
+      }
+
       this.dom.matchOverOverlay.classList.remove('hidden');
 
-      if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
-        const humanWin = !winner.isAI;
-        this._classicStreak = humanWin ? ((this._classicStreak || 0) + 1) : 0;
+      // 1v1 AI 单挑替代原有排行榜：仅单挑模式提交天梯战绩
+      if (isDuel && duelTier) {
         const p1Entry = this.roster.find(function (r) { return !r.isAI; });
+        const aiEntry = this.roster.find(function (r) { return r.isAI; });
         const p1Pts = p1Entry ? p1Entry.score : 0;
-        const classicScore = Math.max(50, p1Pts * 250 + (humanWin ? 400 : 0) + (this._classicStreak * 200));
-        global.PlayroomStore.submitScore('tank-trouble', classicScore, {
-          modeLabel: '经典' + (this._classicStreak > 0 ? (' ' + this._classicStreak + '连胜') : ''),
-          wins: p1Pts,
-          clearTime: Math.round(this.matchElapsed || (this.world && this.world.elapsed) || 0)
-        });
+        const aiPts = aiEntry ? aiEntry.score : 0;
+        const elapsedSec = Math.max(1, Math.round(this.matchElapsed || (this.world && this.world.elapsed) || 0));
+
+        if (humanWin) {
+          this._saveDuelClear(duelTier.id, p1Pts, aiPts, elapsedSec);
+        }
+
+        if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
+          const duelScore = humanWin
+            ? Math.round(duelTier.tier * 1000 + (5 - aiPts) * 120 + Math.max(0, 300 - elapsedSec))
+            : Math.round(p1Pts * 110 + (p1Pts >= 2 ? duelTier.tier * 60 : 0));
+          global.PlayroomStore.submitScore('tank-trouble', duelScore, {
+            aiId: duelTier.id,
+            aiName: duelTier.name,
+            aiTier: duelTier.tier,
+            duelWin: humanWin,
+            scoreText: p1Pts + ':' + aiPts,
+            wins: p1Pts,
+            clearTime: elapsedSec,
+            modeLabel: (humanWin ? '胜 ' : '战 ') + duelTier.name
+          });
+        }
       }
     }
 
@@ -1433,15 +1642,20 @@
           const rightVal = isCoop
             ? '♥' + Math.max(0, t.hp != null ? t.hp : 0)
             : t.score;
+          const uiColor = t.palette.labelColor || t.palette.rim || t.palette.primary;
+          const swatchBg = t.palette.isBlackBoss ? '#0b0e14' : t.palette.primary;
+          const swatchBorder = t.palette.isBlackBoss ? 'border:1px solid #f1f5f9;' : '';
           return (
             '<div class="score-pill' +
             (t.alive ? '' : ' dead') +
             '" style="border-color:' +
-            (t.alive ? t.palette.primary + '66' : 'rgba(140,160,194,0.16)') +
+            (t.alive ? uiColor + '66' : 'rgba(140,160,194,0.16)') +
             '">' +
             '<span class="score-swatch" style="background:' +
-            t.palette.primary +
-            ';box-shadow:0 0 8px ' +
+            swatchBg +
+            ';' +
+            swatchBorder +
+            'box-shadow:0 0 8px ' +
             t.palette.glow +
             '"></span>' +
             '<div class="score-meta">' +
@@ -1455,7 +1669,7 @@
             '</span>' +
             '</div>' +
             '<span class="score-val" style="color:' +
-            t.palette.primary +
+            uiColor +
             '">' +
             rightVal +
             '</span>' +

@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="救救柴犬奶蛙封面">
+  <defs>
+    <linearGradient id="snSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60B6F5"/>
+      <stop offset="62%" stop-color="#BEE7FF"/>
+      <stop offset="100%" stop-color="#FFF5D6"/>
+    </linearGradient>
+    <linearGradient id="snLava" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF9800"/>
+      <stop offset="45%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+    <linearGradient id="snCliff" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B07D52"/>
+      <stop offset="100%" stop-color="#6D472A"/>
+    </linearGradient>
+    <radialGradient id="snClayBody" cx="35%" cy="25%" r="72%">
+      <stop offset="0%" stop-color="#FFF9BC"/>
+      <stop offset="40%" stop-color="#FDE058"/>
+      <stop offset="78%" stop-color="#ECA926"/>
+      <stop offset="100%" stop-color="#C77C14"/>
+    </radialGradient>
+    <radialGradient id="snClayBelly" cx="44%" cy="35%" r="64%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#F8EED3"/>
+      <stop offset="100%" stop-color="#E2CAA0"/>
+    </radialGradient>
+    <radialGradient id="snEyeRing" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#DCF3C4"/>
+      <stop offset="60%" stop-color="#9BC37A"/>
+      <stop offset="100%" stop-color="#698D4E"/>
+    </radialGradient>
+    <linearGradient id="snPaw" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#8B775B"/>
+      <stop offset="60%" stop-color="#5E4E39"/>
+      <stop offset="100%" stop-color="#3E3224"/>
+    </linearGradient>
+    <radialGradient id="snHive" cx="38%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="58%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#A16207"/>
+    </radialGradient>
+    <filter id="snShadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#3A2512" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <!-- 晴朗蓝天草坡背景 -->
+  <rect width="640" height="360" fill="url(#snSky)"/>
+  <g fill="#FFFFFF" opacity="0.85">
+    <ellipse cx="330" cy="64" rx="46" ry="16"/>
+    <circle cx="310" cy="56" r="18"/>
+    <circle cx="342" cy="54" r="20"/>
+  </g>
+  <!-- 远景草丘 -->
+  <path d="M0,256 Q160,196 340,248 T640,218 L640,360 L0,360 Z" fill="#86D96B"/>
+
+  <!-- 底部岩浆池 + 冒泡 -->
+  <rect x="0" y="314" width="640" height="46" fill="url(#snLava)"/>
+  <g fill="#FDE047" opacity="0.85">
+    <ellipse cx="92" cy="326" rx="18" ry="5"/>
+    <ellipse cx="486" cy="328" rx="22" ry="6"/>
+    <circle cx="118" cy="308" r="5"/>
+    <circle cx="510" cy="312" r="4"/>
+  </g>
+
+  <!-- 中央悬崖草坪平台 -->
+  <g filter="url(#snShadow)">
+    <path d="M138,284 L388,284 L366,360 L158,360 Z" fill="url(#snCliff)"/>
+    <rect x="130" y="268" width="266" height="26" rx="13" fill="#5BC240"/>
+    <rect x="136" y="268" width="254" height="10" rx="5" fill="#88E067"/>
+  </g>
+  <!-- 右侧悬崖尖刺 -->
+  <g transform="translate(534, 294)">
+    <rect x="-12" y="0" width="118" height="66" fill="url(#snCliff)"/>
+    <rect x="-16" y="-12" width="126" height="18" rx="9" fill="#5BC240"/>
+    <polygon points="0,-12 12,-34 24,-12" fill="#94A3B8"/>
+    <polygon points="24,-12 36,-34 48,-12" fill="#CBD5E1"/>
+    <polygon points="48,-12 60,-34 72,-12" fill="#94A3B8"/>
+  </g>
+
+  <!-- 右上角树枝与悬吊黄金蜂巢 -->
+  <path d="M640,56 Q560,64 494,48" fill="none" stroke="#6D472A" stroke-width="14" stroke-linecap="round"/>
+  <g transform="translate(546, 102)" filter="url(#snShadow)">
+    <ellipse cx="0" cy="-24" rx="26" ry="14" fill="url(#snHive)"/>
+    <ellipse cx="0" cy="-8" rx="35" ry="17" fill="url(#snHive)"/>
+    <ellipse cx="0" cy="10" rx="30" ry="16" fill="url(#snHive)"/>
+    <ellipse cx="0" cy="25" rx="19" ry="11" fill="url(#snHive)"/>
+    <ellipse cx="-8" cy="10" rx="8" ry="10" fill="#451A03"/>
+  </g>
+
+  <!-- 主角：软陶【柴犬奶蛙】（梨形暖黄奶蛙 + 柴犬尖耳 + 委屈软萌表情） -->
+  <g transform="translate(262, 224)" filter="url(#snShadow)">
+    <ellipse cx="0" cy="46" rx="42" ry="9" fill="#2A5E1D" opacity="0.32"/>
+    <!-- 棕灰双脚 -->
+    <ellipse cx="-17" cy="44" rx="13" ry="5.5" fill="url(#snPaw)"/>
+    <ellipse cx="17" cy="44" rx="13" ry="5.5" fill="url(#snPaw)"/>
+    <!-- 柴犬尖耳朵 -->
+    <polygon points="-24,-40 -34,-68 -8,-50" fill="#E69A24"/>
+    <polygon points="-22,-44 -29,-61 -13,-49" fill="#FFF3D1"/>
+    <polygon points="24,-40 34,-68 8,-50" fill="#E69A24"/>
+    <polygon points="22,-44 29,-61 13,-49" fill="#FFF3D1"/>
+    <!-- 经典梨形暖黄软陶躯干 -->
+    <path d="M0,-54 C18,-54 27,-36 31,-16 C38,4 44,20 40,36 C36,48 18,50 0,50 C-18,50 -36,48 -40,36 C-44,20 -38,4 -31,-16 C-27,-36 -18,-54 0,-54 Z" fill="url(#snClayBody)"/>
+    <!-- 柴犬奶白脸颊 + 圆肚皮 -->
+    <ellipse cx="0" cy="17" rx="28" ry="22" fill="url(#snClayBelly)"/>
+    <ellipse cx="0" cy="-14" rx="21" ry="12" fill="#FFFDF5" opacity="0.88"/>
+    <!-- 护头小手 -->
+    <ellipse cx="-33" cy="6" rx="8" ry="14" transform="rotate(28 -33 6)" fill="url(#snClayBody)"/>
+    <circle cx="-36" cy="18" r="6.5" fill="url(#snPaw)"/>
+    <ellipse cx="33" cy="6" rx="8" ry="14" transform="rotate(-28 33 6)" fill="url(#snClayBody)"/>
+    <circle cx="36" cy="18" r="6.5" fill="url(#snPaw)"/>
+    <!-- 绿圈水汪汪无辜大眼 -->
+    <ellipse cx="-11" cy="-27" rx="7.6" ry="8.2" fill="url(#snEyeRing)"/>
+    <circle cx="-10.5" cy="-26.5" r="4.6" fill="#151916"/>
+    <circle cx="-12.5" cy="-29" r="2" fill="#FFFFFF"/>
+    <ellipse cx="11" cy="-27" rx="7.6" ry="8.2" fill="url(#snEyeRing)"/>
+    <circle cx="11.5" cy="-26.5" r="4.6" fill="#151916"/>
+    <circle cx="9.5" cy="-29" r="2" fill="#FFFFFF"/>
+    <!-- 柴犬小黑鼻与紧张抿嘴 -->
+    <ellipse cx="0" cy="-16" rx="4" ry="2.8" fill="#291C12"/>
+    <path d="M-7,-9 Q0,-13 7,-9" fill="none" stroke="#5A4018" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- 紧张汗滴 -->
+    <path d="M28,-42 Q34,-34 28,-28 Q22,-34 28,-42 Z" fill="#38BDF8"/>
+  </g>
+
+  <!-- 核心玩法：手绘一笔画【厚实黑墨物理护盾弧线】 -->
+  <g filter="url(#snShadow)">
+    <path d="M168,268 C156,162 204,116 266,116 C332,116 374,166 362,268" fill="none" stroke="#1E293B" stroke-width="14" stroke-linecap="round"/>
+    <path d="M168,268 C156,162 204,116 266,116 C332,116 374,166 362,268" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round" stroke-dasharray="16 20" opacity="0.65"/>
+    <!-- 画笔光点与撞击护盾火花 -->
+    <circle cx="362" cy="268" r="10" fill="#FDE047" opacity="0.88"/>
+    <circle cx="362" cy="268" r="5" fill="#FFFFFF"/>
+    <g transform="translate(348, 158)">
+      <path d="M-8,-14 L4,-4 L16,-12 L8,2 L18,12 L4,8 L-6,18 L-4,4 L-16,-2 L-4,-6 Z" fill="#FDE047"/>
+    </g>
+  </g>
+
+  <!-- 猛撞护盾的凶萌【虎头蜂奶蛙群】 -->
+  <g transform="translate(402, 152) rotate(-18)" filter="url(#snShadow)">
+    <!-- 煽动薄翼 -->
+    <ellipse cx="8" cy="-22" rx="14" ry="8" transform="rotate(-24 8 -22)" fill="#E0F2FE" opacity="0.85"/>
+    <ellipse cx="-2" cy="-24" rx="12" ry="7" transform="rotate(12 -2 -24)" fill="#FFFFFF" opacity="0.78"/>
+    <!-- 黑黄条纹胖蜂蛙身 -->
+    <ellipse cx="0" cy="0" rx="26" ry="20" fill="#FACC15"/>
+    <path d="M-8,-19 L-8,19 M8,-19 L8,19" stroke="#1E1B18" stroke-width="7"/>
+    <polygon points="24,0 38,-4 26,6" fill="#1E1B18"/>
+    <!-- 凶萌怒眼 -->
+    <circle cx="-14" cy="-4" r="5" fill="#FFFFFF"/><circle cx="-16" cy="-4" r="2.8" fill="#111"/>
+    <path d="M-21,-12 L-8,-7" stroke="#1E1B18" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(454, 194) rotate(-8) scale(0.9)" filter="url(#snShadow)">
+    <ellipse cx="8" cy="-22" rx="14" ry="8" transform="rotate(-24 8 -22)" fill="#E0F2FE" opacity="0.85"/>
+    <ellipse cx="0" cy="0" rx="26" ry="20" fill="#FACC15"/>
+    <path d="M-8,-19 L-8,19 M8,-19 L8,19" stroke="#1E1B18" stroke-width="7"/>
+    <polygon points="24,0 38,-4 26,6" fill="#1E1B18"/>
+    <circle cx="-14" cy="-4" r="5" fill="#FFFFFF"/><circle cx="-16" cy="-4" r="2.8" fill="#111"/>
+    <path d="M-21,-12 L-8,-7" stroke="#1E1B18" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(432, 104) rotate(10) scale(0.78)" filter="url(#snShadow)">
+    <ellipse cx="8" cy="-22" rx="14" ry="8" transform="rotate(-24 8 -22)" fill="#E0F2FE" opacity="0.85"/>
+    <ellipse cx="0" cy="0" rx="26" ry="20" fill="#FACC15"/>
+    <path d="M-8,-19 L-8,19 M8,-19 L8,19" stroke="#1E1B18" stroke-width="7"/>
+    <polygon points="24,0 38,-4 26,6" fill="#1E1B18"/>
+    <circle cx="-14" cy="-4" r="5" fill="#FFFFFF"/><circle cx="-16" cy="-4" r="2.8" fill="#111"/>
+  </g>
+
+  <!-- 6秒倒计时圆形徽记 -->
+  <g transform="translate(266, 74)">
+    <circle r="22" fill="#0F172A" fill-opacity="0.82" stroke="#FDE047" stroke-width="3"/>
+    <text x="0" y="6" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="14" font-weight="900" fill="#FFFFFF">6.0s</text>
+  </g>
+
+  <!-- 顶部标题角标（全站统一规范） -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1A1710" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">救救柴犬奶蛙</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FEF08A">一笔画线成盾 · 抵挡虎头蜂6秒</text>
+  </g>
+</svg>

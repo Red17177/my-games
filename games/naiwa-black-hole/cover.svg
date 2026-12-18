@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="黑洞大嘴奶蛙封面">
+  <defs>
+    <radialGradient id="bhGround" cx="52%" cy="54%" r="68%">
+      <stop offset="0%" stop-color="#E2E8F0"/>
+      <stop offset="65%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </radialGradient>
+    <radialGradient id="bhVortex" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#090414"/>
+      <stop offset="48%" stop-color="#1E0B3B"/>
+      <stop offset="76%" stop-color="#7E22CE"/>
+      <stop offset="92%" stop-color="#FACC15" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FACC15" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bhClayBody" cx="35%" cy="25%" r="72%">
+      <stop offset="0%" stop-color="#FFF9BC"/>
+      <stop offset="40%" stop-color="#FDE058"/>
+      <stop offset="78%" stop-color="#ECA926"/>
+      <stop offset="100%" stop-color="#C77C14"/>
+    </radialGradient>
+    <radialGradient id="bhClayBelly" cx="44%" cy="35%" r="64%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#F8EED3"/>
+      <stop offset="100%" stop-color="#E2CAA0"/>
+    </radialGradient>
+    <radialGradient id="bhEyeRing" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#DCF3C4"/>
+      <stop offset="60%" stop-color="#9BC37A"/>
+      <stop offset="100%" stop-color="#698D4E"/>
+    </radialGradient>
+    <linearGradient id="bhPaw" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#8B775B"/>
+      <stop offset="60%" stop-color="#5E4E39"/>
+      <stop offset="100%" stop-color="#3E3224"/>
+    </linearGradient>
+    <filter id="bhShadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#1E1B4B" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- 俯视微立体玩具城背景 -->
+  <rect width="640" height="360" fill="url(#bhGround)"/>
+  <!-- 玩具城公园草坪块 -->
+  <rect x="20" y="96" width="166" height="114" rx="14" fill="#86EFAC"/>
+  <rect x="454" y="218" width="166" height="122" rx="14" fill="#86EFAC"/>
+  <rect x="466" y="24" width="154" height="116" rx="14" fill="#BAE6FD"/>
+  <!-- 柏油十字马路 + 斑马线 -->
+  <rect x="0" y="160" width="640" height="54" fill="#475569"/>
+  <rect x="292" y="0" width="56" height="360" fill="#475569"/>
+  <g stroke="#F8FAFC" stroke-width="3" stroke-dasharray="14 14" opacity="0.72">
+    <line x1="12" y1="187" x2="628" y2="187"/>
+    <line x1="320" y1="12" x2="320" y2="348"/>
+  </g>
+
+  <!-- 四周玩具城建筑与小物件 -->
+  <!-- 左下粉彩积木大厦 -->
+  <g transform="translate(56, 266)" filter="url(#bhShadow)">
+    <polygon points="-36,24 0,42 36,24 36,-32 0,-14 -36,-32" fill="#F472B6"/>
+    <polygon points="0,42 36,24 36,-32 0,-14" fill="#DB2777"/>
+    <polygon points="-36,-32 0,-50 36,-32 0,-14" fill="#FBCFE8"/>
+  </g>
+  <!-- 公园松树 -->
+  <g transform="translate(88, 134)" filter="url(#bhShadow)">
+    <circle r="24" fill="#22C55E"/>
+    <circle cx="-6" cy="-6" r="14" fill="#4ADE80"/>
+  </g>
+  <g transform="translate(566, 276)" filter="url(#bhShadow)">
+    <circle r="26" fill="#22C55E"/>
+    <circle cx="-6" cy="-6" r="15" fill="#4ADE80"/>
+  </g>
+  <!-- 右上玩具摩天楼（已被黑洞吸得倾斜！） -->
+  <g transform="translate(514, 124) rotate(-22)" filter="url(#bhShadow)">
+    <polygon points="-34,36 0,54 34,36 34,-54 0,-36 -34,-54" fill="#38BDF8"/>
+    <polygon points="0,54 34,36 34,-54 0,-36" fill="#0284C7"/>
+    <polygon points="-34,-54 0,-72 34,-54 0,-36" fill="#BAE6FD"/>
+    <g fill="#FEF08A" opacity="0.9">
+      <rect x="-24" y="-26" width="10" height="10" rx="2"/>
+      <rect x="-24" y="-8" width="10" height="10" rx="2"/>
+      <rect x="-24" y="10" width="10" height="10" rx="2"/>
+    </g>
+  </g>
+
+  <!-- 核心：紫金漩涡黑洞引力场 -->
+  <g transform="translate(332, 206)">
+    <ellipse cx="0" cy="0" rx="162" ry="118" fill="url(#bhVortex)"/>
+    <!-- 旋转引力环 -->
+    <ellipse cx="0" cy="0" rx="134" ry="94" fill="none" stroke="#E879F9" stroke-width="3.5" stroke-dasharray="28 18" opacity="0.78"/>
+    <ellipse cx="0" cy="0" rx="108" ry="74" fill="none" stroke="#FDE047" stroke-width="3" stroke-dasharray="20 14" opacity="0.88"/>
+    <ellipse cx="0" cy="0" rx="84" ry="56" fill="#090414" stroke="#A855F7" stroke-width="4"/>
+  </g>
+
+  <!-- 正在被吸入黑洞的玩具车、大汉堡、路障锥 -->
+  <!-- 红色玩具小汽车 -->
+  <g transform="translate(198, 224) rotate(24)" filter="url(#bhShadow)">
+    <rect x="-24" y="-12" width="48" height="22" rx="8" fill="#EF4444"/>
+    <rect x="-12" y="-18" width="24" height="12" rx="5" fill="#BAE6FD"/>
+    <circle cx="-14" cy="10" r="6" fill="#1E293B"/>
+    <circle cx="14" cy="10" r="6" fill="#1E293B"/>
+  </g>
+  <!-- 美味大汉堡 -->
+  <g transform="translate(462, 232) rotate(-28)" filter="url(#bhShadow)">
+    <ellipse cx="0" cy="8" rx="18" ry="8" fill="#D97706"/>
+    <rect x="-18" y="0" width="36" height="8" rx="4" fill="#78350F"/>
+    <path d="M-19,0 Q0,-6 19,0" stroke="#22C55E" stroke-width="4" fill="none"/>
+    <path d="M-18,-2 A18,14 0 0 1 18,-2 Z" fill="#F59E0B"/>
+  </g>
+  <!-- 橙色路障锥 -->
+  <g transform="translate(248, 126) rotate(42)" filter="url(#bhShadow)">
+    <polygon points="0,-18 -13,12 13,12" fill="#F97316"/>
+    <rect x="-9" y="-2" width="18" height="5" fill="#FFFFFF"/>
+  </g>
+
+  <!-- 主角：从紫金黑洞边缘探出疯狂张大嘴吞噬的【经典软陶奶蛙】 -->
+  <g transform="translate(332, 168)" filter="url(#bhShadow)">
+    <!-- 梨形暖黄软陶躯干（半身从黑洞探出） -->
+    <path d="M0,-62 C22,-62 32,-42 36,-18 C43,4 48,20 42,36 C28,48 -28,48 -42,36 C-48,20 -43,4 -36,-18 C-32,-42 -22,-62 0,-62 Z" fill="url(#bhClayBody)"/>
+    <ellipse cx="-10" cy="-42" rx="12" ry="7" transform="rotate(-16 -10 -42)" fill="#FFFCE0" opacity="0.65"/>
+    <!-- 奶白圆肚皮 -->
+    <ellipse cx="0" cy="18" rx="30" ry="22" fill="url(#bhClayBelly)"/>
+    <!-- 高举双臂召唤引力 -->
+    <ellipse cx="-42" cy="-6" rx="10" ry="18" transform="rotate(42 -42 -6)" fill="url(#bhClayBody)"/>
+    <circle cx="-50" cy="-16" r="7.5" fill="url(#bhPaw)"/>
+    <ellipse cx="42" cy="-6" rx="10" ry="18" transform="rotate(-42 42 -6)" fill="url(#bhClayBody)"/>
+    <circle cx="50" cy="-16" r="7.5" fill="url(#bhPaw)"/>
+    <!-- 绿圈狂喜大眼 -->
+    <ellipse cx="-14" cy="-34" rx="8.6" ry="9.4" fill="url(#bhEyeRing)"/>
+    <circle cx="-13.5" cy="-33.5" r="5.2" fill="#151916"/>
+    <circle cx="-15.8" cy="-36.2" r="2.2" fill="#FFFFFF"/>
+    <ellipse cx="14" cy="-34" rx="8.6" ry="9.4" fill="url(#bhEyeRing)"/>
+    <circle cx="14.5" cy="-33.5" r="5.2" fill="#151916"/>
+    <circle cx="12.2" cy="-36.2" r="2.2" fill="#FFFFFF"/>
+    <!-- 黑洞级超大吞噬巨口 -->
+    <ellipse cx="0" cy="-8" rx="22" ry="18" fill="#1E0B3B"/>
+    <ellipse cx="0" cy="-8" rx="16" ry="13" fill="#4C1D95" opacity="0.7"/>
+    <ellipse cx="0" cy="4" rx="11" ry="5" fill="#F43F5E"/>
+    <!-- 等级徽章 Lv.6 -->
+    <g transform="translate(56, -48)">
+      <rect x="-24" y="-12" width="48" height="24" rx="12" fill="#7E22CE" stroke="#FDE047" stroke-width="2"/>
+      <text x="0" y="5" text-anchor="middle" font-family="Arial Black, sans-serif" font-size="13" font-weight="900" fill="#FFFFFF">Lv.6</text>
+    </g>
+  </g>
+
+  <!-- 顶部标题角标（全站统一规范） -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1A0E2E" fill-opacity="0.86" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">黑洞大嘴奶蛙</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#E9D5FF">90秒玩具城吞噬 · 进化吞大楼</text>
+  </g>
+</svg>

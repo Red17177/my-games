@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奶蛙爬塔比大小 · Naiwa Tower Math</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <div class="stat-pill"><span>关卡</span><strong id="hudLevel">1 / 10</strong></div>
+        <div class="stat-pill blue"><span>战力</span><strong id="hudPower">18</strong></div>
+        <div class="stat-pill gold"><span>总分</span><strong id="hudScore">0</strong></div>
+        <div class="stat-pill red"><span>剩余敌怪</span><strong id="hudEnemies">3</strong></div>
+      </div>
+      <div class="hud-right">
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn" type="button" aria-label="音效开关">🔊</button>
+        <button id="btnRetryLv" class="hud-btn" type="button">↻ 重试本关</button>
+      </div>
+    </header>
+
+    <div class="tip-bar" id="tipBar">⚔️ 点击右侧房间或拖拽骑士奶蛙出击！战力大于怪物即可一刀劈飞并吸收战力</div>
+
+    <!-- 开始弹窗 -->
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-badge">TOWER MATH · 战力数字爬塔</div>
+        <h1>⚔️ 奶蛙爬塔比大小</h1>
+        <p class="modal-desc">骑士奶蛙持剑登塔！精算加减乘除顺序，先斩弱怪吸收战力、巧夺圣剑翻倍，一举劈飞喷火恶龙奶蛙，救出塔顶皇冠宝箱奶蛙！</p>
+        <div class="legend-grid">
+          <div class="legend-item red"><strong>🔴 敌塔怪兽</strong><small>战力严格大于即可劈飞吸收</small></div>
+          <div class="legend-item gold"><strong>🟡 圣剑与金盾</strong><small>+N / ×2 / ×3 战力暴涨</small></div>
+          <div class="legend-item purple"><strong>🟣 诅咒陷阱</strong><small>-N / ÷2 慎踩或破门取宝</small></div>
+          <div class="legend-item crown"><strong>👑 皇冠奶蛙</strong><small>清完所有敌怪即通关</small></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">⚔️ 开始爬塔</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 关卡结算 / 失败 / 全通弹窗 -->
+    <div id="resultModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div id="resBadge" class="modal-badge">关卡通过！</div>
+        <h2 id="resTitle">第 1 关大获全胜</h2>
+        <p id="resSub" class="modal-sub">成功救出皇冠宝箱奶蛙！</p>
+        <div class="result-grid">
+          <div class="res-cell"><span>累计总分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>通关进度</span><strong id="resCleared">1 / 10</strong></div>
+          <div class="res-cell"><span>巅峰战力</span><strong id="resMaxPower">18</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnNext" class="btn-primary" type="button">▶ 下一关</button>
+          <button id="btnReplayAll" class="btn-secondary" type="button">↻ 从头挑战</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

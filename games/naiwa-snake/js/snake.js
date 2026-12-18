@@ -367,10 +367,219 @@
     }
   };
 
-  SnakeEntity.prototype.draw = function (ctx, camX, camY, viewW, viewH, time) {
+  // 精绘标准奶蛙软粘土形象（严格对齐三视图原图：奶油黄梨身 + 乳白肚 + 无眼白绿圈黑瞳 + 橄榄棕小手）
+  function drawCanonicalClayNaiwa(ctx, x, y, size, opts) {
+    var o = opts || {};
+    var facing = o.facing === -1 ? -1 : 1;
+    var bob = o.bob || 0;
+    var sx = o.squashX || 1;
+    var sy = o.squashY || 1;
+    var laughing = !!o.laughing;
+    var s = size / 52;
+
+    ctx.save();
+    ctx.translate(x, y + bob);
+    ctx.scale(facing * s * sx, s * sy);
+    if (o.alpha && o.alpha < 1) ctx.globalAlpha = o.alpha;
+
+    // 奶油黄到橄榄棕小手
+    var wave = laughing ? Math.sin((o.time || 0) * 18) * 3.5 : Math.sin((o.time || 0) * 8) * 1.6;
+    [-1, 1].forEach(function (side) {
+      var ag = ctx.createLinearGradient(side * 12, -4, side * 20, 6);
+      ag.addColorStop(0, '#FFE364');
+      ag.addColorStop(0.7, '#E8B630');
+      ag.addColorStop(1, '#4E4129');
+      ctx.strokeStyle = ag;
+      ctx.lineWidth = 6.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(side * 13, -3);
+      ctx.quadraticCurveTo(side * 19, 2 + wave * side, side * 18.5, 8 + wave * side);
+      ctx.stroke();
+    });
+
+    // 梨形奶油黄软陶身体
+    var bg = ctx.createRadialGradient(-6, -12, 2, 0, 2, 26);
+    bg.addColorStop(0, '#FFFAC7');
+    bg.addColorStop(0.35, '#FFE464');
+    bg.addColorStop(0.75, '#F4C13A');
+    bg.addColorStop(1, '#D89A20');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(0, -24);
+    ctx.bezierCurveTo(10, -24, 12.5, -13, 16, -4);
+    ctx.bezierCurveTo(22.5, 6, 21, 18.5, 11, 21);
+    ctx.bezierCurveTo(4, 22.8, -4, 22.8, -11, 21);
+    ctx.bezierCurveTo(-21, 18.5, -22.5, 6, -16, -4);
+    ctx.bezierCurveTo(-12.5, -13, -10, -24, 0, -24);
+    ctx.closePath();
+    ctx.fill();
+
+    // 柔暖轮廓与顶部柔光
+    ctx.strokeStyle = 'rgba(164, 106, 20, 0.22)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    // 标志性乳白大肚皮
+    var belly = ctx.createRadialGradient(-2, 4, 2, 1, 7, 15);
+    belly.addColorStop(0, '#FFFEF9');
+    belly.addColorStop(0.62, '#F7ECD2');
+    belly.addColorStop(1, 'rgba(232, 210, 168, 0.65)');
+    ctx.fillStyle = belly;
+    ctx.beginPath();
+    ctx.ellipse(1.5, 7.5, 13.5, 10.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 无眼白橄榄绿眼圈 + 亮黑大瞳孔
+    [-4.8, 6.2].forEach(function (ex) {
+      var eg = ctx.createRadialGradient(ex - 1, -17.8, 0.4, ex, -16.8, 3.8);
+      eg.addColorStop(0, '#A6E07D');
+      eg.addColorStop(0.6, '#64A646');
+      eg.addColorStop(1, '#3D6E2A');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(ex, -16.8, 3.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#121612';
+      ctx.beginPath();
+      ctx.arc(ex + 0.5, -16.8, 2.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(ex - 0.3, -17.6, 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 嘴部：常规呆萌微笑 / 加速狂笑张嘴
+    if (laughing) {
+      ctx.fillStyle = '#5C141D';
+      ctx.beginPath();
+      ctx.ellipse(1.2, -10.2, 4.4, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F07A86';
+      ctx.beginPath();
+      ctx.ellipse(1.2, -8.4, 2.5, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#4B3214';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -11.4);
+      ctx.quadraticCurveTo(1.2, -9.8, 4.8, -11.4);
+      ctx.stroke();
+    }
+
+    // 各路 AI 对手专属头饰（贴合新版 2D 概念图）
+    var acc = o.accessory || '';
+    if (acc === 'sigma_nai') {
+      ctx.fillStyle = '#18181B';
+      ctx.fillRect(-10.5, -20.5, 22, 4.2);
+      ctx.fillRect(-9.2, -16.3, 8.2, 3.4);
+      ctx.fillRect(2.2, -16.3, 8.2, 3.4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-7.5, -19.2, 2.2, 1.8);
+      ctx.fillRect(4.0, -19.2, 2.2, 1.8);
+    } else if (acc === 'zodiac_dragon') {
+      ctx.fillStyle = '#EF5338';
+      [-1, 1].forEach(function (sd) {
+        ctx.beginPath();
+        ctx.moveTo(sd * 5.2, -21.5);
+        ctx.quadraticCurveTo(sd * 10.5, -26.5, sd * 8.2, -31.5);
+        ctx.quadraticCurveTo(sd * 4.5, -27.5, sd * 2.5, -22.5);
+        ctx.closePath();
+        ctx.fill();
+      });
+    } else if (acc === 'naimao' || acc === 'naifen') {
+      ctx.strokeStyle = '#F78DB0';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -17, 10.8, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      [-1, 1].forEach(function (sd) {
+        ctx.fillStyle = '#FF9EBB';
+        ctx.beginPath();
+        ctx.moveTo(sd * 4.5, -22.5);
+        ctx.lineTo(sd * 11.5, -30.5);
+        ctx.lineTo(sd * 12.2, -19.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FF6289';
+        ctx.beginPath();
+        ctx.moveTo(sd * 6.2, -22.2);
+        ctx.lineTo(sd * 10.2, -27.5);
+        ctx.lineTo(sd * 10.5, -20.5);
+        ctx.closePath();
+        ctx.fill();
+      });
+    } else if (acc === 'zodiac_snake') {
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.moveTo(-6, -22.5);
+      ctx.lineTo(-7, -29.5);
+      ctx.lineTo(-2, -25.8);
+      ctx.lineTo(0, -31.0);
+      ctx.lineTo(2, -25.8);
+      ctx.lineTo(7, -29.5);
+      ctx.lineTo(6, -22.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (acc === 'naigou') {
+      ctx.fillStyle = '#B87638';
+      ctx.beginPath();
+      ctx.ellipse(-11.5, -14.5, 3.6, 7.2, 0.28, 0, Math.PI * 2);
+      ctx.ellipse(11.5, -14.5, 3.6, 7.2, -0.28, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (acc === 'naishu') {
+      [-1, 1].forEach(function (sd) {
+        ctx.fillStyle = '#F5C43C';
+        ctx.beginPath();
+        ctx.arc(sd * 9.5, -22.5, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FBB6CE';
+        ctx.beginPath();
+        ctx.arc(sd * 9.5, -22.5, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (acc === 'dounai') {
+      ctx.strokeStyle = '#4B9B3E';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -23.5);
+      ctx.quadraticCurveTo(1, -29, 5, -31);
+      ctx.stroke();
+      ctx.fillStyle = '#7ED957';
+      ctx.beginPath();
+      ctx.ellipse(5.5, -30.5, 4.2, 2.2, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  SnakeEntity.prototype.draw = function (ctx, camX, camY, viewW, viewH, time, isLeader) {
     if (!this.alive || !Sprites) return;
 
     var r = this.getRadius();
+
+    // 0. 连续地面接触阴影，让整条队列有立体贴地感
+    ctx.save();
+    ctx.fillStyle = 'rgba(34, 68, 24, 0.22)';
+    for (var sh = this.segments.length - 1; sh >= 0; sh--) {
+      var spt = this.segments[sh];
+      if (spt.x + 60 < camX || spt.x - 60 > camX + viewW || spt.y + 60 < camY || spt.y - 60 > camY + viewH) continue;
+      var sr = Math.max(9, r * 0.72 - Math.min(4, sh * 0.08));
+      ctx.beginPath();
+      ctx.ellipse(spt.x, spt.y + sr * 0.75, sr, sr * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.ellipse(this.x, this.y + r * 0.85, r * 1.15, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     // 1. 队尾到队首绘制小奶蛙队列（果冻弹跳感）
     for (var i = this.segments.length - 1; i >= 0; i--) {
       var seg = this.segments[i];
@@ -378,63 +587,105 @@
       var nextPt = i === 0 ? this : this.segments[i - 1];
       var facing = nextPt.x >= seg.x ? 1 : -1;
       var bob = Math.sin(time * 10 - i * 0.55) * 3.5;
+      var sqX = 1 + Math.sin(time * 10 - i * 0.5) * 0.06;
+      var sqY = 1 - Math.sin(time * 10 - i * 0.5) * 0.06;
       var spriteId = this.isPlayer
         ? (i % 5 === 4 ? 'naidan' : (i % 2 === 0 ? 'mini_naiwa' : 'naidou'))
         : this.segSprite;
-      var segSize = Math.max(24, r * 1.65 - Math.min(6, i * 0.12));
-      Sprites.drawUnit(ctx, spriteId, seg.x, seg.y, segSize, {
-        facing: facing,
-        walkBob: bob,
-        shadow: false,
-        squashX: 1 + Math.sin(time * 10 - i * 0.5) * 0.06,
-        squashY: 1 - Math.sin(time * 10 - i * 0.5) * 0.06
-      });
+      var segSize = Math.max(26, r * 1.72 - Math.min(6, i * 0.12));
+      if (spriteId === 'mini_naiwa') {
+        drawCanonicalClayNaiwa(ctx, seg.x, seg.y, segSize * 0.92, {
+          facing: facing,
+          bob: bob,
+          squashX: sqX,
+          squashY: sqY,
+          laughing: this.isValidBoosting || this.naishiTimer > 0,
+          time: time - i * 0.15
+        });
+      } else {
+        Sprites.drawUnit(ctx, spriteId, seg.x, seg.y, segSize, {
+          facing: facing,
+          walkBob: bob,
+          shadow: false,
+          squashX: sqX,
+          squashY: sqY
+        });
+      }
     }
 
     // 2. 头领绘制
-    var headSize = r * 2.5;
+    var headSize = r * 2.65;
     var headFacing = Math.cos(this.angle) >= 0 ? 1 : -1;
 
     // 护盾环 / 无敌光环
     if (this.shield > 0) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(130, 238, 255, 0.8)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(130, 238, 255, 0.9)';
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, r + 14, 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, r + 15, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
     if (this.naishiTimer > 0) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 224, 69, 0.85)';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255, 224, 69, 0.95)';
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
-      ctx.arc(this.x, this.y, r + 18 + Math.sin(time * 20) * 3, 0, Math.PI * 2);
+      ctx.arc(this.x, this.y, r + 19 + Math.sin(time * 20) * 3, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    if (this.isPlayer) {
-      var isLaughing = this.boosting || this.laughTimer > 0 || this.naishiTimer > 0;
-      var pState = isLaughing
-        ? (Math.floor(time * 2.2) % 2 === 0 ? 'laugh_back' : 'laugh_bent')
-        : 'run';
-      Sprites.drawProtagonist(ctx, this.x, this.y, headSize, pState, time, headFacing);
-    } else {
-      Sprites.drawUnit(ctx, this.id, this.x, this.y, headSize, {
-        facing: headFacing,
-        walkBob: Math.sin(time * 10) * 3,
-        alpha: this.invulnTimer > 0 ? 0.65 : 1
-      });
+    var isLaughing = this.boosting || this.laughTimer > 0 || this.naishiTimer > 0;
+    if (isLaughing) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 248, 178, 0.78)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      var bx = -Math.cos(this.angle);
+      var by = -Math.sin(this.angle);
+      for (var sp = -1; sp <= 1; sp++) {
+        var ox = this.x + bx * (r * 0.9) - by * (sp * 9);
+        var oy = this.y + by * (r * 0.9) + bx * (sp * 9);
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + bx * (14 + (sp === 0 ? 8 : 0)), oy + by * (14 + (sp === 0 ? 8 : 0)));
+        ctx.stroke();
+      }
+      ctx.restore();
     }
+    drawCanonicalClayNaiwa(ctx, this.x, this.y, headSize, {
+      facing: headFacing,
+      bob: Math.sin(time * (this.isPlayer ? 12 : 10)) * 2.8,
+      squashX: isLaughing ? 1 + Math.sin(time * 22) * 0.08 : 1.02,
+      squashY: isLaughing ? 1 - Math.sin(time * 22) * 0.08 : 0.98,
+      laughing: isLaughing,
+      alpha: this.invulnTimer > 0 ? 0.72 : 1,
+      accessory: this.isPlayer ? '' : this.id,
+      time: time
+    });
 
-    // 名字胶囊
+    // 名字胶囊（深绿半透明圆角底框 + 榜首皇冠，保证亮草地高对比可读）
     ctx.save();
-    ctx.font = '700 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    var label = (isLeader ? '👑 ' : '') + this.name + ' · ' + Math.floor(this.lengthFloat);
+    ctx.font = '800 12px "PingFang SC", "Microsoft YaHei", sans-serif';
+    var tw = ctx.measureText(label).width;
+    var pillW = tw + 16;
+    var pillH = 20;
+    var py = this.y - headSize * 0.66;
+    ctx.fillStyle = this.isPlayer ? 'rgba(30, 56, 24, 0.84)' : 'rgba(20, 40, 20, 0.68)';
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(this.x - pillW * 0.5, py - pillH * 0.5, pillW, pillH, 10);
+    } else {
+      ctx.rect(this.x - pillW * 0.5, py - pillH * 0.5, pillW, pillH);
+    }
+    ctx.fill();
     ctx.textAlign = 'center';
-    ctx.fillStyle = this.isPlayer ? '#FFE045' : '#e6f5ea';
-    ctx.fillText(this.name + ' (' + Math.floor(this.lengthFloat) + ')', this.x, this.y - headSize * 0.65);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = this.isPlayer ? '#FFE45E' : '#F4FFF2';
+    ctx.fillText(label, this.x, py + 0.5);
     ctx.restore();
   };
 
@@ -448,6 +699,37 @@
         if (i === j) continue;
         var b = snakes[j];
         if (!b.alive) continue;
+
+        // 修复头对头穿模 Bug：正面相撞按无敌/护盾/长度优势判定或弹开
+        if (i < j) {
+          var hdx = a.x - b.x;
+          var hdy = a.y - b.y;
+          var hMin = (ar + b.getRadius()) * 0.82;
+          if (hdx * hdx + hdy * hdy <= hMin * hMin) {
+            if (a.naishiTimer > 0 && b.naishiTimer <= 0) {
+              b.die(world, a, callbacks);
+              continue;
+            } else if (b.naishiTimer > 0 && a.naishiTimer <= 0) {
+              a.die(world, b, callbacks);
+              break;
+            } else if (a.invulnTimer <= 0 && b.invulnTimer <= 0) {
+              if (a.lengthFloat > b.lengthFloat * 1.18) {
+                b.die(world, a, callbacks);
+                continue;
+              } else if (b.lengthFloat > a.lengthFloat * 1.18) {
+                a.die(world, b, callbacks);
+                break;
+              } else {
+                var pushAng = Math.atan2(hdy, hdx) || 0;
+                a.x += Math.cos(pushAng) * 14;
+                a.y += Math.sin(pushAng) * 14;
+                b.x -= Math.cos(pushAng) * 14;
+                b.y -= Math.sin(pushAng) * 14;
+              }
+            }
+          }
+        }
+
         var br = b.getRadius() * 0.72;
         var hitDistSq = (ar + br) * (ar + br);
 

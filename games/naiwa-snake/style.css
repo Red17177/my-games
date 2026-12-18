@@ -11,7 +11,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #102516;
+  background: #64ad52;
   color: #f6f8f5;
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   touch-action: none;
@@ -50,11 +50,14 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 11px;
+  padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(12, 26, 16, 0.78);
-  border: 1px solid rgba(137, 204, 160, 0.3);
-  color: #f2f7f2;
+  background: rgba(24, 52, 24, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 244, 184, 0.36);
+  box-shadow: 0 3px 10px rgba(20, 44, 18, 0.22);
+  color: #fffdf5;
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;

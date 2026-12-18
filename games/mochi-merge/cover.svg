@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 暖瓷烘焙屋背景渐变 -->
+    <linearGradient id="bakeryWall" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5E4" />
+      <stop offset="55%" stop-color="#FDE3C2" />
+      <stop offset="100%" stop-color="#F6C89F" />
+    </linearGradient>
+    <radialGradient id="windowSun" cx="18%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#FFFDF5" stop-opacity="0.88" />
+      <stop offset="55%" stop-color="#FFE8B6" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#F6C89F" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="woodTable" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#D99B66" />
+      <stop offset="32%" stop-color="#C47E47" />
+      <stop offset="100%" stop-color="#8F5428" />
+    </linearGradient>
+    <linearGradient id="jarGlass" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.46" />
+      <stop offset="18%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="82%" stop-color="#FFF7EB" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.42" />
+    </linearGradient>
+    <linearGradient id="jarRim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#E7C9A9" stop-opacity="0.72" />
+    </linearGradient>
+
+    <!-- 甜点小动物软陶渐变 -->
+    <radialGradient id="souffleCat" cx="38%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFF8E2" />
+      <stop offset="55%" stop-color="#FFD480" />
+      <stop offset="100%" stop-color="#E59B3E" />
+    </radialGradient>
+    <radialGradient id="berryBunny" cx="36%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFF2F6" />
+      <stop offset="56%" stop-color="#FFB3C9" />
+      <stop offset="100%" stop-color="#E47194" />
+    </radialGradient>
+    <radialGradient id="matchaFrog" cx="38%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#EBFCE2" />
+      <stop offset="56%" stop-color="#9BE082" />
+      <stop offset="100%" stop-color="#5AA34A" />
+    </radialGradient>
+    <radialGradient id="blueChick" cx="36%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#EEF9FF" />
+      <stop offset="56%" stop-color="#9ED4FF" />
+      <stop offset="100%" stop-color="#5697D8" />
+    </radialGradient>
+    <radialGradient id="caramelBear" cx="36%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFEAD0" />
+      <stop offset="56%" stop-color="#E3A468" />
+      <stop offset="100%" stop-color="#A86631" />
+    </radialGradient>
+    <radialGradient id="puddingShiba" cx="38%" cy="30%" r="65%">
+      <stop offset="0%" stop-color="#FFFBE0" />
+      <stop offset="58%" stop-color="#FFE074" />
+      <stop offset="100%" stop-color="#D99B26" />
+    </radialGradient>
+    <linearGradient id="crownGold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF49E" />
+      <stop offset="55%" stop-color="#FBC02D" />
+      <stop offset="100%" stop-color="#D4840A" />
+    </linearGradient>
+
+    <filter id="softShadow" x="-18%" y="-18%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#6B3E1C" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <!-- 1. 暖色调烘焙屋背景 -->
+  <rect width="640" height="360" fill="url(#bakeryWall)" />
+  <rect width="640" height="360" fill="url(#windowSun)" />
+
+  <!-- 柔和波点壁纸装饰 -->
+  <g fill="#F4B98A" opacity="0.24">
+    <circle cx="56" cy="112" r="5" />
+    <circle cx="118" cy="96" r="4" />
+    <circle cx="536" cy="74" r="5" />
+    <circle cx="592" cy="112" r="4" />
+    <circle cx="484" cy="138" r="4.5" />
+    <circle cx="136" cy="166" r="4.5" />
+  </g>
+
+  <!-- 左侧暖光烘焙木窗 -->
+  <g opacity="0.55">
+    <rect x="26" y="78" width="112" height="146" rx="14" fill="#FFFDF6" stroke="#DFAA7B" stroke-width="5" />
+    <line x1="82" y1="78" x2="82" y2="224" stroke="#DFAA7B" stroke-width="4.5" />
+    <line x1="26" y1="150" x2="138" y2="150" stroke="#DFAA7B" stroke-width="4.5" />
+  </g>
+
+  <!-- 右侧甜点货架剪影 -->
+  <g opacity="0.72">
+    <rect x="478" y="102" width="134" height="10" rx="5" fill="#D59763" />
+    <rect x="478" y="176" width="134" height="10" rx="5" fill="#D59763" />
+    <!-- 货架小纸杯蛋糕与甜甜圈 -->
+    <g transform="translate(514, 92)">
+      <path d="M-12,0 L-9,10 L9,10 L12,0 Z" fill="#F29CB4" />
+      <path d="M-14,0 C-14,-13 14,-13 14,0 Z" fill="#FFF7EB" />
+      <circle cx="0" cy="-10" r="3.6" fill="#EF5350" />
+    </g>
+    <g transform="translate(566, 92)">
+      <ellipse cx="0" cy="0" rx="16" ry="10" fill="#F4B860" />
+      <ellipse cx="0" cy="-3" rx="13" ry="6" fill="#FF9EBB" />
+      <ellipse cx="0" cy="-3" rx="4.5" ry="2.2" fill="#FFF5E4" />
+    </g>
+    <g transform="translate(524, 166)">
+      <rect x="-15" y="-12" width="30" height="22" rx="8" fill="#B5E3A8" />
+      <rect x="-15" y="-12" width="30" height="7" rx="4" fill="#FFFDF5" />
+    </g>
+    <g transform="translate(574, 166)">
+      <circle cx="0" cy="-2" r="13" fill="#FFD685" />
+      <circle cx="0" cy="-2" r="5" fill="#FFF5E4" />
+    </g>
+  </g>
+
+  <!-- 2. 温暖木质烘焙台面 -->
+  <rect x="0" y="274" width="640" height="86" fill="url(#woodTable)" />
+  <rect x="0" y="274" width="640" height="6" fill="#EBB785" opacity="0.75" />
+  <ellipse cx="320" cy="316" rx="124" ry="18" fill="#6B3918" opacity="0.32" />
+
+  <!-- 3. 玻璃罐主体（后壁） -->
+  <g filter="url(#softShadow)">
+    <rect x="218" y="102" width="204" height="216" rx="34" fill="#FFFDF8" fill-opacity="0.34" stroke="#FFFDF8" stroke-width="4" />
+  </g>
+
+  <!-- 4. 玻璃罐内堆叠的 Q 弹甜点小动物 -->
+  <g>
+    <!-- 底层左：焦糖小熊 -->
+    <g transform="translate(262, 276)">
+      <circle cx="-18" cy="-22" r="9.5" fill="url(#caramelBear)" />
+      <circle cx="18" cy="-22" r="9.5" fill="url(#caramelBear)" />
+      <circle cx="-18" cy="-22" r="4.8" fill="#FFE8CE" />
+      <circle cx="18" cy="-22" r="4.8" fill="#FFE8CE" />
+      <ellipse cx="0" cy="0" rx="32" ry="28" fill="url(#caramelBear)" />
+      <ellipse cx="0" cy="8" rx="14" ry="10" fill="#FFF4E4" />
+      <circle cx="-11" cy="-3" r="3" fill="#3B2314" />
+      <circle cx="11" cy="-3" r="3" fill="#3B2314" />
+      <circle cx="-12" cy="-4.2" r="1" fill="#FFFFFF" />
+      <circle cx="10" cy="-4.2" r="1" fill="#FFFFFF" />
+      <ellipse cx="0" cy="4" rx="3.4" ry="2.2" fill="#5A331C" />
+      <ellipse cx="-19" cy="4" rx="4.8" ry="2.6" fill="#FF9EB5" opacity="0.55" />
+      <ellipse cx="19" cy="4" rx="4.8" ry="2.6" fill="#FF9EB5" opacity="0.55" />
+    </g>
+
+    <!-- 底层中：布丁柴犬 -->
+    <g transform="translate(324, 282)">
+      <polygon points="-24,-18 -14,-34 -4,-20" fill="url(#puddingShiba)" />
+      <polygon points="24,-18 14,-34 4,-20" fill="url(#puddingShiba)" />
+      <ellipse cx="0" cy="0" rx="34" ry="27" fill="url(#puddingShiba)" />
+      <path d="M-24,4 Q0,-4 24,4 Q20,22 0,24 Q-20,22 -24,4 Z" fill="#FFFDF4" />
+      <circle cx="-11" cy="-2" r="3" fill="#3B2314" />
+      <circle cx="11" cy="-2" r="3" fill="#3B2314" />
+      <path d="M-4,5 Q0,8 4,5" fill="none" stroke="#5A331C" stroke-width="2" stroke-linecap="round" />
+      <ellipse cx="-18" cy="4" rx="4.5" ry="2.5" fill="#FF9EB5" opacity="0.55" />
+      <ellipse cx="18" cy="4" rx="4.5" ry="2.5" fill="#FF9EB5" opacity="0.55" />
+    </g>
+
+    <!-- 底层右：抹茶小蛙 -->
+    <g transform="translate(382, 278)">
+      <circle cx="-13" cy="-22" r="10" fill="url(#matchaFrog)" />
+      <circle cx="13" cy="-22" r="10" fill="url(#matchaFrog)" />
+      <ellipse cx="0" cy="0" rx="30" ry="26" fill="url(#matchaFrog)" />
+      <ellipse cx="0" cy="10" rx="18" ry="11" fill="#F2FDE9" />
+      <circle cx="-13" cy="-22" r="4.2" fill="#23381E" />
+      <circle cx="13" cy="-22" r="4.2" fill="#23381E" />
+      <circle cx="-14.4" cy="-23.4" r="1.4" fill="#FFFFFF" />
+      <circle cx="11.6" cy="-23.4" r="1.4" fill="#FFFFFF" />
+      <path d="M-7,-5 Q0,0 7,-5" fill="none" stroke="#2D5224" stroke-width="2.2" stroke-linecap="round" />
+      <ellipse cx="-16" cy="-6" rx="4.5" ry="2.5" fill="#FF9EB5" opacity="0.55" />
+      <ellipse cx="16" cy="-6" rx="4.5" ry="2.5" fill="#FF9EB5" opacity="0.55" />
+    </g>
+
+    <!-- 中层左：蓝莓马卡龙小鸡 -->
+    <g transform="translate(264, 224)">
+      <ellipse cx="0" cy="0" rx="28" ry="25" fill="url(#blueChick)" />
+      <path d="M-5,-24 Q0,-33 5,-24" fill="none" stroke="#76B4EC" stroke-width="4" stroke-linecap="round" />
+      <circle cx="-9" cy="-3" r="3" fill="#1F344D" />
+      <circle cx="9" cy="-3" r="3" fill="#1F344D" />
+      <circle cx="-10" cy="-4.2" r="1" fill="#FFFFFF" />
+      <circle cx="8" cy="-4.2" r="1" fill="#FFFFFF" />
+      <polygon points="-4,2 4,2 0,8" fill="#FF9E2C" />
+      <ellipse cx="-16" cy="3" rx="4.4" ry="2.4" fill="#FF9EB5" opacity="0.6" />
+      <ellipse cx="16" cy="3" rx="4.4" ry="2.4" fill="#FF9EB5" opacity="0.6" />
+    </g>
+
+    <!-- 中层右：草莓奶昔兔 -->
+    <g transform="translate(376, 220)">
+      <ellipse cx="-10" cy="-32" rx="6.5" ry="15" transform="rotate(-12 -10 -32)" fill="url(#berryBunny)" />
+      <ellipse cx="10" cy="-32" rx="6.5" ry="15" transform="rotate(12 10 -32)" fill="url(#berryBunny)" />
+      <ellipse cx="0" cy="0" rx="29" ry="25" fill="url(#berryBunny)" />
+      <circle cx="-10" cy="-3" r="3" fill="#4A1D2B" />
+      <circle cx="10" cy="-3" r="3" fill="#4A1D2B" />
+      <circle cx="-11" cy="-4.2" r="1" fill="#FFFFFF" />
+      <circle cx="9" cy="-4.2" r="1" fill="#FFFFFF" />
+      <path d="M-4,4 Q0,7 4,4" fill="none" stroke="#7A2D46" stroke-width="2" stroke-linecap="round" />
+      <ellipse cx="-17" cy="3" rx="4.5" ry="2.4" fill="#FF6E97" opacity="0.5" />
+      <ellipse cx="17" cy="3" rx="4.5" ry="2.4" fill="#FF6E97" opacity="0.5" />
+    </g>
+
+    <!-- 核心 C 位：终极皇冠舒芙蕾猫 -->
+    <g transform="translate(320, 186)" filter="url(#softShadow)">
+      <!-- 猫耳 -->
+      <polygon points="-32,-22 -24,-46 -8,-30" fill="url(#souffleCat)" />
+      <polygon points="32,-22 24,-46 8,-30" fill="url(#souffleCat)" />
+      <polygon points="-26,-26 -22,-39 -13,-30" fill="#FFB3C9" />
+      <polygon points="26,-26 22,-39 13,-30" fill="#FFB3C9" />
+      <!-- 胖圆舒芙蕾身体 -->
+      <ellipse cx="0" cy="0" rx="44" ry="37" fill="url(#souffleCat)" />
+      <!-- 奶油淋面 -->
+      <path d="M-36,-16 C-28,-36 28,-36 36,-16 C30,-10 20,-17 12,-11 C4,-5 -6,-14 -14,-10 C-22,-6 -30,-11 -36,-16 Z" fill="#FFFDF6" opacity="0.92" />
+      <!-- 皇冠 -->
+      <polygon points="-14,-34 -18,-51 -7,-43 0,-56 7,-43 18,-51 14,-34" fill="url(#crownGold)" stroke="#B86B08" stroke-width="1.6" stroke-linejoin="round" />
+      <circle cx="0" cy="-42" r="2.6" fill="#FF5C8D" />
+      <!-- 萌眼与猫嘴 -->
+      <circle cx="-15" cy="-1" r="4.2" fill="#3B2314" />
+      <circle cx="15" cy="-1" r="4.2" fill="#3B2314" />
+      <circle cx="-16.5" cy="-2.6" r="1.5" fill="#FFFFFF" />
+      <circle cx="13.5" cy="-2.6" r="1.5" fill="#FFFFFF" />
+      <path d="M-6,7 Q-3,11 0,7 Q3,11 6,7" fill="none" stroke="#6B3A19" stroke-width="2.2" stroke-linecap="round" />
+      <ellipse cx="-25" cy="7" rx="6.5" ry="3.4" fill="#FF91AE" opacity="0.62" />
+      <ellipse cx="25" cy="7" rx="6.5" ry="3.4" fill="#FF91AE" opacity="0.62" />
+    </g>
+  </g>
+
+  <!-- 5. 玻璃罐前景反光与罐口 -->
+  <rect x="218" y="102" width="204" height="216" rx="34" fill="url(#jarGlass)" stroke="#FFFFFF" stroke-width="3.5" stroke-opacity="0.82" />
+  <!-- 玻璃高光条 -->
+  <path d="M236,126 L236,288" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.52" />
+  <path d="M248,136 L248,176" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.4" />
+  <!-- 罐口圆环 -->
+  <rect x="232" y="90" width="176" height="18" rx="9" fill="url(#jarRim)" stroke="#FFFFFF" stroke-width="2" />
+
+  <!-- 6. 罐口上方准备落下的小团子 + 虚线落点引导 -->
+  <line x1="320" y1="68" x2="320" y2="112" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="5 5" opacity="0.82" />
+  <g transform="translate(320, 48)" filter="url(#softShadow)">
+    <ellipse cx="-8" cy="-18" rx="4.5" ry="10" transform="rotate(-10 -8 -18)" fill="url(#berryBunny)" />
+    <ellipse cx="8" cy="-18" rx="4.5" ry="10" transform="rotate(10 8 -18)" fill="url(#berryBunny)" />
+    <ellipse cx="0" cy="0" rx="20" ry="17" fill="url(#berryBunny)" />
+    <circle cx="-7" cy="-1" r="2.2" fill="#4A1D2B" />
+    <circle cx="7" cy="-1" r="2.2" fill="#4A1D2B" />
+    <path d="M-3,4 Q0,6.5 3,4" fill="none" stroke="#7A2D46" stroke-width="1.8" stroke-linecap="round" />
+  </g>
+
+  <!-- 合成闪耀星粒 -->
+  <g fill="#FFFDF2">
+    <path d="M200,132 L203,140 L211,143 L203,146 L200,154 L197,146 L189,143 L197,140 Z" opacity="0.9" />
+    <path d="M446,144 L448,150 L454,152 L448,154 L446,160 L444,154 L438,152 L444,150 Z" opacity="0.85" />
+    <circle cx="206" cy="186" r="3.5" fill="#FFE074" />
+    <circle cx="440" cy="208" r="4" fill="#FFB3C9" />
+  </g>
+
+  <!-- 7. 左上角统一风格标题角标 -->
+  <g transform="translate(22, 20)">
+    <rect x="0" y="0" width="176" height="48" rx="12" fill="#3B2414" fill-opacity="0.76" stroke="#FFE4B5" stroke-opacity="0.45" stroke-width="1.5" />
+    <text x="14" y="23" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="800" fill="#FFE8A3">团子烘焙屋</text>
+    <text x="14" y="39" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" font-weight="600" fill="#FDE6C4" opacity="0.9">3D物理合成 · 软萌甜点堆叠</text>
+  </g>
+</svg>

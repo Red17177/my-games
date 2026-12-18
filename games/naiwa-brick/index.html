@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奶蛙弹球破砖机 · Naiwa Brick Breaker</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <div class="stat-pill"><span>波次</span><strong id="hudWave">1</strong></div>
+        <div class="stat-pill gold"><span>得分</span><strong id="hudScore">0</strong></div>
+        <div class="stat-pill cyan"><span>球数</span><strong id="hudBalls">5</strong></div>
+      </div>
+      <div class="hud-right">
+        <button id="btnSpeed" class="hud-btn" type="button">⏩ 1x</button>
+        <button id="btnRecall" class="hud-btn" type="button">⬇ 收球</button>
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn" type="button">🔊</button>
+      </div>
+    </header>
+
+    <div class="arena-wrap">
+      <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div class="perk-strip" id="perkStrip">✨ 拖拽瞄准松手发射弹球 · 每 3 波三选一肉鸽强化！</div>
+
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-badge">NEON ROGUELIKE · 弹球破砖</div>
+        <h1>⚡ 奶蛙弹球破砖机</h1>
+        <p class="modal-desc">拖拽拉出激光瞄准线，发射成群奶蛙能量球在霓虹砖阵中疯狂连环弹射！吃 <strong>+1 球</strong>、炸裂 TNT、每 3 波三选一解锁闪电/冰霜/火球/分裂肉鸽词条！</p>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">⚡ 开始破砖</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="perkModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge">ROGUELIKE PERK · 三选一</div>
+        <h2 id="perkTitle">第 3 波达成！选择一项肉鸽强化</h2>
+        <div id="perkChoices" class="perk-choices"></div>
+      </div>
+    </div>
+
+    <div id="overModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge danger">砖块压底啦！</div>
+        <h2>本局破砖结算</h2>
+        <div class="result-grid">
+          <div class="res-cell"><span>总分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>抵达波次</span><strong id="resWave">1</strong></div>
+          <div class="res-cell"><span>最终球数</span><strong id="resBalls">5</strong></div>
+          <div class="res-cell"><span>单回合最高连击</span><strong id="resCombo">0</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnAgain" class="btn-primary" type="button">↻ 再来一局</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

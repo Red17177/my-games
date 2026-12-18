@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>拔针救奶蛙</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud-bar">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <div class="title-pill">
+          <span class="title-dot"></span>
+          <span class="title-text">拔针救奶蛙</span>
+        </div>
+        <button id="levelSelectBtn" class="hud-btn level-btn" type="button">
+          第 <span id="hudLevel">1</span> / <span id="hudMaxLevel">10</span> 关 ▾
+        </button>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-chip">
+          <span class="stat-label">金币</span>
+          <strong id="hudGold">0 / 0</strong>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">总分</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">星级</span>
+          <strong id="hudStars">0 / 30</strong>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="retryBtn" class="hud-btn" type="button" title="重试本关 (R)">↻ 重试本关</button>
+        <button id="settleBtn" class="hud-btn settle-btn" type="button">🪙 结算</button>
+        <button id="rankBtn" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="muteBtn" class="hud-btn icon-btn" type="button" title="静音切换">🔊</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <div id="startOverlay" class="overlay">
+        <div class="modal-card start-card">
+          <div class="badge-top">物理拔插销解谜 · 引水灭熔岩</div>
+          <h1>拔针救奶蛙</h1>
+          <p class="modal-desc">
+            点击或沿方向拖动金色圆环拔出插销。<br />
+            让探险奶蛙安全拿到金币，同时用<strong>水流冷却熔岩</strong>、用<strong>熔岩或巨石击败鲨鱼奶蛙</strong>。
+          </p>
+          <div class="legend-grid">
+            <div class="legend-item"><span class="lg-dot gold"></span>金币：引导到奶蛙身边</div>
+            <div class="legend-item"><span class="lg-dot water"></span>清水：与熔岩接触变成石块</div>
+            <div class="legend-item"><span class="lg-dot lava"></span>熔岩：烧毁金币与奶蛙，但能灭鲨</div>
+            <div class="legend-item"><span class="lg-dot boulder"></span>巨石：沿斜坡滚落压制鲨鱼</div>
+          </div>
+          <div class="modal-actions">
+            <button id="startBtn" class="primary-btn" type="button">开始冒险</button>
+            <button id="startLevelBtn" class="ghost-btn" type="button">选择关卡</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="levelOverlay" class="overlay hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <h2>选择关卡</h2>
+            <button id="closeLevelBtn" class="close-btn" type="button">✕</button>
+          </div>
+          <div id="levelGrid" class="level-grid"></div>
+        </div>
+      </div>
+
+      <div id="resultOverlay" class="overlay hidden">
+        <div class="modal-card result-card">
+          <div id="resultIcon" class="result-icon">🎉</div>
+          <h2 id="resultTitle">关卡通过！</h2>
+          <p id="resultSub" class="modal-desc"></p>
+          <div id="resultStars" class="result-stars"></div>
+          <div id="resultMetrics" class="result-metrics"></div>
+          <div id="coinBanner" class="coin-banner hidden"></div>
+          <div class="modal-actions">
+            <button id="resultPrimaryBtn" class="primary-btn" type="button">下一关</button>
+            <button id="resultSecondaryBtn" class="ghost-btn" type="button">重试本关</button>
+            <button id="resultRankBtn" class="ghost-btn" type="button">🏆 排行榜</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="tip-bar">
+      <span class="tip-badge">提示</span>
+      <span id="hudTip">点击或拖动金色圆环即可拔出插销，先观察液体与障碍的流向再动手。</span>
+    </footer>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

@@ -1,0 +1,285 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 蓝天白云渐变 -->
+    <linearGradient id="tb-sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3E9EF5" />
+      <stop offset="52%" stop-color="#87D2FF" />
+      <stop offset="86%" stop-color="#D4F0FF" />
+      <stop offset="100%" stop-color="#FFF5DC" />
+    </linearGradient>
+
+    <radialGradient id="tb-sun" cx="82%" cy="18%" r="36%">
+      <stop offset="0%" stop-color="#FFFCE0" stop-opacity="0.96" />
+      <stop offset="45%" stop-color="#FFE680" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#FFE680" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 完美金光辉光 -->
+    <radialGradient id="tb-gold-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF9C4" stop-opacity="0.95" />
+      <stop offset="48%" stop-color="#FFD43B" stop-opacity="0.58" />
+      <stop offset="100%" stop-color="#FFA726" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 公寓方块奶蛙主体暖黄渐变 -->
+    <linearGradient id="tb-naiwa-body" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE778" />
+      <stop offset="48%" stop-color="#FFD43B" />
+      <stop offset="100%" stop-color="#E8A618" />
+    </linearGradient>
+
+    <linearGradient id="tb-naiwa-side" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F2B922" />
+      <stop offset="100%" stop-color="#D48B0F" />
+    </linearGradient>
+
+    <!-- 奶白圆肚拱形窗渐变 -->
+    <linearGradient id="tb-window" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="68%" stop-color="#FFF6DC" />
+      <stop offset="100%" stop-color="#F2DFB4" />
+    </linearGradient>
+
+    <!-- 圆绿眼圈 -->
+    <radialGradient id="tb-eye-green" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#D7F2B8" />
+      <stop offset="60%" stop-color="#8EC06B" />
+      <stop offset="100%" stop-color="#5E8B42" />
+    </radialGradient>
+
+    <!-- 红吊钩 -->
+    <linearGradient id="tb-hook-red" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF7868" />
+      <stop offset="55%" stop-color="#E63B2E" />
+      <stop offset="100%" stop-color="#A81F16" />
+    </linearGradient>
+
+    <!-- 气球渐变 -->
+    <radialGradient id="tb-balloon-pink" cx="34%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#FFD0DB" />
+      <stop offset="55%" stop-color="#FF6F91" />
+      <stop offset="100%" stop-color="#C93B62" />
+    </radialGradient>
+    <radialGradient id="tb-balloon-mint" cx="34%" cy="28%" r="70%">
+      <stop offset="0%" stop-color="#D6FFF2" />
+      <stop offset="55%" stop-color="#4FD1C5" />
+      <stop offset="100%" stop-color="#289A91" />
+    </radialGradient>
+
+    <filter id="tb-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#243B5E" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- 1. 蓝天与柔光太阳 -->
+  <rect width="640" height="360" fill="url(#tb-sky)" />
+  <rect width="640" height="360" fill="url(#tb-sun)" />
+  <circle cx="534" cy="64" r="28" fill="#FFF9CC" opacity="0.92" />
+
+  <!-- 2. 白云与高空云朵奶蛙 -->
+  <g fill="#FFFFFF" opacity="0.9">
+    <ellipse cx="104" cy="128" rx="44" ry="18" />
+    <circle cx="84" cy="118" r="18" />
+    <circle cx="114" cy="114" r="22" />
+    <ellipse cx="486" cy="118" rx="46" ry="18" />
+    <circle cx="464" cy="108" r="17" />
+    <circle cx="496" cy="106" r="21" />
+  </g>
+
+  <!-- 右侧高空云朵奶蛙 -->
+  <g transform="translate(558, 146)" opacity="0.95">
+    <ellipse cx="0" cy="6" rx="34" ry="16" fill="#FFFFFF" />
+    <circle cx="-16" cy="-4" r="15" fill="#FFFFFF" />
+    <circle cx="15" cy="-3" r="14" fill="#FFFFFF" />
+    <circle cx="0" cy="-9" r="18" fill="#FFFDF6" />
+    <!-- 萌萌绿眼与微笑 -->
+    <circle cx="-8" cy="-10" r="4.2" fill="url(#tb-eye-green)" />
+    <circle cx="-8" cy="-10" r="2.3" fill="#182018" />
+    <circle cx="-9" cy="-11" r="0.9" fill="#FFF" />
+    <circle cx="8" cy="-10" r="4.2" fill="url(#tb-eye-green)" />
+    <circle cx="8" cy="-10" r="2.3" fill="#182018" />
+    <circle cx="7" cy="-11" r="0.9" fill="#FFF" />
+    <path d="M-4,-3 Q0,1 4,-3" fill="none" stroke="#8C6B43" stroke-width="1.6" stroke-linecap="round" />
+  </g>
+
+  <!-- 3. 远景阳光玩具城市剪影 -->
+  <g opacity="0.88">
+    <!-- 左远景楼群 -->
+    <rect x="0" y="258" width="54" height="102" rx="6" fill="#A9D3F5" />
+    <rect x="46" y="226" width="66" height="134" rx="8" fill="#90C3EE" />
+    <rect x="104" y="270" width="58" height="90" rx="6" fill="#B5DCF7" />
+    <rect x="154" y="246" width="52" height="114" rx="7" fill="#9BC9F0" />
+    <!-- 右远景楼群 -->
+    <rect x="444" y="244" width="60" height="116" rx="7" fill="#9BC9F0" />
+    <rect x="498" y="218" width="70" height="142" rx="8" fill="#89BDE9" />
+    <rect x="562" y="256" width="78" height="104" rx="7" fill="#A9D3F5" />
+    <!-- 暖白小窗点缀 -->
+    <g fill="#FFF7DF" opacity="0.72">
+      <rect x="60" y="242" width="10" height="12" rx="3" />
+      <rect x="78" y="242" width="10" height="12" rx="3" />
+      <rect x="60" y="264" width="10" height="12" rx="3" />
+      <rect x="78" y="264" width="10" height="12" rx="3" />
+      <rect x="514" y="236" width="11" height="13" rx="3" />
+      <rect x="534" y="236" width="11" height="13" rx="3" />
+      <rect x="514" y="258" width="11" height="13" rx="3" />
+      <rect x="534" y="258" width="11" height="13" rx="3" />
+    </g>
+    <!-- 地面草地与暖黄玩具屋顶 -->
+    <ellipse cx="320" cy="364" rx="340" ry="34" fill="#8CD47E" />
+  </g>
+
+  <!-- 4. 微晃的奶蛙摩天塔（底部 3 层 + 完美金光绽放） -->
+  <g transform="translate(320, 348) rotate(-2.2)">
+    <!-- 完美金光光环（顶层交界处） -->
+    <ellipse cx="0" cy="-148" rx="92" ry="34" fill="url(#tb-gold-glow)" />
+
+    <!-- 第 1 层（底层） -->
+    <g transform="translate(0, -34)" filter="url(#tb-shadow)">
+      <rect x="-58" y="-32" width="116" height="64" rx="12" fill="url(#tb-naiwa-body)" stroke="#C9830F" stroke-width="2" />
+      <!-- 屋檐 -->
+      <rect x="-61" y="-34" width="122" height="9" rx="4" fill="#FFF0A8" />
+      <!-- 奶白拱形肚皮窗 -->
+      <path d="M-28,28 L-28,2 A28,26 0 0,1 28,2 L28,28 Z" fill="url(#tb-window)" stroke="#D99B28" stroke-width="2" />
+      <line x1="0" y1="-22" x2="0" y2="28" stroke="#E0B15A" stroke-width="2" />
+      <line x1="-27" y1="6" x2="27" y2="6" stroke="#E0B15A" stroke-width="2" />
+      <!-- 圆绿眼 -->
+      <circle cx="-22" cy="-15" r="8.2" fill="url(#tb-eye-green)" />
+      <circle cx="-22" cy="-15" r="4.6" fill="#171C16" />
+      <circle cx="-24" cy="-17" r="1.7" fill="#FFFFFF" />
+      <circle cx="22" cy="-15" r="8.2" fill="url(#tb-eye-green)" />
+      <circle cx="22" cy="-15" r="4.6" fill="#171C16" />
+      <circle cx="20" cy="-17" r="1.7" fill="#FFFFFF" />
+      <!-- 微笑 -->
+      <path d="M-7,-12 Q0,-6 7,-12" fill="none" stroke="#6B4412" stroke-width="2.2" stroke-linecap="round" />
+      <!-- 棕褐小脚 -->
+      <ellipse cx="-38" cy="30" rx="11" ry="5.5" fill="#705638" />
+      <ellipse cx="38" cy="30" rx="11" ry="5.5" fill="#705638" />
+    </g>
+
+    <!-- 第 2 层（中层 + 左侧小花箱阳台） -->
+    <g transform="translate(3, -98)" filter="url(#tb-shadow)">
+      <rect x="-58" y="-32" width="116" height="64" rx="12" fill="url(#tb-naiwa-body)" stroke="#C9830F" stroke-width="2" />
+      <rect x="-61" y="-34" width="122" height="9" rx="4" fill="#FFF0A8" />
+      <!-- 小阳台 -->
+      <rect x="-71" y="6" width="16" height="16" rx="3" fill="#FFF5DF" stroke="#B87A2A" stroke-width="1.8" />
+      <circle cx="-66" cy="5" r="4" fill="#63B85A" />
+      <circle cx="-60" cy="4" r="3.2" fill="#FF7C6B" />
+      <!-- 奶白拱形肚皮窗 -->
+      <path d="M-28,28 L-28,2 A28,26 0 0,1 28,2 L28,28 Z" fill="url(#tb-window)" stroke="#D99B28" stroke-width="2" />
+      <line x1="0" y1="-22" x2="0" y2="28" stroke="#E0B15A" stroke-width="2" />
+      <line x1="-27" y1="6" x2="27" y2="6" stroke="#E0B15A" stroke-width="2" />
+      <!-- 开心眯眼欢呼表情 -->
+      <circle cx="-22" cy="-15" r="8.2" fill="url(#tb-eye-green)" />
+      <path d="M-26,-14 Q-22,-20 -18,-14" fill="none" stroke="#171C16" stroke-width="2.5" stroke-linecap="round" />
+      <circle cx="22" cy="-15" r="8.2" fill="url(#tb-eye-green)" />
+      <path d="M18,-14 Q22,-20 26,-14" fill="none" stroke="#171C16" stroke-width="2.5" stroke-linecap="round" />
+      <path d="M-8,-12 Q0,-4 8,-12" fill="none" stroke="#6B4412" stroke-width="2.4" stroke-linecap="round" />
+      <!-- 棕褐小脚 -->
+      <ellipse cx="-38" cy="30" rx="11" ry="5.5" fill="#705638" />
+      <ellipse cx="38" cy="30" rx="11" ry="5.5" fill="#705638" />
+    </g>
+
+    <!-- 第 3 层（顶层 + 完美金边光效） -->
+    <g transform="translate(2, -162)" filter="url(#tb-shadow)">
+      <rect x="-58" y="-32" width="116" height="64" rx="12" fill="url(#tb-naiwa-body)" stroke="#FFF5B0" stroke-width="2.8" />
+      <rect x="-61" y="-34" width="122" height="9" rx="4" fill="#FFF8CC" />
+      <!-- 右侧条纹小遮阳棚 -->
+      <polygon points="56,-4 73,4 70,12 56,8" fill="#FF6B57" />
+      <polygon points="62,-1 68,2 66,10 60,9" fill="#FFF8E8" />
+      <!-- 奶白拱形肚皮窗 -->
+      <path d="M-28,28 L-28,2 A28,26 0 0,1 28,2 L28,28 Z" fill="url(#tb-window)" stroke="#D99B28" stroke-width="2" />
+      <line x1="0" y1="-22" x2="0" y2="28" stroke="#E0B15A" stroke-width="2" />
+      <line x1="-27" y1="6" x2="27" y2="6" stroke="#E0B15A" stroke-width="2" />
+      <!-- 圆绿眼 + 仰望兴奋表情 -->
+      <circle cx="-22" cy="-15" r="8.4" fill="url(#tb-eye-green)" />
+      <circle cx="-22" cy="-17" r="4.6" fill="#171C16" />
+      <circle cx="-24" cy="-19" r="1.8" fill="#FFFFFF" />
+      <circle cx="22" cy="-15" r="8.4" fill="url(#tb-eye-green)" />
+      <circle cx="22" cy="-17" r="4.6" fill="#171C16" />
+      <circle cx="20" cy="-19" r="1.8" fill="#FFFFFF" />
+      <ellipse cx="-32" cy="-9" rx="4.5" ry="2.5" fill="#FF8C69" opacity="0.52" />
+      <ellipse cx="32" cy="-9" rx="4.5" ry="2.5" fill="#FF8C69" opacity="0.52" />
+      <path d="M-7,-11 Q0,-4 7,-11" fill="none" stroke="#6B4412" stroke-width="2.4" stroke-linecap="round" />
+      <!-- 棕褐小脚 -->
+      <ellipse cx="-38" cy="30" rx="11" ry="5.5" fill="#705638" />
+      <ellipse cx="38" cy="30" rx="11" ry="5.5" fill="#705638" />
+    </g>
+
+    <!-- 金色星尘闪烁 -->
+    <g fill="#FFE666">
+      <path d="M-76,-178 L-73,-170 L-65,-167 L-73,-164 L-76,-156 L-79,-164 L-87,-167 L-79,-170 Z" />
+      <path d="M84,-154 L86.5,-147 L93.5,-144.5 L86.5,-142 L84,-135 L81.5,-142 L74.5,-144.5 L81.5,-147 Z" />
+      <circle cx="-68" cy="-124" r="3.8" fill="#FFF5B8" />
+      <circle cx="76" cy="-188" r="4.2" fill="#FFD43B" />
+    </g>
+  </g>
+
+  <!-- 5. 红吊钩吊着正在摆动的公寓方块奶蛙 -->
+  <g transform="translate(320, -6) rotate(-14)">
+    <!-- 钢索 -->
+    <line x1="0" y1="0" x2="0" y2="54" stroke="#475569" stroke-width="4" />
+    <!-- 红色滑轮块 -->
+    <rect x="-15" y="46" width="30" height="18" rx="6" fill="url(#tb-hook-red)" stroke="#8F1A12" stroke-width="1.8" />
+    <circle cx="0" cy="55" r="4.5" fill="#FFE680" />
+    <!-- 红色大吊钩 -->
+    <path d="M0,64 L0,73 C0,82 11,83 11,76 C11,71 5,69 2,71" fill="none" stroke="url(#tb-hook-red)" stroke-width="5.5" stroke-linecap="round" />
+
+    <!-- 吊着的公寓方块奶蛙 -->
+    <g transform="translate(0, 110)" filter="url(#tb-shadow)">
+      <!-- 顶部挂环 -->
+      <path d="M-12,-32 A12,10 0 0,1 12,-32" fill="none" stroke="#E89B14" stroke-width="3.5" />
+      <rect x="-56" y="-30" width="112" height="60" rx="12" fill="url(#tb-naiwa-body)" stroke="#C9830F" stroke-width="2" />
+      <rect x="-59" y="-32" width="118" height="8.5" rx="4" fill="#FFF2B0" />
+      <!-- 奶白拱形肚皮窗 -->
+      <path d="M-26,26 L-26,2 A26,24 0 0,1 26,2 L26,26 Z" fill="url(#tb-window)" stroke="#D99B28" stroke-width="2" />
+      <line x1="0" y1="-20" x2="0" y2="26" stroke="#E0B15A" stroke-width="2" />
+      <line x1="-25" y1="6" x2="25" y2="6" stroke="#E0B15A" stroke-width="2" />
+      <!-- 圆绿眼 -->
+      <circle cx="-21" cy="-14" r="8" fill="url(#tb-eye-green)" />
+      <circle cx="-20" cy="-13" r="4.5" fill="#171C16" />
+      <circle cx="-22" cy="-15.5" r="1.7" fill="#FFFFFF" />
+      <circle cx="21" cy="-14" r="8" fill="url(#tb-eye-green)" />
+      <circle cx="22" cy="-13" r="4.5" fill="#171C16" />
+      <circle cx="20" cy="-15.5" r="1.7" fill="#FFFFFF" />
+      <ellipse cx="-31" cy="-8" rx="4.2" ry="2.3" fill="#FF8C69" opacity="0.48" />
+      <ellipse cx="31" cy="-8" rx="4.2" ry="2.3" fill="#FF8C69" opacity="0.48" />
+      <path d="M-6,-10 Q0,-4 6,-10" fill="none" stroke="#6B4412" stroke-width="2.2" stroke-linecap="round" />
+      <!-- 悬空晃动的棕褐小脚 -->
+      <ellipse cx="-35" cy="30" rx="10" ry="5.5" transform="rotate(14 -35 30)" fill="#705638" />
+      <ellipse cx="35" cy="30" rx="10" ry="5.5" transform="rotate(-14 35 30)" fill="#705638" />
+    </g>
+  </g>
+
+  <!-- 6. 旁边飘过的气球奶蛙（左侧中景） -->
+  <g transform="translate(132, 186) rotate(-6)" filter="url(#tb-shadow)">
+    <!-- 气球线 -->
+    <path d="M-4,-18 Q-12,-42 -16,-60" fill="none" stroke="#FFFDF5" stroke-width="1.8" />
+    <path d="M4,-18 Q12,-40 16,-56" fill="none" stroke="#FFFDF5" stroke-width="1.8" />
+    <!-- 双气球 -->
+    <ellipse cx="-18" cy="-76" rx="16" ry="20" fill="url(#tb-balloon-pink)" />
+    <ellipse cx="-23" cy="-83" rx="4" ry="7" transform="rotate(-18 -23 -83)" fill="#FFFFFF" opacity="0.55" />
+    <ellipse cx="17" cy="-71" rx="14" ry="18" fill="url(#tb-balloon-mint)" />
+    <ellipse cx="12" cy="-77" rx="3.5" ry="6" transform="rotate(-18 12 -77)" fill="#FFFFFF" opacity="0.55" />
+    <!-- 小奶蛙主体 -->
+    <ellipse cx="0" cy="4" rx="22" ry="21" fill="url(#tb-naiwa-body)" stroke="#C9830F" stroke-width="1.6" />
+    <ellipse cx="0" cy="10" rx="14" ry="11" fill="#FFF6DC" />
+    <!-- 圆绿眼 -->
+    <circle cx="-8" cy="-5" r="5" fill="url(#tb-eye-green)" />
+    <circle cx="-8" cy="-5" r="2.8" fill="#171C16" />
+    <circle cx="-9" cy="-6" r="1.1" fill="#FFF" />
+    <circle cx="8" cy="-5" r="5" fill="url(#tb-eye-green)" />
+    <circle cx="8" cy="-5" r="2.8" fill="#171C16" />
+    <circle cx="7" cy="-6" r="1.1" fill="#FFF" />
+    <path d="M-4,1 Q0,5 4,1" fill="none" stroke="#6B4412" stroke-width="1.8" stroke-linecap="round" />
+    <!-- 棕褐小脚 -->
+    <ellipse cx="-10" cy="24" rx="6" ry="3.5" fill="#705638" />
+    <ellipse cx="10" cy="24" rx="6" ry="3.5" fill="#705638" />
+  </g>
+
+  <!-- 7. 左上角全站统一深色金边标题徽章 -->
+  <g transform="translate(22, 20)">
+    <rect x="0" y="0" width="246" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8" />
+    <text x="16" y="29" fill="#FFE680" font-size="22" font-weight="900" font-family="PingFang SC, Microsoft YaHei, sans-serif">奶蛙叠叠乐摩天塔</text>
+    <text x="16" y="48" fill="#FDE68A" font-size="11" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">钟摆落楼叠高 · 完美连击冲星空</text>
+  </g>
+</svg>

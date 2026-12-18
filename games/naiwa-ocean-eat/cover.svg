@@ -1,0 +1,260 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 阳光深海背景渐变 -->
+    <linearGradient id="seaBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#19B5D8"/>
+      <stop offset="32%" stop-color="#0E7EB0"/>
+      <stop offset="72%" stop-color="#094877"/>
+      <stop offset="100%" stop-color="#062849"/>
+    </linearGradient>
+
+    <!-- 丁达尔光线 -->
+    <linearGradient id="sunRay" x1="0.2" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#FFF7C2" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#8CE9FF" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#8CE9FF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 海底沙地 -->
+    <linearGradient id="sandGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E6C37B"/>
+      <stop offset="100%" stop-color="#B08446"/>
+    </linearGradient>
+
+    <!-- 正版奶蛙暖黄身体渐变 -->
+    <linearGradient id="naiwaBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="55%" stop-color="#FFD43B"/>
+      <stop offset="100%" stop-color="#F2B81E"/>
+    </linearGradient>
+
+    <!-- 锤头鲨头罩渐变 -->
+    <linearGradient id="sharkHood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5B8FB9"/>
+      <stop offset="100%" stop-color="#2D5275"/>
+    </linearGradient>
+
+    <!-- 章鱼头罩渐变 -->
+    <linearGradient id="octoHood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#B370F0"/>
+      <stop offset="100%" stop-color="#7635B5"/>
+    </linearGradient>
+
+    <!-- 墨汁渐变 -->
+    <radialGradient id="inkCloud" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1B1033" stop-opacity="0.88"/>
+      <stop offset="65%" stop-color="#29174A" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#29174A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 刺豚警戒光晕 -->
+    <radialGradient id="pufferGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#FF7A33" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FF7A33" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 深海背景 -->
+  <rect width="640" height="360" fill="url(#seaBg)"/>
+
+  <!-- 水面波光 -->
+  <path d="M0,18 Q80,6 160,18 T320,16 T480,18 T640,14 L640,0 L0,0 Z" fill="#A5F3FC" fill-opacity="0.32"/>
+
+  <!-- 柔和丁达尔光线 -->
+  <polygon points="95,0 185,0 265,360 120,360" fill="url(#sunRay)"/>
+  <polygon points="245,0 345,0 440,360 300,360" fill="url(#sunRay)"/>
+  <polygon points="415,0 495,0 605,360 495,360" fill="url(#sunRay)"/>
+
+  <!-- 远景礁石剪影 -->
+  <path d="M0,292 Q75,246 155,274 Q230,234 325,268 Q430,224 535,260 Q595,244 640,264 L640,360 L0,360 Z" fill="#073A63" fill-opacity="0.65"/>
+
+  <!-- 海底沙地 -->
+  <path d="M0,316 Q160,298 330,315 Q500,330 640,308 L640,360 L0,360 Z" fill="url(#sandGrad)"/>
+
+  <!-- 珊瑚礁与海草 -->
+  <g opacity="0.92">
+    <!-- 左下粉色鹿角珊瑚 -->
+    <path d="M36,330 C32,300 18,284 22,262 C26,276 36,282 40,295 C42,272 52,256 60,248 C56,266 52,278 52,296 C62,282 74,274 82,272 C72,288 60,302 58,330 Z" fill="#FF758F"/>
+    <!-- 左侧翠绿海草 -->
+    <path d="M98,336 Q86,296 102,264 Q112,240 100,214" fill="none" stroke="#22C58B" stroke-width="8" stroke-linecap="round"/>
+    <path d="M114,338 Q126,306 112,276 Q104,254 116,232" fill="none" stroke="#16A374" stroke-width="6.5" stroke-linecap="round"/>
+    <!-- 中部珊瑚 -->
+    <ellipse cx="292" cy="322" rx="34" ry="18" fill="#FF9F43"/>
+    <path d="M270,320 Q282,310 294,320 Q306,310 318,320" fill="none" stroke="#FFD08A" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- 右下紫色珊瑚与海草 -->
+    <path d="M564,330 C560,298 548,282 544,264 C556,274 564,284 568,296 C574,272 586,256 594,250 C588,270 584,286 584,302 C594,288 606,278 616,276 C604,296 594,310 590,330 Z" fill="#A855F7"/>
+    <path d="M524,334 Q514,296 528,266 Q536,244 526,222" fill="none" stroke="#22C58B" stroke-width="7" stroke-linecap="round"/>
+  </g>
+
+  <!-- 上升气泡群 -->
+  <g fill="#E0F7FF" fill-opacity="0.34" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.2">
+    <circle cx="88" cy="145" r="7"/>
+    <circle cx="102" cy="122" r="4"/>
+    <circle cx="242" cy="94" r="6"/>
+    <circle cx="255" cy="72" r="3.5"/>
+    <circle cx="386" cy="210" r="8"/>
+    <circle cx="372" cy="186" r="4.5"/>
+    <circle cx="578" cy="188" r="6"/>
+    <circle cx="592" cy="166" r="3.5"/>
+    <circle cx="445" cy="96" r="5"/>
+  </g>
+
+  <!-- Lv.1 小鱼苗奶蛙群（被小丑鱼奶蛙追逐） -->
+  <g transform="translate(310, 148)">
+    <!-- 鱼尾 -->
+    <path d="M-16,0 L-28,-9 Q-24,0 -28,9 Z" fill="#7CE8FF" stroke="#1E4E6E" stroke-width="1.4"/>
+    <!-- 暖黄梨形无脖奶蛙身 -->
+    <path d="M-14,-4 C-16,-14 8,-15 15,-4 C19,4 14,13 0,13 C-12,13 -16,5 -14,-4 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="1.6"/>
+    <!-- 奶白大圆肚 -->
+    <ellipse cx="2" cy="5.5" rx="9" ry="5.5" fill="#FFF6DC"/>
+    <!-- 圆绿眼 -->
+    <circle cx="8" cy="-4" r="4" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.2"/>
+    <circle cx="8.8" cy="-4" r="2.5" fill="#27B356"/>
+    <circle cx="9.2" cy="-4" r="1.2" fill="#132A18"/>
+    <circle cx="7.8" cy="-5.2" r="1" fill="#FFFFFF"/>
+  </g>
+
+  <g transform="translate(352, 122) scale(0.86)">
+    <path d="M-16,0 L-28,-9 Q-24,0 -28,9 Z" fill="#7CE8FF" stroke="#1E4E6E" stroke-width="1.4"/>
+    <path d="M-14,-4 C-16,-14 8,-15 15,-4 C19,4 14,13 0,13 C-12,13 -16,5 -14,-4 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="1.6"/>
+    <ellipse cx="2" cy="5.5" rx="9" ry="5.5" fill="#FFF6DC"/>
+    <circle cx="8" cy="-4" r="4" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.2"/>
+    <circle cx="8.8" cy="-4" r="2.5" fill="#27B356"/>
+    <circle cx="9.2" cy="-4" r="1.2" fill="#132A18"/>
+    <circle cx="7.8" cy="-5.2" r="1" fill="#FFFFFF"/>
+  </g>
+
+  <g transform="translate(358, 174) scale(0.9)">
+    <path d="M-16,0 L-28,-9 Q-24,0 -28,9 Z" fill="#7CE8FF" stroke="#1E4E6E" stroke-width="1.4"/>
+    <path d="M-14,-4 C-16,-14 8,-15 15,-4 C19,4 14,13 0,13 C-12,13 -16,5 -14,-4 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="1.6"/>
+    <ellipse cx="2" cy="5.5" rx="9" ry="5.5" fill="#FFF6DC"/>
+    <circle cx="8" cy="-4" r="4" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.2"/>
+    <circle cx="8.8" cy="-4" r="2.5" fill="#27B356"/>
+    <circle cx="9.2" cy="-4" r="1.2" fill="#132A18"/>
+    <circle cx="7.8" cy="-5.2" r="1" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Lv.2 小丑鱼奶蛙（主角冲刺追小鱼群） -->
+  <g transform="translate(184, 178) rotate(-8)">
+    <!-- 冲刺水流线 -->
+    <path d="M-76,-12 L-50,-12 M-84,2 L-54,2 M-72,16 L-48,16" stroke="#A5F3FC" stroke-width="3" stroke-linecap="round" opacity="0.7"/>
+    <!-- 橙白小丑鱼尾鳍 -->
+    <path d="M-32,0 L-54,-18 Q-46,0 -54,18 Z" fill="#FF7034" stroke="#4D210B" stroke-width="2.2"/>
+    <!-- 背鳍 -->
+    <path d="M-18,-22 Q-2,-40 16,-22 Z" fill="#FF7034" stroke="#4D210B" stroke-width="2"/>
+    <!-- 暖黄梨形无脖奶蛙身 -->
+    <path d="M-30,-8 C-32,-28 14,-30 30,-10 C38,6 28,28 0,28 C-24,28 -32,12 -30,-8 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="2.4"/>
+    <!-- 小丑鱼橙白纹路装饰带 -->
+    <path d="M-15,-23 C-10,-8 -10,12 -14,25 L-4,27 C0,12 0,-8 -5,-24 Z" fill="#FFFFFF" stroke="#4D210B" stroke-width="1.6"/>
+    <path d="M-24,-18 C-20,-6 -20,10 -23,21 L-15,24 C-12,11 -12,-7 -16,-22 Z" fill="#FF7034" opacity="0.92"/>
+    <!-- 奶白大圆肚 -->
+    <ellipse cx="6" cy="12" rx="18" ry="11.5" fill="#FFF6DC"/>
+    <!-- 腹鳍 -->
+    <path d="M-4,22 Q8,36 16,24" fill="#FF7034" stroke="#4D210B" stroke-width="2"/>
+    <!-- 腮红 -->
+    <ellipse cx="14" cy="4" rx="5.5" ry="3" fill="#FF8787" opacity="0.5"/>
+    <!-- 张嘴追吃表情 -->
+    <path d="M22,2 Q32,4 28,12 Q22,12 20,6 Z" fill="#D94854" stroke="#4D210B" stroke-width="1.6"/>
+    <!-- 圆绿眼 -->
+    <circle cx="17" cy="-8" r="8" fill="#FFFFFF" stroke="#2C1D09" stroke-width="2"/>
+    <circle cx="18.8" cy="-8" r="5" fill="#27B356"/>
+    <circle cx="19.6" cy="-8" r="2.6" fill="#132A18"/>
+    <circle cx="16.5" cy="-10.5" r="2" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Lv.3 鼓胀刺豚奶蛙（带尖刺与警告光环） -->
+  <g transform="translate(180, 286)">
+    <circle cx="0" cy="0" r="46" fill="url(#pufferGlow)"/>
+    <!-- 尖刺一圈 -->
+    <g fill="#FFF1D0" stroke="#7A3410" stroke-width="1.8">
+      <polygon points="0,-42 -6,-28 6,-28"/>
+      <polygon points="28,-32 14,-25 22,-15"/>
+      <polygon points="42,0 28,-6 28,6"/>
+      <polygon points="28,32 22,15 14,25"/>
+      <polygon points="0,42 -6,28 6,28"/>
+      <polygon points="-28,32 -14,25 -22,15"/>
+      <polygon points="-42,0 -28,-6 -28,6"/>
+      <polygon points="-28,-32 -22,-15 -14,-25"/>
+    </g>
+    <!-- 鼓胀暖黄奶蛙圆身 -->
+    <circle cx="0" cy="0" r="30" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="2.4"/>
+    <!-- 奶白大圆肚 -->
+    <ellipse cx="0" cy="11" rx="20" ry="13" fill="#FFF6DC"/>
+    <!-- 双圆绿眼（鼓腮憋气） -->
+    <circle cx="-9" cy="-7" r="6.5" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.8"/>
+    <circle cx="-8.5" cy="-7" r="4" fill="#27B356"/>
+    <circle cx="-8.5" cy="-7" r="2" fill="#132A18"/>
+    <circle cx="-10.2" cy="-8.8" r="1.6" fill="#FFFFFF"/>
+
+    <circle cx="9" cy="-7" r="6.5" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.8"/>
+    <circle cx="8.5" cy="-7" r="4" fill="#27B356"/>
+    <circle cx="8.5" cy="-7" r="2" fill="#132A18"/>
+    <circle cx="6.8" cy="-8.8" r="1.6" fill="#FFFFFF"/>
+    <!-- 鼓嘴 -->
+    <circle cx="0" cy="2" r="3.5" fill="#F08C00" stroke="#5C3D0E" stroke-width="1.4"/>
+  </g>
+
+  <!-- Lv.4 章鱼奶蛙（带墨汁云与触手） -->
+  <g transform="translate(466, 266)">
+    <!-- 喷出的暗紫墨汁 -->
+    <circle cx="-54" cy="6" r="34" fill="url(#inkCloud)"/>
+    <circle cx="-82" cy="-6" r="18" fill="url(#inkCloud)"/>
+    <!-- 触手 -->
+    <g fill="none" stroke="#8E44D9" stroke-width="7.5" stroke-linecap="round">
+      <path d="M-18,16 Q-32,34 -44,28"/>
+      <path d="M-8,20 Q-14,42 -26,44"/>
+      <path d="M6,22 Q10,44 22,42"/>
+      <path d="M18,16 Q32,32 42,24"/>
+    </g>
+    <!-- 紫色章鱼圆头罩 -->
+    <path d="M-26,-6 C-28,-38 28,-38 26,-6 Z" fill="url(#octoHood)" stroke="#3D1763" stroke-width="2.2"/>
+    <!-- 暖黄梨形奶蛙脸与身体 -->
+    <path d="M-24,-6 C-26,-16 26,-16 24,-6 C28,12 18,24 0,24 C-18,24 -28,12 -24,-6 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="2.2"/>
+    <ellipse cx="0" cy="11" rx="15" ry="9" fill="#FFF6DC"/>
+    <!-- 圆绿眼 -->
+    <circle cx="-9" cy="-3" r="6" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.8"/>
+    <circle cx="-9.8" cy="-3" r="3.8" fill="#27B356"/>
+    <circle cx="-10.2" cy="-3" r="1.8" fill="#132A18"/>
+    <circle cx="-11.5" cy="-4.6" r="1.5" fill="#FFFFFF"/>
+
+    <circle cx="9" cy="-3" r="6" fill="#FFFFFF" stroke="#2C1D09" stroke-width="1.8"/>
+    <circle cx="8.2" cy="-3" r="3.8" fill="#27B356"/>
+    <circle cx="7.8" cy="-3" r="1.8" fill="#132A18"/>
+    <circle cx="6.5" cy="-4.6" r="1.5" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Lv.5 霸气锤头鲨奶蛙（右上巡猎） -->
+  <g transform="translate(506, 118) rotate(8)">
+    <!-- 鲨鱼新月尾鳍 -->
+    <path d="M48,2 L86,-28 Q72,0 84,26 L46,10 Z" fill="url(#sharkHood)" stroke="#17324D" stroke-width="2.6"/>
+    <!-- 高耸鲨鱼背鳍 -->
+    <path d="M-4,-32 Q12,-66 30,-26 Z" fill="url(#sharkHood)" stroke="#17324D" stroke-width="2.6"/>
+    <!-- 暖黄梨形无脖奶蛙身（外披钢蓝鲨鱼背脊） -->
+    <path d="M-54,-8 C-48,-36 28,-38 52,-6 C58,12 34,36 -6,34 C-42,32 -60,12 -54,-8 Z" fill="url(#naiwaBody)" stroke="#5C3D0E" stroke-width="2.8"/>
+    <!-- 钢蓝鲨鱼头背罩 -->
+    <path d="M-56,-8 C-46,-38 28,-38 52,-6 C26,-16 -24,-16 -56,-8 Z" fill="url(#sharkHood)" stroke="#17324D" stroke-width="2.4"/>
+    <!-- 锤头鲨横向锤形头冠 -->
+    <rect x="-74" y="-22" width="32" height="14" rx="7" fill="url(#sharkHood)" stroke="#17324D" stroke-width="2.4"/>
+    <!-- 奶白大圆肚 -->
+    <ellipse cx="-8" cy="15" rx="30" ry="15" fill="#FFF6DC"/>
+    <!-- 胸鳍 -->
+    <path d="M2,18 Q20,44 36,24" fill="url(#sharkHood)" stroke="#17324D" stroke-width="2.4"/>
+    <!-- 锯齿霸气笑容 -->
+    <path d="M-48,8 Q-30,22 -14,12" fill="none" stroke="#3B1D0A" stroke-width="2.6" stroke-linecap="round"/>
+    <polygon points="-40,12 -36,18 -32,13" fill="#FFFFFF"/>
+    <polygon points="-30,14 -26,20 -22,14" fill="#FFFFFF"/>
+    <!-- 圆绿眼（带凌厉眉弓） -->
+    <circle cx="-38" cy="-8" r="9.5" fill="#FFFFFF" stroke="#1E1410" stroke-width="2.2"/>
+    <circle cx="-40.5" cy="-8" r="6" fill="#27B356"/>
+    <circle cx="-41.5" cy="-8" r="3" fill="#132A18"/>
+    <circle cx="-43" cy="-10.5" r="2.2" fill="#FFFFFF"/>
+    <path d="M-49,-18 L-28,-13" stroke="#17324D" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- 左上角全站统一深色金边标题徽章 -->
+  <g transform="translate(22, 20)">
+    <rect x="0" y="0" width="218" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="30" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" font-weight="900" fill="#FFE680">奶蛙大鱼吃小鱼</text>
+    <text x="16" y="48" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="700" fill="#FDE68A">深海进化吞噬 · 躲鲨冲刺狂吃</text>
+  </g>
+</svg>

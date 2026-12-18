@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F7F5F0" />
+  <title>团子烘焙屋 · Mochi Bakery Merge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="mm-app">
+    <main id="stageWrap" class="stage-wrap">
+      <!-- 3D 暖瓷烘焙罐舞台 -->
+      <div id="canvasHost" class="canvas-host" aria-label="团子烘焙屋 3D 游戏画布"></div>
+
+      <!-- 顶部 HUD -->
+      <header id="topHud" class="top-hud" role="banner">
+        <div class="hud-left">
+          <a class="hud-back-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+          <div class="hud-pill" title="历史最高分">
+            <span class="pill-label">最高</span>
+            <strong id="hudBest" class="pill-val tabular-nums">0</strong>
+          </div>
+        </div>
+
+        <div class="hud-center" aria-live="polite">
+          <strong id="hudScore" class="score-big tabular-nums">0</strong>
+          <div id="hudCombo" class="combo-badge hidden">
+            <span aria-hidden="true">✨</span>
+            <strong id="hudComboText">2 连合成 ×1.25</strong>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="next-pill" title="下一个掉落团子">
+            <span class="pill-label">下个</span>
+            <span id="nextDot" class="next-dot"></span>
+            <strong id="nextName" class="next-name">小鸡</strong>
+          </div>
+          <button type="button" id="btnLeaderboardHud" class="hud-icon-btn" title="全服排行榜">🏆</button>
+          <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-pressed="false">🔊</button>
+          <button type="button" id="btnRestart" class="hud-icon-btn" title="重新开始 (R)">↻</button>
+        </div>
+      </header>
+
+      <!-- 警戒线倒计时提示 -->
+      <div id="dangerBanner" class="danger-banner hidden" role="alert">
+        <span>⚠️ 快溢出来啦！</span>
+        <strong id="dangerCountdown" class="tabular-nums">2.8s</strong>
+      </div>
+
+      <!-- 轻提示胶囊 -->
+      <div id="gameToast" class="game-toast hidden" role="status" aria-live="polite">
+        <span id="gameToastIcon" aria-hidden="true">👑</span>
+        <span id="gameToastText">合成皇冠舒芙蕾猫！+320</span>
+      </div>
+
+      <!-- 底部功能栏：摇罐技能 + 9阶进化图鉴条 -->
+      <footer class="bottom-dock">
+        <button type="button" id="btnShake" class="shake-btn" disabled title="每合成 8 次充能一次，轻晃玻璃罐解围">
+          <span class="shake-icon" aria-hidden="true">🫙</span>
+          <span class="shake-label">轻晃解围</span>
+          <span id="shakeCharge" class="shake-charge tabular-nums">0/8</span>
+        </button>
+        <div id="evoStrip" class="evo-strip" aria-label="9阶甜点团子进化链"></div>
+      </footer>
+
+      <!-- 精品海报开局浮层 -->
+      <section id="startOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="poster-card">
+          <div class="poster-hero">
+            <img src="cover.webp" alt="团子烘焙屋精美海报" class="poster-img" />
+            <div class="poster-scrim"></div>
+            <div class="poster-top-tags">
+              <span class="glass-tag">✨ 原创 3D 暖瓷合成</span>
+              <span class="glass-tag glass-tag-gold">🏆 支持全服榜 & 奶盖</span>
+            </div>
+            <div class="poster-title-block">
+              <span class="poster-en">MOCHI BAKERY STUDIO</span>
+              <h1 id="startTitle" class="poster-title">团子烘焙屋</h1>
+            </div>
+          </div>
+
+          <div class="poster-body">
+            <p class="poster-desc">
+              拖动或按键对准玻璃罐落点，两只相同甜点动物相碰即可 Q 弹进化！<br />
+              从蓝莓马卡龙小鸡一路合成终极 <strong>👑 皇冠舒芙蕾猫</strong>，连击最高 <strong>×2.0</strong>，攒满能量还能<strong>轻晃玻璃罐</strong>绝境翻盘。
+            </p>
+
+            <div class="feature-grid">
+              <div class="feature-item">
+                <span class="f-icon">🧁</span>
+                <div>
+                  <strong>9 阶进化图鉴</strong>
+                  <small>全原创甜点萌宠</small>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="f-icon">🫙</span>
+                <div>
+                  <strong>轻晃解围技</strong>
+                  <small>每 8 合充能翻盘</small>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="f-icon">👑</span>
+                <div>
+                  <strong>历史最高</strong>
+                  <small id="startBestVal" class="tabular-nums best-highlight">0 分</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btnStart" class="btn-primary">
+                <span>开始烘焙</span>
+                <span class="btn-arrow" aria-hidden="true">→</span>
+              </button>
+              <button type="button" id="btnStartLeaderboard" class="btn-secondary">🏆 全服榜</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 本局结算弹窗 -->
+      <section id="gameOverModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="card">
+          <div class="badge-row">
+            <span class="card-badge">本局结算</span>
+            <span id="newRecordBadge" class="card-badge record-badge hidden">★ 新纪录</span>
+          </div>
+          <h2 id="overTitle" class="card-title">玻璃罐装满啦！</h2>
+          <p id="overSummary" class="card-desc">甜点香气四溢，成绩已自动同步至全服排行榜与奶盖账户。</p>
+
+          <div class="final-score-box">
+            <span class="final-label">本局烘焙总分</span>
+            <strong id="finalScore" class="final-num tabular-nums">0</strong>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span>最高进化阶</span>
+              <strong id="finalMaxTier">蓝莓马卡龙小鸡</strong>
+            </div>
+            <div class="metric-item">
+              <span>累计合成 / 最高连击</span>
+              <strong id="finalMergesCombo">0 合 · 0 连</strong>
+            </div>
+            <div class="metric-item">
+              <span>历史最高分</span>
+              <strong id="finalBest" class="tabular-nums">0</strong>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btnPlayAgain" class="btn-primary">再来一罐</button>
+            <button type="button" id="btnOverLeaderboard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="../naiwa-run-3d/vendor/three.min.js"></script>
+  <script src="../naiwa-run-3d/vendor/GLTFLoader.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

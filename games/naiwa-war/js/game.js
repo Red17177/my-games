@@ -365,6 +365,7 @@
       }, { passive: false });
 
       this.canvas.addEventListener('touchstart', function (e) {
+        if (self.state === 'playing' && e.cancelable) e.preventDefault();
         if (e.touches.length >= 2) {
           self.draggingCam = false;
           self.pinching = true;
@@ -377,10 +378,11 @@
           self.draggingCam = true;
           self.dragLastX = e.touches[0].clientX;
         }
-      }, { passive: true });
+      }, { passive: false });
 
       this.canvas.addEventListener('touchmove', function (e) {
         if (self.state !== 'playing') return;
+        if (e.cancelable) e.preventDefault();
         if (e.touches.length >= 2 && self.pinching) {
           var dx = e.touches[0].clientX - e.touches[1].clientX;
           var dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -401,16 +403,18 @@
           self.clampCam();
           self.dragLastX = e.touches[0].clientX;
         }
-      }, { passive: true });
+      }, { passive: false });
 
-      this.canvas.addEventListener('touchend', function (e) {
+      var onTouchEnd = function (e) {
         if (e.touches.length < 2) self.pinching = false;
         if (e.touches.length === 0) self.draggingCam = false;
         else if (e.touches.length === 1) {
           self.draggingCam = true;
           self.dragLastX = e.touches[0].clientX;
         }
-      });
+      };
+      this.canvas.addEventListener('touchend', onTouchEnd);
+      this.canvas.addEventListener('touchcancel', onTouchEnd);
     }
 
     if (this.miniCanvas) {

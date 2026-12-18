@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="燃烧的奶蛙封面">
+  <defs>
+    <linearGradient id="bnSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3898EC"/>
+      <stop offset="56%" stop-color="#87D2FA"/>
+      <stop offset="100%" stop-color="#FFF0C2"/>
+    </linearGradient>
+    <linearGradient id="bnGrass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#76C947"/>
+      <stop offset="45%" stop-color="#4FA332"/>
+      <stop offset="100%" stop-color="#2D6A22"/>
+    </linearGradient>
+    <linearGradient id="bnWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E6C296"/>
+      <stop offset="55%" stop-color="#C4925E"/>
+      <stop offset="100%" stop-color="#8C5D32"/>
+    </linearGradient>
+    <linearGradient id="bnWood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B8733B"/>
+      <stop offset="55%" stop-color="#8A4D20"/>
+      <stop offset="100%" stop-color="#5B3012"/>
+    </linearGradient>
+    <radialGradient id="bnClayBody" cx="35%" cy="25%" r="72%">
+      <stop offset="0%" stop-color="#FFF9BC"/>
+      <stop offset="40%" stop-color="#FDE058"/>
+      <stop offset="78%" stop-color="#ECA926"/>
+      <stop offset="100%" stop-color="#C77C14"/>
+    </radialGradient>
+    <radialGradient id="bnClayBelly" cx="44%" cy="35%" r="64%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#F8EED3"/>
+      <stop offset="100%" stop-color="#E2CAA0"/>
+    </radialGradient>
+    <radialGradient id="bnEyeRing" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#DCF3C4"/>
+      <stop offset="60%" stop-color="#9BC37A"/>
+      <stop offset="100%" stop-color="#698D4E"/>
+    </radialGradient>
+    <linearGradient id="bnPaw" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#8B775B"/>
+      <stop offset="60%" stop-color="#5E4E39"/>
+      <stop offset="100%" stop-color="#3E3224"/>
+    </linearGradient>
+    <radialGradient id="bnFireGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFF59D" stop-opacity="0.95"/>
+      <stop offset="38%" stop-color="#FF9800" stop-opacity="0.72"/>
+      <stop offset="74%" stop-color="#F44336" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#F44336" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bnChili" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FF7B54"/>
+      <stop offset="55%" stop-color="#E53935"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </radialGradient>
+    <radialGradient id="bnIce" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#E0F7FF"/>
+      <stop offset="55%" stop-color="#56CCF2"/>
+      <stop offset="100%" stop-color="#1D78B8"/>
+    </radialGradient>
+    <radialGradient id="bnTurnip" cx="40%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#F5D0FE"/>
+      <stop offset="52%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#581C87"/>
+    </radialGradient>
+    <filter id="bnShadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#241508" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- 晴朗农场天空 -->
+  <rect width="640" height="360" fill="url(#bnSky)"/>
+  <circle cx="535" cy="70" r="46" fill="#FFF9D6" opacity="0.7"/>
+  <circle cx="535" cy="70" r="28" fill="#FFFDF0" opacity="0.95"/>
+
+  <!-- 柔白云朵 -->
+  <g fill="#FFFFFF" opacity="0.86">
+    <ellipse cx="325" cy="64" rx="44" ry="16"/>
+    <circle cx="305" cy="56" r="18"/>
+    <circle cx="338" cy="52" r="21"/>
+    <ellipse cx="468" cy="112" rx="34" ry="12"/>
+    <circle cx="458" cy="105" r="14"/>
+  </g>
+
+  <!-- 远山草丘 -->
+  <path d="M0,226 Q140,168 290,210 T640,188 L640,360 L0,360 Z" fill="#6BBF4E"/>
+  <path d="M0,248 Q200,216 400,246 T640,228 L640,360 L0,360 Z" fill="url(#bnGrass)"/>
+
+  <!-- 农场进攻土路 -->
+  <path d="M170,295 Q360,268 640,282 L640,348 Q380,332 170,352 Z" fill="#D9A76A" opacity="0.85"/>
+  <path d="M170,308 Q360,284 640,296 L640,336 Q380,322 170,340 Z" fill="#E8BE87" opacity="0.72"/>
+
+  <!-- 左侧木石城墙与弹弓堡垒 -->
+  <g filter="url(#bnShadow)">
+    <rect x="0" y="218" width="178" height="142" fill="url(#bnWall)"/>
+    <!-- 城垛 -->
+    <rect x="12" y="198" width="38" height="26" rx="4" fill="#DFB889"/>
+    <rect x="64" y="198" width="38" height="26" rx="4" fill="#DFB889"/>
+    <rect x="116" y="198" width="44" height="26" rx="4" fill="#DFB889"/>
+    <!-- 城墙木纹与铆钉 -->
+    <line x1="0" y1="262" x2="178" y2="262" stroke="#8C5D32" stroke-width="3" opacity="0.45"/>
+    <line x1="0" y1="306" x2="178" y2="306" stroke="#8C5D32" stroke-width="3" opacity="0.45"/>
+    <rect x="158" y="218" width="22" height="142" fill="#9E6A3A"/>
+  </g>
+
+  <!-- 蓄力发射弧形虚线轨迹 -->
+  <path d="M168,186 Q315,72 474,196" fill="none" stroke="#FFF7AE" stroke-width="4.5" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- 巨型木质Y字弹弓（后叉） -->
+  <path d="M144,218 L144,162 Q144,132 162,108" fill="none" stroke="url(#bnWood)" stroke-width="15" stroke-linecap="round"/>
+  <!-- 弹弓皮筋（后带） -->
+  <path d="M160,114 Q122,148 92,164" fill="none" stroke="#5C2D12" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- 蓄力燃烧火环光晕 -->
+  <g transform="translate(114, 168)">
+    <circle r="76" fill="url(#bnFireGlow)"/>
+    <circle r="52" fill="none" stroke="#FFE066" stroke-width="3.5" stroke-dasharray="18 10" opacity="0.85"/>
+    <!-- 飞舞火焰火星 -->
+    <path d="M-36,-32 Q-50,-56 -24,-50 Q-30,-36 -18,-36 Z" fill="#FF7043"/>
+    <path d="M36,-38 Q56,-58 46,-26 Q34,-32 28,-22 Z" fill="#FFCA28"/>
+    <circle cx="-48" cy="-8" r="5" fill="#FFE082"/>
+    <circle cx="48" cy="-14" r="4" fill="#FF7043"/>
+  </g>
+
+  <!-- 主角：弹弓中拉满蓄力的【辣椒燃烧奶蛙】软陶3D质感 -->
+  <g transform="translate(116, 168) rotate(-14)" filter="url(#bnShadow)">
+    <!-- 棕灰小蹼脚 -->
+    <ellipse cx="-16" cy="40" rx="11" ry="5" fill="url(#bnPaw)"/>
+    <ellipse cx="14" cy="40" rx="11" ry="5" fill="url(#bnPaw)"/>
+    <!-- 标志性梨形暖黄软陶躯干 -->
+    <path d="M0,-44 C16,-44 22,-30 25,-14 C31,4 38,16 34,30 C30,42 16,44 0,44 C-16,44 -30,42 -34,30 C-38,16 -31,4 -25,-14 C-22,-30 -16,-44 0,-44 Z" fill="url(#bnClayBody)"/>
+    <!-- 顶部火热辣椒帽盖 -->
+    <path d="M-21,-32 Q0,-56 21,-32 Q12,-24 0,-26 Q-12,-24 -21,-32 Z" fill="url(#bnChili)"/>
+    <path d="M0,-48 Q8,-60 16,-56" fill="none" stroke="#4ADE80" stroke-width="4.5" stroke-linecap="round"/>
+    <!-- 奶白圆肚皮 -->
+    <ellipse cx="2" cy="16" rx="22" ry="18" fill="url(#bnClayBelly)"/>
+    <!-- 小短手与深灰掌 -->
+    <ellipse cx="-29" cy="10" rx="8" ry="12" transform="rotate(24 -29 10)" fill="url(#bnClayBody)"/>
+    <circle cx="-32" cy="20" r="6" fill="url(#bnPaw)"/>
+    <ellipse cx="30" cy="6" rx="8" ry="12" transform="rotate(-32 30 6)" fill="url(#bnClayBody)"/>
+    <circle cx="34" cy="15" r="6" fill="url(#bnPaw)"/>
+    <!-- 经典绿圈黑眼 + 燃战自信眉 -->
+    <ellipse cx="-9" cy="-22" rx="6.8" ry="7.4" fill="url(#bnEyeRing)"/>
+    <circle cx="-8.2" cy="-21.5" r="4.2" fill="#151916"/>
+    <circle cx="-10" cy="-23.8" r="1.6" fill="#FFFFFF"/>
+    <ellipse cx="11" cy="-22" rx="6.8" ry="7.4" fill="url(#bnEyeRing)"/>
+    <circle cx="11.8" cy="-21.5" r="4.2" fill="#151916"/>
+    <circle cx="10" cy="-23.8" r="1.6" fill="#FFFFFF"/>
+    <!-- 热血大笑嘴 -->
+    <path d="M-9,-10 Q1,-13 11,-10 Q9,1 1,1 Q-8,1 -9,-10 Z" fill="#5C1A1B"/>
+    <path d="M-5,-2 Q1,-6 7,-2 Z" fill="#FF7875"/>
+  </g>
+
+  <!-- 弹弓前叉与前皮筋 -->
+  <path d="M144,218 L144,162 Q144,132 124,110" fill="none" stroke="url(#bnWood)" stroke-width="15" stroke-linecap="round"/>
+  <path d="M126,114 Q102,148 92,164" fill="none" stroke="#7A3D19" stroke-width="6.5" stroke-linecap="round"/>
+
+  <!-- 城墙下方待发变体奶蛙：冰块奶蛙 + 炸弹奶蛙 -->
+  <g transform="translate(56, 306) scale(0.76)" filter="url(#bnShadow)">
+    <rect x="-24" y="-34" width="48" height="48" rx="12" fill="url(#bnIce)" opacity="0.58"/>
+    <path d="M0,-32 C13,-32 19,-18 22,-4 C26,12 22,28 0,28 C-22,28 -26,12 -22,-4 C-19,-18 -13,-32 0,-32 Z" fill="url(#bnClayBody)"/>
+    <ellipse cx="0" cy="10" rx="15" ry="12" fill="url(#bnClayBelly)"/>
+    <circle cx="-7" cy="-14" r="5" fill="url(#bnEyeRing)"/><circle cx="-7" cy="-14" r="3" fill="#151916"/>
+    <circle cx="8" cy="-14" r="5" fill="url(#bnEyeRing)"/><circle cx="8" cy="-14" r="3" fill="#151916"/>
+    <path d="M-5,-4 Q1,0 6,-4" fill="none" stroke="#5A4018" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(120, 310) scale(0.76)" filter="url(#bnShadow)">
+    <path d="M4,-36 Q12,-50 22,-46" fill="none" stroke="#8D6E63" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="24" cy="-46" r="6" fill="#FF9800"/>
+    <circle cx="24" cy="-46" r="3" fill="#FFF9C4"/>
+    <path d="M0,-32 C14,-32 22,-18 24,-2 C26,14 20,28 0,28 C-20,28 -26,14 -24,-2 C-22,-18 -14,-32 0,-32 Z" fill="#374151"/>
+    <ellipse cx="0" cy="10" rx="15" ry="12" fill="url(#bnClayBelly)"/>
+    <circle cx="-7" cy="-13" r="5" fill="url(#bnEyeRing)"/><circle cx="-7" cy="-13" r="3" fill="#151916"/>
+    <circle cx="8" cy="-13" r="5" fill="url(#bnEyeRing)"/><circle cx="8" cy="-13" r="3" fill="#151916"/>
+    <path d="M-6,-3 Q0,1 6,-3" fill="none" stroke="#FDE047" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 右侧战场：被烈焰击中的蔬菜怪军团 + 巨型萝卜王 -->
+  <!-- 爆炸火花中心 -->
+  <g transform="translate(474, 212)">
+    <circle r="74" fill="url(#bnFireGlow)"/>
+    <polygon points="0,-54 14,-20 48,-36 26,-4 58,14 20,18 32,52 2,28 -26,48 -18,14 -54,10 -22,-8 -42,-38 -10,-22" fill="#FF9800" opacity="0.9"/>
+    <polygon points="0,-36 10,-12 32,-22 16,-2 38,10 12,12 20,34 0,18 -18,32 -12,8 -36,6 -14,-6 -28,-24 -6,-14" fill="#FFF176"/>
+  </g>
+
+  <!-- 飞驰中的火球辣椒奶蛙（即将命中） -->
+  <g transform="translate(362, 134) rotate(24) scale(0.74)" filter="url(#bnShadow)">
+    <path d="M-86,0 Q-42,-28 0,-18 L0,18 Q-42,28 -86,0 Z" fill="url(#bnFireGlow)"/>
+    <path d="M0,-38 C15,-38 22,-22 25,-6 C30,12 26,34 0,34 C-26,34 -30,12 -25,-6 C-22,-22 -15,-38 0,-38 Z" fill="url(#bnClayBody)"/>
+    <ellipse cx="2" cy="12" rx="18" ry="15" fill="url(#bnClayBelly)"/>
+    <circle cx="-7" cy="-16" r="5.5" fill="url(#bnEyeRing)"/><circle cx="-6" cy="-16" r="3.4" fill="#151916"/>
+    <circle cx="9" cy="-16" r="5.5" fill="url(#bnEyeRing)"/><circle cx="10" cy="-16" r="3.4" fill="#151916"/>
+    <path d="M-7,-5 Q2,-9 10,-5 Q8,4 2,4 Q-6,4 -7,-5 Z" fill="#5C1A1B"/>
+  </g>
+
+  <!-- 远景巨型紫萝卜王 Boss -->
+  <g transform="translate(556, 224)" filter="url(#bnShadow)">
+    <ellipse cx="0" cy="64" rx="44" ry="12" fill="#1E4618" opacity="0.34"/>
+    <!-- 绿叶王冠 -->
+    <path d="M0,-62 C-24,-96 -42,-82 -18,-54 C-6,-78 6,-78 18,-54 C42,-82 24,-96 0,-62 Z" fill="#22C55E"/>
+    <path d="M-16,-56 L-10,-74 L0,-62 L10,-74 L16,-56 Z" fill="#FACC15"/>
+    <!-- 紫萝卜胖身 -->
+    <path d="M0,-58 C34,-58 48,-24 44,14 C40,46 20,62 0,62 C-20,62 -40,46 -44,14 C-48,-24 -34,-58 0,-58 Z" fill="url(#bnTurnip)"/>
+    <ellipse cx="0" cy="18" rx="28" ry="24" fill="#F3E8FF" opacity="0.72"/>
+    <!-- 凶萌怒眼 -->
+    <circle cx="-15" cy="-16" r="8" fill="#FFFFFF"/><circle cx="-16" cy="-15" r="4.5" fill="#1E1B4B"/>
+    <circle cx="15" cy="-16" r="8" fill="#FFFFFF"/><circle cx="14" cy="-15" r="4.5" fill="#1E1B4B"/>
+    <path d="M-24,-26 L-7,-20 M24,-26 L7,-20" stroke="#3B0764" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-14,6 Q0,-2 14,6" fill="none" stroke="#3B0764" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 前排冲锋小菜怪（被炸飞一个） -->
+  <g transform="translate(468, 250) rotate(18)" filter="url(#bnShadow)">
+    <path d="M0,-28 C-14,-44 -22,-32 -8,-22 C8,-32 14,-44 0,-28 Z" fill="#4ADE80"/>
+    <ellipse cx="0" cy="4" rx="24" ry="26" fill="#FB923C"/>
+    <ellipse cx="0" cy="10" rx="14" ry="12" fill="#FFEDD5" opacity="0.75"/>
+    <circle cx="-8" cy="-4" r="5" fill="#FFFFFF"/><circle cx="-8" cy="-4" r="2.6" fill="#111"/>
+    <circle cx="8" cy="-4" r="5" fill="#FFFFFF"/><circle cx="8" cy="-4" r="2.6" fill="#111"/>
+    <circle cx="0" cy="9" r="5" fill="#7C2D12"/>
+  </g>
+  <g transform="translate(362, 294)" filter="url(#bnShadow)">
+    <ellipse cx="0" cy="24" rx="22" ry="7" fill="#1E4618" opacity="0.32"/>
+    <path d="M0,-24 C-12,-40 -20,-28 -6,-18 C6,-28 12,-40 0,-24 Z" fill="#22C55E"/>
+    <ellipse cx="0" cy="2" rx="22" ry="22" fill="#EF4444"/>
+    <circle cx="-7" cy="-4" r="4.5" fill="#FFFFFF"/><circle cx="-8" cy="-4" r="2.5" fill="#111"/>
+    <circle cx="7" cy="-4" r="4.5" fill="#FFFFFF"/><circle cx="6" cy="-4" r="2.5" fill="#111"/>
+    <path d="M-7,8 Q0,3 7,8" fill="none" stroke="#450A0A" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 顶部标题角标（全站统一规范） -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">燃烧的奶蛙</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">弹弓蓄力炙烤 · 变体奶蛙守城</text>
+  </g>
+</svg>

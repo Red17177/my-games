@@ -1,584 +1,193 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="奶蛙快跑 - 3D 软陶雪林跑酷封面">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="奶蛙快跑封面">
   <defs>
-    <clipPath id="nr3d-frame-clip">
-      <rect x="0" y="0" width="640" height="360" />
-    </clipPath>
-
-    <!-- 1. 远景冬日晴空与地平线暖金晨光 -->
-    <linearGradient id="nr3d-sky" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#6BBBE8" />
-      <stop offset="44%" stop-color="#B9E5FB" />
-      <stop offset="76%" stop-color="#FDE9C9" />
-      <stop offset="100%" stop-color="#FFC98C" />
+    <linearGradient id="nrSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#225EA8"/>
+      <stop offset="52%" stop-color="#62B7EE"/>
+      <stop offset="86%" stop-color="#FFE6BF"/>
+      <stop offset="100%" stop-color="#FFBD82"/>
     </linearGradient>
-    <radialGradient id="nr3d-sun-glow" cx="50%" cy="44%" r="44%">
-      <stop offset="0%" stop-color="#FFFCE8" stop-opacity="0.96" />
-      <stop offset="34%" stop-color="#FFDC9A" stop-opacity="0.56" />
-      <stop offset="72%" stop-color="#FFC67A" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#FFC67A" stop-opacity="0" />
+    <radialGradient id="nrSun" cx="50%" cy="40%" r="45%">
+      <stop offset="0%" stop-color="#FFFDF0" stop-opacity="0.98"/>
+      <stop offset="42%" stop-color="#FFDD8A" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#FF9F43" stop-opacity="0"/>
     </radialGradient>
-
-    <!-- 2. 雪峰与覆雪松林渐变 -->
-    <linearGradient id="nr3d-mtn-far" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#EEF7FD" />
-      <stop offset="56%" stop-color="#BDD8EC" />
-      <stop offset="100%" stop-color="#96BEDD" />
+    <linearGradient id="nrSnow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7FBFF"/>
+      <stop offset="58%" stop-color="#D9ECF9"/>
+      <stop offset="100%" stop-color="#B0D2EC"/>
     </linearGradient>
-    <linearGradient id="nr3d-mtn-mid" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F9FDFF" />
-      <stop offset="50%" stop-color="#B2D3EB" />
-      <stop offset="100%" stop-color="#84B1D3" />
+    <linearGradient id="nrBoardwalk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D89A60"/>
+      <stop offset="52%" stop-color="#B16E38"/>
+      <stop offset="100%" stop-color="#7D481E"/>
     </linearGradient>
-    <linearGradient id="nr3d-mtn-sun" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFFBF0" />
-      <stop offset="62%" stop-color="#FCE3C4" />
-      <stop offset="100%" stop-color="#E7C7A8" />
-    </linearGradient>
-    <linearGradient id="nr3d-pine-far" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#6796A5" />
-      <stop offset="100%" stop-color="#456F80" />
-    </linearGradient>
-    <linearGradient id="nr3d-pine-mid" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#447C7A" />
-      <stop offset="100%" stop-color="#295256" />
-    </linearGradient>
-    <linearGradient id="nr3d-pine-near" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#376F6B" />
-      <stop offset="100%" stop-color="#1E4346" />
-    </linearGradient>
-    <linearGradient id="nr3d-snow-cap" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="68%" stop-color="#E9F5FC" />
-      <stop offset="100%" stop-color="#C6E0F2" />
-    </linearGradient>
-
-    <!-- 3. 雪原与三道透视雪林木栈跑道 -->
-    <linearGradient id="nr3d-snow-field" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#F7FBFF" />
-      <stop offset="46%" stop-color="#E1F0FB" />
-      <stop offset="100%" stop-color="#C3DDF1" />
-    </linearGradient>
-    <linearGradient id="nr3d-lane-snow" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFF5E6" />
-      <stop offset="28%" stop-color="#F6FAFE" />
-      <stop offset="76%" stop-color="#E4F1FA" />
-      <stop offset="100%" stop-color="#D2E6F5" />
-    </linearGradient>
-    <linearGradient id="nr3d-lane-wood" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#E3B383" />
-      <stop offset="35%" stop-color="#C68955" />
-      <stop offset="100%" stop-color="#9A6136" />
-    </linearGradient>
-    <linearGradient id="nr3d-lane-ice" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#E4F7FF" />
-      <stop offset="45%" stop-color="#B7E7FA" />
-      <stop offset="100%" stop-color="#87CFF0" />
-    </linearGradient>
-    <linearGradient id="nr3d-wood-rail" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#D4955F" />
-      <stop offset="56%" stop-color="#A86B3E" />
-      <stop offset="100%" stop-color="#784927" />
-    </linearGradient>
-
-    <!-- 4. 道旁暖灯木屋与红薯小招牌 -->
-    <linearGradient id="nr3d-cabin-wall" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#CD8E5E" />
-      <stop offset="58%" stop-color="#A1663D" />
-      <stop offset="100%" stop-color="#734527" />
-    </linearGradient>
-    <radialGradient id="nr3d-warm-lamp" cx="50%" cy="42%" r="56%">
-      <stop offset="0%" stop-color="#FFFCE4" />
-      <stop offset="52%" stop-color="#FFD05C" />
-      <stop offset="100%" stop-color="#F28A2B" />
+    <radialGradient id="nrClayBody" cx="35%" cy="25%" r="72%">
+      <stop offset="0%" stop-color="#FFF9BC"/>
+      <stop offset="40%" stop-color="#FDE058"/>
+      <stop offset="78%" stop-color="#ECA926"/>
+      <stop offset="100%" stop-color="#C77C14"/>
     </radialGradient>
-    <radialGradient id="nr3d-lamp-halo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFD46B" stop-opacity="0.70" />
-      <stop offset="56%" stop-color="#FF9E3D" stop-opacity="0.24" />
-      <stop offset="100%" stop-color="#FF9E3D" stop-opacity="0" />
+    <radialGradient id="nrClayBelly" cx="44%" cy="35%" r="64%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#F8EED3"/>
+      <stop offset="100%" stop-color="#E2CAA0"/>
     </radialGradient>
-    <linearGradient id="nr3d-yam-skin" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#BE4F60" />
-      <stop offset="100%" stop-color="#7C2A3B" />
+    <radialGradient id="nrEyeRing" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#DCF3C4"/>
+      <stop offset="60%" stop-color="#9BC37A"/>
+      <stop offset="100%" stop-color="#698D4E"/>
+    </radialGradient>
+    <linearGradient id="nrPaw" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#8B775B"/>
+      <stop offset="60%" stop-color="#5E4E39"/>
+      <stop offset="100%" stop-color="#3E3224"/>
     </linearGradient>
-    <linearGradient id="nr3d-yam-flesh" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFEB8A" />
-      <stop offset="100%" stop-color="#F49B2A" />
+    <linearGradient id="nrStoveTrail" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5722" stop-opacity="0.92"/>
+      <stop offset="48%" stop-color="#FFAB00" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#FFF59D" stop-opacity="0"/>
     </linearGradient>
-
-    <!-- 5. 古松冰窟藤蔓与滚动雪球 -->
-    <linearGradient id="nr3d-arch-wood" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#697D8B" />
-      <stop offset="55%" stop-color="#485B6B" />
-      <stop offset="100%" stop-color="#314252" />
-    </linearGradient>
-    <linearGradient id="nr3d-arch-ice" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#ECF9FF" />
-      <stop offset="55%" stop-color="#A6DBF2" />
-      <stop offset="100%" stop-color="#6DAFD0" />
-    </linearGradient>
-    <radialGradient id="nr3d-snowball" cx="34%" cy="28%" r="70%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="54%" stop-color="#E7F3FC" />
-      <stop offset="86%" stop-color="#B6D4E9" />
-      <stop offset="100%" stop-color="#92BBD7" />
+    <radialGradient id="nrYeti" cx="42%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="58%" stop-color="#D4E8F7"/>
+      <stop offset="100%" stop-color="#8BB0CE"/>
     </radialGradient>
-
-    <!-- 6. 发光立体软陶奶盖杯与金豆 -->
-    <radialGradient id="nr3d-pickup-glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFF5B3" stop-opacity="0.88" />
-      <stop offset="52%" stop-color="#FFC24D" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#FFAE33" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="nr3d-gold-bean" cx="35%" cy="28%" r="68%">
-      <stop offset="0%" stop-color="#FFFCE0" />
-      <stop offset="44%" stop-color="#FFD852" />
-      <stop offset="84%" stop-color="#E8941E" />
-      <stop offset="100%" stop-color="#BD690D" />
-    </radialGradient>
-    <linearGradient id="nr3d-cup-tea" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F7CD92" />
-      <stop offset="56%" stop-color="#DC9750" />
-      <stop offset="100%" stop-color="#B26B2E" />
-    </linearGradient>
-    <radialGradient id="nr3d-cup-foam" cx="38%" cy="28%" r="72%">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="68%" stop-color="#FFF7EA" />
-      <stop offset="100%" stop-color="#E6D5BE" />
-    </radialGradient>
-
-    <!-- 7. 双层鎏金暖橙加速光带与音浪光环 -->
-    <linearGradient id="nr3d-trail-outer" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FF6D1F" stop-opacity="0.06" />
-      <stop offset="38%" stop-color="#FF8C2B" stop-opacity="0.58" />
-      <stop offset="78%" stop-color="#FFB838" stop-opacity="0.86" />
-      <stop offset="100%" stop-color="#FFE380" stop-opacity="0.96" />
-    </linearGradient>
-    <linearGradient id="nr3d-trail-inner" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF4B8" stop-opacity="0.10" />
-      <stop offset="48%" stop-color="#FFE680" stop-opacity="0.76" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.96" />
-    </linearGradient>
-    <linearGradient id="nr3d-sonic-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFF9D1" stop-opacity="0.96" />
-      <stop offset="55%" stop-color="#FFC64A" stop-opacity="0.72" />
-      <stop offset="100%" stop-color="#FF852B" stop-opacity="0.18" />
-    </linearGradient>
-
-    <!-- 8. 软陶奶蛙材质渐变（严格对标站内 naiwa-jump / laughing-naiwa 软陶色板） -->
-    <radialGradient id="nr3d-hero-shadow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#4E7394" stop-opacity="0.42" />
-      <stop offset="64%" stop-color="#6F95B5" stop-opacity="0.18" />
-      <stop offset="100%" stop-color="#6F95B5" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="nr3d-frog-body" cx="34%" cy="22%" r="74%">
-      <stop offset="0%" stop-color="#FFF9BC" />
-      <stop offset="34%" stop-color="#FDE058" />
-      <stop offset="72%" stop-color="#ECA926" />
-      <stop offset="93%" stop-color="#C97E15" />
-      <stop offset="100%" stop-color="#A8620E" />
-    </radialGradient>
-    <linearGradient id="nr3d-frog-bottom-shade" x1="35%" y1="0%" x2="55%" y2="100%">
-      <stop offset="0%" stop-color="#9A5912" stop-opacity="0" />
-      <stop offset="58%" stop-color="#9A5912" stop-opacity="0.18" />
-      <stop offset="100%" stop-color="#6E3B0A" stop-opacity="0.46" />
-    </linearGradient>
-    <radialGradient id="nr3d-frog-limb" cx="34%" cy="26%" r="72%">
-      <stop offset="0%" stop-color="#FFF4AB" />
-      <stop offset="54%" stop-color="#F7C73B" />
-      <stop offset="100%" stop-color="#CE8318" />
-    </radialGradient>
-    <radialGradient id="nr3d-frog-limb-far" cx="36%" cy="28%" r="72%">
-      <stop offset="0%" stop-color="#F4D360" />
-      <stop offset="56%" stop-color="#D99A26" />
-      <stop offset="100%" stop-color="#A66412" />
-    </radialGradient>
-    <radialGradient id="nr3d-frog-belly" cx="44%" cy="34%" r="60%">
-      <stop offset="0%" stop-color="#FFFDF8" />
-      <stop offset="58%" stop-color="#F7ECD3" />
-      <stop offset="86%" stop-color="#E6CFA7" stop-opacity="0.92" />
-      <stop offset="100%" stop-color="#DFB668" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="nr3d-eye-ring" cx="34%" cy="28%" r="70%">
-      <stop offset="0%" stop-color="#DCF3C4" />
-      <stop offset="58%" stop-color="#9BC37A" />
-      <stop offset="100%" stop-color="#698D4E" />
-    </radialGradient>
-    <linearGradient id="nr3d-taupe-paw" x1="18%" y1="0%" x2="84%" y2="100%">
-      <stop offset="0%" stop-color="#8B775B" />
-      <stop offset="56%" stop-color="#5E4E39" />
-      <stop offset="100%" stop-color="#3D3123" />
-    </linearGradient>
-    <linearGradient id="nr3d-taupe-paw-far" x1="18%" y1="0%" x2="84%" y2="100%">
-      <stop offset="0%" stop-color="#76644C" />
-      <stop offset="58%" stop-color="#4D402F" />
-      <stop offset="100%" stop-color="#31271C" />
-    </linearGradient>
-    <radialGradient id="nr3d-mouth-inside" cx="50%" cy="56%" r="62%">
-      <stop offset="0%" stop-color="#6E1E25" />
-      <stop offset="58%" stop-color="#360B11" />
-      <stop offset="100%" stop-color="#1B0407" />
-    </radialGradient>
-    <radialGradient id="nr3d-cheek" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FF9B7D" stop-opacity="0.62" />
-      <stop offset="66%" stop-color="#FFA98E" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#FFA98E" stop-opacity="0" />
-    </radialGradient>
-
-    <!-- 9. 柔和滤镜与相纸氛围收束 -->
-    <filter id="nr3d-blur-soft" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="2.8" />
+    <filter id="nrShadow" x="-20%" y="-20%" width="145%" height="145%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#17324D" flood-opacity="0.3"/>
     </filter>
-    <filter id="nr3d-hero-drop" x="-18%" y="-16%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#44627E" flood-opacity="0.24" />
-    </filter>
-    <radialGradient id="nr3d-vignette" cx="50%" cy="52%" r="68%">
-      <stop offset="74%" stop-color="#264259" stop-opacity="0" />
-      <stop offset="100%" stop-color="#264259" stop-opacity="0.16" />
-    </radialGradient>
   </defs>
 
-  <g clip-path="url(#nr3d-frame-clip)">
-    <!-- ==================== 远景：晴空、暖金晨光、连绵雪峰与覆雪松林 ==================== -->
-    <rect x="0" y="0" width="640" height="176" fill="url(#nr3d-sky)" />
-    <ellipse cx="320" cy="148" rx="236" ry="108" fill="url(#nr3d-sun-glow)" />
+  <!-- 东北冬日暖阳晴空 -->
+  <rect width="640" height="360" fill="url(#nrSky)"/>
+  <circle cx="332" cy="140" r="145" fill="url(#nrSun)"/>
 
-    <!-- 蓬松软陶冬云 -->
-    <g fill="#FFFFFF" opacity="0.68">
-      <path d="M44,54 Q66,34 98,42 Q122,28 152,44 Q172,44 178,56 Q132,60 44,56 Z" />
-      <path d="M466,42 Q492,26 520,36 Q544,24 576,40 Q594,42 600,52 Q540,54 466,48 Z" />
-      <ellipse cx="264" cy="38" rx="44" ry="9" opacity="0.46" />
-    </g>
+  <!-- 远景雪峰 -->
+  <polygon points="-16,208 112,86 226,198" fill="#EBF6FD"/>
+  <polygon points="112,86 160,198 226,198" fill="#B9D7EC"/>
+  <polygon points="164,212 310,64 446,204" fill="#F8FCFF"/>
+  <polygon points="310,64 368,204 446,204" fill="#C4DEF1"/>
+  <polygon points="402,208 538,80 660,208" fill="#EEF7FD"/>
+  <polygon points="538,80 590,208 660,208" fill="#B5D4EA"/>
 
-    <!-- 远层连绵雪峰 -->
-    <path d="M-12,158 L62,82 L126,126 L204,70 L274,128 L334,92 L404,126 L474,66 L548,118 L610,80 L652,124 L652,162 L-12,162 Z" fill="url(#nr3d-mtn-far)" />
-    <path d="M204,70 L242,128 L274,128 Z" fill="url(#nr3d-mtn-sun)" opacity="0.74" />
-    <path d="M474,66 L498,124 L548,118 Z" fill="url(#nr3d-mtn-sun)" opacity="0.68" />
-    <path d="M62,82 L94,128 L126,126 Z" fill="url(#nr3d-mtn-sun)" opacity="0.62" />
+  <!-- 两侧东北雪松林 -->
+  <g fill="#21524B">
+    <polygon points="44,218 70,136 96,218"/>
+    <polygon points="8,236 40,144 72,236"/>
+    <polygon points="94,212 114,154 134,212"/>
+    <polygon points="536,214 562,136 588,214"/>
+    <polygon points="576,236 608,142 640,236"/>
+  </g>
+  <g fill="#FFFFFF" opacity="0.9">
+    <polygon points="60,168 70,136 80,168"/>
+    <polygon points="28,176 40,144 52,176"/>
+    <polygon points="552,168 562,136 572,168"/>
+    <polygon points="596,174 608,142 620,174"/>
+  </g>
 
-    <!-- 中层雪山 -->
-    <path d="M-12,162 L44,112 L112,142 L176,96 L248,148 L394,148 L452,102 L526,142 L592,104 L652,144 L652,166 L-12,166 Z" fill="url(#nr3d-mtn-mid)" />
-    <path d="M176,96 L216,148 L248,148 Z" fill="url(#nr3d-mtn-sun)" opacity="0.76" />
-    <path d="M452,102 L486,144 L526,142 Z" fill="url(#nr3d-mtn-sun)" opacity="0.70" />
+  <!-- 雪原地面与冰冻小溪反光 -->
+  <rect x="0" y="196" width="640" height="164" fill="url(#nrSnow)"/>
+  <path d="M0,254 Q96,242 150,278 L112,304 Q60,276 0,284 Z" fill="#93D2FA" opacity="0.65"/>
 
-    <!-- 远景错落覆雪松林 -->
-    <g fill="url(#nr3d-pine-far)">
-      <path d="M8,160 L24,122 L40,160 Z" />
-      <path d="M30,160 L48,114 L66,160 Z" />
-      <path d="M62,160 L78,128 L94,160 Z" />
-      <path d="M106,160 L124,120 L142,160 Z" />
-      <path d="M138,160 L156,112 L174,160 Z" />
-      <path d="M168,160 L184,126 L200,160 Z" />
-      <path d="M202,160 L216,132 L230,160 Z" />
-      <path d="M232,160 L244,136 L256,160 Z" />
-      <path d="M388,160 L400,135 L412,160 Z" />
-      <path d="M412,160 L426,126 L440,160 Z" />
-      <path d="M442,160 L460,116 L478,160 Z" />
-      <path d="M474,160 L492,124 L510,160 Z" />
-      <path d="M518,160 L538,114 L558,160 Z" />
-      <path d="M556,160 L574,122 L592,160 Z" />
-      <path d="M590,160 L612,110 L634,160 Z" />
-    </g>
-    <g fill="#F4FAFE" opacity="0.90">
-      <path d="M48,114 L41,130 Q48,134 55,130 Z" />
-      <path d="M156,112 L149,128 Q156,132 163,128 Z" />
-      <path d="M460,116 L453,131 Q460,135 467,131 Z" />
-      <path d="M538,114 L531,129 Q538,133 545,129 Z" />
-      <path d="M612,110 L604,127 Q612,131 620,127 Z" />
-    </g>
+  <!-- 三道透视木栈雪道 -->
+  <polygon points="274,196 366,196 588,360 52,360" fill="url(#nrBoardwalk)"/>
+  <polygon points="290,196 350,196 494,360 146,360" fill="#EDF6FD" opacity="0.92"/>
+  <g stroke="#854D22" stroke-width="2" opacity="0.42">
+    <line x1="252" y1="214" x2="388" y2="214"/>
+    <line x1="224" y1="236" x2="416" y2="236"/>
+    <line x1="188" y1="264" x2="452" y2="264"/>
+    <line x1="142" y1="300" x2="498" y2="300"/>
+    <line x1="90" y1="338" x2="550" y2="338"/>
+  </g>
+  <!-- 木栈道护栏 -->
+  <line x1="274" y1="196" x2="52" y2="360" stroke="#75411B" stroke-width="6"/>
+  <line x1="366" y1="196" x2="588" y2="360" stroke="#75411B" stroke-width="6"/>
 
-    <!-- ==================== 中景：雪原起伏与强透视三道跑道 ==================== -->
-    <path d="M0,156 Q140,148 282,156 L358,156 Q500,148 640,156 L640,360 L0,360 Z" fill="url(#nr3d-snow-field)" />
-    <path d="M0,198 Q106,186 208,214 L0,266 Z" fill="#CBE2F3" opacity="0.54" />
-    <path d="M640,202 Q536,188 432,216 L640,268 Z" fill="#CBE2F3" opacity="0.54" />
+  <!-- 真实踩雪双排深脚印 -->
+  <g fill="#A2C7E1" opacity="0.78">
+    <ellipse cx="294" cy="240" rx="9" ry="4"/>
+    <ellipse cx="326" cy="258" rx="11" ry="4.5"/>
+    <ellipse cx="290" cy="284" rx="13" ry="5.5"/>
+    <ellipse cx="332" cy="306" rx="14" ry="6"/>
+  </g>
 
-    <!-- 三道雪林跑道底面（左厚雪道 + 中暖松木栈道 + 右冰冻雪溪道） -->
-    <!-- 左道：蓬松厚雪道 -->
-    <polygon points="284,156 308,156 218,360 18,360" fill="url(#nr3d-lane-snow)" />
-    <!-- 中道：暖松木栈道 -->
-    <polygon points="308,156 332,156 422,360 218,360" fill="url(#nr3d-lane-wood)" />
-    <!-- 右道：冰晶雪溪道 -->
-    <polygon points="332,156 356,156 622,360 422,360" fill="url(#nr3d-lane-ice)" />
+  <!-- 追击的暴走大雪怪与滚滚巨型雪球 -->
+  <g transform="translate(226, 174)" filter="url(#nrShadow)">
+    <circle r="28" fill="#F2F9FF"/>
+    <circle cx="-8" cy="-8" r="9" fill="#FFFFFF"/>
+    <path d="M-20,16 Q0,28 22,12" fill="none" stroke="#B6D5EC" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(420, 170)" filter="url(#nrShadow)">
+    <ellipse cx="0" cy="6" rx="26" ry="30" fill="url(#nrYeti)"/>
+    <circle cx="-8" cy="-4" r="4" fill="#EF4444"/>
+    <circle cx="8" cy="-4" r="4" fill="#EF4444"/>
+    <path d="M-10,10 Q0,3 10,10" fill="none" stroke="#2D4A66" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
 
-    <!-- 中道暖木栈横板接缝与霜雪高光（由远及近透视放宽） -->
-    <g fill="#7A4826" opacity="0.34">
-      <polygon points="302,172 338,172 339,174.5 301,174.5" />
-      <polygon points="295,186 345,186 347,189 293,189" />
-      <polygon points="286,204 354,204 356,207.5 284,207.5" />
-      <polygon points="274,226 366,226 369,230.5 271,230.5" />
-      <polygon points="259,254 381,254 385,259.5 255,259.5" />
-      <polygon points="241,288 399,288 404,294.5 236,294.5" />
-      <polygon points="220,330 420,330 425,337.5 215,337.5" />
-    </g>
-    <!-- 木栈道表面覆雪光泽 -->
-    <polygon points="312,156 328,156 382,360 258,360" fill="#FFF7E2" opacity="0.24" />
-    <!-- 右侧冰溪镜面冰光斜纹 -->
-    <g fill="#FFFFFF" opacity="0.46">
-      <polygon points="366,192 388,192 414,206 386,206" />
-      <polygon points="410,238 446,238 486,262 440,262" />
-      <polygon points="462,300 520,300 568,334 498,334" />
-    </g>
-    <!-- 左侧厚雪道上的双排踩雪小脚印 -->
-    <g fill="#B6D2E8" opacity="0.72">
-      <ellipse cx="182" cy="296" rx="11" ry="5.5" transform="rotate(-14 182 296)" />
-      <ellipse cx="204" cy="316" rx="12" ry="6" transform="rotate(8 204 316)" />
-      <ellipse cx="164" cy="336" rx="13" ry="6.5" transform="rotate(-12 164 336)" />
-    </g>
+  <!-- 赛道上被震裂的雪人与金币 -->
+  <g transform="translate(500, 266)" filter="url(#nrShadow)">
+    <circle cx="0" cy="14" r="18" fill="#FFFFFF"/>
+    <circle cx="6" cy="-8" r="13" fill="#F8FCFF"/>
+    <polygon points="14,-9 26,-6 14,-3" fill="#FB923C"/>
+    <circle cx="10" cy="-12" r="2" fill="#1E293B"/>
+  </g>
+  <g>
+    <circle cx="190" cy="272" r="12" fill="#FFD43B" stroke="#C97B00" stroke-width="2.2"/>
+    <circle cx="190" cy="272" r="6" fill="#FFF3A8"/>
+    <circle cx="446" cy="296" r="13" fill="#FFD43B" stroke="#C97B00" stroke-width="2.2"/>
+    <circle cx="446" cy="296" r="6.5" fill="#FFF3A8"/>
+  </g>
 
-    <!-- 三道柔光分道边条 -->
-    <polygon points="306.5,156 309.5,156 224,360 212,360" fill="#FFFFFF" opacity="0.88" />
-    <polygon points="330.5,156 333.5,156 428,360 416,360" fill="#FFFFFF" opacity="0.88" />
+  <!-- 暖炉狂笑暴走橙金速度光带 -->
+  <path d="M168,334 Q252,266 330,294 Q392,316 476,356 L392,360 Q318,330 226,356 Z" fill="url(#nrStoveTrail)"/>
 
-    <!-- 跑道两侧圆润木栈护栏与顶面积雪 -->
-    <polygon points="276,156 285,156 24,360 -18,360" fill="url(#nr3d-wood-rail)" />
-    <polygon points="355,156 364,156 658,360 616,360" fill="url(#nr3d-wood-rail)" />
-    <polygon points="277,156 283,156 10,360 -8,360" fill="url(#nr3d-snow-cap)" opacity="0.86" />
-    <polygon points="357,156 363,156 648,360 630,360" fill="url(#nr3d-snow-cap)" opacity="0.86" />
+  <!-- 主角：经典梨形暖黄软陶奶蛙（红围巾狂笑冲刺，无生硬黑描边） -->
+  <g transform="translate(320, 246) rotate(-5)" filter="url(#nrShadow)">
+    <ellipse cx="4" cy="76" rx="52" ry="13" fill="#17324D" opacity="0.26"/>
+    <!-- 飘逸红围巾尾 -->
+    <path d="M-34,-8 Q-76,-28 -100,-8 Q-72,6 -38,6 Z" fill="#EF4444"/>
+    <path d="M-36,0 Q-66,12 -86,26 Q-58,24 -34,12 Z" fill="#F87171"/>
+    <!-- 奔跑双腿与棕灰蹼脚 -->
+    <path d="M-24,42 L-42,66 L-26,72 L-10,54 Z" fill="#E89E1C"/>
+    <ellipse cx="-40" cy="70" rx="14" ry="6.5" transform="rotate(-14 -40 70)" fill="url(#nrPaw)"/>
+    <path d="M22,40 L44,60 L30,70 L10,52 Z" fill="#E89E1C"/>
+    <ellipse cx="42" cy="66" rx="14" ry="6.5" transform="rotate(16 42 66)" fill="url(#nrPaw)"/>
+    <!-- 经典梨形软陶躯干 -->
+    <path d="M0,-68 C24,-68 35,-46 40,-20 C48,6 54,28 46,46 C38,58 18,60 0,60 C-18,60 -38,58 -46,46 C-54,28 -48,6 -40,-20 C-35,-46 -24,-68 0,-68 Z" fill="url(#nrClayBody)"/>
+    <ellipse cx="-12" cy="-48" rx="13" ry="8" transform="rotate(-18 -12 -48)" fill="#FFFCE0" opacity="0.64"/>
+    <!-- 奶白圆肚皮 -->
+    <ellipse cx="2" cy="18" rx="34" ry="28" fill="url(#nrClayBelly)"/>
+    <!-- 挥舞双臂与棕灰小蹼手 -->
+    <ellipse cx="-44" cy="8" rx="10" ry="18" transform="rotate(26 -44 8)" fill="url(#nrClayBody)"/>
+    <circle cx="-52" cy="22" r="8" fill="url(#nrPaw)"/>
+    <ellipse cx="46" cy="-4" rx="10" ry="18" transform="rotate(-48 46 -4)" fill="url(#nrClayBody)"/>
+    <circle cx="58" cy="-12" r="8" fill="url(#nrPaw)"/>
+    <!-- 红围巾领口 -->
+    <path d="M-36,-14 Q0,-2 36,-14 Q40,-2 32,4 Q0,16 -32,4 Q-40,-2 -36,-14 Z" fill="#EF4444"/>
+    <!-- 标志性绿圈大黑眼 -->
+    <ellipse cx="-14" cy="-42" rx="9.6" ry="10.4" fill="url(#nrEyeRing)"/>
+    <circle cx="-13.5" cy="-41.5" r="5.8" fill="#151916"/>
+    <circle cx="-16" cy="-44.5" r="2.2" fill="#FFFFFF"/>
+    <ellipse cx="16" cy="-42" rx="9.6" ry="10.4" fill="url(#nrEyeRing)"/>
+    <circle cx="16.5" cy="-41.5" r="5.8" fill="#151916"/>
+    <circle cx="14" cy="-44.5" r="2.2" fill="#FFFFFF"/>
+    <!-- 魔性大笑嘴 -->
+    <path d="M-14,-24 Q2,-28 18,-24 Q16,-9 2,-9 Q-12,-9 -14,-24 Z" fill="#5C1A1B"/>
+    <path d="M-8,-15 Q2,-20 12,-15 Q2,-10 -8,-15 Z" fill="#FF7875"/>
+  </g>
 
-    <!-- ==================== 远端标志物：古松冰窟藤蔓拱门 + 滚动雪球 ==================== -->
-    <g>
-      <ellipse cx="320" cy="184" rx="76" ry="8" fill="#779EC0" opacity="0.28" />
-      <!-- 横跨雪道的古松冰窟拱枝剪影 -->
-      <path d="M242,184 Q246,132 320,126 Q394,132 398,184 L380,184 Q376,147 320,143 Q264,147 260,184 Z" fill="url(#nr3d-arch-wood)" />
-      <path d="M250,152 Q278,122 320,122 Q362,122 390,152 Q364,139 320,137 Q276,139 250,152 Z" fill="url(#nr3d-snow-cap)" />
-      <!-- 冰凌与冰窟藤蔓垂挂 -->
-      <path d="M275,145 Q272,162 279,172 Q283,160 281,145 Z" fill="url(#nr3d-arch-ice)" opacity="0.92" />
-      <path d="M298,142 Q296,161 301,168 Q305,158 304,142 Z" fill="url(#nr3d-arch-ice)" opacity="0.88" />
-      <path d="M335,142 Q338,159 334,167 Q330,157 331,142 Z" fill="url(#nr3d-arch-ice)" opacity="0.88" />
-      <path d="M358,146 Q363,164 356,174 Q352,162 353,146 Z" fill="url(#nr3d-arch-ice)" opacity="0.92" />
-      <path d="M260,174 Q276,154 294,146 M380,174 Q364,154 346,146" fill="none" stroke="#96D2E8" stroke-width="2.6" stroke-linecap="round" opacity="0.78" />
-    </g>
+  <!-- 飞溅雪花 -->
+  <g fill="#FFFFFF" opacity="0.9">
+    <circle cx="116" cy="112" r="4"/>
+    <circle cx="520" cy="96" r="4.5"/>
+    <circle cx="484" cy="148" r="3"/>
+    <circle cx="170" cy="168" r="3.5"/>
+    <circle cx="242" cy="316" r="4.5"/>
+  </g>
 
-    <!-- 左道滚来的软陶雪球 -->
-    <g>
-      <path d="M266,178 Q242,194 216,216" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" opacity="0.52" />
-      <ellipse cx="210" cy="227" rx="20" ry="6" fill="#6A91B2" opacity="0.34" />
-      <circle cx="208" cy="210" r="19" fill="url(#nr3d-snowball)" />
-      <ellipse cx="201" cy="202" rx="6.2" ry="4" transform="rotate(-24 201 202)" fill="#FFFFFF" opacity="0.92" />
-      <circle cx="229" cy="199" r="3.4" fill="#FFFFFF" opacity="0.84" />
-      <circle cx="236" cy="208" r="2.3" fill="#E9F6FE" opacity="0.86" />
-    </g>
-
-    <!-- ==================== 道旁左侧：暖灯软陶雪顶木屋 ==================== -->
-    <g>
-      <g fill="url(#nr3d-pine-mid)">
-        <path d="M18,222 L46,152 L74,222 Z" />
-        <path d="M126,218 L148,164 L170,218 Z" />
-      </g>
-      <path d="M46,152 L34,179 Q46,185 58,179 Z" fill="url(#nr3d-snow-cap)" />
-      <path d="M148,164 L139,184 Q148,189 157,184 Z" fill="url(#nr3d-snow-cap)" />
-
-      <ellipse cx="96" cy="228" rx="56" ry="12" fill="#779DBC" opacity="0.32" />
-      <ellipse cx="110" cy="226" rx="36" ry="9" fill="url(#nr3d-lamp-halo)" />
-
-      <!-- 烟囱与软陶炊烟 -->
-      <rect x="64" y="148" width="14" height="24" rx="4" fill="#8C593A" />
-      <ellipse cx="71" cy="148" rx="9" ry="4" fill="#FFFFFF" />
-      <circle cx="72" cy="136" r="6" fill="#FFFFFF" opacity="0.68" />
-      <circle cx="80" cy="126" r="8" fill="#FFFFFF" opacity="0.46" />
-
-      <!-- 原木墙体与暖灯拱窗 -->
-      <rect x="58" y="176" width="76" height="48" rx="10" fill="url(#nr3d-cabin-wall)" />
-      <path d="M60,190 H132 M60,202 H132 M60,214 H132" stroke="#6E4125" stroke-width="1.6" opacity="0.34" />
-      <circle cx="107" cy="199" r="26" fill="url(#nr3d-lamp-halo)" />
-      <rect x="96" y="188" width="22" height="22" rx="7" fill="url(#nr3d-warm-lamp)" />
-      <path d="M107,188 V210 M96,199 H118" stroke="#8C542B" stroke-width="2.2" />
-      <rect x="68" y="194" width="18" height="30" rx="6" fill="#6F4327" />
-      <circle cx="82" cy="210" r="2" fill="#FFD36B" />
-      <!-- 门檐红灯笼 -->
-      <circle cx="58" cy="196" r="14" fill="url(#nr3d-lamp-halo)" opacity="0.65" />
-      <ellipse cx="58" cy="196" rx="5.5" ry="6.8" fill="#EB5347" />
-      <ellipse cx="56.5" cy="194" rx="2" ry="3" fill="#FFD09B" opacity="0.6" />
-
-      <!-- 厚实积雪屋顶 -->
-      <path d="M46,184 Q96,136 146,184 Q142,192 132,188 Q96,158 60,188 Q50,192 46,184 Z" fill="url(#nr3d-snow-cap)" />
-    </g>
-
-    <!-- ==================== 道旁右侧：暖灯烤红薯小招牌（纯图形无文字） ==================== -->
-    <g>
-      <path d="M554,224 L578,154 L602,224 Z" fill="url(#nr3d-pine-mid)" />
-      <path d="M578,154 L567,181 Q578,187 589,181 Z" fill="url(#nr3d-snow-cap)" />
-
-      <ellipse cx="534" cy="238" rx="34" ry="9" fill="#779DBC" opacity="0.32" />
-      <ellipse cx="516" cy="234" rx="28" ry="8" fill="url(#nr3d-lamp-halo)" />
-
-      <rect x="528" y="176" width="10" height="62" rx="4" fill="#8C5632" />
-      <rect x="502" y="174" width="66" height="8" rx="4" fill="#A96E42" />
-      <rect x="514" y="180" width="54" height="38" rx="9" fill="#C98A56" />
-      <rect x="518" y="184" width="46" height="30" rx="6" fill="#FFF4DE" />
-      <path d="M500,175 Q535,164 570,175 Q566,182 554,180 Q535,176 516,180 Q504,182 500,175 Z" fill="url(#nr3d-snow-cap)" />
-
-      <!-- 软陶掰开流心烤红薯图标 -->
-      <g transform="translate(541 200) rotate(-14)">
-        <ellipse cx="0" cy="0" rx="14" ry="8" fill="url(#nr3d-yam-skin)" />
-        <ellipse cx="2" cy="0" rx="7.6" ry="5.2" fill="url(#nr3d-yam-flesh)" />
-        <ellipse cx="0" cy="-2" rx="3" ry="1.6" fill="#FFF9D6" opacity="0.88" />
-      </g>
-      <path d="M537,189 Q535,186 538,184 M545,189 Q543,186 546,184" fill="none" stroke="#E08E45" stroke-width="1.6" stroke-linecap="round" opacity="0.72" />
-
-      <!-- 悬吊暖光小灯笼 -->
-      <line x1="508" y1="181" x2="508" y2="192" stroke="#6E4427" stroke-width="2" />
-      <circle cx="508" cy="200" r="21" fill="url(#nr3d-lamp-halo)" />
-      <ellipse cx="508" cy="200" rx="7.5" ry="9" fill="url(#nr3d-warm-lamp)" />
-      <rect x="504" y="190" width="8" height="3" rx="1.5" fill="#7D4A29" />
-    </g>
-
-    <!-- ==================== 跑道收集物：发光软陶金豆 + 奶盖杯（视线引导线） ==================== -->
-    <g>
-      <g transform="translate(334 191) scale(0.46)">
-        <circle cx="0" cy="0" r="28" fill="url(#nr3d-pickup-glow)" />
-        <ellipse cx="0" cy="0" rx="14" ry="17" fill="url(#nr3d-gold-bean)" />
-        <ellipse cx="-4" cy="-6" rx="4.5" ry="6" transform="rotate(-18 -4 -6)" fill="#FFFFFF" opacity="0.85" />
-      </g>
-      <g transform="translate(364 214) scale(0.65)">
-        <circle cx="0" cy="0" r="28" fill="url(#nr3d-pickup-glow)" />
-        <ellipse cx="0" cy="0" rx="14" ry="17" fill="url(#nr3d-gold-bean)" />
-        <ellipse cx="-4" cy="-6" rx="4.5" ry="6" transform="rotate(-18 -4 -6)" fill="#FFFFFF" opacity="0.85" />
-      </g>
-      <g transform="translate(405 245) scale(0.86)">
-        <circle cx="0" cy="0" r="28" fill="url(#nr3d-pickup-glow)" />
-        <ellipse cx="0" cy="0" rx="14" ry="17" fill="url(#nr3d-gold-bean)" />
-        <ellipse cx="-4" cy="-6" rx="4.5" ry="6" transform="rotate(-18 -4 -6)" fill="#FFFFFF" opacity="0.88" />
-      </g>
-    </g>
-
-    <!-- 发光立体软陶奶盖杯 1（中左道） -->
-    <g transform="translate(238 264) scale(0.78) rotate(-6)">
-      <ellipse cx="0" cy="24" rx="18" ry="5" fill="#688DAD" opacity="0.30" />
-      <circle cx="0" cy="0" r="35" fill="url(#nr3d-pickup-glow)" />
-      <rect x="4" y="-30" width="5.6" height="22" rx="2.8" transform="rotate(14 6 -20)" fill="#F26B5B" />
-      <path d="M-15,-6 L15,-6 L11,19 Q0,23 -11,19 Z" fill="url(#nr3d-cup-tea)" />
-      <path d="M-10,-2 L-7,15" stroke="#FFF4DC" stroke-width="3" stroke-linecap="round" opacity="0.54" />
-      <path d="M-18,-6 Q-18,-20 0,-20 Q18,-20 18,-6 Q16,0 10,-2 Q5,2 0,-1 Q-6,2 -11,-2 Q-16,0 -18,-6 Z" fill="url(#nr3d-cup-foam)" />
-      <ellipse cx="-5" cy="-13" rx="6" ry="3.2" fill="#FFFFFF" opacity="0.92" />
-    </g>
-
-    <!-- 发光立体软陶奶盖杯 2（右前道视觉锚点） -->
-    <g transform="translate(474 292) scale(1.04) rotate(7)">
-      <ellipse cx="0" cy="26" rx="20" ry="5.5" fill="#688DAD" opacity="0.32" />
-      <circle cx="0" cy="0" r="39" fill="url(#nr3d-pickup-glow)" />
-      <rect x="4" y="-31" width="6" height="22" rx="3" transform="rotate(14 6 -20)" fill="#F26B5B" />
-      <path d="M-16,-6 L16,-6 L12,20 Q0,24 -12,20 Z" fill="url(#nr3d-cup-tea)" />
-      <path d="M-10,-2 L-7,16" stroke="#FFF4DC" stroke-width="3.2" stroke-linecap="round" opacity="0.56" />
-      <path d="M-19,-6 Q-19,-21 0,-21 Q19,-21 19,-6 Q17,1 11,-2 Q5,3 0,-1 Q-6,3 -12,-2 Q-17,1 -19,-6 Z" fill="url(#nr3d-cup-foam)" />
-      <ellipse cx="-5" cy="-14" rx="6.5" ry="3.5" fill="#FFFFFF" opacity="0.94" />
-    </g>
-
-    <!-- ==================== 疾速冲刺特效：双层鎏金暖橙光带 + 音浪光环 + 速度丝线 ==================== -->
-    <g>
-      <!-- 外层暖橙柔光加速带 -->
-      <path d="M276,172 C214,196 160,232 126,272 C172,290 248,294 318,272 C298,242 284,206 276,172 Z" fill="url(#nr3d-trail-outer)" filter="url(#nr3d-blur-soft)" />
-      <path d="M268,182 C214,206 166,238 140,268 C194,276 260,278 320,264 C300,242 282,214 268,182 Z" fill="url(#nr3d-trail-outer)" opacity="0.90" />
-      <!-- 内层鎏金高亮芯带 -->
-      <path d="M264,196 C220,216 182,240 162,262 C210,266 266,268 318,256 C300,238 282,218 264,196 Z" fill="url(#nr3d-trail-inner)" />
-
-      <!-- 动态速度流线 -->
-      <path d="M168,216 Q218,210 268,205" fill="none" stroke="#FFF6C7" stroke-width="2.8" stroke-linecap="round" opacity="0.86" />
-      <path d="M122,250 Q186,248 256,244" fill="none" stroke="#FFBC4A" stroke-width="3.4" stroke-linecap="round" opacity="0.76" />
-      <path d="M156,282 Q216,280 274,274" fill="none" stroke="#FFE99A" stroke-width="2.4" stroke-linecap="round" opacity="0.78" />
-
-      <!-- 倾斜双层音浪光环 -->
-      <ellipse cx="234" cy="236" rx="22" ry="52" transform="rotate(-24 234 236)" fill="none" stroke="url(#nr3d-sonic-ring)" stroke-width="4.6" opacity="0.88" />
-      <ellipse cx="192" cy="252" rx="15" ry="35" transform="rotate(-24 192 252)" fill="none" stroke="url(#nr3d-sonic-ring)" stroke-width="3.2" opacity="0.64" />
-    </g>
-
-    <!-- ==================== 视觉主角：全力冲刺的软陶奶蛙（中景偏下黄金位，饱满不裁切） ==================== -->
-    <!-- 凌空迈步地面投影 -->
-    <ellipse cx="322" cy="322" rx="64" ry="13.5" fill="url(#nr3d-hero-shadow)" />
-
-    <g transform="translate(318 222) rotate(11)" filter="url(#nr3d-hero-drop)">
-      <!-- 1. 远侧前摆右臂（奶黄短臂过渡深灰棕小手） -->
-      <g transform="translate(34, -8) rotate(-48)">
-        <path d="M-8,-18 C-12,-4 -12,14 -7,24 C-2,29 7,27 10,17 C12,4 11,-10 6,-20 Z" fill="url(#nr3d-frog-limb-far)" />
-        <path d="M-9,16 C-12,24 -9,33 -2,34 C4,35 10,30 11,24 C11,19 10,15 7,13 Z" fill="url(#nr3d-taupe-paw-far)" />
-      </g>
-
-      <!-- 2. 后蹬左腿（全力向后蹬雪，奶黄大腿过渡深灰棕蹼足） -->
-      <g transform="translate(-34, 44) rotate(56)">
-        <path d="M-10,-16 C-13,4 -11,22 -6,34 C-1,39 9,37 12,24 C14,10 11,-8 7,-18 Z" fill="url(#nr3d-frog-limb-far)" />
-        <path d="M-8,28 C-20,33 -28,41 -22,46 C-16,49 -6,44 0,43 C6,47 15,48 18,43 C20,38 12,32 6,28 Z" fill="url(#nr3d-taupe-paw-far)" />
-      </g>
-
-      <!-- 3. 标志性无脖圆润梨形奶黄软陶主躯干（严格对齐站内经典奶蛙轮廓） -->
-      <path d="M0,-76 C24,-76 35,-58 40,-34 C48,-10 62,12 58,38 C54,62 32,74 0,74 C-32,74 -54,62 -58,38 C-62,12 -48,-10 -40,-34 C-35,-58 -24,-76 0,-76 Z" fill="url(#nr3d-frog-body)" />
-
-      <!-- 底部柔和暖棕体积阴影 -->
-      <path d="M-56,36 C-46,62 -24,74 0,74 C24,74 46,62 56,36 C44,54 24,62 0,62 C-24,62 -44,54 -56,36 Z" fill="url(#nr3d-frog-bottom-shade)" />
-
-      <!-- 顶部与肩侧哑光软陶晨光高光 -->
-      <ellipse cx="-14" cy="-54" rx="17" ry="10" transform="rotate(-18 -14 -54)" fill="#FFFDE2" opacity="0.68" />
-      <path d="M36,-30 C46,-2 52,26 44,48" fill="none" stroke="#FFF6C4" stroke-width="3.6" stroke-linecap="round" opacity="0.44" />
-
-      <!-- 4. 饱满奶白大圆肚皮（边缘柔和融合） -->
-      <ellipse cx="6" cy="24" rx="40" ry="34" fill="url(#nr3d-frog-belly)" />
-      <ellipse cx="-4" cy="11" rx="18" ry="10" transform="rotate(-12 -4 11)" fill="#FFFFFF" opacity="0.54" />
-
-      <!-- 5. 前迈右腿（大步向前冲刺，奶黄大腿过渡深灰棕小脚） -->
-      <g transform="translate(22, 54) rotate(-18)">
-        <path d="M-9,-16 C-12,4 -10,22 -4,34 C1,39 11,36 12,24 C14,10 11,-8 7,-18 Z" fill="url(#nr3d-frog-limb)" />
-        <path d="M-6,28 C-15,34 -18,43 -10,46 C-3,48 6,43 13,44 C20,46 26,41 23,36 C17,31 10,29 4,27 Z" fill="url(#nr3d-taupe-paw)" />
-        <ellipse cx="4" cy="36" rx="6" ry="2.6" fill="#A69378" opacity="0.40" />
-      </g>
-
-      <!-- 6. 近侧后摆左臂（屈肘发力狂奔，奶黄手臂过渡深灰棕小手） -->
-      <g transform="translate(-44, 6) rotate(44)">
-        <path d="M-8,-18 C-13,-3 -13,15 -8,26 C-2,31 8,29 10,18 C13,5 11,-10 6,-20 Z" fill="url(#nr3d-frog-limb)" />
-        <path d="M-9,17 C-12,26 -10,35 -3,36 C3,37 9,33 10,26 C11,21 9,16 7,14 Z" fill="url(#nr3d-taupe-paw)" />
-        <ellipse cx="-2" cy="24" rx="4.5" ry="2.4" fill="#A69378" opacity="0.40" />
-      </g>
-
-      <!-- 7. 经典绿圈黑瞳大眼（宽距微凸，对齐站内软陶奶蛙眼神） -->
-      <g>
-        <!-- 左眼 -->
-        <ellipse cx="-16" cy="-47" rx="12.2" ry="13.4" fill="url(#nr3d-eye-ring)" />
-        <ellipse cx="-15" cy="-46.5" rx="7.5" ry="8.6" fill="#151916" />
-        <circle cx="-18" cy="-50.2" r="2.8" fill="#FFFFFF" />
-        <circle cx="-12.2" cy="-42.6" r="1.2" fill="#FFFFFF" opacity="0.88" />
-        <!-- 右眼 -->
-        <ellipse cx="21" cy="-46" rx="12.6" ry="13.6" fill="url(#nr3d-eye-ring)" />
-        <ellipse cx="22" cy="-45.5" rx="7.8" ry="8.8" fill="#151916" />
-        <circle cx="19" cy="-49.2" r="2.9" fill="#FFFFFF" />
-        <circle cx="25" cy="-41.6" r="1.2" fill="#FFFFFF" opacity="0.88" />
-      </g>
-
-      <!-- 8. 软萌腮红与冲刺开心大笑嘴 -->
-      <ellipse cx="-26" cy="-31" rx="8.5" ry="4.6" fill="url(#nr3d-cheek)" />
-      <ellipse cx="32" cy="-30" rx="8.8" ry="4.8" fill="url(#nr3d-cheek)" />
-      <path d="M-9,-31 Q7,-35 22,-30 C21,-18 13,-12 5,-13 C-4,-14 -10,-21 -9,-31 Z" fill="url(#nr3d-mouth-inside)" />
-      <path d="M-7,-30 Q7,-33 19,-29 L17,-24 Q7,-27 -5,-25 Z" fill="#FFFDF6" />
-      <ellipse cx="6" cy="-17.5" rx="7.2" ry="3.6" fill="#E36E75" />
-    </g>
-
-    <!-- 后脚踢起的软陶雪团与闪烁雪晶粒 -->
-    <g>
-      <circle cx="220" cy="264" r="8.5" fill="#FFFFFF" opacity="0.94" />
-      <circle cx="204" cy="276" r="5.8" fill="#EBF7FE" opacity="0.90" />
-      <circle cx="234" cy="279" r="4.4" fill="#FFFFFF" opacity="0.88" />
-      <circle cx="190" cy="254" r="3.5" fill="#FFF7D6" opacity="0.92" />
-      <circle cx="246" cy="210" r="3.2" fill="#FFF8DC" opacity="0.90" />
-      <circle cx="394" cy="184" r="2.8" fill="#FFFFFF" opacity="0.90" />
-      <circle cx="428" cy="222" r="3.2" fill="#FFF7D6" opacity="0.88" />
-
-      <!-- 飞溅雪晶星芒 -->
-      <path d="M178,224 L181,231 L188,234 L181,237 L178,244 L175,237 L168,234 L175,231 Z" fill="#FFFFFF" opacity="0.94" />
-      <path d="M262,172 L264,177 L269,179 L264,181 L262,186 L260,181 L255,179 L260,177 Z" fill="#FFF6C4" opacity="0.92" />
-      <path d="M430,264 L432.5,270 L438.5,272.5 L432.5,275 L430,281 L427.5,275 L421.5,272.5 L427.5,270 Z" fill="#FFFFFF" opacity="0.92" />
-      <path d="M214,296 L216,301 L221,303 L216,305 L214,310 L212,305 L207,303 L212,301 Z" fill="#FFE89E" opacity="0.90" />
-    </g>
-
-    <!-- ==================== 近景左右压角覆雪松枝（强化 3D 纵深视差） ==================== -->
-    <g>
-      <path d="M-26,365 L14,238 L58,365 Z" fill="url(#nr3d-pine-near)" />
-      <path d="M-10,318 L18,238 L44,306 Q18,318 -10,318 Z" fill="url(#nr3d-snow-cap)" opacity="0.94" />
-      <path d="M18,365 L44,296 L72,365 Z" fill="url(#nr3d-pine-mid)" />
-      <path d="M29,332 L44,296 L59,330 Q44,338 29,332 Z" fill="url(#nr3d-snow-cap)" opacity="0.92" />
-
-      <path d="M582,365 L626,238 L666,365 Z" fill="url(#nr3d-pine-near)" />
-      <path d="M598,308 L626,238 L652,318 Q624,318 598,308 Z" fill="url(#nr3d-snow-cap)" opacity="0.94" />
-      <path d="M566,365 L594,298 L622,365 Z" fill="url(#nr3d-pine-mid)" />
-      <path d="M580,332 L594,298 L609,332 Q594,338 580,332 Z" fill="url(#nr3d-snow-cap)" opacity="0.92" />
-    </g>
-
-    <!-- 柔和相纸画框边缘收束 -->
-    <rect x="0" y="0" width="640" height="360" fill="url(#nr3d-vignette)" />
+  <!-- 顶部标题角标（全站统一规范） -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#0F2038" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">奶蛙快跑</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#BAE6FD">3D踩雪跑酷 · 暖炉狂笑震雪怪</text>
   </g>
 </svg>

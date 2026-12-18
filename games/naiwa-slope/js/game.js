@@ -1,1568 +1,2040 @@
-/* ============================================================================
- * 《奶蛙大滑坡》(Naiwa Slope v3) — 固定步长主循环、全端单键输入与榜单接线 (js/game.js)
- * ----------------------------------------------------------------------------
- * - 纯原生 ES5+ IIFE，严禁 ES Module，高频绘制零 ctx.shadowBlur
- * - 全局挂载: window.NSGame（同时兼容别名 window.SlopeGame）
- * - 模块接线:
- *     NSConfig / NSTerrain / NSPhysics / NSEntities / NSAudio / NSRenderer
- * - 核心职责:
- *     1. 全端统一单键输入（PC Space/↑/W/左键 + 移动端全屏 Pointer，顶栏/弹窗自动放行）
- *     2. 固定步长物理累加器（FIXED_DT = 1/120），防高刷屏/卡顿帧物理漂移与丢点按
- *     3. 开局木屋实时预览 -> 一击破屋冲出 -> 泥石流追击结算 -> 零延迟重开 (R/按钮)
- *     4. 100% 兼容本地纪录 ('naiwa_slope_records_v1') 与 PlayroomStore.submitScore('naiwa-slope', ...)
- * ============================================================================ */
-(function (global) {
+(() => {
   'use strict';
 
-  var GAME_ID = 'naiwa-slope';
-  var GAME_TITLE = '奶蛙大滑坡';
-  var STORAGE_KEY = 'naiwa_slope_records_v1';
-  var FIXED_DT = 1 / 120;
-  var MAX_ACCUM_STEPS = 8;
-  var MAX_PARTICLES = 140;
-  var MAX_FLOATING_TEXTS = 18;
-  var START_CABIN_X = 120;
+  const BEST_KEY = 'naiwa_ski_safari_best_v2';
 
-  var MOUNT_LABELS = {
-    fish: '奶鱼',
-    longfrog: '长条奶蛙',
-    bird: '始祖鸟',
-    jeep: '奶黄越野车'
-  };
+  // --- Web Audio Synthesizer (Zero external sound files) ---
+  class SkiAudio {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.noiseBuf = null;
+      this.slideGain = null;
+      this.slideFilter = null;
+    }
 
-  // --------------------------------------------------------------------------
-  // 1. 基础工具与本地纪录存取（严格沿用原有格式）
-  // --------------------------------------------------------------------------
-  function clamp(v, lo, hi) {
-    return v < lo ? lo : (v > hi ? hi : v);
-  }
+    unlock() {
+      if (this.muted) return;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this._initNoise();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
 
-  function randRange(min, max) {
-    return min + Math.random() * (max - min);
-  }
+    _initNoise() {
+      const ctx = this.ctx;
+      const len = ctx.sampleRate * 1.5;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.noiseBuf = buf;
 
-  function isMobileDevice() {
-    if (typeof navigator === 'undefined') return false;
-    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-  }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
 
-  function getCfg() {
-    return global.NSConfig || {};
-  }
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1100;
+      filter.Q.value = 0.8;
 
-  function getStorageKey() {
-    var cfg = getCfg();
-    return (cfg.STORAGE && cfg.STORAGE.recordsKey) || STORAGE_KEY;
-  }
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001;
 
-  function loadRecords() {
-    var fallback = { bestDistance: 0, bestScore: 0, bestCombo: 1 };
-    try {
-      if (!global.localStorage) return fallback;
-      var raw = global.localStorage.getItem(getStorageKey());
-      if (!raw) return fallback;
-      var parsed = JSON.parse(raw);
-      return {
-        bestDistance: Math.max(0, Math.floor(Number(parsed && parsed.bestDistance) || 0)),
-        bestScore: Math.max(0, Math.floor(Number(parsed && parsed.bestScore) || 0)),
-        bestCombo: Math.max(1, Math.floor(Number(parsed && parsed.bestCombo) || 1))
-      };
-    } catch (e) {
-      return fallback;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+
+      this.slideFilter = filter;
+      this.slideGain = gain;
+    }
+
+    updateSlide(onGround, speed, active) {
+      if (!this.ctx || !this.slideGain) return;
+      const now = this.ctx.currentTime;
+      const target = (!this.muted && active && onGround)
+        ? Math.min(0.065, Math.max(0.01, (speed - 220) / 9000))
+        : 0.0001;
+      this.slideGain.gain.setTargetAtTime(target, now, 0.05);
+      this.slideFilter.frequency.setTargetAtTime(750 + Math.min(1800, speed * 1.5), now, 0.06);
+    }
+
+    tone(freq, dur, type = 'triangle', vol = 0.18, endFreq = null) {
+      if (this.muted) return;
+      this.unlock();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    jump() { this.tone(240, 0.16, 'sine', 0.16, 520); }
+    coin(streak) {
+      const scale = [587, 659, 740, 880, 988, 1175, 1318];
+      const f = scale[Math.min(scale.length - 1, streak % scale.length)];
+      this.tone(f, 0.14, 'sine', 0.14, f * 1.25);
+    }
+    flipLand(mult) {
+      const base = 440 + Math.min(6, mult) * 65;
+      this.tone(base, 0.22, 'triangle', 0.2, base * 1.5);
+      setTimeout(() => this.tone(base * 1.5, 0.28, 'sine', 0.15, base * 2), 55);
+    }
+    mount() {
+      this.tone(360, 0.12, 'triangle', 0.18, 540);
+      setTimeout(() => this.tone(540, 0.2, 'triangle', 0.18, 760), 65);
+    }
+    smash() { this.tone(130, 0.2, 'sawtooth', 0.2, 48); }
+    wipeout() { this.tone(180, 0.26, 'sawtooth', 0.2, 62); }
+    cabinBreak() {
+      this.tone(160, 0.28, 'square', 0.18, 55);
+      setTimeout(() => this.tone(320, 0.22, 'triangle', 0.18, 620), 70);
+    }
+    recoverTap() { this.tone(420, 0.08, 'sine', 0.12, 560); }
+    gameOver() {
+      [330, 277, 220, 165].forEach((f, i) => {
+        setTimeout(() => this.tone(f, 0.28, 'triangle', 0.16), i * 110);
+      });
     }
   }
 
-  function saveRecords(rec) {
-    try {
-      if (!global.localStorage) return;
-      global.localStorage.setItem(getStorageKey(), JSON.stringify({
-        bestDistance: Math.max(0, Math.floor(rec.bestDistance || 0)),
-        bestScore: Math.max(0, Math.floor(rec.bestScore || 0)),
-        bestCombo: Math.max(1, Math.floor(rec.bestCombo || 1))
+  // --- Terrain Generator (Exact Ski Safari Rolling Downhill Slope) ---
+  function getTerrainY(x) {
+    const base = 320 + x * 0.245;
+    const bigWave = Math.sin(x * 0.00145) * 95 + Math.cos(x * 0.00062) * 115;
+    const medWave = Math.sin(x * 0.0042 + 0.8) * 34;
+    const rampWave = Math.max(0, Math.sin(x * 0.0023 - 1.1)) * -42;
+    return base + bigWave + medWave + rampWave;
+  }
+
+  function getTerrainSlope(x) {
+    const dx = 4;
+    return Math.atan2(getTerrainY(x + dx) - getTerrainY(x - dx), dx * 2);
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function lerpColor(c1, c2, t) {
+    const a = parseInt(c1.slice(1), 16);
+    const b = parseInt(c2.slice(1), 16);
+    const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, t));
+    const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, t));
+    const bl = Math.round(lerp(a & 255, b & 255, t));
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  // --- Main Game Engine ---
+  class NaiwaSkiSafari {
+    constructor() {
+      this.canvas = document.getElementById('gameCanvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.audio = new SkiAudio();
+
+      this.hudScore = document.getElementById('hudScore');
+      this.hudDist = document.getElementById('hudDist');
+      this.hudCoins = document.getElementById('hudCoins');
+      this.hudMult = document.getElementById('hudMult');
+      this.hudMount = document.getElementById('hudMount');
+      this.avalancheAlert = document.getElementById('avalancheAlert');
+      this.avalancheDist = document.getElementById('avalancheDist');
+      this.recoverBanner = document.getElementById('recoverBanner');
+      this.recoverFill = document.getElementById('recoverFill');
+      this.startOverlay = document.getElementById('startOverlay');
+      this.overOverlay = document.getElementById('overOverlay');
+      this.btnBoard = document.getElementById('btnBoard');
+      this.btnMute = document.getElementById('btnMute');
+      this.btnPause = document.getElementById('btnPause');
+      this.btnRestart = document.getElementById('btnRestart');
+
+      this.bestScore = 0;
+      try { this.bestScore = Number(localStorage.getItem(BEST_KEY) || 0); } catch (_) {}
+
+      this.viewW = 960;
+      this.viewH = 540;
+      this.dpr = 1;
+
+      this.phase = 'title'; // title | playing | paused | gameover
+      this.isHolding = false;
+      this.lastTs = 0;
+      this.rafId = null;
+
+      this.resetWorld();
+      this.bindEvents();
+      this.resize();
+    }
+
+    resize() {
+      const rect = this.canvas.parentElement.getBoundingClientRect();
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.viewW = Math.max(320, rect.width);
+      this.viewH = Math.max(240, rect.height);
+      this.canvas.width = Math.round(this.viewW * this.dpr);
+      this.canvas.height = Math.round(this.viewH * this.dpr);
+      this.render();
+    }
+
+    resetWorld() {
+      this.time = 0;
+      this.score = 0;
+      this.bonusScore = 0;
+      this.coins = 0;
+      this.coinStreak = 0;
+      this.coinStreakTimer = 0;
+      this.flipsTotal = 0;
+      this.multiplier = 1;
+      this.maxMultiplier = 1;
+      this.boostTimer = 0;
+      this.shakeTime = 0;
+      this.shakeMag = 0;
+
+      this.player = {
+        x: 0,
+        y: getTerrainY(0) - 24,
+        vx: 0,
+        vy: 0,
+        angle: getTerrainSlope(0),
+        onGround: true,
+        airTime: 0,
+        flipAccum: 0,
+        flipsThisJump: 0,
+        squashX: 1,
+        squashY: 1,
+        mount: 'none', // none | penguin | yeti_stand | yeti_slide | eagle | snowmobile
+        passengers: [],
+        wipedOut: false,
+        recoverProgress: 0,
+        invulnTimer: 0,
+        animPhase: 0,
+        scarf: Array.from({ length: 6 }, () => ({ x: 0, y: getTerrainY(0) - 36 }))
+      };
+
+      this.startCabinBroken = false;
+      this.startCabinX = 0;
+      this.avalancheX = -460;
+      this.avalancheRoll = 0;
+
+      this.camX = -160;
+      this.camY = getTerrainY(0) - this.viewH * 0.56;
+      this.camZoom = 1;
+
+      this.entities = [];
+      this.particles = [];
+      this.popups = [];
+      this.snowflakes = Array.from({ length: 55 }, () => ({
+        x: Math.random() * 1400,
+        y: Math.random() * 800,
+        r: 1.5 + Math.random() * 2.8,
+        vx: -40 - Math.random() * 70,
+        vy: 35 + Math.random() * 65
       }));
-    } catch (e) {
-      // 忽略隐私/受限存储环境
-    }
-  }
 
-  function isLeaderboardOpen() {
-    if (typeof document === 'undefined') return false;
-    return Boolean(document.getElementById('playroomLbModalOverlay'));
-  }
+      this.spawnCursorX = 520;
+      this.nextSignDist = 250;
+      this.populateAhead();
 
-  function resolveElementTarget(target) {
-    if (!target) return null;
-    return target.nodeType === 1 ? target : (target.parentElement || null);
-  }
-
-  function isEditableTarget(target) {
-    var el = resolveElementTarget(target);
-    if (!el || typeof el.closest !== 'function') return false;
-    return Boolean(el.closest('input, textarea, select, [contenteditable="true"]'));
-  }
-
-  function isInteractiveUiTarget(target) {
-    var el = resolveElementTarget(target);
-    if (!el || typeof el.closest !== 'function') return false;
-    return Boolean(el.closest(
-      'button, a, input, select, textarea, [contenteditable="true"], .hud-actions, .start-corner-bar, .start-btn-row, .modal-card, #playroomLbModalOverlay'
-    ));
-  }
-
-  function isModalOrUiTouchTarget(target) {
-    if (isLeaderboardOpen()) return true;
-    var el = resolveElementTarget(target);
-    if (!el || typeof el.closest !== 'function') return false;
-    if (isInteractiveUiTarget(el)) return true;
-    return Boolean(el.closest('.modal-backdrop, .modal-card, #pauseModal, #gameOverModal, #playroomLbModalOverlay'));
-  }
-
-  // --------------------------------------------------------------------------
-  // 2. 主控制器 NSGameController
-  // --------------------------------------------------------------------------
-  function NSGameController() {
-    this.canvas = null;
-    this.ctx = null;
-    this.dom = {};
-
-    this.logicalW = 960;
-    this.logicalH = 540;
-    this.dpr = 1;
-
-    // 阶段: 'start' | 'playing' | 'paused' | 'gameover'
-    this.phase = 'start';
-    this.time = 0;
-    this.lastFrameTs = 0;
-    this.accumulator = 0;
-    this.rafId = 0;
-    this.runningLoop = false;
-    this.gameoverLockTimer = 0;
-
-    // 核心子系统引用
-    this.terrain = null;
-    this.physics = null;
-    this.entities = null;
-    this.audio = null;
-    this.renderer = null;
-
-    // 运行状态
-    this.state = null;
-    this.records = loadRecords();
-    this.cabinsSmashed = 0;
-    this.coinsCollected = 0;
-    this.coinBoostCharge = 0;
-    this.runSubmitted = false;
-    this.hudSyncAccum = 0;
-    this.trailAccum = 0;
-
-    // 视觉特效池（粒子 / 飘字 / 弹飞坐骑）
-    this.particles = [];
-    this.floatingTexts = [];
-    this.ejectedMounts = [];
-
-    // 复用的每帧渲染实体分桶，避免高频分配
-    this.renderBuckets = {
-      props: [],
-      cabins: [],
-      coins: [],
-      mounts: [],
-      ejectedMounts: this.ejectedMounts,
-      particles: this.particles,
-      floatingTexts: this.floatingTexts
-    };
-
-    // 全端统一单键输入状态
-    this.input = {
-      held: false,
-      keyHeld: false,
-      pointerHeld: false,
-      activePointerId: null,
-      pendingTaps: 0
-    };
-
-    this._hudCache = {
-      dist: -1,
-      score: -1,
-      combo: -1,
-      flame: null,
-      boostPct: -1,
-      tumbled: null,
-      recoverPct: -1
-    };
-  }
-
-  // --------------------------------------------------------------------------
-  // 3. 模块解析、DOM 绑定与响应式画布
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._resolveModules = function () {
-    this.terrain = global.NSTerrain || null;
-    this.physics = global.NSPhysics || null;
-    this.entities = global.NSEntities || null;
-    this.audio = global.NSAudio || null;
-    if (!this.renderer && global.NSRenderer) {
-      this.renderer = typeof global.NSRenderer.createRenderer === 'function'
-        ? global.NSRenderer.createRenderer()
-        : global.NSRenderer;
-    }
-  };
-
-  NSGameController.prototype.init = function () {
-    this._resolveModules();
-    if (typeof document === 'undefined') return this;
-
-    this.canvas = document.getElementById('gameCanvas');
-    if (!this.canvas) return this;
-    this.ctx = this.canvas.getContext('2d');
-
-    this.dom = {
-      stageWrap: document.getElementById('stageWrap'),
-      gameHud: document.getElementById('gameHud'),
-      hudDistance: document.getElementById('hudDistance'),
-      hudScore: document.getElementById('hudScore'),
-      hudComboWrap: document.getElementById('hudComboWrap'),
-      hudMultiplier: document.getElementById('hudMultiplier'),
-      hudFlameTag: document.getElementById('hudFlameTag'),
-      hudBoostFill: document.getElementById('hudBoostFill'),
-      btnMute: document.getElementById('btnMute'),
-      btnQuickRestart: document.getElementById('btnQuickRestart'),
-      btnPause: document.getElementById('btnPause'),
-      recoverPrompt: document.getElementById('recoverPrompt'),
-      recoverBarFill: document.getElementById('recoverBarFill'),
-      startModal: document.getElementById('startModal'),
-      startGameTitle: document.getElementById('startGameTitle'),
-      btnStartMute: document.getElementById('btnStartMute'),
-      btnStartGame: document.getElementById('btnStartGame'),
-      btnLeaderboard: document.getElementById('btnLeaderboard'),
-      pauseModal: document.getElementById('pauseModal'),
-      pauseTitle: document.getElementById('pauseTitle'),
-      btnResume: document.getElementById('btnResume'),
-      btnPauseRestart: document.getElementById('btnPauseRestart'),
-      gameOverModal: document.getElementById('gameOverModal'),
-      overBadge: document.getElementById('overBadge'),
-      newRecordBadge: document.getElementById('newRecordBadge'),
-      overTitle: document.getElementById('overTitle'),
-      overSub: document.getElementById('overSub'),
-      finalDistanceVal: document.getElementById('finalDistanceVal'),
-      finalScoreVal: document.getElementById('finalScoreVal'),
-      finalMaxMultVal: document.getElementById('finalMaxMultVal'),
-      finalFlipsVal: document.getElementById('finalFlipsVal'),
-      finalBestVal: document.getElementById('finalBestVal'),
-      btnRestartGame: document.getElementById('btnRestartGame'),
-      btnOverLeaderboard: document.getElementById('btnOverLeaderboard')
-    };
-
-    document.title = GAME_TITLE;
-    if (this.dom.startGameTitle) {
-      this.dom.startGameTitle.textContent = GAME_TITLE;
+      this.recoverBanner.classList.remove('show');
+      this.avalancheAlert.classList.remove('show');
+      this.updateHud();
     }
 
-    this._resizeCanvas();
-    this._bindEvents();
-    this._refreshMuteButtons();
-    this.prepareStartScene();
-    this._startLoop();
-    return this;
-  };
+    bindEvents() {
+      window.addEventListener('resize', () => this.resize());
 
-  NSGameController.prototype._resizeCanvas = function () {
-    if (!this.canvas) return;
-    var wrap = this.dom.stageWrap;
-    var cssW = (wrap && wrap.clientWidth) || global.innerWidth || 960;
-    var cssH = (wrap && wrap.clientHeight) || global.innerHeight || 540;
-    if (cssW < 1) cssW = 960;
-    if (cssH < 1) cssH = 540;
-
-    var aspect = cssW / cssH;
-    if (aspect >= 1.2) {
-      this.logicalH = 540;
-      this.logicalW = clamp(Math.round(540 * aspect), 680, 1280);
-    } else {
-      this.logicalW = 540;
-      this.logicalH = clamp(Math.round(540 / aspect), 540, 980);
-    }
-
-    var maxDpr = isMobileDevice() ? 1.5 : 2;
-    var rawDpr = (typeof global.devicePixelRatio === 'number' && global.devicePixelRatio > 0)
-      ? global.devicePixelRatio
-      : 1;
-    this.dpr = Math.min(rawDpr, maxDpr);
-
-    var targetPxW = Math.round(this.logicalW * this.dpr);
-    var targetPxH = Math.round(this.logicalH * this.dpr);
-    if (this.canvas.width !== targetPxW || this.canvas.height !== targetPxH) {
-      this.canvas.width = targetPxW;
-      this.canvas.height = targetPxH;
-    }
-
-    if (this.phase === 'start' && this.state && this.renderer && typeof this.renderer.resetCamera === 'function') {
-      this.renderer.resetCamera(this.state, this.terrain, this.logicalW, this.logicalH);
-    }
-  };
-
-  // --------------------------------------------------------------------------
-  // 4. 全端单键输入与生命周期绑定（防卡键、顶栏与弹窗自动放行）
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._syncHeldFlag = function () {
-    this.input.held = Boolean(this.input.keyHeld || this.input.pointerHeld);
-  };
-
-  NSGameController.prototype._releaseAllInputs = function () {
-    this.input.held = false;
-    this.input.keyHeld = false;
-    this.input.pointerHeld = false;
-    this.input.activePointerId = null;
-    this.input.pendingTaps = 0;
-  };
-
-  NSGameController.prototype._registerActionPress = function () {
-    if (this.audio && typeof this.audio.unlock === 'function') {
-      this.audio.unlock();
-    }
-    if (this.phase === 'start') {
-      this.startRun();
-      return;
-    }
-    if (this.phase === 'playing') {
-      if (this.input.pendingTaps < 6) {
-        this.input.pendingTaps += 1;
-      }
-    }
-  };
-
-  NSGameController.prototype._bindEvents = function () {
-    var self = this;
-
-    var onResize = function () {
-      self._resizeCanvas();
-    };
-    global.addEventListener('resize', onResize);
-    global.addEventListener('orientationchange', function () {
-      setTimeout(onResize, 80);
-    });
-
-    // 切后台 / 失焦：立刻释放全部按键防止卡键，并自动暂停节电
-    global.addEventListener('blur', function () {
-      self._releaseAllInputs();
-    });
-
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) {
-        self._releaseAllInputs();
-        if (self.phase === 'playing') {
-          self.pauseGame();
-        }
-        self._stopLoop();
-      } else {
-        self.lastFrameTs = 0;
-        self.accumulator = 0;
-        self._resizeCanvas();
-        self._startLoop();
-      }
-    });
-
-    // 按钮接线
-    if (this.dom.btnStartGame) {
-      this.dom.btnStartGame.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (self.audio && typeof self.audio.unlock === 'function') self.audio.unlock();
-        self.startRun();
-      });
-    }
-    if (this.dom.btnRestartGame) {
-      this.dom.btnRestartGame.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (self.audio && typeof self.audio.unlock === 'function') self.audio.unlock();
-        self.startRun();
-      });
-    }
-    if (this.dom.btnQuickRestart) {
-      this.dom.btnQuickRestart.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.startRun();
-      });
-    }
-    if (this.dom.btnPause) {
-      this.dom.btnPause.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.togglePause();
-      });
-    }
-    if (this.dom.btnResume) {
-      this.dom.btnResume.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.resumeGame();
-      });
-    }
-    if (this.dom.btnPauseRestart) {
-      this.dom.btnPauseRestart.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.startRun();
-      });
-    }
-    if (this.dom.btnMute) {
-      this.dom.btnMute.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.toggleMute();
-      });
-    }
-    if (this.dom.btnStartMute) {
-      this.dom.btnStartMute.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.toggleMute();
-      });
-    }
-    if (this.dom.btnLeaderboard) {
-      this.dom.btnLeaderboard.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.openLeaderboard();
-      });
-    }
-    if (this.dom.btnOverLeaderboard) {
-      this.dom.btnOverLeaderboard.addEventListener('click', function (e) {
-        e.stopPropagation();
-        self.openLeaderboard();
-      });
-    }
-
-    // PC 键盘控制：Space / ArrowUp / KeyW 主动作；R 零延迟重开；P/Esc 暂停；M 静音
-    global.addEventListener('keydown', function (e) {
-      var code = e.code || '';
-      var key = e.key || '';
-      var lbOpen = isLeaderboardOpen();
-
-      if (code === 'KeyM' || key === 'm' || key === 'M') {
-        if (!lbOpen) self.toggleMute();
-        return;
-      }
-
-      if ((code === 'KeyR' || key === 'r' || key === 'R') && !lbOpen) {
-        if (self.phase === 'playing' || self.phase === 'paused' || self.phase === 'gameover') {
-          e.preventDefault();
-          if (!e.repeat) self.startRun();
-        }
-        return;
-      }
-
-      if ((code === 'KeyP' || code === 'Escape') && !lbOpen) {
-        if (self.phase === 'playing' || self.phase === 'paused') {
-          e.preventDefault();
-          if (!e.repeat) self.togglePause();
-        }
-        return;
-      }
-
-      var isActionKey = (
-        code === 'Space' ||
-        code === 'ArrowUp' ||
-        code === 'KeyW' ||
-        key === ' ' ||
-        key === 'ArrowUp' ||
-        key === 'w' ||
-        key === 'W'
-      );
-
-      if (isActionKey && !lbOpen) {
-        e.preventDefault();
-        if (e.repeat) return;
-
-        if (self.phase === 'start') {
-          self._registerActionPress();
-          return;
-        }
-        if (self.phase === 'gameover' && self.gameoverLockTimer <= 0) {
-          self.startRun();
-          return;
-        }
-        if (self.phase === 'playing') {
-          self.input.keyHeld = true;
-          self._syncHeldFlag();
-          self._registerActionPress();
-        }
-      }
-    });
-
-    global.addEventListener('keyup', function (e) {
-      var code = e.code || '';
-      var key = e.key || '';
-      var isActionKey = (
-        code === 'Space' ||
-        code === 'ArrowUp' ||
-        code === 'KeyW' ||
-        key === ' ' ||
-        key === 'ArrowUp' ||
-        key === 'w' ||
-        key === 'W'
-      );
-      if (isActionKey) {
-        self.input.keyHeld = false;
-        self._syncHeldFlag();
-      }
-    });
-
-    // 全屏 Pointer 触控 & 鼠标左键（自动放行顶栏按钮、弹窗与排行榜）
-    var stageTarget = this.dom.stageWrap || this.canvas;
-    var canvasEl = this.canvas;
-    var hasPointerEvents = Boolean(global.PointerEvent);
-
-    // 捕获阶段彻底拦截浏览器长按菜单、标记广告、文本选中与拖拽（放行输入框）
-    var blockBrowserLongPress = function (e) {
-      if (isEditableTarget(e.target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    document.addEventListener('contextmenu', blockBrowserLongPress, { capture: true });
-    document.addEventListener('selectstart', blockBrowserLongPress, { capture: true });
-    document.addEventListener('dragstart', blockBrowserLongPress, { capture: true });
-    if (canvasEl) {
-      canvasEl.addEventListener('contextmenu', blockBrowserLongPress, { capture: true });
-      canvasEl.addEventListener('selectstart', blockBrowserLongPress, { capture: true });
-      canvasEl.addEventListener('dragstart', blockBrowserLongPress, { capture: true });
-    }
-
-    stageTarget.addEventListener('pointerdown', function (e) {
-      if (isLeaderboardOpen()) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (isInteractiveUiTarget(e.target)) return;
-
-      if (self.phase === 'start') {
-        e.preventDefault();
-        self._registerActionPress();
-        return;
-      }
-      if (self.phase !== 'playing') return;
-
-      e.preventDefault();
-      self.input.pointerHeld = true;
-      self.input.activePointerId = e.pointerId;
-      self._syncHeldFlag();
-      self._registerActionPress();
-    });
-
-    var onPointerEnd = function (e) {
-      if (self.input.activePointerId !== null && e.pointerId !== undefined && e.pointerId !== self.input.activePointerId) {
-        return;
-      }
-      if (self.input.pointerHeld) {
-        self.input.pointerHeld = false;
-        self.input.activePointerId = null;
-        self._syncHeldFlag();
-      }
-    };
-
-    global.addEventListener('pointerup', onPointerEnd);
-    global.addEventListener('pointercancel', onPointerEnd);
-
-    // 移动端显式以 { passive: false } 拦截游玩区原生触摸长按/滚动手势，排除弹窗内按钮与链接
-    var bindTouchGuard = function (el, skipIfCanvasChild) {
-      if (!el) return;
-
-      el.addEventListener('touchstart', function (e) {
-        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
-        if (isModalOrUiTouchTarget(e.target)) return;
-        if (e.cancelable) e.preventDefault();
-
-        if (!hasPointerEvents && e.changedTouches && e.changedTouches.length > 0) {
-          if (self.phase === 'start') {
-            self._registerActionPress();
-            return;
-          }
-          if (self.phase === 'playing') {
-            self.input.pointerHeld = true;
-            self.input.activePointerId = e.changedTouches[0].identifier;
-            self._syncHeldFlag();
-            self._registerActionPress();
-          }
-        }
-      }, { passive: false });
-
-      el.addEventListener('touchmove', function (e) {
-        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
-        if (isModalOrUiTouchTarget(e.target)) return;
-        if (e.cancelable) e.preventDefault();
-      }, { passive: false });
-
-      var onTouchEndOrCancel = function (e) {
-        if (skipIfCanvasChild && canvasEl && e.target === canvasEl) return;
-        if (!isModalOrUiTouchTarget(e.target) && e.cancelable) {
-          e.preventDefault();
-        }
-        if (!e.touches || e.touches.length === 0) {
-          if (self.input.pointerHeld) {
-            self.input.pointerHeld = false;
-            self.input.activePointerId = null;
-            self._syncHeldFlag();
-          }
+      const openBoard = () => {
+        if (window.PlayroomStore && typeof window.PlayroomStore.openModal === 'function') {
+          window.PlayroomStore.openModal('naiwa-slope');
         }
       };
 
-      el.addEventListener('touchend', onTouchEndOrCancel, { passive: false });
-      el.addEventListener('touchcancel', onTouchEndOrCancel, { passive: false });
-    };
+      const pressDown = () => {
+        this.audio.unlock();
+        if (this.phase === 'title') {
+          this.startGame();
+          return;
+        }
+        if (this.phase !== 'playing') return;
 
-    bindTouchGuard(canvasEl, false);
-    if (stageTarget && stageTarget !== canvasEl) {
-      bindTouchGuard(stageTarget, true);
-    }
-  };
+        this.isHolding = true;
+        const p = this.player;
 
-  // --------------------------------------------------------------------------
-  // 5. 场景状态切换：开局木屋待机 / 破屋冲出开滑 / 暂停 / 结算
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._setModalVisibility = function (flags) {
-    var setVis = function (el, show) {
-      if (!el) return;
-      if (show) el.classList.remove('hidden');
-      else el.classList.add('hidden');
-    };
-    setVis(this.dom.startModal, Boolean(flags.start));
-    setVis(this.dom.gameHud, Boolean(flags.hud));
-    setVis(this.dom.pauseModal, Boolean(flags.pause));
-    setVis(this.dom.gameOverModal, Boolean(flags.over));
-    setVis(this.dom.recoverPrompt, Boolean(flags.recover));
-  };
+        if (p.wipedOut) {
+          p.recoverProgress += 0.36;
+          this.audio.recoverTap();
+          this.spawnSnowBurst(p.x, p.y + 12, 8, '#ffffff');
+          if (p.recoverProgress >= 1) this.finishRecover();
+          return;
+        }
 
-  NSGameController.prototype._alignPlayerAtStartCabin = function (state) {
-    var cfg = getCfg();
-    var cabinX = (this.entities && this.entities.CFG && typeof this.entities.CFG.START_CABIN_X === 'number')
-      ? this.entities.CFG.START_CABIN_X
-      : START_CABIN_X;
-    var y = this.terrain ? this.terrain.getHeight(cabinX) : 320;
-    var angle = this.terrain ? this.terrain.getAngle(cabinX) : (cfg.BASE_ANGLE || 0.296);
-    var lag = cfg.AVALANCHE_START_LAG || 420;
+        if (p.onGround) {
+          const slope = getTerrainSlope(p.x);
+          const jumpForce = p.mount === 'snowmobile' ? 565 : (p.mount === 'yeti_stand' ? 555 : 535);
+          p.vy = Math.min(p.vy, 0) - jumpForce;
+          p.vx += 24;
+          p.onGround = false;
+          p.airTime = 0;
+          p.flipAccum = 0;
+          p.flipsThisJump = 0;
+          p.angle = slope - 0.14;
+          p.squashX = 0.84;
+          p.squashY = 1.2;
+          this.audio.jump();
+          this.spawnSnowBurst(p.x, p.y + 18, 12, '#eef8ff');
+        } else if (p.mount === 'eagle') {
+          p.vy = Math.min(p.vy - 210, -240);
+          this.audio.jump();
+        }
+      };
 
-    state.startX = cabinX;
-    state.x = cabinX;
-    state.y = y;
-    state.groundY = y;
-    state.groundAngle = angle;
-    state.angle = angle;
-    state.avalancheX = cabinX - lag;
-    state.avalancheY = this.terrain ? this.terrain.getHeight(state.avalancheX) : (y - 120);
-    state.avalancheGap = lag;
-    state.distance = 0;
-  };
+      const pressUp = () => { this.isHolding = false; };
 
-  NSGameController.prototype._clearVfx = function () {
-    this.particles.length = 0;
-    this.floatingTexts.length = 0;
-    this.ejectedMounts.length = 0;
-    this.trailAccum = 0;
-  };
+      this.canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pressDown();
+      });
+      window.addEventListener('pointerup', pressUp);
+      window.addEventListener('pointercancel', pressUp);
 
-  NSGameController.prototype.prepareStartScene = function (seed) {
-    this._resolveModules();
-    this._releaseAllInputs();
-    this._clearVfx();
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (!e.repeat) pressDown();
+        } else if (e.code === 'KeyP') {
+          this.togglePause();
+        } else if (e.code === 'KeyR' && (this.phase === 'playing' || this.phase === 'gameover')) {
+          this.startGame();
+        }
+      });
 
-    if (this.terrain && typeof this.terrain.reset === 'function') {
-      this.terrain.reset(seed || 202612);
-    }
-    this.state = this.physics ? this.physics.createState(this.terrain) : null;
-    if (this.entities && typeof this.entities.reset === 'function') {
-      this.entities.reset(this.terrain);
-    }
-    if (this.state) {
-      this._alignPlayerAtStartCabin(this.state);
-      this.state.sleeping = true;
-      this.state.vx = 0;
-      this.state.vy = 0;
-      this.state.speed = 0;
-    }
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          pressUp();
+        }
+      });
 
-    this.phase = 'start';
-    this.accumulator = 0;
-    this.cabinsSmashed = 0;
-    this.coinsCollected = 0;
-    this.coinBoostCharge = 0;
-    this.runSubmitted = false;
+      document.getElementById('btnStart').addEventListener('click', () => {
+        this.audio.unlock();
+        this.startGame();
+      });
+      document.getElementById('btnAgain').addEventListener('click', () => {
+        this.audio.unlock();
+        this.startGame();
+      });
+      this.btnRestart.addEventListener('click', () => {
+        this.audio.unlock();
+        this.startGame();
+      });
+      this.btnBoard.addEventListener('click', openBoard);
+      document.getElementById('btnStartBoard').addEventListener('click', openBoard);
+      document.getElementById('btnOverBoard').addEventListener('click', openBoard);
 
-    if (this.renderer && typeof this.renderer.resetCamera === 'function' && this.state) {
-      this.renderer.resetCamera(this.state, this.terrain, this.logicalW, this.logicalH);
-    }
-
-    this._setModalVisibility({ start: true, hud: false, pause: false, over: false, recover: false });
-    return this.state;
-  };
-
-  NSGameController.prototype.startRun = function (seed) {
-    this._resolveModules();
-    if (global.PlayroomStore && typeof global.PlayroomStore.closeModal === 'function') {
-      global.PlayroomStore.closeModal();
+      this.btnPause.addEventListener('click', () => this.togglePause());
+      this.btnMute.addEventListener('click', () => {
+        this.audio.muted = !this.audio.muted;
+        this.btnMute.textContent = this.audio.muted ? '🔇' : '🔊';
+        if (this.audio.muted) this.audio.updateSlide(false, 0, false);
+      });
     }
 
-    this._releaseAllInputs();
-    this._clearVfx();
+    startGame() {
+      this.resetWorld();
+      this.startOverlay.classList.add('hidden');
+      this.overOverlay.classList.add('hidden');
+      this.phase = 'playing';
+      this.btnPause.textContent = '⏸';
 
-    if (this.terrain && typeof this.terrain.reset === 'function') {
-      this.terrain.reset(seed);
+      this.startCabinBroken = true;
+      this.player.vx = 440;
+      this.player.vy = -210;
+      this.player.onGround = false;
+      this.shake(0.32, 9);
+      this.audio.cabinBreak();
+      this.spawnWoodBurst(this.startCabinX, getTerrainY(this.startCabinX) - 42, 18);
+      this.spawnPopup(this.player.x + 30, this.player.y - 55, '冲出木屋！', '#ffd43b');
     }
-    this.state = this.physics ? this.physics.createState(this.terrain) : null;
-    if (this.entities && typeof this.entities.reset === 'function') {
-      this.entities.reset(this.terrain);
+
+    togglePause() {
+      if (this.phase === 'playing') {
+        this.phase = 'paused';
+        this.btnPause.textContent = '▶';
+        this.audio.updateSlide(false, 0, false);
+      } else if (this.phase === 'paused') {
+        this.phase = 'playing';
+        this.btnPause.textContent = '⏸';
+        this.lastTs = performance.now();
+      }
     }
 
-    if (this.state) {
-      var cfg = getCfg();
-      this._alignPlayerAtStartCabin(this.state);
-      this.state.sleeping = false;
-      // 破屋冲出的干脆初速度，立刻进入爽快下坡节奏
-      var launchSpeed = (cfg.BASE_SPEED || 420) * 1.12;
-      this.state.speed = launchSpeed;
-      this.state.vx = launchSpeed * Math.cos(this.state.groundAngle);
-      this.state.vy = launchSpeed * Math.sin(this.state.groundAngle);
+    shake(dur, mag) {
+      this.shakeTime = Math.max(this.shakeTime, dur);
+      this.shakeMag = Math.max(this.shakeMag, mag);
+    }
 
-      // 击碎开局木屋 + 飞出木屑与清脆爆裂音效
-      if (this.entities && typeof this.entities.getVisible === 'function') {
-        var nearStart = this.entities.getVisible(this.state.x - 160, this.state.x + 160);
-        for (var i = 0; i < nearStart.length; i++) {
-          if (nearStart[i] && nearStart[i].type === 'cabin' && nearStart[i].isStartCabin) {
-            nearStart[i].smashed = true;
-            nearStart[i].smashTimer = 0.01;
-            break;
+    getBiomeName(distM) {
+      const cycle = distM % 2800;
+      if (cycle < 900) return '晨光雪峰';
+      if (cycle < 1800) return '落日雪坡';
+      return '极光冰原';
+    }
+
+    populateAhead() {
+      const horizonX = this.player.x + 2600;
+      while (this.spawnCursorX < horizonX) {
+        const distM = Math.max(0, Math.floor(this.spawnCursorX / 28));
+
+        if (distM >= this.nextSignDist) {
+          this.entities.push({
+            type: 'sign',
+            x: this.nextSignDist * 28,
+            y: getTerrainY(this.nextSignDist * 28),
+            label: `${this.nextSignDist}m`
+          });
+          this.nextSignDist += 250;
+        }
+
+        const r = Math.random();
+        const x = this.spawnCursorX;
+        const y = getTerrainY(x);
+
+        if (r < 0.28) {
+          const big = Math.random() < 0.35;
+          this.entities.push({ type: 'rock', x, y, r: big ? 28 : 20, broken: false });
+          if (Math.random() < 0.65) this.spawnCoinArc(x - 85, 5, 42, 72);
+          this.spawnCursorX += 270 + Math.random() * 190;
+        } else if (r < 0.44) {
+          const count = 5 + Math.floor(Math.random() * 4);
+          for (let i = 0; i < count; i++) {
+            const cx = x + i * 44;
+            this.entities.push({ type: 'coin', x: cx, y: getTerrainY(cx) - 24, collected: false });
+          }
+          this.spawnCursorX += count * 44 + 170;
+        } else if (r < 0.56) {
+          this.entities.push({ type: 'cabin', x, y, w: 118, h: 72, smashed: false });
+          this.spawnCoinArc(x + 115, 5, 44, 115);
+          this.spawnCursorX += 420 + Math.random() * 200;
+        } else if (r < 0.72) {
+          this.entities.push({ type: 'penguin', x, y: y - 16, vx: 150 + Math.random() * 50, picked: false, anim: Math.random() * 6 });
+          this.spawnCursorX += 310 + Math.random() * 180;
+        } else if (r < 0.83 && distM > 80) {
+          this.entities.push({ type: 'yeti', x, y: y - 34, vx: 140, picked: false, anim: Math.random() * 6 });
+          this.spawnCursorX += 380 + Math.random() * 210;
+        } else if (r < 0.92 && distM > 140) {
+          this.entities.push({ type: 'eagle', x, y: y - 155 - Math.random() * 85, vx: 165, picked: false, anim: Math.random() * 6 });
+          this.spawnCoinArc(x - 60, 4, 48, 160);
+          this.spawnCursorX += 360 + Math.random() * 200;
+        } else if (distM > 220) {
+          this.entities.push({ type: 'snowmobile', x, y: y - 22, vx: 130, picked: false });
+          this.spawnCursorX += 460 + Math.random() * 220;
+        } else {
+          this.entities.push({ type: 'ice', x, y, w: 160 });
+          this.spawnCursorX += 280 + Math.random() * 140;
+        }
+      }
+
+      const cutoff = this.avalancheX - 500;
+      if (this.entities.length > 140) {
+        this.entities = this.entities.filter((e) => e.x > cutoff);
+      }
+    }
+
+    spawnCoinArc(startX, count, stepX, peakH) {
+      for (let i = 0; i < count; i++) {
+        const t = count > 1 ? i / (count - 1) : 0.5;
+        const cx = startX + i * stepX;
+        const arc = Math.sin(t * Math.PI) * peakH;
+        this.entities.push({ type: 'coin', x: cx, y: getTerrainY(cx) - 26 - arc, collected: false });
+      }
+    }
+
+    spawnSnowBurst(x, y, count, color = '#ffffff') {
+      for (let i = 0; i < count; i++) {
+        const a = -Math.PI * Math.random();
+        const sp = 60 + Math.random() * 200;
+        this.particles.push({
+          x, y,
+          vx: Math.cos(a) * sp - 40,
+          vy: Math.sin(a) * sp - 30,
+          size: 3 + Math.random() * 4.5,
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+          color,
+          gravity: 480
+        });
+      }
+    }
+
+    spawnWoodBurst(x, y, count) {
+      const colors = ['#a86832', '#7c481f', '#d49a5a', '#ffffff'];
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: x + (Math.random() - 0.5) * 60,
+          y: y + (Math.random() - 0.5) * 30,
+          vx: 110 + Math.random() * 280,
+          vy: -140 - Math.random() * 260,
+          size: 5 + Math.random() * 7,
+          life: 0.7 + Math.random() * 0.45,
+          maxLife: 1.15,
+          color: colors[i % colors.length],
+          gravity: 640,
+          rect: true
+        });
+      }
+    }
+
+    spawnFlameTrail(x, y) {
+      const m = this.multiplier;
+      const color = m >= 7 ? '#66f7ff' : (m >= 4 ? '#00c6ff' : '#ff9f1c');
+      const core = m >= 4 ? '#ffffff' : '#ffe066';
+      this.particles.push({
+        x: x - 12 + (Math.random() - 0.5) * 10,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: -90 - Math.random() * 110,
+        vy: (Math.random() - 0.5) * 55,
+        size: 5 + Math.random() * 7,
+        life: 0.28 + Math.random() * 0.16,
+        maxLife: 0.44,
+        color: Math.random() < 0.35 ? core : color,
+        gravity: -60
+      });
+    }
+
+    spawnPopup(x, y, text, color = '#ffd43b') {
+      this.popups.push({ x, y, text, color, life: 1.05, maxLife: 1.05 });
+    }
+
+    getSpeedProfile() {
+      const p = this.player;
+      let base = 400;
+      let max = 565;
+      if (p.mount === 'penguin') { base = 520; max = 690; }
+      else if (p.mount === 'yeti_stand') { base = 565; max = 735; }
+      else if (p.mount === 'yeti_slide') { base = 635; max = 795; }
+      else if (p.mount === 'eagle') { base = 585; max = 765; }
+      else if (p.mount === 'snowmobile') { base = 690; max = 885; }
+
+      if (this.boostTimer > 0) {
+        const boostBonus = 155 + Math.min(6, this.multiplier) * 20;
+        base += boostBonus;
+        max += boostBonus;
+      }
+      return { base, max };
+    }
+
+    finishRecover() {
+      const p = this.player;
+      p.wipedOut = false;
+      p.recoverProgress = 0;
+      p.vx = Math.max(p.vx, 420);
+      p.vy = -210;
+      p.onGround = false;
+      p.angle = getTerrainSlope(p.x);
+      p.invulnTimer = 1.0;
+      p.flipGuardTimer = 0.2;
+      this.recoverBanner.classList.remove('show');
+      this.audio.jump();
+      this.spawnSnowBurst(p.x, p.y, 14, '#ffffff');
+      this.spawnPopup(p.x, p.y - 46, '迅速起身！', '#63e6be');
+    }
+
+    triggerWipeout() {
+      const p = this.player;
+      p.wipedOut = true;
+      p.recoverProgress = 0;
+      p.vx = Math.max(125, p.vx * 0.36);
+      p.vy = 0;
+      p.onGround = true;
+      this.multiplier = 1;
+      this.boostTimer = 0;
+      this.shake(0.28, 8);
+      this.audio.wipeout();
+      this.spawnSnowBurst(p.x, p.y + 10, 22, '#ffffff');
+      this.recoverBanner.classList.add('show');
+      this.recoverFill.style.width = '0%';
+    }
+
+    handleObstacleHit(obs) {
+      const p = this.player;
+      if (p.invulnTimer > 0) return;
+
+      if (this.boostTimer > 0 && this.multiplier >= 4) {
+        obs.broken = true;
+        const pts = 500 * this.multiplier;
+        this.bonusScore += pts;
+        this.shake(0.16, 6);
+        this.audio.smash();
+        this.spawnSnowBurst(obs.x, obs.y - 12, 16, '#8ce9ff');
+        this.spawnPopup(obs.x, obs.y - 45, `烈焰碎石 +${pts}`, '#38d9ff');
+        return;
+      }
+
+      if (p.mount === 'snowmobile') {
+        obs.broken = true;
+        this.shake(0.2, 7);
+        this.audio.smash();
+        this.spawnSnowBurst(obs.x, obs.y - 14, 16, '#dfe6f2');
+        if (p.passengers.length > 0) {
+          const lost = p.passengers.pop();
+          p.invulnTimer = 0.7;
+          this.spawnPopup(p.x, p.y - 54, `${this.mountLabel(lost)}挡下了撞击！`, '#ffd43b');
+        } else {
+          p.mount = 'none';
+          p.vy = -310;
+          p.onGround = false;
+          p.invulnTimer = 0.9;
+          this.spawnPopup(p.x, p.y - 54, '摩托报废 · 安全弹射！', '#ff9f1c');
+        }
+        return;
+      }
+
+      if (p.mount === 'yeti_stand') {
+        obs.broken = true;
+        this.shake(0.2, 7);
+        this.audio.smash();
+        if (p.passengers.length > 0) {
+          p.passengers.pop();
+          p.invulnTimer = 0.7;
+          this.spawnPopup(p.x, p.y - 58, '企鹅替你挡了一击！', '#ffd43b');
+        } else {
+          p.mount = 'yeti_slide';
+          p.vx += 75;
+          p.invulnTimer = 0.75;
+          this.spawnPopup(p.x, p.y - 58, '雪怪肚皮暴走！', '#38d9ff');
+        }
+        return;
+      }
+
+      if (p.mount === 'yeti_slide' || p.mount === 'penguin' || p.mount === 'eagle') {
+        obs.broken = true;
+        const old = p.mount;
+        p.mount = 'none';
+        p.passengers = [];
+        p.vy = -270;
+        p.onGround = false;
+        p.invulnTimer = 0.85;
+        this.shake(0.18, 6);
+        this.audio.smash();
+        this.spawnSnowBurst(obs.x, obs.y - 12, 16, '#ffffff');
+        this.spawnPopup(p.x, p.y - 52, `${this.mountLabel(old)}护盾抵消！`, '#63e6be');
+        return;
+      }
+
+      obs.broken = true;
+      this.triggerWipeout();
+    }
+
+    mountLabel(id) {
+      const map = {
+        none: '奶蛙双板',
+        penguin: '企鹅',
+        yeti: '雪怪',
+        yeti_stand: '雪怪',
+        yeti_slide: '肚皮雪怪',
+        eagle: '老鹰',
+        snowmobile: '雪地摩托'
+      };
+      return map[id] || id;
+    }
+
+    pickMount(type) {
+      const p = this.player;
+      this.audio.mount();
+      this.bonusScore += 450 * this.multiplier;
+
+      if (type === 'snowmobile') {
+        const carry = [];
+        if (p.mount === 'penguin') carry.push('penguin');
+        if (p.mount === 'yeti_stand' || p.mount === 'yeti_slide') {
+          carry.push('yeti');
+          if (p.passengers.includes('penguin')) carry.push('penguin');
+        }
+        if (p.mount === 'eagle') carry.push('eagle');
+        p.mount = 'snowmobile';
+        p.passengers = carry.slice(0, 3);
+        p.vx = Math.max(p.vx, 720);
+        this.spawnPopup(p.x, p.y - 56, '🏍 雪地摩托全速冲刺！', '#ffd43b');
+        return;
+      }
+
+      if (p.mount === 'snowmobile') {
+        if (p.passengers.length < 3 && !p.passengers.includes(type)) {
+          p.passengers.push(type);
+          p.vx += 55;
+          this.spawnPopup(p.x, p.y - 58, `叠乘 +1 ${this.mountLabel(type)}！`, '#63e6be');
+        } else {
+          const pts = 600 * this.multiplier;
+          this.bonusScore += pts;
+          this.spawnPopup(p.x, p.y - 58, `满员加速 +${pts}`, '#38d9ff');
+        }
+        return;
+      }
+
+      if (type === 'yeti') {
+        const hadPenguin = p.mount === 'penguin';
+        p.mount = 'yeti_stand';
+        p.passengers = hadPenguin ? ['penguin'] : [];
+        p.vx = Math.max(p.vx, 580);
+        this.spawnPopup(p.x, p.y - 58, hadPenguin ? '🦍 雪怪 + 企鹅双叠乘！' : '🦍 骑上暴走雪怪！', '#38d9ff');
+        return;
+      }
+
+      if (type === 'penguin') {
+        if (p.mount === 'yeti_stand' || p.mount === 'yeti_slide') {
+          if (!p.passengers.includes('penguin')) {
+            p.passengers.push('penguin');
+            p.vx += 55;
+            this.spawnPopup(p.x, p.y - 58, '🐧 企鹅跳上雪怪肩头！', '#63e6be');
+          }
+        } else if (p.mount === 'none') {
+          p.mount = 'penguin';
+          p.vx = Math.max(p.vx, 530);
+          this.spawnPopup(p.x, p.y - 52, '🐧 企鹅滑行加速！', '#38d9ff');
+        }
+        return;
+      }
+
+      if (type === 'eagle') {
+        p.mount = 'eagle';
+        p.passengers = [];
+        p.onGround = false;
+        p.vy = -260;
+        p.vx = Math.max(p.vx, 600);
+        this.spawnPopup(p.x, p.y - 58, '🦅 抓住老鹰起飞！长按爬升', '#ffd43b');
+      }
+    }
+
+    update(dt) {
+      this.time += dt;
+
+      for (let i = 0; i < this.snowflakes.length; i++) {
+        const s = this.snowflakes[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        if (s.x < -10) s.x = this.viewW + 10;
+        if (s.y > this.viewH + 10) { s.y = -10; s.x = Math.random() * this.viewW; }
+      }
+
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += pt.gravity * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+
+      for (let i = this.popups.length - 1; i >= 0; i--) {
+        const pop = this.popups[i];
+        pop.y -= 42 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) this.popups.splice(i, 1);
+      }
+
+      if (this.phase !== 'playing') {
+        this.audio.updateSlide(false, 0, false);
+        return;
+      }
+
+      const p = this.player;
+      p.animPhase += dt * (p.vx * 0.025 + 4);
+      if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      if (p.flipGuardTimer > 0) p.flipGuardTimer = Math.max(0, p.flipGuardTimer - dt);
+      if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+      if (this.coinStreakTimer > 0) {
+        this.coinStreakTimer -= dt;
+        if (this.coinStreakTimer <= 0) this.coinStreak = 0;
+      }
+
+      p.squashX += (1 - p.squashX) * Math.min(1, dt * 12);
+      p.squashY += (1 - p.squashY) * Math.min(1, dt * 12);
+
+      const speedProf = this.getSpeedProfile();
+      const slope = getTerrainSlope(p.x);
+
+      if (p.wipedOut) {
+        p.vx += (115 - p.vx) * Math.min(1, dt * 3.5);
+        p.x += p.vx * dt;
+        p.y = getTerrainY(p.x) - 18;
+        p.angle = slope + Math.sin(this.time * 18) * 0.12;
+        p.recoverProgress += dt * 0.22;
+        this.recoverFill.style.width = `${Math.min(100, p.recoverProgress * 100)}%`;
+        if (p.recoverProgress >= 1) this.finishRecover();
+      } else {
+        const slopeAccel = Math.sin(slope) * 460;
+        if (p.onGround) {
+          p.vx += slopeAccel * dt;
+          if (p.vx < speedProf.base) {
+            p.vx += (speedProf.base - p.vx) * Math.min(1, dt * 2.8);
+          } else if (p.vx > speedProf.max) {
+            p.vx += (speedProf.max - p.vx) * Math.min(1, dt * 1.4);
+          }
+        } else {
+          p.vx += (speedProf.base - p.vx) * Math.min(1, dt * 0.35);
+        }
+
+        if (p.mount === 'eagle' && !p.onGround) {
+          const grav = this.isHolding ? 260 : 880;
+          p.vy += grav * dt;
+          if (this.isHolding) p.vy -= 420 * dt;
+          p.vy = clamp(p.vy, -380, 560);
+          if (p.vy > 180) p.vx = Math.min(speedProf.max + 150, p.vx + 220 * dt);
+          const targetAng = clamp(Math.atan2(p.vy, p.vx), -0.55, 0.65);
+          p.angle += (targetAng - p.angle) * Math.min(1, dt * 9);
+        } else if (!p.onGround) {
+          p.airTime += dt;
+          p.vy += 1260 * dt;
+          if (this.isHolding && p.airTime > 0.05 && !(p.flipGuardTimer > 0)) {
+            const spinRate = p.mount === 'snowmobile'
+              ? -4.9
+              : (p.mount === 'yeti_stand' || p.mount === 'yeti_slide' ? -5.3 : -6.1);
+            p.angle += spinRate * dt;
+            p.flipAccum += Math.abs(spinRate * dt);
+            if (p.flipAccum >= Math.PI * 1.82) {
+              p.flipAccum -= Math.PI * 2;
+              p.flipsThisJump += 1;
+              this.flipsTotal += 1;
+              this.spawnPopup(p.x, p.y - 54, p.flipsThisJump > 1 ? `${p.flipsThisJump}周后空翻！` : '后空翻！', '#ffd43b');
+            }
+          } else {
+            let diff = slope - p.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 1.15) {
+              p.angle += diff * Math.min(1, dt * 5.2);
+            }
+          }
+        }
+
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const groundY = getTerrainY(p.x) - this.getMountHeightOffset();
+        if (p.y >= groundY) {
+          if (!p.onGround) {
+            let rel = p.angle - slope;
+            while (rel > Math.PI) rel -= Math.PI * 2;
+            while (rel < -Math.PI) rel += Math.PI * 2;
+
+            if (p.mount !== 'eagle' && Math.abs(rel) > 0.96 && p.airTime > 0.22) {
+              p.y = groundY;
+              if (p.mount !== 'none') {
+                const old = p.mount;
+                p.mount = 'none';
+                p.passengers = [];
+                p.vy = -220;
+                p.angle = slope;
+                this.shake(0.2, 6);
+                this.audio.smash();
+                this.spawnPopup(p.x, p.y - 52, `${this.mountLabel(old)}替你缓冲落地！`, '#ffd43b');
+              } else {
+                this.triggerWipeout();
+              }
+            } else {
+              p.y = groundY;
+              p.vy = 0;
+              p.onGround = true;
+              p.angle = slope;
+              p.squashX = 1.2;
+              p.squashY = 0.82;
+              this.spawnSnowBurst(p.x, p.y + 16, 10, '#ffffff');
+
+              if (p.flipsThisJump > 0) {
+                this.multiplier = Math.min(8, this.multiplier + p.flipsThisJump);
+                if (this.multiplier > this.maxMultiplier) this.maxMultiplier = this.multiplier;
+                this.boostTimer = Math.max(this.boostTimer, 2.8 + p.flipsThisJump * 0.9);
+                const pts = 500 * p.flipsThisJump * this.multiplier;
+                this.bonusScore += pts;
+                p.vx += 130 + p.flipsThisJump * 45;
+                this.audio.flipLand(this.multiplier);
+                this.shake(0.14, 4);
+                const flameName = this.multiplier >= 7 ? '极光狂飙' : (this.multiplier >= 4 ? '蓝焰冲刺' : '烈焰加速');
+                this.spawnPopup(p.x, p.y - 58, `🔥 ${flameName} ×${this.multiplier} (+${pts})`, this.multiplier >= 4 ? '#38d9ff' : '#ffd43b');
+              } else if (p.mount === 'eagle' && p.airTime > 0.7) {
+                this.boostTimer = Math.max(this.boostTimer, 1.4);
+              }
+              p.flipsThisJump = 0;
+              p.flipAccum = 0;
+            }
+          } else {
+            const nextSlope = getTerrainSlope(p.x + 18);
+            if (nextSlope - slope > 0.13 && p.vx > 520) {
+              p.onGround = false;
+              p.vy = Math.sin(slope) * p.vx - 85;
+            } else {
+              p.y = groundY;
+              p.vy = 0;
+              p.angle = slope;
+            }
+          }
+        } else {
+          p.onGround = false;
+        }
+
+        if (p.onGround && Math.random() < 0.65) {
+          this.particles.push({
+            x: p.x - 18,
+            y: p.y + 18,
+            vx: -p.vx * 0.28 - Math.random() * 60,
+            vy: -45 - Math.random() * 80,
+            size: 2.5 + Math.random() * 3.5,
+            life: 0.35,
+            maxLife: 0.35,
+            color: '#f0f8ff',
+            gravity: 340
+          });
+        }
+        if (this.boostTimer > 0) this.spawnFlameTrail(p.x, p.y + 4);
+      }
+
+      // Scarf physics
+      const neckX = p.x - Math.cos(p.angle) * 6 + Math.sin(p.angle) * 14;
+      const neckY = p.y - Math.sin(p.angle) * 6 - Math.cos(p.angle) * 14;
+      p.scarf[0].x = neckX;
+      p.scarf[0].y = neckY;
+      for (let i = 1; i < p.scarf.length; i++) {
+        const prev = p.scarf[i - 1];
+        const cur = p.scarf[i];
+        cur.x -= p.vx * dt * 0.45;
+        cur.y += Math.sin(this.time * 16 + i * 1.1) * 45 * dt;
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const d = Math.hypot(dx, dy) || 1;
+        cur.x = prev.x + (dx / d) * 8;
+        cur.y = prev.y + (dy / d) * 8;
+      }
+
+      this.updateEntities(dt);
+
+      const distM = Math.max(0, Math.floor(p.x / 28));
+      const avSpeed = 365 + Math.min(255, distM * 0.14);
+      this.avalancheX += avSpeed * dt;
+      if (p.x - this.avalancheX > 760) this.avalancheX = p.x - 760;
+      this.avalancheRoll += dt * 7.5;
+
+      const gapM = Math.max(0, Math.round((p.x - this.avalancheX - 75) / 16));
+      if (gapM < 42) {
+        this.avalancheAlert.classList.add('show');
+        this.avalancheDist.textContent = `${gapM}m`;
+      } else {
+        this.avalancheAlert.classList.remove('show');
+      }
+
+      if (this.avalancheX + 70 >= p.x) {
+        this.triggerGameOver();
+        return;
+      }
+
+      const targetZoom = clamp(1.04 - (p.vx - 400) / 2100 - (p.onGround ? 0 : 0.05), 0.76, 1.04);
+      this.camZoom += (targetZoom - this.camZoom) * Math.min(1, dt * 3.5);
+      const lookAhead = this.viewW * 0.27 / this.camZoom;
+      const targetCamX = p.x - lookAhead;
+      const targetCamY = p.y - (this.viewH * 0.56) / this.camZoom;
+      this.camX += (targetCamX - this.camX) * Math.min(1, dt * 8.5);
+      this.camY += (targetCamY - this.camY) * Math.min(1, dt * 6.5);
+
+      // Authentic Ski Safari score scale (aligns seamlessly with player-store COIN_PROFILES)
+      this.score = Math.floor(distM * 10 + this.bonusScore);
+      this.populateAhead();
+      this.audio.updateSlide(p.onGround && !p.wipedOut, p.vx, true);
+      this.updateHud();
+    }
+
+    getMountHeightOffset() {
+      const m = this.player.mount;
+      if (m === 'yeti_stand') return 36;
+      if (m === 'snowmobile') return 26;
+      if (m === 'penguin' || m === 'yeti_slide') return 22;
+      return 24;
+    }
+
+    updateEntities(dt) {
+      const p = this.player;
+      for (let i = 0; i < this.entities.length; i++) {
+        const e = this.entities[i];
+        if (e.x < this.avalancheX - 300 || e.x > p.x + 1800) continue;
+
+        if (e.type === 'penguin' && !e.picked) {
+          e.x += e.vx * dt;
+          e.y = getTerrainY(e.x) - 16;
+          e.anim += dt * 8;
+          if (!p.wipedOut && Math.hypot(p.x - e.x, p.y - e.y) < 42) {
+            e.picked = true;
+            this.pickMount('penguin');
+          }
+        } else if (e.type === 'yeti' && !e.picked) {
+          e.x += e.vx * dt;
+          e.y = getTerrainY(e.x) - 34;
+          e.anim += dt * 6.5;
+          if (!p.wipedOut && Math.hypot(p.x - e.x, p.y - e.y) < 52) {
+            e.picked = true;
+            this.pickMount('yeti');
+          }
+        } else if (e.type === 'eagle' && !e.picked) {
+          e.x += e.vx * dt;
+          e.anim += dt * 7;
+          e.y += Math.sin(e.anim) * 28 * dt;
+          if (!p.wipedOut && Math.hypot(p.x - e.x, p.y - e.y) < 50) {
+            e.picked = true;
+            this.pickMount('eagle');
+          }
+        } else if (e.type === 'snowmobile' && !e.picked) {
+          e.x += e.vx * dt;
+          e.y = getTerrainY(e.x) - 22;
+          if (!p.wipedOut && Math.hypot(p.x - e.x, p.y - e.y) < 52) {
+            e.picked = true;
+            this.pickMount('snowmobile');
+          }
+        } else if (e.type === 'coin' && !e.collected) {
+          if (Math.hypot(p.x - e.x, p.y - e.y) < 38) {
+            e.collected = true;
+            this.coins += 1;
+            this.coinStreak += 1;
+            this.coinStreakTimer = 1.2;
+            this.bonusScore += 50 * this.multiplier;
+            this.audio.coin(this.coinStreak);
+            this.spawnSnowBurst(e.x, e.y, 5, '#ffe066');
+          }
+        } else if (e.type === 'rock' && !e.broken) {
+          if (Math.hypot(p.x - e.x, p.y - (e.y - e.r * 0.5)) < e.r + 16) {
+            this.handleObstacleHit(e);
+          }
+        } else if (e.type === 'cabin' && !e.smashed) {
+          const dx = p.x - e.x;
+          const roofY = e.y - e.h;
+          if (Math.abs(dx) < e.w * 0.52 && p.y > roofY - 18 && p.y < e.y + 10) {
+            e.smashed = true;
+            p.vy = -340;
+            p.vx += 95;
+            p.onGround = false;
+            const pts = 800 * this.multiplier;
+            this.bonusScore += pts;
+            this.shake(0.22, 7);
+            this.audio.cabinBreak();
+            this.spawnWoodBurst(e.x, roofY + 12, 16);
+            this.spawnPopup(e.x, roofY - 24, `冲破木屋！+${pts}`, '#ffd43b');
+          }
+        } else if (e.type === 'ice') {
+          if (p.onGround && !p.wipedOut && Math.abs(p.x - e.x) < e.w * 0.5) {
+            p.vx += 240 * dt;
           }
         }
       }
-
-      this._spawnBurst(this.state.x + 18, this.state.y - 34, 'wood', 14, 240);
-      this._spawnBurst(this.state.x + 12, this.state.y - 24, 'sparkle', 6, 180);
-      this._addShake(6);
-      if (this.audio && typeof this.audio.playSmash === 'function') {
-        this.audio.playSmash();
-      }
     }
 
-    this.phase = 'playing';
-    this.accumulator = 0;
-    this.lastFrameTs = 0;
-    this.gameoverLockTimer = 0;
-    this.cabinsSmashed = 0;
-    this.coinsCollected = 0;
-    this.coinBoostCharge = 0;
-    this.runSubmitted = false;
-    this._resetHudCache();
+    triggerGameOver() {
+      this.phase = 'gameover';
+      this.audio.updateSlide(false, 0, false);
+      this.audio.gameOver();
+      this.recoverBanner.classList.remove('show');
+      this.avalancheAlert.classList.remove('show');
 
-    if (this.renderer && typeof this.renderer.resetCamera === 'function' && this.state) {
-      this.renderer.resetCamera(this.state, this.terrain, this.logicalW, this.logicalH);
-    }
-
-    this._syncHud(true);
-    this._setModalVisibility({ start: false, hud: true, pause: false, over: false, recover: false });
-    return this.state;
-  };
-
-  NSGameController.prototype.pauseGame = function () {
-    if (this.phase !== 'playing') return;
-    this.phase = 'paused';
-    this._releaseAllInputs();
-    this._setModalVisibility({ start: false, hud: true, pause: true, over: false, recover: false });
-  };
-
-  NSGameController.prototype.resumeGame = function () {
-    if (this.phase !== 'paused') return;
-    this.phase = 'playing';
-    this.lastFrameTs = 0;
-    this.accumulator = 0;
-    this._releaseAllInputs();
-    this._setModalVisibility({ start: false, hud: true, pause: false, over: false, recover: Boolean(this.state && this.state.tumbled) });
-  };
-
-  NSGameController.prototype.togglePause = function () {
-    if (this.phase === 'playing') this.pauseGame();
-    else if (this.phase === 'paused') this.resumeGame();
-  };
-
-  NSGameController.prototype.toggleMute = function () {
-    if (this.audio && typeof this.audio.toggleMute === 'function') {
-      this.audio.toggleMute();
-    }
-    this._refreshMuteButtons();
-  };
-
-  NSGameController.prototype._refreshMuteButtons = function () {
-    var muted = Boolean(this.audio && typeof this.audio.isMuted === 'function' && this.audio.isMuted());
-    var icon = muted ? '🔇' : '🔊';
-    if (this.dom.btnMute) {
-      this.dom.btnMute.textContent = icon;
-      this.dom.btnMute.classList.toggle('is-muted', muted);
-    }
-    if (this.dom.btnStartMute) {
-      this.dom.btnStartMute.textContent = icon;
-      this.dom.btnStartMute.classList.toggle('is-muted', muted);
-    }
-  };
-
-  NSGameController.prototype.openLeaderboard = function () {
-    if (global.PlayroomStore && typeof global.PlayroomStore.openModal === 'function') {
-      global.PlayroomStore.openModal(GAME_ID);
-    }
-  };
-
-  // --------------------------------------------------------------------------
-  // 6. 粒子、飘字与弹飞坐骑特效池
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._addShake = function (amp) {
-    if (this.renderer && typeof this.renderer.addShake === 'function') {
-      this.renderer.addShake(amp);
-    }
-  };
-
-  NSGameController.prototype._spawnParticle = function (opts) {
-    if (this.particles.length >= MAX_PARTICLES) {
-      this.particles.shift();
-    }
-    this.particles.push({
-      active: true,
-      kind: opts.kind || 'dust',
-      x: opts.x || 0,
-      y: opts.y || 0,
-      vx: opts.vx || 0,
-      vy: opts.vy || 0,
-      gravity: opts.gravity != null ? opts.gravity : 680,
-      rot: opts.rot || randRange(0, Math.PI * 2),
-      vRot: opts.vRot || randRange(-8, 8),
-      size: opts.size || 7,
-      sizeEnd: opts.sizeEnd != null ? opts.sizeEnd : 1.5,
-      color: opts.color || '#d9f7b5',
-      color2: opts.color2 || null,
-      alpha: opts.alpha != null ? opts.alpha : 1,
-      life: 0,
-      maxLife: opts.maxLife || 0.55
-    });
-  };
-
-  NSGameController.prototype._spawnBurst = function (x, y, kind, count, speedScale) {
-    var n = count || 8;
-    var sp = speedScale || 180;
-    for (var i = 0; i < n; i++) {
-      var ang = randRange(-Math.PI * 0.95, -Math.PI * 0.05) + randRange(-0.35, 0.35);
-      var mag = randRange(sp * 0.4, sp);
-      var color = '#d9f7b5';
-      var color2 = null;
-      var size = randRange(5, 10);
-      var grav = 720;
-      var maxLife = randRange(0.32, 0.62);
-
-      if (kind === 'flame') {
-        color = i % 2 === 0 ? '#ff7b24' : '#ffd24d';
-        color2 = '#fff9db';
-        size = randRange(7, 13);
-        grav = -90;
-        maxLife = randRange(0.24, 0.45);
-      } else if (kind === 'wood') {
-        color = i % 2 === 0 ? '#f0b63a' : '#b8682c';
-        color2 = '#fff1bd';
-        size = randRange(8, 15);
-        grav = 920;
-        maxLife = randRange(0.45, 0.85);
-      } else if (kind === 'rock') {
-        color = i % 2 === 0 ? '#8d9b97' : '#5e6b68';
-        size = randRange(6, 12);
-        grav = 980;
-        maxLife = randRange(0.38, 0.72);
-      } else if (kind === 'sparkle') {
-        color = i % 2 === 0 ? '#ffe45e' : '#ffffff';
-        size = randRange(6, 11);
-        grav = 180;
-        maxLife = randRange(0.30, 0.55);
-      } else if (kind === 'mud') {
-        color = i % 2 === 0 ? '#85532f' : '#5c361c';
-        size = randRange(5, 10);
-        grav = 760;
+      if (this.score > this.bestScore) {
+        this.bestScore = this.score;
+        try { localStorage.setItem(BEST_KEY, String(this.bestScore)); } catch (_) {}
       }
 
-      this._spawnParticle({
-        kind: kind,
-        x: x + randRange(-10, 10),
-        y: y + randRange(-10, 10),
-        vx: Math.cos(ang) * mag,
-        vy: Math.sin(ang) * mag - 40,
-        gravity: grav,
-        size: size,
-        color: color,
-        color2: color2,
-        maxLife: maxLife
-      });
-    }
-  };
+      const distM = Math.max(0, Math.floor(this.player.x / 28));
+      const biome = this.getBiomeName(distM);
+      document.getElementById('resScore').textContent = String(this.score);
+      document.getElementById('resBest').textContent = `历史最高：${this.bestScore}`;
+      document.getElementById('resDist').textContent = `${distM}m`;
+      document.getElementById('resFlips').textContent = String(this.flipsTotal);
+      document.getElementById('resCoins').textContent = String(this.coins);
+      document.getElementById('resMaxMult').textContent = `×${this.maxMultiplier}`;
 
-  NSGameController.prototype._spawnFloatingText = function (x, y, text, opts) {
-    if (!text) return;
-    opts = opts || {};
-    if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
-      this.floatingTexts.shift();
-    }
-    this.floatingTexts.push({
-      x: x,
-      y: y,
-      vy: opts.vy != null ? opts.vy : -56,
-      text: String(text),
-      color: opts.color || '#ffe066',
-      strokeColor: opts.strokeColor || '#4a2500',
-      scale: opts.scale || 1,
-      isTrick: Boolean(opts.isTrick),
-      life: 0,
-      maxLife: opts.maxLife || 1.0
-    });
-  };
+      const quote = distM >= 1500
+        ? '奶蛙已经化身雪山传说！极光都被你甩在身后！'
+        : (distM >= 600 ? '后空翻与叠乘越来越丝滑了，冲击 1500m 极光段吧！' : '多用空中长按后空翻叠加蓝焰，撞石也能直接碎掉！');
+      document.getElementById('overQuote').textContent = quote;
 
-  NSGameController.prototype._spawnEjectedMount = function (mountKind, x, y) {
-    if (!mountKind) return;
-    this.ejectedMounts.push({
-      type: mountKind,
-      x: x,
-      y: y - 14,
-      vx: -randRange(120, 210),
-      vy: -randRange(260, 360),
-      rot: 0,
-      vRot: -randRange(6, 10),
-      phase: Math.random() * Math.PI * 2,
-      life: 0,
-      maxLife: 0.95
-    });
-  };
+      const coinBanner = document.getElementById('resCoinBanner');
+      coinBanner.classList.add('hidden');
 
-  NSGameController.prototype._updateVfx = function (dt) {
-    var i;
-    for (i = this.particles.length - 1; i >= 0; i--) {
-      var p = this.particles[i];
-      p.life += dt;
-      if (p.life >= p.maxLife) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vRot * dt;
-    }
-
-    for (i = this.floatingTexts.length - 1; i >= 0; i--) {
-      var ft = this.floatingTexts[i];
-      ft.life += dt;
-      if (ft.life >= ft.maxLife) {
-        this.floatingTexts.splice(i, 1);
-        continue;
-      }
-      ft.y += ft.vy * dt;
-    }
-
-    for (i = this.ejectedMounts.length - 1; i >= 0; i--) {
-      var ej = this.ejectedMounts[i];
-      ej.life += dt;
-      if (ej.life >= ej.maxLife) {
-        this.ejectedMounts.splice(i, 1);
-        continue;
-      }
-      ej.vy += 1100 * dt;
-      ej.x += ej.vx * dt;
-      ej.y += ej.vy * dt;
-      ej.rot += ej.vRot * dt;
-    }
-
-    // 贴地滑行溅草/火焰尾焰持续氛围粒子
-    if (this.phase === 'playing' && this.state && !this.state.gameOver) {
-      this.trailAccum += dt;
-      var interval = this.state.isFlame ? 0.025 : 0.055;
-      if (this.trailAccum >= interval) {
-        this.trailAccum = 0;
-        if (this.state.isFlame) {
-          this._spawnParticle({
-            kind: 'flame',
-            x: this.state.x - 18,
-            y: this.state.y - 16 + randRange(-8, 8),
-            vx: -randRange(90, 180),
-            vy: randRange(-45, 25),
-            gravity: -60,
-            size: randRange(7, 11),
-            color: this.state.flameTier >= 2 ? '#ff6d1f' : '#58d4ff',
-            color2: '#fff9db',
-            maxLife: 0.28
+      if (this.score > 0 && window.PlayroomStore && typeof window.PlayroomStore.submitScore === 'function') {
+        try {
+          const res = window.PlayroomStore.submitScore('naiwa-slope', this.score, {
+            distanceM: distM,
+            maxMultiplier: this.maxMultiplier,
+            biome,
+            flips: this.flipsTotal
           });
-        } else if (this.state.grounded && this.state.speed > 260) {
-          this._spawnParticle({
-            kind: this.state.tumbled ? 'mud' : 'grass',
-            x: this.state.x - 12,
-            y: this.state.y - 3,
-            vx: -randRange(50, 120),
-            vy: -randRange(40, 110),
-            gravity: 540,
-            size: randRange(4.5, 7.5),
-            color: this.state.tumbled ? '#875731' : '#d6f5a8',
-            maxLife: 0.34
-          });
-        }
+          const earned = res && res.coins ? res.coins.earned : 0;
+          if (earned > 0) {
+            coinBanner.textContent = `🪙 本局获得 +${earned} 奶盖币`;
+            coinBanner.classList.remove('hidden');
+          }
+        } catch (_) {}
       }
-    }
-  };
 
-  // --------------------------------------------------------------------------
-  // 7. 固定步长物理与实体事件消费（FIXED_DT = 1/120）
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._addCoinBoostCharge = function (amount) {
-    if (!this.state || !amount || amount <= 0) return;
-    var cfg = getCfg();
-    this.coinBoostCharge += amount;
-    if (this.coinBoostCharge >= 100) {
-      this.coinBoostCharge -= 100;
-      this.state.speed = Math.min(cfg.MAX_BOOST_SPEED || 860, this.state.speed + 145);
-      if (this.state.grounded) {
-        this.state.vx = this.state.speed * Math.cos(this.state.groundAngle);
-        this.state.vy = this.state.speed * Math.sin(this.state.groundAngle);
+      this.overOverlay.classList.remove('hidden');
+    }
+
+    updateHud() {
+      const distM = Math.max(0, Math.floor(this.player.x / 28));
+      this.hudScore.textContent = String(this.score);
+      this.hudDist.textContent = `${distM}m`;
+      this.hudCoins.textContent = String(this.coins);
+      this.hudMult.textContent = `×${this.multiplier}`;
+      this.hudMult.className = 'mult-badge' + (this.multiplier >= 7 ? ' super' : (this.multiplier >= 4 ? ' blue' : ''));
+
+      const p = this.player;
+      const mText = {
+        none: '🎿 奶蛙双板滑行',
+        penguin: '🐧 骑乘企鹅（1次护盾）',
+        yeti_stand: '🦍 暴走雪怪（站立形态）',
+        yeti_slide: '🦍 暴走雪怪（肚皮速滑）',
+        eagle: '🦅 老鹰翱翔（长按爬升）',
+        snowmobile: '🏍 雪地摩托全速模式'
+      }[p.mount] || '🎿 奶蛙滑行';
+      const extra = p.passengers.length > 0 ? ` + ${p.passengers.map((id) => this.mountLabel(id)).join('+')}` : '';
+      this.hudMount.textContent = mText + extra;
+    }
+
+    // --- Rendering ---
+    render() {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.scale(this.dpr, this.dpr);
+
+      const distM = Math.max(0, this.player.x / 28);
+      this.drawSkyAndMountains(ctx, distM);
+
+      ctx.save();
+      let sx = 0, sy = 0;
+      if (this.shakeTime > 0) {
+        sx = (Math.random() - 0.5) * this.shakeMag * 2;
+        sy = (Math.random() - 0.5) * this.shakeMag * 2;
+      }
+      ctx.translate(sx, sy);
+      ctx.scale(this.camZoom, this.camZoom);
+      ctx.translate(-this.camX, -this.camY);
+
+      this.drawTerrain(ctx);
+      this.drawStartCabin(ctx);
+      this.drawEntities(ctx);
+      this.drawPlayerRig(ctx);
+      this.drawAvalanche(ctx);
+      this.drawParticles(ctx);
+      this.drawPopups(ctx);
+
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      for (let i = 0; i < this.snowflakes.length; i++) {
+        const s = this.snowflakes[i];
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    drawSkyAndMountains(ctx, distM) {
+      const cycle = distM % 2800;
+      let topCol, botCol, mtnFar, mtnNear, nightAmt = 0;
+      if (cycle < 900) {
+        const t = cycle / 900;
+        topCol = lerpColor('#2b6cb0', '#4a7cc7', t);
+        botCol = lerpColor('#bfe6ff', '#ffe2b8', Math.max(0, (t - 0.65) / 0.35));
+        mtnFar = '#7ba8d9';
+        mtnNear = '#5680b3';
+      } else if (cycle < 1800) {
+        const t = (cycle - 900) / 900;
+        topCol = lerpColor('#4a7cc7', '#1a1b4b', t);
+        botCol = lerpColor('#ff9a62', '#4a2b6b', t);
+        mtnFar = lerpColor('#8c6d9c', '#2d2d63', t);
+        mtnNear = lerpColor('#5a4673', '#1c224a', t);
+        nightAmt = Math.max(0, (t - 0.55) / 0.45);
       } else {
-        this.state.vx = Math.min(cfg.MAX_BOOST_SPEED || 860, this.state.vx + 110);
+        const t = (cycle - 1800) / 1000;
+        topCol = lerpColor('#1a1b4b', '#2b6cb0', Math.max(0, (t - 0.72) / 0.28));
+        botCol = lerpColor('#283c73', '#bfe6ff', Math.max(0, (t - 0.72) / 0.28));
+        mtnFar = '#2d3b6e';
+        mtnNear = '#1b2852';
+        nightAmt = 1 - Math.max(0, (t - 0.7) / 0.3);
       }
-      this.state.flameTimer = Math.max(this.state.flameTimer, 1.5);
-      this.state.flameDuration = Math.max(this.state.flameDuration, 1.5);
-      this.state.flameTier = Math.max(this.state.flameTier, 1);
-      this.state.isFlame = true;
 
-      if (this.audio && typeof this.audio.playBoost === 'function') {
-        this.audio.playBoost();
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, this.viewH);
+      skyGrad.addColorStop(0, topCol);
+      skyGrad.addColorStop(1, botCol);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+      if (nightAmt > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = nightAmt * 0.7;
+        const aurGrad = ctx.createLinearGradient(0, 20, this.viewW, 180);
+        aurGrad.addColorStop(0, 'rgba(0, 245, 160, 0)');
+        aurGrad.addColorStop(0.35, 'rgba(0, 245, 160, 0.36)');
+        aurGrad.addColorStop(0.65, 'rgba(0, 217, 245, 0.34)');
+        aurGrad.addColorStop(1, 'rgba(130, 80, 255, 0)');
+        ctx.fillStyle = aurGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 120);
+        for (let x = 0; x <= this.viewW; x += 40) {
+          ctx.lineTo(x, 78 + Math.sin(x * 0.008 + this.time * 1.2) * 28);
+        }
+        ctx.lineTo(this.viewW, 185);
+        ctx.lineTo(0, 185);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 244, 196, 0.9)';
+        ctx.beginPath();
+        ctx.arc(this.viewW * 0.78, 86, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 244, 196, 0.22)';
+        ctx.beginPath();
+        ctx.arc(this.viewW * 0.78, 86, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
-      this._spawnBurst(this.state.x - 10, this.state.y - 16, 'flame', 14, 240);
-      this._addShake(5);
-      this._spawnFloatingText(this.state.x, this.state.y - 68, '⚡ 满能冲刺!', {
-        color: '#8df5ff',
-        isTrick: true,
-        scale: 1.05
-      });
+
+      this.drawMountainLayer(ctx, this.camX * 0.12, this.viewH * 0.62, 190, 280, mtnFar, true);
+      this.drawMountainLayer(ctx, this.camX * 0.26, this.viewH * 0.74, 130, 210, mtnNear, false);
     }
-  };
 
-  NSGameController.prototype._applyLaunchImpulse = function (launchVx, launchVy) {
-    if (!this.state) return;
-    var cfg = getCfg();
-    var s = this.state;
-    s.grounded = false;
-    s.coyoteTimer = 0;
-    s.jumpBufferTimer = 0;
-    s.launchGraceTimer = 0.08;
-    s.airTime = 0;
-    s.flipAccumRad = 0;
-    s.flipCount = 0;
-    s.maxAirAltitude = 0;
-    s.isFlipping = false;
+    drawMountainLayer(ctx, offset, baseY, amp, span, color, snowCaps) {
+      const startIdx = Math.floor(offset / span) - 1;
+      const count = Math.ceil(this.viewW / span) + 3;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-40, this.viewH + 20);
+      for (let i = 0; i <= count; i++) {
+        const idx = startIdx + i;
+        const px = idx * span - offset;
+        const h = amp * (0.65 + 0.35 * Math.sin(idx * 2.13));
+        ctx.lineTo(px, baseY - h);
+        ctx.lineTo(px + span * 0.5, baseY - h * 0.28);
+      }
+      ctx.lineTo(this.viewW + 40, this.viewH + 20);
+      ctx.closePath();
+      ctx.fill();
 
-    s.vx = Math.min(cfg.MAX_BOOST_SPEED || 860, Math.max(s.vx, cfg.BASE_SPEED || 420) + (launchVx || 80));
-    s.vy = Math.min(s.vy, launchVy || -460);
-    s.speed = Math.hypot(s.vx, s.vy);
-    s.y = Math.min(s.y, s.groundY - 4);
-  };
-
-  NSGameController.prototype._consumeEntityEvents = function (entEvents, physEventsOut) {
-    if (!Array.isArray(entEvents) || entEvents.length === 0 || !this.state) return;
-    var cfg = getCfg();
-    var s = this.state;
-    var audio = this.audio;
-
-    for (var i = 0; i < entEvents.length; i++) {
-      var ev = entEvents[i];
-      if (!ev) continue;
-
-      if (ev.type === 'coin') {
-        this.coinsCollected += 1;
-        var coinPts = Math.round((ev.score || 20) * (s.combo || 1));
-        s.score += coinPts;
-        s.comboTimer = Math.max(s.comboTimer, (cfg.COMBO_DECAY_SEC || 8.5) * 0.45);
-        this._addCoinBoostCharge(ev.boostMeter || 4);
-        if (audio && typeof audio.playCoin === 'function') {
-          audio.playCoin(ev.streak);
+      if (snowCaps) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        for (let i = 0; i <= count; i++) {
+          const idx = startIdx + i;
+          const px = idx * span - offset;
+          const h = amp * (0.65 + 0.35 * Math.sin(idx * 2.13));
+          ctx.beginPath();
+          ctx.moveTo(px, baseY - h);
+          ctx.lineTo(px - span * 0.14, baseY - h * 0.72);
+          ctx.lineTo(px, baseY - h * 0.78);
+          ctx.lineTo(px + span * 0.14, baseY - h * 0.71);
+          ctx.closePath();
+          ctx.fill();
         }
-        this._spawnBurst(ev.x, ev.y, 'sparkle', ev.arcCompleted ? 10 : 4, ev.arcCompleted ? 170 : 110);
-        if (ev.arcCompleted) {
-          this._spawnFloatingText(ev.x, ev.y - 36, '整串奶珠 +' + coinPts, {
-            color: '#ffe45e',
-            scale: 1.02
-          });
+      }
+    }
+
+    drawTerrain(ctx) {
+      const leftX = this.camX - 120;
+      const rightX = this.camX + this.viewW / this.camZoom + 180;
+      const step = 20;
+
+      const firstTree = Math.floor(leftX / 150) * 150;
+      for (let tx = firstTree; tx <= rightX; tx += 150) {
+        const seed = Math.sin(tx * 0.037);
+        if (seed < -0.25) continue;
+        const ty = getTerrainY(tx);
+        const scale = 0.75 + (seed + 1) * 0.32;
+        this.drawPineTree(ctx, tx, ty + 4, scale);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(leftX, getTerrainY(leftX));
+      for (let x = leftX; x <= rightX; x += step) {
+        ctx.lineTo(x, getTerrainY(x));
+      }
+      ctx.lineTo(rightX, this.camY + this.viewH / this.camZoom + 480);
+      ctx.lineTo(leftX, this.camY + this.viewH / this.camZoom + 480);
+      ctx.closePath();
+
+      const snowGrad = ctx.createLinearGradient(0, this.camY, 0, this.camY + this.viewH / this.camZoom + 260);
+      snowGrad.addColorStop(0, '#ffffff');
+      snowGrad.addColorStop(0.45, '#e7f4ff');
+      snowGrad.addColorStop(1, '#bdd9f5');
+      ctx.fillStyle = snowGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let x = leftX; x <= rightX; x += step) {
+        const y = getTerrainY(x);
+        if (x === leftX) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = '#cde6ff';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    }
+
+    drawPineTree(ctx, x, y, s) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(s, s);
+      ctx.fillStyle = '#5c4033';
+      ctx.fillRect(-5, -24, 10, 26);
+
+      const layers = [
+        { y: -22, w: 32, h: 34, c: '#1f5446' },
+        { y: -44, w: 26, h: 30, c: '#276857' },
+        { y: -64, w: 19, h: 24, c: '#307d69' }
+      ];
+      layers.forEach((l) => {
+        ctx.fillStyle = l.c;
+        ctx.beginPath();
+        ctx.moveTo(0, l.y - l.h);
+        ctx.lineTo(-l.w, l.y);
+        ctx.lineTo(l.w, l.y);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#f1f8ff';
+        ctx.beginPath();
+        ctx.moveTo(0, l.y - l.h);
+        ctx.lineTo(-l.w * 0.45, l.y - l.h * 0.48);
+        ctx.lineTo(l.w * 0.45, l.y - l.h * 0.48);
+        ctx.closePath();
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    drawStartCabin(ctx) {
+      const cx = this.startCabinX;
+      if (cx < this.camX - 240) return;
+      const cy = getTerrainY(cx);
+      const slope = getTerrainSlope(cx);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(slope);
+
+      ctx.fillStyle = '#8b5229';
+      roundRect(ctx, -64, -74, 128, 76, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#573116';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe58f';
+      roundRect(ctx, -20, -52, 34, 28, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#573116';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      if (!this.startCabinBroken) {
+        ctx.fillStyle = '#c0392b';
+        ctx.beginPath();
+        ctx.moveTo(-78, -70);
+        ctx.lineTo(0, -116);
+        ctx.lineTo(78, -70);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-78, -70);
+        ctx.lineTo(0, -116);
+        ctx.lineTo(78, -70);
+        ctx.lineTo(66, -63);
+        ctx.lineTo(0, -101);
+        ctx.lineTo(-66, -63);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawEntities(ctx) {
+      const leftX = this.camX - 160;
+      const rightX = this.camX + this.viewW / this.camZoom + 200;
+
+      for (let i = 0; i < this.entities.length; i++) {
+        const e = this.entities[i];
+        if (e.x < leftX || e.x > rightX) continue;
+
+        if (e.type === 'ice') {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(getTerrainSlope(e.x));
+          ctx.fillStyle = 'rgba(90, 210, 255, 0.55)';
+          roundRect(ctx, -e.w / 2, -5, e.w, 10, 5);
+          ctx.fill();
+          ctx.restore();
+        } else if (e.type === 'sign') {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.fillStyle = '#6e4727';
+          ctx.fillRect(-3, -52, 6, 54);
+          ctx.fillStyle = '#ffd43b';
+          roundRect(ctx, -28, -68, 56, 24, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#6e4727';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#1d273b';
+          ctx.font = '900 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(e.label, 0, -56);
+          ctx.restore();
+        } else if (e.type === 'rock' && !e.broken) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.fillStyle = '#6c7a89';
+          ctx.beginPath();
+          ctx.moveTo(-e.r, 6);
+          ctx.lineTo(-e.r * 0.72, -e.r * 0.85);
+          ctx.lineTo(e.r * 0.15, -e.r * 1.05);
+          ctx.lineTo(e.r * 0.88, -e.r * 0.52);
+          ctx.lineTo(e.r, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#434f5c';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(-e.r * 0.65, -e.r * 0.68);
+          ctx.lineTo(e.r * 0.15, -e.r * 1.05);
+          ctx.lineTo(e.r * 0.68, -e.r * 0.58);
+          ctx.lineTo(e.r * 0.1, -e.r * 0.42);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else if (e.type === 'cabin' && !e.smashed) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(getTerrainSlope(e.x));
+          ctx.fillStyle = '#9b5c2e';
+          roundRect(ctx, -e.w / 2, -e.h, e.w, e.h + 4, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#5c3416';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.fillStyle = '#ffe58f';
+          ctx.fillRect(-16, -48, 32, 24);
+          ctx.fillStyle = '#d64541';
+          ctx.beginPath();
+          ctx.moveTo(-e.w * 0.6, -e.h + 4);
+          ctx.lineTo(0, -e.h - 32);
+          ctx.lineTo(e.w * 0.6, -e.h + 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        } else if (e.type === 'coin' && !e.collected) {
+          const bob = Math.sin(this.time * 6 + e.x * 0.04) * 3;
+          ctx.save();
+          ctx.translate(e.x, e.y + bob);
+          ctx.fillStyle = '#ffd43b';
+          ctx.beginPath();
+          ctx.arc(0, 0, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#d98200';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.fillStyle = '#fff5b8';
+          ctx.beginPath();
+          ctx.arc(-3, -3, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (e.type === 'penguin' && !e.picked) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(getTerrainSlope(e.x));
+          this.drawPenguinSprite(ctx, 1, e.anim);
+          ctx.restore();
+        } else if (e.type === 'yeti' && !e.picked) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(getTerrainSlope(e.x));
+          this.drawYetiSprite(ctx, false, e.anim);
+          ctx.restore();
+        } else if (e.type === 'eagle' && !e.picked) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          this.drawEagleSprite(ctx, e.anim);
+          ctx.restore();
+        } else if (e.type === 'snowmobile' && !e.picked) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(getTerrainSlope(e.x));
+          this.drawSnowmobileSprite(ctx);
+          ctx.restore();
         }
-      } else if (ev.type === 'cabin_smash') {
-        this.cabinsSmashed += 1;
-        var cabPts = Math.round((ev.score || 300) * (s.combo || 1));
-        s.score += cabPts;
-        s.speed = Math.min(cfg.MAX_BOOST_SPEED || 860, s.speed + (ev.boostVx || 95));
-        if (s.grounded) {
-          s.vx = s.speed * Math.cos(s.groundAngle);
-          s.vy = s.speed * Math.sin(s.groundAngle);
+      }
+    }
+
+    // --- Fine 2D Naiwa Character Rig (faithful to 3-view reference) ---
+    drawNaiwaCharacter(ctx, opts = {}) {
+      const {
+        mood = 'happy',
+        onSkis = true,
+        anim = 0,
+        inAir = false,
+        wipedOut = false,
+        scale = 1
+      } = opts;
+
+      ctx.save();
+      ctx.scale(scale, scale);
+
+      if (wipedOut) {
+        ctx.rotate(1.45);
+        ctx.translate(0, 8);
+      }
+
+      if (onSkis) {
+        ctx.save();
+        ctx.fillStyle = '#e63946';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-26, 22);
+        ctx.lineTo(24, 22);
+        ctx.quadraticCurveTo(34, 21, 37, 13);
+        ctx.lineTo(33, 12);
+        ctx.quadraticCurveTo(29, 18, 22, 18);
+        ctx.lineTo(-26, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-14, 19, 26, 2);
+        ctx.restore();
+      }
+
+      const armSwing = inAir ? -0.95 : Math.sin(anim) * 0.25 - 0.25;
+      ctx.save();
+      ctx.translate(4, -8);
+      ctx.rotate(armSwing - 0.35);
+      this.drawNaiwaLimb(ctx, 0, 0, 12, 16, 5.5, true);
+      ctx.restore();
+
+      const legBend = inAir ? 0.25 : Math.sin(anim) * 0.14;
+      ctx.save();
+      ctx.translate(-5, 9);
+      ctx.rotate(-legBend);
+      this.drawNaiwaLeg(ctx, true);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(5, 9);
+      ctx.rotate(legBend);
+      this.drawNaiwaLeg(ctx, false);
+      ctx.restore();
+
+      const bodyGrad = ctx.createRadialGradient(-4, -22, 4, 0, -4, 34);
+      bodyGrad.addColorStop(0, '#fff27a');
+      bodyGrad.addColorStop(0.55, '#ffd43b');
+      bodyGrad.addColorStop(1, '#e89b14');
+
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#996515';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.bezierCurveTo(12, -34, 15, -24, 17, -15);
+      ctx.bezierCurveTo(23, -4, 24, 11, 12, 15);
+      ctx.bezierCurveTo(5, 17, -7, 17, -13, 14);
+      ctx.bezierCurveTo(-23, 9, -20, -6, -14, -17);
+      ctx.bezierCurveTo(-11, -26, -10, -34, 0, -34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const bellyGrad = ctx.createRadialGradient(4, -3, 2, 4, 1, 16);
+      bellyGrad.addColorStop(0, '#fffdf5');
+      bellyGrad.addColorStop(0.75, '#fbf0d4');
+      bellyGrad.addColorStop(1, '#ecd6a7');
+      ctx.fillStyle = bellyGrad;
+      ctx.beginPath();
+      ctx.ellipse(5, 1, 13.5, 11.2, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(-3, -27, 6, 3.2, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      const drawEye = (ex, ey, r) => {
+        if (mood === 'dizzy') {
+          ctx.strokeStyle = '#2d3748';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(ex, ey, r * 0.9, 0, Math.PI * 1.6);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(ex, ey, r * 0.45, 0.5, Math.PI * 2.1);
+          ctx.stroke();
+          return;
+        }
+        if (mood === 'sleep') {
+          ctx.strokeStyle = '#4a3b1c';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ex, ey + 1, r * 0.8, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+          return;
+        }
+        ctx.fillStyle = '#75b847';
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#141923';
+        ctx.beginPath();
+        ctx.arc(ex + 0.9, ey, r * 0.66, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex + 1.8, ey - 1.3, r * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      drawEye(2.5, -22, 4.1);
+      drawEye(12.2, -21.8, 3.8);
+
+      ctx.strokeStyle = '#6b4714';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      if (mood === 'excited') {
+        ctx.fillStyle = '#d9534f';
+        ctx.beginPath();
+        ctx.arc(8.5, -15.5, 4.2, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (mood === 'panic') {
+        ctx.fillStyle = '#8b2635';
+        ctx.beginPath();
+        ctx.ellipse(8.5, -14.5, 3.2, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(8.2, -17, 4.4, 0.22 * Math.PI, 0.78 * Math.PI);
+        ctx.stroke();
+      }
+
+      if (mood === 'excited') {
+        ctx.fillStyle = 'rgba(255, 118, 117, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, -17, 3.2, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.save();
+      ctx.translate(-9, -8);
+      ctx.rotate(inAir ? -1.45 : (-armSwing - 0.15));
+      this.drawNaiwaLimb(ctx, 0, 0, -4, 17, 5.8, false);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    drawNaiwaLimb(ctx, x1, y1, x2, y2, w, isBack) {
+      const g = ctx.createLinearGradient(x1, y1, x2, y2);
+      g.addColorStop(0, isBack ? '#e8a81c' : '#ffd84d');
+      g.addColorStop(0.62, isBack ? '#d49014' : '#f2b624');
+      g.addColorStop(1, '#4b4333');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = w * 1.45;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    drawNaiwaLeg(ctx, isBack) {
+      const g = ctx.createLinearGradient(0, 0, 0, 12);
+      g.addColorStop(0, isBack ? '#df9f18' : '#f7bf26');
+      g.addColorStop(0.75, '#7a6337');
+      g.addColorStop(1, '#4b4333');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(4.5, 10);
+      ctx.lineTo(11, 12.5);
+      ctx.lineTo(-4.5, 12.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawPenguinSprite(ctx, scale = 1, anim = 0) {
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.fillStyle = '#1e272e';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 22, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(2, 6, 17, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e272e';
+      ctx.beginPath();
+      ctx.arc(17, -4, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff9f1c';
+      ctx.beginPath();
+      ctx.moveTo(25, -5);
+      ctx.lineTo(35, -1);
+      ctx.lineTo(25, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(20, -6, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath();
+      ctx.arc(21, -6, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2f3640';
+      ctx.save();
+      ctx.translate(2, 0);
+      ctx.rotate(Math.sin(anim) * 0.35);
+      ctx.beginPath();
+      ctx.ellipse(-4, 4, 9, 4, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+    }
+
+    drawYetiSprite(ctx, isBellySlide = false, anim = 0) {
+      ctx.save();
+      if (isBellySlide) {
+        ctx.fillStyle = '#edf6ff';
+        ctx.strokeStyle = '#9bb8d8';
+        ctx.lineWidth = 2;
+        roundRect(ctx, -34, -14, 66, 30, 15);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7ea6cc';
+        roundRect(ctx, 14, -10, 18, 16, 6);
+        ctx.fill();
+        ctx.fillStyle = '#d4a373';
+        ctx.beginPath(); ctx.moveTo(20, -12); ctx.lineTo(16, -24); ctx.lineTo(25, -13); ctx.fill();
+        ctx.fillStyle = '#1e272e';
+        ctx.beginPath(); ctx.arc(25, -4, 2.6, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const bob = Math.sin(anim) * 3;
+        ctx.translate(0, bob);
+        ctx.fillStyle = '#3b82f6';
+        roundRect(ctx, -32, 28, 72, 6, 3);
+        ctx.fill();
+        ctx.fillStyle = '#eef7ff';
+        ctx.strokeStyle = '#99b8d9';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -2, 26, 32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#7ba7d1';
+        roundRect(ctx, 4, -24, 20, 18, 7);
+        ctx.fill();
+        ctx.fillStyle = '#d4a373';
+        ctx.beginPath(); ctx.moveTo(2, -26); ctx.lineTo(-8, -40); ctx.lineTo(10, -29); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(14, -27); ctx.lineTo(20, -40); ctx.lineTo(21, -26); ctx.fill();
+        ctx.fillStyle = '#111827';
+        ctx.beginPath(); ctx.arc(17, -17, 2.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(11, -11, 10, 3);
+      }
+      ctx.restore();
+    }
+
+    drawEagleSprite(ctx, anim = 0) {
+      ctx.save();
+      const wingY = Math.sin(anim * 1.4) * 18;
+      ctx.fillStyle = '#5c3a21';
+      ctx.beginPath();
+      ctx.moveTo(-6, -4);
+      ctx.quadraticCurveTo(-24, -24 - wingY * 0.7, -36, -6 - wingY);
+      ctx.lineTo(-10, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#7c4d2b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 22, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(18, -3, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffb800';
+      ctx.beginPath();
+      ctx.moveTo(26, -5);
+      ctx.lineTo(36, 0);
+      ctx.lineTo(25, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.beginPath(); ctx.arc(21, -5, 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8d5a34';
+      ctx.beginPath();
+      ctx.moveTo(4, -2);
+      ctx.quadraticCurveTo(-12, -26 + wingY, -28, -4 + wingY);
+      ctx.lineTo(-4, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawSnowmobileSprite(ctx) {
+      ctx.save();
+      ctx.fillStyle = '#1e293b';
+      roundRect(ctx, -38, 8, 48, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = '#64748b';
+      [-28, -14, 0].forEach((wx) => {
+        ctx.beginPath(); ctx.arc(wx, 15, 4.5, 0, Math.PI * 2); ctx.fill();
+      });
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(14, 21); ctx.lineTo(44, 21); ctx.lineTo(52, 13); ctx.lineTo(47, 11); ctx.lineTo(41, 17); ctx.lineTo(14, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e63946';
+      ctx.beginPath();
+      ctx.moveTo(-36, 10);
+      ctx.lineTo(-26, -8);
+      ctx.lineTo(14, -10);
+      ctx.lineTo(38, 2);
+      ctx.lineTo(34, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#7f1d1d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(130, 230, 255, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(10, -10); ctx.lineTo(24, -24); ctx.lineTo(28, -22); ctx.lineTo(20, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff3bf';
+      ctx.beginPath(); ctx.arc(36, 3, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    drawPlayerRig(ctx) {
+      const p = this.player;
+
+      if (!p.wipedOut) {
+        ctx.save();
+        ctx.strokeStyle = this.boostTimer > 0 && this.multiplier >= 4 ? '#38d9ff' : '#e63946';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (let i = 0; i < p.scarf.length; i++) {
+          const pt = p.scarf[i];
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.scale(p.squashX, p.squashY);
+
+      const gapM = (p.x - this.avalancheX) / 16;
+      let mood = 'happy';
+      if (this.phase === 'title') mood = 'sleep';
+      else if (p.wipedOut) mood = 'dizzy';
+      else if (gapM < 28) mood = 'panic';
+      else if (this.boostTimer > 0 || !p.onGround || p.mount !== 'none') mood = 'excited';
+
+      if (p.mount === 'none') {
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: true, anim: p.animPhase, inAir: !p.onGround, wipedOut: p.wipedOut });
+      } else if (p.mount === 'penguin') {
+        this.drawPenguinSprite(ctx, 1.12, p.animPhase);
+        ctx.save();
+        ctx.translate(-2, -16);
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: false, anim: p.animPhase, inAir: !p.onGround, scale: 0.88 });
+        ctx.restore();
+      } else if (p.mount === 'yeti_stand') {
+        this.drawYetiSprite(ctx, false, p.animPhase);
+        ctx.save();
+        ctx.translate(-6, -34);
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: false, anim: p.animPhase, inAir: !p.onGround, scale: 0.86 });
+        ctx.restore();
+        if (p.passengers.includes('penguin')) {
+          ctx.save();
+          ctx.translate(16, -24);
+          this.drawPenguinSprite(ctx, 0.72, p.animPhase);
+          ctx.restore();
+        }
+      } else if (p.mount === 'yeti_slide') {
+        this.drawYetiSprite(ctx, true, p.animPhase);
+        ctx.save();
+        ctx.translate(-4, -22);
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: false, anim: p.animPhase, inAir: !p.onGround, scale: 0.86 });
+        ctx.restore();
+      } else if (p.mount === 'eagle') {
+        ctx.save();
+        ctx.translate(0, -34);
+        this.drawEagleSprite(ctx, p.animPhase);
+        ctx.restore();
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: true, anim: p.animPhase, inAir: true, scale: 0.92 });
+      } else if (p.mount === 'snowmobile') {
+        this.drawSnowmobileSprite(ctx);
+        ctx.save();
+        ctx.translate(4, -18);
+        this.drawNaiwaCharacter(ctx, { mood, onSkis: false, anim: p.animPhase, inAir: !p.onGround, scale: 0.86 });
+        ctx.restore();
+        p.passengers.forEach((ps, idx) => {
+          ctx.save();
+          ctx.translate(-22 - idx * 14, -18 - idx * 4);
+          if (ps === 'penguin') this.drawPenguinSprite(ctx, 0.76, p.animPhase);
+          else if (ps === 'yeti') this.drawYetiSprite(ctx, true, p.animPhase);
+          else if (ps === 'eagle') this.drawEagleSprite(ctx, p.animPhase);
+          ctx.restore();
+        });
+      }
+
+      if (this.boostTimer > 0 && !p.wipedOut) {
+        ctx.save();
+        ctx.globalAlpha = 0.42 + Math.sin(this.time * 26) * 0.16;
+        ctx.strokeStyle = this.multiplier >= 7 ? '#72f9ff' : (this.multiplier >= 4 ? '#00c6ff' : '#ff9f1c');
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, -4, 38, -0.7, 0.7);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    drawAvalanche(ctx) {
+      const ax = this.avalancheX;
+      const ay = getTerrainY(ax);
+      ctx.save();
+
+      const grad = ctx.createLinearGradient(ax - 380, ay - 260, ax + 90, ay + 120);
+      grad.addColorStop(0, '#c7dff5');
+      grad.addColorStop(0.6, '#eef7ff');
+      grad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(ax - 460, ay - 420);
+      ctx.lineTo(ax - 10, ay - 240);
+      for (let i = 0; i < 8; i++) {
+        const t = i / 7;
+        const bx = ax + 10 + Math.sin(t * Math.PI) * 72 + Math.sin(this.avalancheRoll + i * 1.4) * 16;
+        const by = ay - 220 + t * 280;
+        ctx.lineTo(bx, by);
+      }
+      ctx.lineTo(ax - 460, ay + 280);
+      ctx.closePath();
+      ctx.fill();
+
+      for (let i = 0; i < 6; i++) {
+        const bx = ax + 24 + Math.sin(this.avalancheRoll * 1.3 + i) * 20;
+        const by = ay - 165 + i * 42;
+        const r = 34 + (i % 3) * 14;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.95)' : 'rgba(218,236,255,0.88)';
+        ctx.beginPath();
+        ctx.arc(bx, by, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawParticles(ctx) {
+      for (let i = 0; i < this.particles.length; i++) {
+        const pt = this.particles[i];
+        ctx.save();
+        ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+        ctx.fillStyle = pt.color;
+        if (pt.rect) {
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate(pt.life * 8);
+          ctx.fillRect(-pt.size / 2, -pt.size / 2, pt.size, pt.size * 0.6);
         } else {
-          s.vx = Math.min(cfg.MAX_BOOST_SPEED || 860, s.vx + (ev.boostVx || 95));
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
         }
-        this._addCoinBoostCharge(ev.boostMeter || 20);
-        if (audio && typeof audio.playSmash === 'function') audio.playSmash();
-        this._addShake(8);
-        this._spawnBurst(ev.x, ev.y, 'wood', 18, 280);
-        this._spawnFloatingText(ev.x, ev.y - 54, '冲破木屋 +' + cabPts, {
-          color: '#ffd659',
-          isTrick: true
-        });
-      } else if (ev.type === 'cabin_roof_launch') {
-        var roofPts = Math.round((ev.score || 120) * (s.combo || 1));
-        s.score += roofPts;
-        this._applyLaunchImpulse(ev.launchVx || 75, ev.launchVy || -440);
-        this._addCoinBoostCharge(ev.boostMeter || 12);
-        if (audio && typeof audio.playJump === 'function') audio.playJump();
-        this._addShake(4);
-        this._spawnBurst(ev.x, ev.y, 'wood', 8, 170);
-        this._spawnFloatingText(ev.x, ev.y - 52, '屋顶飞跃 +' + roofPts, {
-          color: '#fff08a'
-        });
-      } else if (ev.type === 'ramp_launch') {
-        var rampPts = Math.round((ev.score || 50) * (s.combo || 1));
-        s.score += rampPts;
-        this._applyLaunchImpulse(ev.launchVx || 115, ev.launchVy || -490);
-        this._addCoinBoostCharge(ev.boostMeter || 8);
-        if (audio && typeof audio.playJump === 'function') audio.playJump();
-        this._addShake(3.5);
-        this._spawnBurst(ev.x, ev.y, 'sparkle', 8, 170);
-        this._spawnFloatingText(ev.x, ev.y - 52, '跳台腾空!', {
-          color: '#9bf6ff'
-        });
-      } else if (ev.type === 'rock_smash') {
-        var rockPts = Math.round((ev.score || 150) * (s.combo || 1));
-        s.score += rockPts;
-        s.speed = Math.min(cfg.MAX_BOOST_SPEED || 860, s.speed + 20);
-        this._addCoinBoostCharge(ev.boostMeter || 10);
-        if (audio && typeof audio.playSmash === 'function') audio.playSmash();
-        this._addShake(6);
-        this._spawnBurst(ev.x, ev.y, 'rock', 14, 240);
-        this._spawnFloatingText(ev.x, ev.y - 46, '碎石 +' + rockPts, {
-          color: '#ffbe55'
-        });
-      } else if (ev.type === 'rock_hit_mount') {
-        this._spawnBurst(ev.x, ev.y, 'rock', 12, 210);
-        if (this.physics && typeof this.physics.damageOrTumble === 'function') {
-          this.physics.damageOrTumble(s, 'rock', physEventsOut);
-        }
-      } else if (ev.type === 'rock_crash') {
-        this._spawnBurst(ev.x, ev.y, 'mud', 10, 180);
-        if (this.physics && typeof this.physics.damageOrTumble === 'function') {
-          this.physics.damageOrTumble(s, 'rock', physEventsOut);
-        }
-      } else if (ev.type === 'mount_pickup') {
-        this._addCoinBoostCharge(ev.boostMeter || 15);
-        if (this.physics && typeof this.physics.pickupMount === 'function') {
-          this.physics.pickupMount(s, ev.kind || ev.mountKind, physEventsOut);
-        }
-      }
-    }
-  };
-
-  NSGameController.prototype._consumePhysicsEvents = function (physEvents) {
-    if (!Array.isArray(physEvents) || physEvents.length === 0 || !this.state) return;
-    var s = this.state;
-    var audio = this.audio;
-
-    for (var i = 0; i < physEvents.length; i++) {
-      var ev = physEvents[i];
-      if (!ev) continue;
-
-      if (ev.type === 'jump') {
-        if (audio && typeof audio.playJump === 'function') audio.playJump();
-        this._spawnBurst(ev.x, ev.y, 'grass', 7, 130);
-      } else if (ev.type === 'crest_launch') {
-        this._spawnBurst(ev.x, ev.y, 'grass', 5, 110);
-      } else if (ev.type === 'air_flip') {
-        var comboLv = Math.min(8, (s.combo || 1) + (ev.flipCount || 1) - 1);
-        if (audio && typeof audio.playFlipComplete === 'function') {
-          audio.playFlipComplete(comboLv);
-        }
-        this._spawnBurst(ev.x, ev.y - 18, 'sparkle', 10, 180);
-        var flipLabel = ev.flipCount >= 2 ? (ev.flipCount + '连后空翻!') : '后空翻!';
-        this._spawnFloatingText(ev.x, ev.y - 54, flipLabel, {
-          color: '#fff07c',
-          isTrick: true,
-          scale: 1.05 + Math.min(0.25, (ev.flipCount - 1) * 0.1)
-        });
-      } else if (ev.type === 'flame_boost') {
-        if (audio && typeof audio.playBoost === 'function') audio.playBoost();
-        this._addShake(5 + (ev.flameTier || 1) * 1.5);
-        this._spawnBurst(ev.x, ev.y - 12, 'flame', 18, 260);
-        this._spawnFloatingText(ev.x, ev.y - 68, '🔥 完美落地 x' + (ev.combo || s.combo), {
-          color: '#ff922b',
-          strokeColor: '#4f1600',
-          isTrick: true,
-          scale: 1.12
-        });
-      } else if (ev.type === 'land') {
-        this._spawnBurst(ev.x, ev.y, 'grass', ev.quality === 'perfect' ? 12 : 6, 150);
-        if (ev.quality === 'clean') {
-          this._addShake(2.2);
-        }
-      } else if (ev.type === 'mount_pickup') {
-        if (audio && typeof audio.playMount === 'function') audio.playMount(ev.mount);
-        this._addShake(4);
-        this._spawnBurst(ev.x, ev.y - 18, 'sparkle', 12, 190);
-        var mName = MOUNT_LABELS[ev.mount] || '伙伴';
-        var mText = ev.role === 'passenger' ? ('叠罗汉 +' + mName) : ('骑上' + mName + '!');
-        this._spawnFloatingText(ev.x, ev.y - 60, mText, {
-          color: '#7ef2c8',
-          strokeColor: '#123d2d',
-          isTrick: true
-        });
-      } else if (ev.type === 'mount_prone') {
-        if (audio && typeof audio.playSmash === 'function') audio.playSmash();
-        this._addShake(7);
-        this._spawnBurst(ev.x, ev.y - 12, 'rock', 10, 200);
-        this._spawnFloatingText(ev.x, ev.y - 58, '长条奶蛙趴地狂飙!', {
-          color: '#ffe066',
-          isTrick: true
-        });
-      } else if (ev.type === 'mount_lost') {
-        if (audio && typeof audio.playCrash === 'function') audio.playCrash();
-        this._addShake(8);
-        this._spawnEjectedMount(ev.mount, ev.x, ev.y);
-        this._spawnBurst(ev.x, ev.y - 12, 'dust', 10, 190);
-        this._spawnFloatingText(ev.x, ev.y - 58, '护盾抵挡!', {
-          color: '#ffd166'
-        });
-      } else if (ev.type === 'tumble') {
-        if (audio && typeof audio.playCrash === 'function') audio.playCrash();
-        this._addShake(10);
-        this._spawnBurst(ev.x, ev.y - 8, 'mud', 14, 210);
-      } else if (ev.type === 'tumble_tap') {
-        this._addShake(2);
-        this._spawnBurst(ev.x, ev.y - 6, 'dust', 4, 110);
-      } else if (ev.type === 'recover') {
-        if (audio && typeof audio.playJump === 'function') audio.playJump();
-        this._addShake(4);
-        this._spawnBurst(ev.x, ev.y - 10, 'sparkle', 10, 170);
-        this._spawnFloatingText(ev.x, ev.y - 52, '极速起身!', {
-          color: '#a8ff78',
-          strokeColor: '#1f4a14',
-          isTrick: true
-        });
-      } else if (ev.type === 'avalanche_warning') {
-        this._addShake(3.5);
-      } else if (ev.type === 'game_over') {
-        this._handleGameOver();
-        break;
-      }
-    }
-  };
-
-  /**
-   * 推进单个固定物理子步（FIXED_DT = 1/120）
-   */
-  NSGameController.prototype.stepFixed = function (dtOverride) {
-    if (this.phase !== 'playing' || !this.state || this.state.gameOver) return;
-    var dt = typeof dtOverride === 'number' && dtOverride > 0 ? dtOverride : FIXED_DT;
-
-    var justPressed = false;
-    if (this.input.pendingTaps > 0) {
-      justPressed = true;
-      this.input.pendingTaps -= 1;
-    }
-
-    var physEvents = this.physics
-      ? this.physics.step(this.state, { holding: this.input.held, justPressed: justPressed }, dt, this.terrain)
-      : [];
-
-    if (this.entities && !this.state.gameOver) {
-      if (typeof this.entities.update === 'function') {
-        this.entities.update(dt, this.state, this.terrain);
-      }
-      if (typeof this.entities.resolveCollisions === 'function') {
-        var entEvents = this.entities.resolveCollisions(this.state, this.terrain);
-        this._consumeEntityEvents(entEvents, physEvents);
+        ctx.restore();
       }
     }
 
-    this._consumePhysicsEvents(physEvents);
-  };
-
-  // --------------------------------------------------------------------------
-  // 8. 结算与排行榜提交（100% 保持原 'naiwa-slope' 榜单契约）
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._handleGameOver = function () {
-    if (this.phase === 'gameover') return;
-    this.phase = 'gameover';
-    this.gameoverLockTimer = 0.35;
-    this._releaseAllInputs();
-    this._addShake(14);
-
-    if (this.audio && typeof this.audio.playGameOver === 'function') {
-      this.audio.playGameOver();
-    }
-
-    var s = this.state || {};
-    var finalDist = Math.max(0, Math.floor(s.distance || 0));
-    var finalScore = Math.max(0, Math.floor(s.score || 0));
-    var finalMaxMult = Math.max(1, Math.floor(s.maxCombo || s.combo || 1));
-    var finalFlips = Math.max(0, Math.floor(s.totalFlips || 0));
-
-    var cfg = getCfg();
-    var biome = (cfg && typeof cfg.getBiomeByDistance === 'function')
-      ? cfg.getBiomeByDistance(finalDist)
-      : null;
-    var biomeName = (biome && biome.name) || '晨光松林';
-
-    var isNewRecord = (finalScore > this.records.bestScore) || (finalDist > this.records.bestDistance);
-    if (finalDist > this.records.bestDistance) this.records.bestDistance = finalDist;
-    if (finalScore > this.records.bestScore) this.records.bestScore = finalScore;
-    if (finalMaxMult > this.records.bestCombo) this.records.bestCombo = finalMaxMult;
-    saveRecords(this.records);
-
-    if (!this.runSubmitted && global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function') {
-      this.runSubmitted = true;
-      var badgeStr = finalDist + 'm · x' + finalMaxMult + ' · ' + biomeName;
-      global.PlayroomStore.submitScore(GAME_ID, finalScore, {
-        gameTitle: GAME_TITLE,
-        distance: finalDist,
-        distanceM: finalDist,
-        maxMultiplier: finalMaxMult,
-        flips: finalFlips,
-        cabins: this.cabinsSmashed,
-        biome: biomeName,
-        badge: badgeStr
-      });
-    }
-
-    if (this.dom.overBadge) this.dom.overBadge.textContent = biomeName;
-    if (this.dom.overTitle) {
-      this.dom.overTitle.textContent = (isNewRecord && finalScore > 0)
-        ? '🎉 刷新逃亡新纪录！'
-        : '被泥石流埋进土里啦！';
-    }
-    if (this.dom.overSub) {
-      this.dom.overSub.textContent = '后空翻叠倍率，一滑到底冲破林间木屋！';
-    }
-    if (this.dom.finalDistanceVal) this.dom.finalDistanceVal.textContent = finalDist + 'm';
-    if (this.dom.finalScoreVal) this.dom.finalScoreVal.textContent = String(finalScore);
-    if (this.dom.finalMaxMultVal) this.dom.finalMaxMultVal.textContent = 'x' + finalMaxMult;
-    if (this.dom.finalFlipsVal) this.dom.finalFlipsVal.textContent = finalFlips + ' 次';
-    if (this.dom.finalBestVal) {
-      this.dom.finalBestVal.textContent = this.records.bestScore + ' 分 · ' + this.records.bestDistance + 'm';
-    }
-    if (this.dom.newRecordBadge) {
-      if (isNewRecord && finalScore > 0) this.dom.newRecordBadge.classList.remove('hidden');
-      else this.dom.newRecordBadge.classList.add('hidden');
-    }
-
-    this._syncHud(true);
-    this._setModalVisibility({ start: false, hud: false, pause: false, over: true, recover: false });
-  };
-
-  // --------------------------------------------------------------------------
-  // 9. 极简 HUD 脏值节流同步（零无效 DOM 抖动）
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._resetHudCache = function () {
-    this._hudCache.dist = -1;
-    this._hudCache.score = -1;
-    this._hudCache.combo = -1;
-    this._hudCache.flame = null;
-    this._hudCache.boostPct = -1;
-    this._hudCache.tumbled = null;
-    this._hudCache.recoverPct = -1;
-  };
-
-  NSGameController.prototype._syncHud = function (force) {
-    if (!this.state) return;
-    var s = this.state;
-    var c = this._hudCache;
-
-    var distM = Math.max(0, Math.floor(s.distance || 0));
-    var scoreVal = Math.max(0, Math.floor(s.score || 0));
-    var comboVal = clamp(Math.floor(s.combo || 1), 1, 8);
-    var isFlame = Boolean(s.isFlame);
-    var boostPct = clamp(Math.round(this.coinBoostCharge), 0, 100);
-    var isTumbled = Boolean(this.phase === 'playing' && s.tumbled);
-    var recoverPct = isTumbled ? clamp(Math.round((s.tumbleProgress || 0) * 100), 0, 100) : 0;
-
-    if (force || c.dist !== distM) {
-      c.dist = distM;
-      if (this.dom.hudDistance) this.dom.hudDistance.textContent = distM + 'm';
-    }
-    if (force || c.score !== scoreVal) {
-      c.score = scoreVal;
-      if (this.dom.hudScore) this.dom.hudScore.textContent = String(scoreVal);
-    }
-    if (force || c.combo !== comboVal || c.flame !== isFlame) {
-      c.combo = comboVal;
-      c.flame = isFlame;
-      if (this.dom.hudMultiplier) this.dom.hudMultiplier.textContent = 'x' + comboVal;
-      if (this.dom.hudComboWrap) {
-        this.dom.hudComboWrap.setAttribute('data-tier', String(comboVal));
-        this.dom.hudComboWrap.classList.toggle('is-flame', isFlame);
+    drawPopups(ctx) {
+      ctx.save();
+      ctx.font = '900 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < this.popups.length; i++) {
+        const pop = this.popups[i];
+        ctx.globalAlpha = clamp(pop.life / (pop.maxLife * 0.5), 0, 1);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(13, 22, 40, 0.78)';
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
       }
-      if (this.dom.hudFlameTag) {
-        this.dom.hudFlameTag.classList.toggle('hidden', !isFlame);
-      }
-    }
-    if (force || c.boostPct !== boostPct) {
-      c.boostPct = boostPct;
-      if (this.dom.hudBoostFill) this.dom.hudBoostFill.style.width = boostPct + '%';
-    }
-    if (force || c.tumbled !== isTumbled) {
-      c.tumbled = isTumbled;
-      if (this.dom.recoverPrompt) {
-        this.dom.recoverPrompt.classList.toggle('hidden', !isTumbled);
-      }
-    }
-    if (isTumbled && (force || c.recoverPct !== recoverPct)) {
-      c.recoverPct = recoverPct;
-      if (this.dom.recoverBarFill) this.dom.recoverBarFill.style.width = recoverPct + '%';
-    }
-  };
-
-  // --------------------------------------------------------------------------
-  // 10. 渲染分桶与主循环（RAF + FIXED_DT 累加器）
-  // --------------------------------------------------------------------------
-  NSGameController.prototype._buildRenderEntities = function () {
-    var b = this.renderBuckets;
-    b.props.length = 0;
-    b.cabins.length = 0;
-    b.coins.length = 0;
-    b.mounts.length = 0;
-
-    if (!this.entities || typeof this.entities.getVisible !== 'function') {
-      return b;
+      ctx.restore();
     }
 
-    var cam = (this.renderer && this.renderer.camera) || null;
-    var zoom = (cam && typeof cam.zoom === 'number' && cam.zoom > 0) ? cam.zoom : 1.0;
-    var visW = this.logicalW / zoom;
-    var leftX = cam ? (cam.x - 360) : ((this.state ? this.state.x : 0) - 900);
-    var rightX = cam ? (cam.x + visW + 420) : ((this.state ? this.state.x : 0) + 1800);
+    loop(ts) {
+      if (!this.lastTs) this.lastTs = ts;
+      const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+      this.lastTs = ts;
 
-    var list = this.entities.getVisible(leftX, rightX);
-    for (var i = 0; i < list.length; i++) {
-      var e = list[i];
-      if (!e) continue;
-      if (e.type === 'cabin') {
-        b.cabins.push(e);
-      } else if (e.type === 'coin') {
-        b.coins.push(e);
-      } else if (e.type === 'mount') {
-        b.mounts.push(e);
-      } else {
-        b.props.push(e);
-      }
-    }
-    return b;
-  };
-
-  NSGameController.prototype._renderFrame = function (dt) {
-    if (!this.ctx || !this.renderer || !this.state) return;
-
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-
-    var renderState = {
-      width: this.logicalW,
-      height: this.logicalH,
-      time: this.time,
-      dt: dt,
-      phase: this.phase,
-      manageCamera: true,
-      player: this.state,
-      terrain: this.terrain,
-      entities: this._buildRenderEntities(),
-      distanceM: this.state.distance || 0,
-      mudslideX: this.phase === 'start' ? null : this.state.avalancheX,
-      speed: this.state.speed || 0,
-      isFlame: Boolean(this.state.isFlame)
-    };
-
-    this.renderer.render(this.ctx, renderState);
-  };
-
-  NSGameController.prototype._onFrame = function (ts) {
-    if (!this.runningLoop) return;
-
-    var cfg = getCfg();
-    var maxDt = cfg.MAX_DT || 0.05;
-    var rawDt = this.lastFrameTs > 0 ? (ts - this.lastFrameTs) * 0.001 : 0.016;
-    this.lastFrameTs = ts;
-    var dt = clamp(isFinite(rawDt) ? rawDt : 0.016, 0.001, maxDt);
-
-    if (this.phase === 'playing') {
-      this.time += dt;
-      this.accumulator = Math.min(this.accumulator + dt, FIXED_DT * MAX_ACCUM_STEPS);
-      while (this.accumulator >= FIXED_DT) {
-        this.stepFixed(FIXED_DT);
-        this.accumulator -= FIXED_DT;
-        if (this.phase !== 'playing') {
-          this.accumulator = 0;
-          break;
-        }
-      }
-      this._updateVfx(dt);
-      this.hudSyncAccum += dt;
-      if (this.hudSyncAccum >= 0.05) {
-        this.hudSyncAccum = 0;
-        this._syncHud(false);
-      }
-    } else if (this.phase === 'start') {
-      this.time += dt;
-      this._updateVfx(dt);
-    } else if (this.phase === 'gameover') {
-      this.time += dt;
-      if (this.gameoverLockTimer > 0) {
-        this.gameoverLockTimer = Math.max(0, this.gameoverLockTimer - dt);
-      }
-      this._updateVfx(dt);
+      this.update(dt);
+      this.render();
+      this.rafId = requestAnimationFrame((n) => this.loop(n));
     }
 
-    this._renderFrame(dt);
-
-    var self = this;
-    this.rafId = global.requestAnimationFrame(function (nextTs) {
-      self._onFrame(nextTs);
-    });
-  };
-
-  NSGameController.prototype._startLoop = function () {
-    if (this.runningLoop || typeof global.requestAnimationFrame !== 'function') return;
-    this.runningLoop = true;
-    this.lastFrameTs = 0;
-    var self = this;
-    this.rafId = global.requestAnimationFrame(function (ts) {
-      self._onFrame(ts);
-    });
-  };
-
-  NSGameController.prototype._stopLoop = function () {
-    this.runningLoop = false;
-    if (this.rafId && typeof global.cancelAnimationFrame === 'function') {
-      global.cancelAnimationFrame(this.rafId);
-    }
-    this.rafId = 0;
-  };
-
-  // --------------------------------------------------------------------------
-  // 11. 单例挂载 window.NSGame（兼容 window.SlopeGame）与自动启动
-  // --------------------------------------------------------------------------
-  var instance = new NSGameController();
-
-  var NSGame = {
-    GAME_ID: GAME_ID,
-    GAME_TITLE: GAME_TITLE,
-    STORAGE_KEY: STORAGE_KEY,
-    FIXED_DT: FIXED_DT,
-    Controller: NSGameController,
-    getInstance: function () { return instance; },
-    init: function () { return instance.init(); },
-    prepareStartScene: function (seed) { return instance.prepareStartScene(seed); },
-    startRun: function (seed) { return instance.startRun(seed); },
-    stepFixed: function (dt) { return instance.stepFixed(dt); },
-    pauseGame: function () { return instance.pauseGame(); },
-    resumeGame: function () { return instance.resumeGame(); },
-    togglePause: function () { return instance.togglePause(); },
-    toggleMute: function () { return instance.toggleMute(); },
-    openLeaderboard: function () { return instance.openLeaderboard(); },
-    getState: function () { return instance.state; },
-    getPhase: function () { return instance.phase; },
-    getRecords: function () { return instance.records; }
-  };
-
-  global.NSGame = NSGame;
-  global.SlopeGame = NSGame;
-
-  if (typeof document !== 'undefined') {
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () {
-        instance.init();
-      });
-    } else {
-      instance.init();
+    startLoop() {
+      if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.lastTs = 0;
+      this.rafId = requestAnimationFrame((n) => this.loop(n));
     }
   }
-})(typeof window !== 'undefined' ? window : globalThis);
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const game = new NaiwaSkiSafari();
+    game.startLoop();
+  });
+})();

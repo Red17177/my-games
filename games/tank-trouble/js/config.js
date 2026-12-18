@@ -161,6 +161,127 @@
     // 道具箱可刷出的特殊武器池
     PICKUP_POOL: ['laser', 'frag', 'missile', 'gatling'],
 
+    // 1v1 AI 单挑 6 档固定难度与专属配色（九局五胜，顺序固定）
+    DUEL_TIERS: [
+      {
+        id: 'doubao',
+        tier: 1,
+        name: 'Doubao',
+        title: 'Lv.1 萌新哨兵',
+        colorLabel: '红',
+        colorHex: '#ff3b3b',
+        badge: '🔴',
+        desc: '基础巡逻与直视瞄准，适合热身熟悉反弹手感',
+        targetScore: 5,
+        palette: {
+          id: 'ai_doubao',
+          name: 'Doubao',
+          primary: '#ff3b3b',
+          secondary: '#6b1018',
+          glow: 'rgba(255, 59, 59, 0.58)',
+          barrel: '#ffb3b3'
+        }
+      },
+      {
+        id: 'deepseek',
+        tier: 2,
+        name: 'DeepSeek',
+        title: 'Lv.2 推演先锋',
+        colorLabel: '蓝',
+        colorHex: '#3b82f6',
+        badge: '🔵',
+        desc: '开始预判走位与墙壁单次反弹，主动规避来袭弹道',
+        targetScore: 5,
+        palette: {
+          id: 'ai_deepseek',
+          name: 'DeepSeek',
+          primary: '#3b82f6',
+          secondary: '#12306b',
+          glow: 'rgba(59, 130, 246, 0.58)',
+          barrel: '#bfdbfe'
+        }
+      },
+      {
+        id: 'grok',
+        tier: 3,
+        name: 'Grok',
+        title: 'Lv.3 突袭猎手',
+        colorLabel: '绿',
+        colorHex: '#22c55e',
+        badge: '🟢',
+        desc: '高机动抢夺武器箱，擅长拐角卡位与连续反弹压制',
+        targetScore: 5,
+        palette: {
+          id: 'ai_grok',
+          name: 'Grok',
+          primary: '#22c55e',
+          secondary: '#0d4a26',
+          glow: 'rgba(34, 197, 94, 0.58)',
+          barrel: '#bbf7d0'
+        }
+      },
+      {
+        id: 'gemini',
+        tier: 4,
+        name: 'Gemini',
+        title: 'Lv.4 弹道大师',
+        colorLabel: '紫',
+        colorHex: '#a855f7',
+        badge: '🟣',
+        desc: '双次反弹狙击解算 + 极速弹幕闪避，失误极低',
+        targetScore: 5,
+        palette: {
+          id: 'ai_gemini',
+          name: 'Gemini',
+          primary: '#a855f7',
+          secondary: '#42166b',
+          glow: 'rgba(168, 85, 247, 0.62)',
+          barrel: '#e9d5ff'
+        }
+      },
+      {
+        id: 'claude',
+        tier: 5,
+        name: 'Claude',
+        title: 'Lv.5 战术宗师',
+        colorLabel: '橙',
+        colorHex: '#f97316',
+        badge: '🟠',
+        desc: '超高频弹道推演、双反射预判狙杀与零自伤控场',
+        targetScore: 5,
+        palette: {
+          id: 'ai_claude',
+          name: 'Claude',
+          primary: '#f97316',
+          secondary: '#6b2c0a',
+          glow: 'rgba(249, 115, 22, 0.62)',
+          barrel: '#fed7aa'
+        }
+      },
+      {
+        id: 'gpt',
+        tier: 6,
+        name: 'GPT',
+        title: 'Lv.6 不可战胜',
+        colorLabel: '黑',
+        colorHex: '#181c24',
+        badge: '⚫',
+        desc: '全帧 60Hz 弹道预判 + 三次折射必杀 + 极速微操规避',
+        targetScore: 5,
+        palette: {
+          id: 'ai_gpt',
+          name: 'GPT',
+          primary: '#161b26',
+          secondary: '#05070c',
+          rim: '#f1f5f9',
+          labelColor: '#f8fafc',
+          glow: 'rgba(241, 245, 249, 0.72)',
+          barrel: '#cbd5e1',
+          isBlackBoss: true
+        }
+      }
+    ],
+
     // AI 难度参数
     AI_PROFILES: {
       casual: {
@@ -186,6 +307,67 @@
         dodgeSkill: 0.98,
         bounceShotChance: 0.94,
         pickupDesire: 0.92
+      },
+      doubao: {
+        thinkInterval: 0.24,
+        aimJitter: 0.17,
+        fireCooldownScale: 1.5,
+        dodgeSkill: 0.42,
+        bounceShotChance: 0.28,
+        pickupDesire: 0.48,
+        maxBounceSearch: 1
+      },
+      deepseek: {
+        thinkInterval: 0.16,
+        aimJitter: 0.105,
+        fireCooldownScale: 1.18,
+        dodgeSkill: 0.68,
+        bounceShotChance: 0.56,
+        pickupDesire: 0.66,
+        maxBounceSearch: 1
+      },
+      grok: {
+        thinkInterval: 0.105,
+        aimJitter: 0.06,
+        fireCooldownScale: 0.96,
+        dodgeSkill: 0.84,
+        bounceShotChance: 0.8,
+        pickupDesire: 0.82,
+        maxBounceSearch: 1
+      },
+      gemini: {
+        thinkInterval: 0.065,
+        aimJitter: 0.028,
+        fireCooldownScale: 0.82,
+        dodgeSkill: 0.95,
+        bounceShotChance: 0.94,
+        pickupDesire: 0.92,
+        maxBounceSearch: 2
+      },
+      claude: {
+        thinkInterval: 0.032,
+        aimJitter: 0.01,
+        fireCooldownScale: 0.72,
+        dodgeSkill: 0.99,
+        bounceShotChance: 0.99,
+        pickupDesire: 0.96,
+        maxBounceSearch: 2,
+        advancedDodge: true
+      },
+      gpt: {
+        thinkInterval: 0,
+        aimJitter: 0,
+        fireCooldownScale: 0.52,
+        dodgeSkill: 1.0,
+        bounceShotChance: 1.0,
+        pickupDesire: 1.0,
+        maxBounceSearch: 3,
+        advancedDodge: true,
+        godMode: true,
+        turnSpeedMult: 1.62,
+        forwardSpeedMult: 1.22,
+        backwardSpeedMult: 1.32,
+        cooldownMult: 0.68
       }
     },
 

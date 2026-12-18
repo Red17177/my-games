@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星光别踩白块 · Starlight Piano Tiles</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell" data-theme="classic">
+    <!-- Top HUD -->
+    <header class="hud-bar">
+      <div class="hud-left">
+        <a class="hud-btn back-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+        <div class="brand-badge">
+          <span class="brand-dot"></span>
+          <span class="brand-title">星光别踩白块</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">得分</span>
+          <span class="stat-value" id="hudScore">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">连击</span>
+          <span class="stat-value accent" id="hudCombo">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label" id="hudMetricLabel">速度</span>
+          <span class="stat-value" id="hudMetric">0.0/s</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button class="hud-btn icon-btn" id="btnThemeCycle" type="button" title="切换配色主题">🎨 经典</button>
+        <button class="hud-btn icon-btn" id="btnMute" type="button" title="开关钢琴音效">🔊</button>
+        <button class="hud-btn icon-btn" id="btnBoard" type="button" title="排行榜">🏆</button>
+        <button class="hud-btn icon-btn" id="btnRestart" type="button" title="重新开始">↻</button>
+      </div>
+    </header>
+
+    <!-- Main Stage -->
+    <main class="stage-wrap">
+      <div class="piano-frame" id="pianoFrame">
+        <!-- Fever Banner -->
+        <div class="fever-banner" id="feverBanner" aria-live="polite">
+          <span>✨ FEVER ×2 星光狂热</span>
+          <span class="fever-timer" id="feverTimer">5.0s</span>
+        </div>
+
+        <!-- Mode & Progress Pill -->
+        <div class="stage-subbar">
+          <span class="sub-chip" id="stageModeChip">街机无尽</span>
+          <span class="sub-chip song-chip" id="stageSongChip">♪ 卡农</span>
+          <span class="sub-chip progress-chip" id="stageProgressChip">点击底部黑块开始</span>
+        </div>
+
+        <!-- 4-Lane Canvas -->
+        <div class="canvas-shell">
+          <canvas id="gameCanvas" width="420" height="720"></canvas>
+
+          <!-- Start / Lobby Modal -->
+          <div class="modal-overlay" id="startModal">
+            <div class="modal-card lobby-card">
+              <div class="modal-eyebrow">STARLIGHT PIANO TILES</div>
+              <h1 class="modal-title">星光别踩白块</h1>
+              <p class="modal-subtitle">只踩亮色琴键，绝不碰白块！支持鼠标点击、多点触控与键盘 <b>D / F / J / K</b>。</p>
+
+              <div class="option-group">
+                <div class="option-label">选择玩法模式</div>
+                <div class="option-grid cols-3" id="modePicker">
+                  <button type="button" class="opt-btn active" data-mode="arcade">
+                    <strong>街机无尽</strong>
+                    <span>持续加速 · 含长按与特殊块</span>
+                  </button>
+                  <button type="button" class="opt-btn" data-mode="classic">
+                    <strong>经典 50 块</strong>
+                    <span>踩一格进一格 · 极限竞速</span>
+                  </button>
+                  <button type="button" class="opt-btn" data-mode="zen">
+                    <strong>禅意 30 秒</strong>
+                    <span>30 秒限时冲刺 · 手速挑战</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="option-group">
+                <div class="option-label">视觉主题</div>
+                <div class="option-grid cols-3" id="themePicker">
+                  <button type="button" class="opt-btn active" data-theme="classic">
+                    <strong>经典钢琴黑</strong>
+                    <span>高对比黑白金</span>
+                  </button>
+                  <button type="button" class="opt-btn" data-theme="sakura">
+                    <strong>粉樱马卡龙</strong>
+                    <span>柔和莓果粉</span>
+                  </button>
+                  <button type="button" class="opt-btn" data-theme="neon">
+                    <strong>赛博霓虹</strong>
+                    <span>冰白电光蓝</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="option-group">
+                <div class="option-label">内置钢琴曲目</div>
+                <div class="song-pills" id="songPicker">
+                  <button type="button" class="song-pill active" data-song="canon">卡农</button>
+                  <button type="button" class="song-pill" data-song="elise">致爱丽丝</button>
+                  <button type="button" class="song-pill" data-song="turkish">土耳其进行曲</button>
+                  <button type="button" class="song-pill" data-song="ode">欢乐颂</button>
+                  <button type="button" class="song-pill" data-song="twinkle">小星星</button>
+                </div>
+              </div>
+
+              <div class="tile-legend">
+                <span class="legend-item"><i class="dot dot-normal"></i>普通键 +100</span>
+                <span class="legend-item"><i class="dot dot-hold"></i>长按条 持续加分</span>
+                <span class="legend-item"><i class="dot dot-fever"></i>彩虹块 ×2狂热</span>
+                <span class="legend-item"><i class="dot dot-crown"></i>皇冠块 +500</span>
+              </div>
+
+              <button type="button" class="primary-cta" id="btnStartGame">进入演奏</button>
+            </div>
+          </div>
+
+          <!-- Game Over / Victory Modal -->
+          <div class="modal-overlay hidden" id="resultModal">
+            <div class="modal-card result-card">
+              <div class="result-badge" id="resultBadge">演奏结束</div>
+              <h2 class="modal-title" id="resultTitle">踩到白块啦！</h2>
+              <p class="modal-subtitle" id="resultReason">保持节奏，再来一局冲新高分</p>
+
+              <div class="result-score-box">
+                <span class="score-cap">本局总分</span>
+                <strong class="score-big" id="resScore">0</strong>
+                <span class="score-sub" id="resBest">历史最高：0</span>
+              </div>
+
+              <div class="result-grid">
+                <div class="res-cell">
+                  <span>已踩琴键</span>
+                  <strong id="resHits">0</strong>
+                </div>
+                <div class="res-cell">
+                  <span>最高连击</span>
+                  <strong id="resMaxCombo">0</strong>
+                </div>
+                <div class="res-cell">
+                  <span>平均手速</span>
+                  <strong id="resTps">0.0/s</strong>
+                </div>
+                <div class="res-cell">
+                  <span>用时</span>
+                  <strong id="resTime">0.0s</strong>
+                </div>
+              </div>
+
+              <div class="coin-banner hidden" id="resCoinBanner"></div>
+
+              <div class="result-actions">
+                <button type="button" class="primary-cta" id="btnPlayAgain">再来一局</button>
+                <button type="button" class="secondary-cta" id="btnBackLobby">换模式 / 曲目</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Non-overlapping Bottom Key Legend / Quick Tap Hints -->
+        <div class="key-hint-bar" id="keyHintBar">
+          <div class="key-cap" data-lane="0"><kbd>D</kbd><span>1 轨</span></div>
+          <div class="key-cap" data-lane="1"><kbd>F</kbd><span>2 轨</span></div>
+          <div class="key-cap" data-lane="2"><kbd>J</kbd><span>3 轨</span></div>
+          <div class="key-cap" data-lane="3"><kbd>K</kbd><span>4 轨</span></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

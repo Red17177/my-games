@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奶蛙越野登山车 · Naiwa Hill Climb</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 顶部 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <div class="fuel-box">
+          <span class="fuel-ico">⛽</span>
+          <div class="fuel-track"><div id="fuelFill" class="fuel-fill"></div></div>
+        </div>
+        <div class="stat-pill"><span>距离</span><strong id="hudDist">0m</strong></div>
+        <div class="stat-pill gold"><span>🪙</span><strong id="hudCoins">0</strong></div>
+        <div class="stat-pill"><span>总分</span><strong id="hudScore">0</strong></div>
+      </div>
+      <div class="hud-right">
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn" type="button">🔊</button>
+        <button id="btnRestart" class="hud-btn" type="button">↻</button>
+      </div>
+    </header>
+
+    <!-- 底部左右踏板（手机横屏+鼠标通用） -->
+    <div class="pedal-bar">
+      <button id="btnBrake" class="pedal-btn brake" type="button" aria-label="刹车/后仰">
+        <span class="pedal-title">BRAKE</span>
+        <span class="pedal-sub">刹车 / 后仰 (A / ←)</span>
+      </button>
+      <div class="speed-gauge">
+        <div class="rpm-label">SPEED</div>
+        <div id="hudSpeed" class="rpm-val">0 km/h</div>
+      </div>
+      <button id="btnGas" class="pedal-btn gas" type="button" aria-label="油门/抬头">
+        <span class="pedal-title">GAS</span>
+        <span class="pedal-sub">油门 / 抬头 (D / →)</span>
+      </button>
+    </div>
+
+    <!-- 开始 & 车库改装弹窗 -->
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card">
+        <div class="modal-badge">HILL CLIMB · 物理越野</div>
+        <h1>🚙 奶蛙越野登山车</h1>
+        <p class="modal-desc">控油门与刹车稳住双弹簧避震重心，飞坡空翻赚金币、捡红油桶续命，改装四维零件挑战更远里程！</p>
+
+        <div class="stage-picker" id="stagePicker">
+          <button type="button" class="stage-chip active" data-stage="alpine">🏔️ 阿尔卑斯草原</button>
+          <button type="button" class="stage-chip" data-stage="glacier">❄️ 极地冰川雪山</button>
+          <button type="button" class="stage-chip" data-stage="moon">🌕 月球低重力</button>
+        </div>
+
+        <div class="garage-box">
+          <div class="garage-head">
+            <span>🔧 车库改装（永久保存）</span>
+            <span class="garage-wallet">车库币: <strong id="garageCoins">0</strong></span>
+          </div>
+          <div class="upgrade-grid" id="upgradeGrid"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">🏁 发动出发</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div id="overModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div id="overReason" class="modal-badge danger">翻车啦！</div>
+        <h2 id="overTitle">本局越野结算</h2>
+        <div class="result-grid">
+          <div class="res-cell"><span>总分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>行驶距离</span><strong id="resDist">0m</strong></div>
+          <div class="res-cell"><span>特技空翻</span><strong id="resFlips">0 次</strong></div>
+          <div class="res-cell"><span>收集车库币</span><strong id="resCoins">+0</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnAgain" class="btn-primary" type="button">↻ 再跑一局</button>
+          <button id="btnBackGarage" class="btn-secondary" type="button">🔧 回车库改装</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

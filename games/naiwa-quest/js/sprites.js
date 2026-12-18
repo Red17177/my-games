@@ -49,36 +49,37 @@
   // -------------------------------------------------------------------------
 
   function makeClayYellowGrad(ctx, x, y, r) {
-    var g = ctx.createRadialGradient(x - r * 0.28, y - r * 0.34, r * 0.08, x, y, r * 1.12);
-    g.addColorStop(0, '#FFF8BA');
-    g.addColorStop(0.36, '#FFE159');
-    g.addColorStop(0.78, '#F2AB20');
-    g.addColorStop(1, '#CC7810');
+    var g = ctx.createRadialGradient(x - r * 0.26, y - r * 0.36, r * 0.06, x, y + r * 0.08, r * 1.16);
+    g.addColorStop(0, '#FFFAC7');
+    g.addColorStop(0.34, '#FFE568');
+    g.addColorStop(0.74, '#F5C43D');
+    g.addColorStop(1, '#DA9C22');
     return g;
   }
 
   function makeBabyYellowGrad(ctx, x, y, r) {
-    var g = ctx.createRadialGradient(x - r * 0.28, y - r * 0.32, r * 0.08, x, y, r * 1.1);
-    g.addColorStop(0, '#FFFBD0');
-    g.addColorStop(0.42, '#FFE878');
-    g.addColorStop(0.82, '#F7BD34');
-    g.addColorStop(1, '#D98E1A');
+    var g = ctx.createRadialGradient(x - r * 0.26, y - r * 0.34, r * 0.06, x, y + r * 0.06, r * 1.14);
+    g.addColorStop(0, '#FFFDD6');
+    g.addColorStop(0.40, '#FFEB80');
+    g.addColorStop(0.80, '#F7C948');
+    g.addColorStop(1, '#DE9E26');
     return g;
   }
 
   function makeBellyGrad(ctx, x, y, r) {
-    var g = ctx.createRadialGradient(x - r * 0.18, y - r * 0.25, r * 0.1, x, y, r * 1.08);
-    g.addColorStop(0, '#FFFDF7');
-    g.addColorStop(0.62, '#FAF0D1');
-    g.addColorStop(1, '#E2C68D');
+    var g = ctx.createRadialGradient(x - r * 0.14, y - r * 0.24, r * 0.08, x, y + r * 0.1, r * 1.12);
+    g.addColorStop(0, '#FFFEF9');
+    g.addColorStop(0.58, '#F8EED6');
+    g.addColorStop(0.88, '#EBD8B2');
+    g.addColorStop(1, 'rgba(235, 212, 165, 0.72)');
     return g;
   }
 
   function makePawGrad(ctx, x, y, r) {
-    var g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.28, r * 0.08, x, y, r * 1.15);
-    g.addColorStop(0, '#8A7E66');
-    g.addColorStop(0.55, '#5D5342');
-    g.addColorStop(1, '#3B3429');
+    var g = ctx.createRadialGradient(x - r * 0.22, y - r * 0.28, r * 0.06, x, y, r * 1.16);
+    g.addColorStop(0, '#8C7A56');
+    g.addColorStop(0.52, '#5F5137');
+    g.addColorStop(1, '#3B3120');
     return g;
   }
 
@@ -103,66 +104,64 @@
   }
 
   function drawSoftRim(ctx) {
-    ctx.strokeStyle = 'rgba(138, 78, 12, 0.24)';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = 'rgba(166, 108, 20, 0.18)';
+    ctx.lineWidth = 0.85;
     ctx.stroke();
   }
 
-  // 招牌薄荷绿眼圈圆眼（对应图三、图四）
+  // 招牌无眼白绿圈黑瞳（严格对齐奶蛙三视图原图：橄榄绿虹膜环 + 亮黑大瞳孔 + 柔高光）
   function drawMintEye(ctx, x, y, r, lookX, lookY, wink) {
     ctx.save();
     ctx.translate(x, y);
     if (wink) {
-      ctx.strokeStyle = '#3F270E';
-      ctx.lineWidth = Math.max(1.5, r * 0.55);
+      ctx.strokeStyle = '#4A3114';
+      ctx.lineWidth = Math.max(1.5, r * 0.52);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(-r * 1.05, r * 0.1);
-      ctx.quadraticCurveTo(0, -r * 0.95, r * 1.05, r * 0.1);
+      ctx.quadraticCurveTo(0, -r * 0.92, r * 1.05, r * 0.1);
       ctx.stroke();
       ctx.restore();
       return;
     }
-    // 眼窝柔阴影
-    ctx.fillStyle = 'rgba(155, 98, 18, 0.22)';
+    // 柔和眼窝环境光遮蔽
+    ctx.fillStyle = 'rgba(176, 120, 26, 0.18)';
     ctx.beginPath();
-    ctx.arc(0, r * 0.16, r * 1.15, 0, Math.PI * 2);
+    ctx.arc(0, r * 0.14, r * 1.18, 0, Math.PI * 2);
     ctx.fill();
 
-    // 薄荷绿立体眼圈
-    var mg = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r * 1.1);
-    mg.addColorStop(0, '#B8F5BC');
+    // 标志性无眼白橄榄草绿眼圈
+    var mg = ctx.createRadialGradient(-r * 0.28, -r * 0.34, r * 0.08, 0, 0, r * 1.08);
+    mg.addColorStop(0, '#A5DF7C');
     gAddMint(mg);
     ctx.fillStyle = mg;
     ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.04, 0, Math.PI * 2);
     ctx.fill();
 
-    // 内圈白眼白
-    ctx.fillStyle = '#F6FFF7';
+    // 直接衔接的深邃亮黑大瞳孔（无眼白）
+    var px = (lookX || 0) * r * 0.20;
+    var py = (lookY || 0) * r * 0.18;
+    ctx.fillStyle = '#121612';
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.arc(px, py, r * 0.68, 0, Math.PI * 2);
     ctx.fill();
 
-    // 亮黑瞳孔
-    var px = (lookX || 0) * r * 0.24;
-    var py = (lookY || 0) * r * 0.22;
-    ctx.fillStyle = '#141715';
+    // 主高光点 + 柔反光点
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     ctx.beginPath();
-    ctx.arc(px, py, r * 0.54, 0, Math.PI * 2);
+    ctx.arc(px - r * 0.24, py - r * 0.24, r * 0.23, 0, Math.PI * 2);
     ctx.fill();
-
-    // 高光点
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = 'rgba(210, 245, 196, 0.55)';
     ctx.beginPath();
-    ctx.arc(px - r * 0.22, py - r * 0.22, r * 0.21, 0, Math.PI * 2);
+    ctx.arc(px + r * 0.22, py + r * 0.24, r * 0.10, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
   function gAddMint(mg) {
-    mg.addColorStop(0.55, '#68CA78');
-    mg.addColorStop(1, '#36874A');
+    mg.addColorStop(0.58, '#66A848');
+    mg.addColorStop(1, '#3D6E2A');
   }
 
   // 萌娃大黑圆眼（对应图五小奶娃/怒目奶蛙）
@@ -343,21 +342,27 @@
     ctx.restore();
   }
 
-  // 软粘土粗手臂（肩 -> 肘 -> 腕）
+  // 软粘土粗手臂（肩 -> 肘 -> 腕，还原奶油黄自然渐变到深橄榄棕手腕）
   function drawClayArm(ctx, sx, sy, ex, ey, wx, wy, thickness) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // 外层底影
-    ctx.strokeStyle = '#D98E15';
+    var armGrad = ctx.createLinearGradient(sx, sy, wx, wy);
+    armGrad.addColorStop(0, '#FFE366');
+    armGrad.addColorStop(0.68, '#F2BE36');
+    armGrad.addColorStop(0.90, '#967A44');
+    armGrad.addColorStop(1, '#5A4B30');
+
+    // 柔暖底影
+    ctx.strokeStyle = 'rgba(182, 118, 22, 0.42)';
     ctx.lineWidth = thickness + 1.1;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.quadraticCurveTo(ex, ey, wx, wy);
     ctx.stroke();
 
-    // 奶黄主体
-    ctx.strokeStyle = '#FFD94D';
+    // 奶黄到橄榄棕渐变臂体
+    ctx.strokeStyle = armGrad;
     ctx.lineWidth = thickness;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
@@ -365,11 +370,11 @@
     ctx.stroke();
 
     // 顶部暖高光
-    ctx.strokeStyle = 'rgba(255, 250, 198, 0.52)';
-    ctx.lineWidth = thickness * 0.34;
+    ctx.strokeStyle = 'rgba(255, 252, 212, 0.48)';
+    ctx.lineWidth = thickness * 0.30;
     ctx.beginPath();
     ctx.moveTo(sx, sy - thickness * 0.16);
-    ctx.quadraticCurveTo(ex, ey - thickness * 0.18, wx, wy - thickness * 0.12);
+    ctx.quadraticCurveTo(ex, ey - thickness * 0.18, (ex + wx) * 0.5, (ey + wy) * 0.5 - thickness * 0.10);
     ctx.stroke();
     ctx.restore();
   }
@@ -379,22 +384,27 @@
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#D28612';
-    ctx.lineWidth = thickness + 1.1;
+    var legGrad = ctx.createLinearGradient(hx, hy, ax, ay);
+    legGrad.addColorStop(0, '#FBD34A');
+    legGrad.addColorStop(0.75, '#E9B22E');
+    legGrad.addColorStop(1, '#7A6744');
+
+    ctx.strokeStyle = 'rgba(176, 114, 20, 0.38)';
+    ctx.lineWidth = thickness + 1.0;
     ctx.beginPath();
     ctx.moveTo(hx, hy);
     ctx.quadraticCurveTo(kx, ky, ax, ay);
     ctx.stroke();
 
-    ctx.strokeStyle = '#F7C638';
+    ctx.strokeStyle = legGrad;
     ctx.lineWidth = thickness;
     ctx.beginPath();
     ctx.moveTo(hx, hy);
     ctx.quadraticCurveTo(kx, ky, ax, ay);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 248, 190, 0.42)';
-    ctx.lineWidth = thickness * 0.32;
+    ctx.strokeStyle = 'rgba(255, 250, 204, 0.38)';
+    ctx.lineWidth = thickness * 0.28;
     ctx.beginPath();
     ctx.moveTo(hx - 0.5, hy - 0.5);
     ctx.quadraticCurveTo(kx - 0.6, ky - 0.8, ax - 0.5, ay - 0.4);
@@ -402,28 +412,45 @@
     ctx.restore();
   }
 
-  // 梨形奶蛙标准躯干（高约 48px，头顶在 y=-57，裆部在 y=-10）
+  // 梨形奶蛙标准躯干（严格对照三视图原图：上窄无颈圆头 + 饱满低重心圆润梨肚）
   function drawPearTorso(ctx, headShiftX, headShiftY, bellyScale) {
     var hx = headShiftX || 0;
     var hy = headShiftY || 0;
     var bs = bellyScale || 1;
     ctx.save();
-    ctx.fillStyle = makeClayYellowGrad(ctx, hx * 0.25, -31 + hy * 0.2, 30);
+    ctx.fillStyle = makeClayYellowGrad(ctx, hx * 0.25, -31 + hy * 0.2, 31);
     ctx.beginPath();
-    ctx.moveTo(hx, -57 + hy);
-    ctx.bezierCurveTo(hx + 10, -57 + hy, hx + 12.5, -45 + hy * 0.7, 15.5, -36);
-    ctx.bezierCurveTo(23.5, -27, 23.5, -13, 12.5, -9.5);
-    ctx.bezierCurveTo(5, -7.2, -5, -7.2, -12.5, -9.5);
-    ctx.bezierCurveTo(-23.5, -13, -23.5, -27, -15.5, -36);
-    ctx.bezierCurveTo(hx - 12.5, -45 + hy * 0.7, hx - 10, -57 + hy, hx, -57 + hy);
+    ctx.moveTo(hx, -57.5 + hy);
+    ctx.bezierCurveTo(hx + 9.8, -57.5 + hy, hx + 12.2, -45.5 + hy * 0.7, 16.5, -35.5);
+    ctx.bezierCurveTo(25.2, -26.2, 24.8, -12.2, 13.5, -9.0);
+    ctx.bezierCurveTo(5.5, -6.8, -5.5, -6.8, -13.5, -9.0);
+    ctx.bezierCurveTo(-24.8, -12.2, -25.2, -26.2, -16.5, -35.5);
+    ctx.bezierCurveTo(hx - 12.2, -45.5 + hy * 0.7, hx - 9.8, -57.5 + hy, hx, -57.5 + hy);
     ctx.closePath();
     ctx.fill();
     drawSoftRim(ctx);
 
-    // 奶油大肚皮（柔和边缘）
-    ctx.fillStyle = makeBellyGrad(ctx, 2.2, -23, 15 * bs);
+    // 棚拍柔光头肩高光
+    var topGlow = ctx.createRadialGradient(hx - 4.5, -49 + hy, 1.5, hx - 3, -44 + hy, 15);
+    topGlow.addColorStop(0, 'rgba(255, 254, 232, 0.52)');
+    topGlow.addColorStop(1, 'rgba(255, 254, 232, 0)');
+    ctx.fillStyle = topGlow;
     ctx.beginPath();
-    ctx.ellipse(2.2, -23, 14.2 * bs, 12.4 * bs, 0, 0, Math.PI * 2);
+    ctx.ellipse(hx - 3, -44 + hy, 11, 12, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 标志性饱满奶油大肚皮（柔和过渡边缘 + 底部微阴影）
+    ctx.fillStyle = makeBellyGrad(ctx, 2.0, -22.5, 16.2 * bs);
+    ctx.beginPath();
+    ctx.ellipse(2.0, -22.5, 15.6 * bs, 13.2 * bs, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    var bellyAO = ctx.createRadialGradient(1.8, -11.5, 2, 1.8, -11.5, 16 * bs);
+    bellyAO.addColorStop(0, 'rgba(196, 132, 32, 0.22)');
+    bellyAO.addColorStop(1, 'rgba(196, 132, 32, 0)');
+    ctx.fillStyle = bellyAO;
+    ctx.beginPath();
+    ctx.ellipse(1.8, -11.5, 15.5 * bs, 5.2 * bs, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

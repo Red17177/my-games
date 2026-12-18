@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1A2140"/>
+      <stop offset="55%" stop-color="#282352"/>
+      <stop offset="100%" stop-color="#14182E"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FAF9F5"/>
+      <stop offset="100%" stop-color="#ECE9DF"/>
+    </linearGradient>
+    <linearGradient id="darkKey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222A44"/>
+      <stop offset="100%" stop-color="#0E1220"/>
+    </linearGradient>
+    <linearGradient id="holdKey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#00E5FF"/>
+      <stop offset="100%" stop-color="#FFB800"/>
+    </linearGradient>
+    <linearGradient id="feverKey" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF4D8D"/>
+      <stop offset="50%" stop-color="#FFD84D"/>
+      <stop offset="100%" stop-color="#00E5FF"/>
+    </linearGradient>
+    <linearGradient id="crownKey" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="100%" stop-color="#F08C00"/>
+    </linearGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Night Sky Backdrop -->
+  <rect width="640" height="360" fill="url(#bg)"/>
+
+  <!-- Decorative Starlight Dots -->
+  <g fill="#FFE066" opacity="0.65">
+    <circle cx="52" cy="148" r="2.5"/>
+    <circle cx="118" cy="212" r="2"/>
+    <circle cx="84" cy="296" r="3"/>
+    <circle cx="578" cy="76" r="3"/>
+    <circle cx="604" cy="186" r="2"/>
+    <circle cx="556" cy="292" r="2.5"/>
+  </g>
+  <g fill="#4AD8FF" opacity="0.55">
+    <circle cx="148" cy="128" r="2"/>
+    <circle cx="540" cy="124" r="2.5"/>
+    <circle cx="592" cy="248" r="2"/>
+  </g>
+
+  <!-- Floating Music Notes -->
+  <g fill="#FFD84D" opacity="0.85" font-family="sans-serif" font-weight="900">
+    <text x="64" y="246" font-size="34" transform="rotate(-12 64 246)">♪</text>
+    <text x="546" y="232" font-size="38" fill="#4AD8FF" transform="rotate(14 546 232)">♫</text>
+    <text x="128" y="314" font-size="24" fill="#FF8FB8" transform="rotate(10 128 314)">♩</text>
+  </g>
+
+  <!-- Center 4-Lane Ivory Piano Board -->
+  <g transform="translate(184, 18)">
+    <!-- Outer Frame -->
+    <rect x="-8" y="-6" width="288" height="336" rx="20" fill="#121629" stroke="#4D5A88" stroke-width="2"/>
+    <!-- White Forbidden Board -->
+    <rect x="0" y="2" width="272" height="320" rx="14" fill="url(#ivory)"/>
+
+    <!-- 4-Lane Dividers -->
+    <line x1="68" y1="2" x2="68" y2="322" stroke="#D8D5CA" stroke-width="1.5"/>
+    <line x1="136" y1="2" x2="136" y2="322" stroke="#D8D5CA" stroke-width="1.5"/>
+    <line x1="204" y1="2" x2="204" y2="322" stroke="#D8D5CA" stroke-width="1.5"/>
+
+    <!-- Row 1: Crown Gold Tile (Lane 3) -->
+    <rect x="207" y="10" width="62" height="78" rx="8" fill="url(#crownKey)" stroke="#FFF3BF" stroke-width="1.5"/>
+    <path d="M225 50 L223 36 L232 42 L238 31 L244 42 L253 36 L251 50 Z" fill="#3B2300"/>
+    <text x="238" y="70" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="900" fill="#3B2300">+500</text>
+
+    <!-- Row 2: Cyan-Gold Long Sustain Hold Bar (Lane 1) -->
+    <rect x="71" y="38" width="62" height="142" rx="8" fill="url(#holdKey)" stroke="#9CF2FF" stroke-width="1.5"/>
+    <line x1="102" y1="56" x2="102" y2="154" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+    <circle cx="102" cy="154" r="9" fill="#FFFFFF"/>
+
+    <!-- Row 3: Rainbow Fever Tile (Lane 2) -->
+    <rect x="139" y="128" width="62" height="82" rx="8" fill="url(#feverKey)" stroke="#FFFFFF" stroke-width="1.5" filter="url(#softGlow)"/>
+    <text x="170" y="164" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="900" fill="#121629">FEVER</text>
+    <text x="170" y="182" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="900" fill="#121629">×2</text>
+
+    <!-- Row 4: Classic Midnight Key (Lane 0) -->
+    <rect x="3" y="216" width="62" height="92" rx="8" fill="url(#darkKey)" stroke="#475580" stroke-width="1.5"/>
+    <rect x="8" y="221" width="52" height="10" rx="4" fill="#FFFFFF" opacity="0.16"/>
+    <text x="34" y="268" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13" font-weight="900" fill="#F8D568">开始</text>
+
+    <!-- Row 5: Classic Key (Lane 3 bottom) -->
+    <rect x="207" y="224" width="62" height="84" rx="8" fill="url(#darkKey)" stroke="#475580" stroke-width="1.5"/>
+    <rect x="212" y="229" width="52" height="10" rx="4" fill="#FFFFFF" opacity="0.16"/>
+
+    <!-- Hit Starburst on Fever Tile -->
+    <circle cx="170" cy="198" r="16" fill="none" stroke="#FFD84D" stroke-width="2.5" opacity="0.8"/>
+  </g>
+
+  <!-- Unified Top-Left Portal Title Badge -->
+  <g transform="translate(20, 18)">
+    <rect width="196" height="62" rx="14" fill="#101526" fill-opacity="0.9" stroke="#F5C451" stroke-opacity="0.65" stroke-width="1.5"/>
+    <text x="16" y="31" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFFFFF">星光别踩白块</text>
+    <text x="16" y="50" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" fill="#F5C451">四轨音游 · 别踩白块极限冲速</text>
+  </g>
+</svg>

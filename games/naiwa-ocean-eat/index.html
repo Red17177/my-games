@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0A4F7A" />
+  <title>奶蛙大鱼吃小鱼 · Naiwa Ocean Eat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="ocean-app">
+    <main id="stageWrap" class="stage-wrap">
+      <!-- 全屏 Canvas 2D 阳光深海珊瑚礁舞台 -->
+      <canvas id="gameCanvas" aria-label="奶蛙大鱼吃小鱼游戏画布"></canvas>
+
+      <!-- 顶部 HUD -->
+      <header id="topHud" class="top-hud" role="banner">
+        <div class="hud-left">
+          <a id="btnBackLobby" class="hud-btn hud-back" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+          <div class="hud-score-card">
+            <div class="score-row">
+              <span id="hudLevelBadge" class="lv-badge">Lv.1 小鱼苗</span>
+              <strong id="hudScore" class="hud-score-num">0</strong>
+            </div>
+            <div class="lv-bar-wrap" title="进化成长进度">
+              <div id="hudLvBar" class="lv-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-center" aria-live="polite">
+          <div id="hudLivesBox" class="lives-pill" aria-label="生命值">
+            <span id="hudHearts" class="hearts-row">❤️❤️❤️</span>
+          </div>
+          <div class="stamina-pill" title="耐力条：按住左键 / 空格 / 冲刺键爆发加速">
+            <span class="stamina-ico" aria-hidden="true">⚡</span>
+            <div class="stamina-track">
+              <div id="hudStaminaFill" class="stamina-fill"></div>
+            </div>
+          </div>
+          <div id="hudFrenzyPill" class="frenzy-pill hidden">
+            <span id="hudFrenzyText">🔥 狂吃 FRENZY ×2</span>
+          </div>
+          <div id="hudComboPill" class="combo-pill hidden">
+            <span id="hudComboText">连吃 ×3</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button type="button" id="btnHudBoard" class="hud-btn hud-icon" title="排行榜" aria-label="排行榜">🏆</button>
+          <button type="button" id="btnMute" class="hud-btn hud-icon" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">🔊</button>
+        </div>
+      </header>
+
+      <!-- 顶部中间事件提示条（进化、狂吃、无尽霸主、躲避提醒） -->
+      <div id="eventToast" class="event-toast hidden" role="status" aria-live="polite">
+        <span id="eventToastText">✨ 进化至 Lv.2 小丑鱼奶蛙！</span>
+      </div>
+
+      <!-- 手机触屏控制区（虚拟摇杆 + 按住冲刺） -->
+      <div id="touchControls" class="touch-controls hidden" aria-hidden="true">
+        <div id="joystickZone" class="joystick-zone">
+          <div id="joystickBase" class="joystick-base">
+            <div id="joystickKnob" class="joystick-knob"></div>
+          </div>
+        </div>
+        <button type="button" id="btnTouchSprint" class="touch-sprint-btn">
+          <span class="sprint-icon">⚡</span>
+          <span class="sprint-label">按住冲刺</span>
+        </button>
+      </div>
+
+      <!-- 开局引导浮层 -->
+      <section id="startOverlay" class="overlay-backdrop" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="modal-card start-card">
+          <div class="modal-eyebrow">阳光深海进化吞噬 · 6 阶海洋奶蛙</div>
+          <h1 id="startTitle" class="modal-title">奶蛙大鱼吃小鱼</h1>
+          <p class="modal-desc">
+            化身暖黄梨形海洋奶蛙，从 <strong>Lv.1 小鱼苗</strong>一路吞噬进化为<strong>Lv.6 霸王虎鲸奶蛙</strong>！<br />
+            小心<strong>鼓胀带刺的刺豚奶蛙</strong>与主动巡猎的<strong>锤头鲨奶蛙</strong>，趁贝壳张嘴抢夺金珍珠！
+          </p>
+
+          <div class="tier-strip" aria-label="6 级海洋奶蛙进化图谱">
+            <span class="tier-chip">Lv.1 小鱼苗</span>
+            <span class="tier-chip">Lv.2 小丑鱼</span>
+            <span class="tier-chip warn">Lv.3 刺豚⚠️</span>
+            <span class="tier-chip">Lv.4 章鱼🫧</span>
+            <span class="tier-chip danger">Lv.5 锤头鲨</span>
+            <span class="tier-chip apex">Lv.6 霸王虎鲸</span>
+          </div>
+
+          <div class="tip-row">
+            <span class="tip-chip">🖱️ 鼠标跟随 / WASD 方向键</span>
+            <span class="tip-chip">⚡ 按住左键 / 空格 冲刺</span>
+            <span class="tip-chip">🔥 连吃触发 Frenzy ×2</span>
+            <span class="tip-chip">🦪 抢金珍珠 · 避开夹嘴</span>
+          </div>
+
+          <div class="best-strip">
+            <span>历史最高分</span>
+            <strong id="startBestScore">0</strong>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnStart" class="btn-primary">潜入深海开吃</button>
+            <button type="button" id="btnStartBoard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 结算弹窗 -->
+      <section id="overOverlay" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="modal-card over-card">
+          <div class="over-badges">
+            <span id="overTierBadge" class="tier-crown-badge">🐳 Lv.1 小鱼苗奶蛙</span>
+            <span id="overNewRecord" class="new-record-badge hidden">★ 新纪录</span>
+          </div>
+          <h2 id="overTitle" class="modal-title">深海冒险结束</h2>
+          <p id="overSubtitle" class="modal-desc">保持冲刺走位与连吃节奏，冲向霸王虎鲸吧！</p>
+
+          <div class="final-score-panel">
+            <span class="final-score-label">本局最终得分</span>
+            <strong id="overScore" class="final-score-val">0</strong>
+          </div>
+
+          <!-- 奶盖币奖励横幅 -->
+          <div id="naigaiBanner" class="naigai-banner hidden">🪙 本局获得 +0 奶盖币</div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-k">最终等级</span>
+              <strong id="overLevel" class="stat-v">Lv.1</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">吞噬鱼数</span>
+              <strong id="overEaten" class="stat-v">0 条</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-k">最高连吃</span>
+              <strong id="overMaxCombo" class="stat-v">0 连</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnRestart" class="btn-primary">再来一局</button>
+            <button type="button" id="btnOverBoard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -9,22 +9,44 @@
   function ensureGrassPattern() {
     if (grassPatternCanvas || typeof document === 'undefined') return grassPatternCanvas;
     var c = document.createElement('canvas');
-    c.width = 160;
-    c.height = 160;
+    c.width = 192;
+    c.height = 192;
     var g = c.getContext('2d');
     if (g) {
-      g.fillStyle = '#1d4426';
-      g.fillRect(0, 0, 160, 160);
-      g.fillStyle = '#234f2d';
-      g.fillRect(0, 0, 80, 80);
-      g.fillRect(80, 80, 80, 80);
-      g.fillStyle = 'rgba(137, 204, 160, 0.08)';
-      g.beginPath();
-      g.arc(28, 34, 3, 0, Math.PI * 2);
-      g.arc(118, 122, 3.5, 0, Math.PI * 2);
-      g.arc(124, 42, 2.5, 0, Math.PI * 2);
-      g.arc(42, 126, 2.5, 0, Math.PI * 2);
-      g.fill();
+      // 明亮暖阳奶油草坪棋盘格（彻底告别灰暗深绿底色）
+      g.fillStyle = '#7DC466';
+      g.fillRect(0, 0, 192, 192);
+      g.fillStyle = '#87CE70';
+      g.fillRect(0, 0, 96, 96);
+      g.fillRect(96, 96, 96, 96);
+
+      // 柔和日照草叶簇
+      g.fillStyle = 'rgba(255, 252, 214, 0.18)';
+      var tufts = [[26, 30], [136, 44], [52, 140], [156, 148]];
+      for (var i = 0; i < tufts.length; i++) {
+        var tx = tufts[i][0], ty = tufts[i][1];
+        g.beginPath();
+        g.ellipse(tx, ty, 6, 2.6, -0.35, 0, Math.PI * 2);
+        g.ellipse(tx + 5, ty + 1, 5, 2.4, 0.35, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // 手绘小白花与奶油小雏菊点缀
+      var flowers = [[72, 26, '#FFFDF2'], [168, 86, '#FFF29C'], [32, 118, '#FFFDF2'], [116, 166, '#FFE8B6']];
+      for (var f = 0; f < flowers.length; f++) {
+        var fx = flowers[f][0], fy = flowers[f][1], fc = flowers[f][2];
+        g.fillStyle = fc;
+        for (var p = 0; p < 5; p++) {
+          var a = (p / 5) * Math.PI * 2;
+          g.beginPath();
+          g.arc(fx + Math.cos(a) * 3.1, fy + Math.sin(a) * 3.1, 2.0, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillStyle = '#F5B824';
+        g.beginPath();
+        g.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        g.fill();
+      }
     }
     grassPatternCanvas = c;
     return c;
@@ -204,6 +226,137 @@
     }
   };
 
+  // 精绘 2D 软陶食物与道具（对应新版概念图：奶豆 / 金奶蛋 / 珍珠奶茶 / 奶瓶 / 金奶屎）
+  function drawClayFoodItem(ctx, kind, x, y, size, time, phase) {
+    var s = (size || 32) / 36;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+
+    if (kind === 'naidou') {
+      var bg = ctx.createRadialGradient(-3, -4, 1.5, 0, 0, 12);
+      bg.addColorStop(0, '#FFFAD0');
+      bg.addColorStop(0.55, '#FDE062');
+      bg.addColorStop(1, '#DDA024');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10.5, 8.2, -0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 106, 18, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 240, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(-3.2, -2.8, 3.2, 1.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'naidan') {
+      var eg = ctx.createRadialGradient(-4, -5, 1.5, 0, 0, 15);
+      eg.addColorStop(0, '#FFFCE0');
+      eg.addColorStop(0.38, '#FFE164');
+      eg.addColorStop(0.78, '#E6A622');
+      eg.addColorStop(1, '#B37310');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10.5, 13.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 245, 0.8)';
+      ctx.beginPath();
+      ctx.ellipse(-3.6, -4.8, 2.8, 4.6, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'naicha') {
+      ctx.strokeStyle = '#E5B98A';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(3, -10);
+      ctx.lineTo(7, -19);
+      ctx.stroke();
+      var tg = ctx.createLinearGradient(-11, -10, 11, 13);
+      tg.addColorStop(0, '#F5DEC2');
+      tg.addColorStop(0.6, '#DDB082');
+      tg.addColorStop(1, '#BA8654');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.moveTo(-11, -10);
+      ctx.lineTo(11, -10);
+      ctx.lineTo(8.5, 13);
+      ctx.quadraticCurveTo(0, 15.5, -8.5, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(130, 82, 42, 0.35)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.fillStyle = '#3B2314';
+      [[-4.5, 9.5], [0, 10.5], [4.5, 9.5], [-2.5, 6.2], [2.5, 6.2]].forEach(function (d) {
+        ctx.beginPath();
+        ctx.arc(d[0], d[1], 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#FFF7EA';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 12, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'naiping') {
+      var pg = ctx.createLinearGradient(-9, -6, 9, 13);
+      pg.addColorStop(0, '#F4FBFF');
+      pg.addColorStop(0.5, '#DDF0FA');
+      pg.addColorStop(1, '#B4D6E8');
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-9.5, -6, 19, 19, 6);
+      else ctx.rect(-9.5, -6, 19, 19);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-7.5, 0.5, 15, 11, 4);
+      else ctx.rect(-7.5, 0.5, 15, 11);
+      ctx.fill();
+      ctx.fillStyle = '#E8D5BA';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-7.5, -10.5, 15, 5.2, 2.5);
+      else ctx.rect(-7.5, -10.5, 15, 5.2);
+      ctx.fill();
+      ctx.fillStyle = '#E2A968';
+      ctx.beginPath();
+      ctx.ellipse(0, -13.8, 3.8, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === 'naishi') {
+      var sg = ctx.createRadialGradient(-4, -5, 2, 0, 2, 16);
+      sg.addColorStop(0, '#FFF8B8');
+      sg.addColorStop(0.45, '#F5C438');
+      sg.addColorStop(0.85, '#C98A16');
+      sg.addColorStop(1, '#96600A');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(0, 7.5, 13.5, 5.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, 1.2, 10.2, 5.0, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, -4.5, 6.6, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-3.2, -7.2);
+      ctx.quadraticCurveTo(0, -15, 4.2, -9.8);
+      ctx.quadraticCurveTo(2.4, -6.5, -3.2, -7.2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 240, 0.78)';
+      ctx.beginPath();
+      ctx.ellipse(-3.5, 0.5, 2.4, 1.1, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (kind === 'naidan' || kind === 'naishi' || kind === 'naicha') {
+      var tw = 0.55 + Math.sin(time * 7 + phase) * 0.45;
+      ctx.fillStyle = 'rgba(255, 253, 224, ' + tw.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(10.5, -10.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   World.prototype.draw = function (ctx, camX, camY, viewW, viewH, time) {
     if (!this.pattern) {
       var patCanvas = ensureGrassPattern();
@@ -213,34 +366,61 @@
     }
 
     ctx.save();
-    ctx.fillStyle = this.pattern || '#1e4627';
-    ctx.fillRect(camX, camY, viewW, viewH);
+    ctx.fillStyle = this.pattern || '#82C86B';
+    ctx.fillRect(camX - 4, camY - 4, viewW + 8, viewH + 8);
 
-    // 边界警示框
-    ctx.strokeStyle = '#ff6b57';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, this.width - 10, this.height - 10);
+    // 暖木奶油野餐围栏边界 + 柔和红白警戒线
+    ctx.strokeStyle = '#6A4426';
+    ctx.lineWidth = 18;
+    ctx.strokeRect(9, 9, this.width - 18, this.height - 18);
+    ctx.strokeStyle = '#FFF3D6';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(9, 9, this.width - 18, this.height - 18);
+    ctx.setLineDash([22, 18]);
+    ctx.strokeStyle = '#FF6B57';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, this.width - 36, this.height - 36);
+    ctx.setLineDash([]);
 
-    // 臭气云（奶屎喷射）
+    // 立体卡通臭气云（奶屎喷射）
     for (var s = 0; s < this.stinkClouds.length; s++) {
       var sc = this.stinkClouds[s];
       if (sc.x + sc.r < camX || sc.x - sc.r > camX + viewW || sc.y + sc.r < camY || sc.y - sc.r > camY + viewH) continue;
-      ctx.globalAlpha = (sc.life / sc.maxLife) * 0.48;
-      ctx.fillStyle = '#a89f2c';
+      var alpha = (sc.life / sc.maxLife) * 0.56;
+      var cg = ctx.createRadialGradient(sc.x - sc.r * 0.2, sc.y - sc.r * 0.2, sc.r * 0.1, sc.x, sc.y, sc.r);
+      cg.addColorStop(0, 'rgba(210, 214, 68, ' + alpha.toFixed(3) + ')');
+      cg.addColorStop(0.65, 'rgba(148, 162, 42, ' + (alpha * 0.75).toFixed(3) + ')');
+      cg.addColorStop(1, 'rgba(116, 134, 34, 0)');
+      ctx.fillStyle = cg;
       ctx.beginPath();
       ctx.arc(sc.x, sc.y, sc.r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
-    // 食物与道具（仅绘制视野内）
+    // 食物与道具（补全地面接触影 + 稀有道具柔光光环 + 统一 2D 软陶绘法）
     for (var i = 0; i < this.foods.length; i++) {
       var f = this.foods[i];
-      if (f.x + 40 < camX || f.x - 40 > camX + viewW || f.y + 40 < camY || f.y - 40 > camY + viewH) continue;
-      var bob = Math.sin(time * 4 + f.phase) * 3;
-      if (Sprites) {
-        Sprites.drawUnit(ctx, f.kind, f.x, f.y + bob, f.spriteSize, { shadow: false });
+      if (f.x + 48 < camX || f.x - 48 > camX + viewW || f.y + 48 < camY || f.y - 48 > camY + viewH) continue;
+      var bob = Math.sin(time * 4.2 + f.phase) * 3.2;
+      var isPower = (f.kind === 'naicha' || f.kind === 'naiping' || f.kind === 'naishi');
+
+      ctx.fillStyle = 'rgba(38, 72, 28, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y + f.r * 0.72, f.r * 0.92, f.r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isPower || f.fromCorpse) {
+        var pulse = 1 + Math.sin(time * 5 + f.phase) * 0.14;
+        var ringCol = f.kind === 'naicha' ? 'rgba(255, 224, 130, 0.48)' : (f.kind === 'naiping' ? 'rgba(125, 211, 252, 0.52)' : (f.kind === 'naishi' ? 'rgba(250, 204, 21, 0.55)' : 'rgba(255, 244, 180, 0.34)'));
+        ctx.strokeStyle = ringCol;
+        ctx.lineWidth = isPower ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y + bob, (f.r + 6) * pulse, 0, Math.PI * 2);
+        ctx.stroke();
       }
+
+      drawClayFoodItem(ctx, f.kind, f.x, f.y + bob, f.spriteSize, time, f.phase);
     }
 
     // 笑声波纹
@@ -251,13 +431,17 @@
       }
     }
 
-    // 飘字
+    // 飘字（带深色描边，阳光草地上清晰可读）
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 15px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.5;
     for (var t = 0; t < this.floatTexts.length; t++) {
       var ft = this.floatTexts[t];
       ctx.globalAlpha = Math.min(1, ft.life / ft.maxLife);
+      ctx.strokeStyle = 'rgba(28, 44, 18, 0.78)';
+      ctx.strokeText(ft.text, ft.x, ft.y);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
     }

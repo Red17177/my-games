@@ -143,24 +143,31 @@
     {
       id: 'tank-trouble',
       title: '坦克动荡（Tank Trouble）',
-      boardTitle: '迷宫战绩与 Boss 速通榜 · TOP 10',
-      metricLabel: '战绩评分',
+      boardTitle: '1v1 AI 单挑天梯榜 · TOP 10',
+      metricLabel: '天梯战力',
       unit: '分',
       coverImage: './games/tank-trouble/cover.svg',
       playPath: './games/tank-trouble/index.html',
       enabled: true,
-      description: '统计经典模式胜场/连胜与合作打 Boss 通关用时、输出伤害。',
+      description: '记录 1v1 人机单挑（九局五胜）击败最高 AI 难度（Doubao→DeepSeek→Grok→Gemini→Claude→GPT）及单挑比分用时。',
       columns: [
-        { label: '模式/连胜', render: function (e) {
+        { label: 'AI 难度', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'tank-trouble');
-          return safeStr(e.meta && e.meta.modeLabel, '经典竞技');
+          var m = (e && e.meta) || {};
+          if (m.aiName) {
+            var prefix = m.duelWin ? '🏆 胜 ' : '⚔️ 战 ';
+            return prefix + safeStr(m.aiName, 'Doubao');
+          }
+          return safeStr(m.modeLabel, '1v1 单挑');
         } },
-        { label: '输出/用时', render: function (e) {
+        { label: '比分 / 用时', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 1, 'tank-trouble');
-          var dmg = safeNum(e.meta && e.meta.damage, 0);
-          var t = safeNum(e.meta && e.meta.clearTime, 0);
-          if (dmg > 0) return dmg + ' DMG' + (t > 0 ? (' / ' + formatDuration(t)) : '');
-          return t > 0 ? formatDuration(t) : ((safeNum(e.meta && e.meta.wins, 0) || 1) + ' 胜');
+          var m = (e && e.meta) || {};
+          var t = safeNum(m.clearTime, 0);
+          if (m.scoreText) {
+            return m.scoreText + (t > 0 ? (' · ' + formatDuration(t)) : '');
+          }
+          return t > 0 ? formatDuration(t) : ((safeNum(m.wins, 0) || 0) + ' 胜');
         } }
       ]
     },
@@ -434,13 +441,13 @@
     {
       id: 'naiwa-slope',
       title: '奶蛙大滑坡',
-      boardTitle: '森林泥石流大逃亡榜 · TOP 10',
+      boardTitle: '奶蛙雪山逃亡大师榜 · TOP 10',
       metricLabel: '综合总分',
       unit: '分',
       coverImage: './games/naiwa-slope/cover.svg',
       playPath: './games/naiwa-slope/index.html',
       enabled: true,
-      description: '统计森林斜坡逃亡最高总分、最远距离、最高连击倍率与生态进度。',
+      description: '统计雪山滑雪逃亡最高总分、最远距离、最高连击倍率与生态进度。',
       columns: [
         { label: '最远距离', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-slope');
@@ -517,6 +524,443 @@
             return rages + '暴 · ' + fp + '印';
           }
           return renderCloudColumn(e, 1, 'naiwa-run-3d');
+        } }
+      ]
+    },
+    {
+      id: 'mochi-merge',
+      title: '团子烘焙屋（Mochi Bakery Merge）',
+      boardTitle: '团子烘焙屋合成大师榜 · TOP 10',
+      metricLabel: '烘焙总分',
+      unit: '分',
+      coverImage: './games/mochi-merge/cover.svg',
+      playPath: './games/mochi-merge/index.html',
+      enabled: true,
+      description: '统计团子烘焙屋最高烘焙总分、最高进化甜点阶位以及累计合成与连击数。',
+      columns: [
+        { label: '最高进化阶', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'mochi-merge');
+          var meta = (e && e.meta) || {};
+          var tier = Math.max(1, Math.min(9, Math.floor(safeNum(meta.maxTier, 1))));
+          var name = safeStr(meta.maxTierName, '小鸡');
+          return (tier >= 9 ? '👑' : tier + '阶·') + name;
+        } },
+        { label: '合成 / 连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'mochi-merge');
+          var meta = (e && e.meta) || {};
+          var mg = Math.max(0, Math.floor(safeNum(meta.merges, 0)));
+          var mc = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
+          return mg + '合 · ' + mc + '连';
+        } }
+      ]
+    },
+    {
+      id: 'claw-machine',
+      title: '星云盲盒抓机（Pastel Capsule Claw）',
+      boardTitle: '星云盲盒收藏大师榜 · TOP 10',
+      metricLabel: '盲盒积分',
+      unit: '分',
+      coverImage: './games/claw-machine/cover.svg',
+      playPath: './games/claw-machine/index.html',
+      enabled: true,
+      description: '统计星云盲盒抓机单局最高积分、最稀有战利品以及抓获数与连抓数。',
+      columns: [
+        { label: '最稀有战利品', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'claw-machine');
+          var meta = (e && e.meta) || {};
+          return safeStr(meta.rarestName, '马卡龙扭蛋');
+        } },
+        { label: '抓获 / 连抓', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'claw-machine');
+          var meta = (e && e.meta) || {};
+          var c = Math.max(0, Math.floor(safeNum(meta.caught, 0)));
+          var s = Math.max(0, Math.floor(safeNum(meta.bestStreak, 0)));
+          return c + '只 · ' + s + '连';
+        } }
+      ]
+    },
+    {
+      id: 'neon-pinball',
+      title: '霓虹肉鸽弹珠台',
+      shortTitle: '霓虹弹珠',
+      emoji: '🔮',
+      boardTitle: '霓虹肉鸽弹珠台大师榜 · TOP 10',
+      metricLabel: '弹珠积分',
+      unit: '分',
+      coverImage: './games/neon-pinball/cover.svg',
+      playPath: './games/neon-pinball/index.html',
+      enabled: true,
+      description: '统计霓虹肉鸽弹珠台单局最高分、突破波次、最高连击与肉鸽遗物数。',
+      columns: [
+        { label: '突破波次', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'neon-pinball');
+          var meta = (e && e.meta) || {};
+          return '第 ' + Math.max(1, Math.floor(safeNum(meta.wave, 1))) + ' 波';
+        } },
+        { label: '连击 / 遗物', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'neon-pinball');
+          var meta = (e && e.meta) || {};
+          var cb = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
+          var rl = Math.max(0, Math.floor(safeNum(meta.relics, 0)));
+          return cb + '连 · ' + rl + '遗物';
+        } }
+      ]
+    },
+    {
+      id: 'piano-tiles',
+      title: '星光别踩白块',
+      shortTitle: '别踩白块',
+      emoji: '🎹',
+      boardTitle: '星光别踩白块手速榜 · TOP 10',
+      metricLabel: '演奏积分',
+      unit: '分',
+      coverImage: './games/piano-tiles/cover.svg',
+      playPath: './games/piano-tiles/index.html',
+      enabled: true,
+      description: '统计星光别踩白块单局最高积分、玩法模式、最高连击与平均手速。',
+      columns: [
+        { label: '模式', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'piano-tiles');
+          var meta = (e && e.meta) || {};
+          return safeStr(meta.modeLabel, '街机无尽');
+        } },
+        { label: '连击 / 手速', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'piano-tiles');
+          var meta = (e && e.meta) || {};
+          var cb = Math.max(0, Math.floor(safeNum(meta.maxCombo, 0)));
+          var tps = safeNum(meta.tps, 0).toFixed(1);
+          return cb + '连 · ' + tps + '/s';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-hillclimb',
+      title: '奶蛙越野登山车',
+      shortTitle: '越野登山',
+      emoji: '🚙',
+      boardTitle: '奶蛙越野登山车里程榜 · TOP 10',
+      metricLabel: '越野总分',
+      unit: '分',
+      coverImage: './games/naiwa-hillclimb/cover.svg',
+      playPath: './games/naiwa-hillclimb/index.html',
+      enabled: true,
+      description: '统计奶蛙越野登山车最高总分、行驶距离、特技空翻次数与赛道地形。',
+      columns: [
+        { label: '赛道 / 里程', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-hillclimb');
+          var m = (e && e.meta) || {};
+          return safeStr(m.stageLabel, '草原') + ' · ' + Math.max(0, Math.floor(safeNum(m.distance, 0))) + 'm';
+        } },
+        { label: '特技空翻', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-hillclimb');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.flips, 0))) + ' 次';
+        } }
+      ]
+    },
+    {
+      id: 'slingshot-naiwa',
+      title: '弹弓拆楼打奶蛙',
+      shortTitle: '弹弓拆楼',
+      emoji: '🎯',
+      boardTitle: '弹弓拆楼打奶蛙战绩榜 · TOP 10',
+      metricLabel: '拆楼总分',
+      unit: '分',
+      coverImage: './games/slingshot-naiwa/cover.svg',
+      playPath: './games/slingshot-naiwa/index.html',
+      enabled: true,
+      description: '统计弹弓拆楼打奶蛙累计总分、通关数与星级评定。',
+      columns: [
+        { label: '通关数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'slingshot-naiwa');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.cleared, 0))) + ' / 8 关';
+        } },
+        { label: '累计星数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'slingshot-naiwa');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.stars, 0))) + ' ★';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-hook',
+      title: '奶蛙飞索大冒险',
+      shortTitle: '飞索冒险',
+      emoji: '🪢',
+      boardTitle: '奶蛙飞索大冒险连荡榜 · TOP 10',
+      metricLabel: '飞索总分',
+      unit: '分',
+      coverImage: './games/naiwa-hook/cover.svg',
+      playPath: './games/naiwa-hook/index.html',
+      enabled: true,
+      description: '统计奶蛙飞索大冒险最高积分、抵达关卡与最高连荡倍率。',
+      columns: [
+        { label: '抵达关卡', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-hook');
+          return '第 ' + Math.max(1, Math.floor(safeNum(e.meta && e.meta.stage, 1))) + ' 关';
+        } },
+        { label: '最高连荡', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-hook');
+          return 'x' + Math.max(1, Math.floor(safeNum(e.meta && e.meta.bestCombo, 1)));
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-brick',
+      title: '奶蛙弹球破砖机',
+      shortTitle: '弹球破砖',
+      emoji: '⚡',
+      boardTitle: '奶蛙弹球破砖机波次榜 · TOP 10',
+      metricLabel: '破砖总分',
+      unit: '分',
+      coverImage: './games/naiwa-brick/cover.svg',
+      playPath: './games/naiwa-brick/index.html',
+      enabled: true,
+      description: '统计奶蛙弹球破砖机最高得分、抵达波次、弹球数与单回合最高连击。',
+      columns: [
+        { label: '波次 / 球数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-brick');
+          var m = (e && e.meta) || {};
+          return '第' + Math.max(1, Math.floor(safeNum(m.wave, 1))) + '波 · ' + Math.max(1, Math.floor(safeNum(m.balls, 5))) + '球';
+        } },
+        { label: '最高连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-brick');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCombo, 0))) + ' 连击';
+        } }
+      ]
+    },
+    {
+      id: 'burning-naiwa',
+      title: '燃烧的奶蛙',
+      shortTitle: '燃烧奶蛙',
+      emoji: '🔥',
+      boardTitle: '燃烧的奶蛙守城榜 · TOP 10',
+      metricLabel: '守城总分',
+      unit: '分',
+      coverImage: './games/burning-naiwa/cover.svg?v=2',
+      playPath: './games/burning-naiwa/index.html',
+      enabled: true,
+      description: '统计燃烧的奶蛙最高守城积分、防守波次、击退菜怪与燃烧弹命中数。',
+      columns: [
+        { label: '防守波次', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'burning-naiwa');
+          var m = (e && e.meta) || {};
+          return '第' + Math.max(1, Math.floor(safeNum(m.wave, 1))) + '波 · ' + Math.max(0, Math.floor(safeNum(m.bosses, 0))) + '王';
+        } },
+        { label: '击杀 / 燃弹', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'burning-naiwa');
+          var m = (e && e.meta) || {};
+          return Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀 · ' + Math.max(0, Math.floor(safeNum(m.burningShots, 0))) + '燃';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-gate-rush',
+      title: '奶蛙大军冲冲冲',
+      shortTitle: '大军冲冲',
+      emoji: '🔫',
+      boardTitle: '奶蛙大军冲冲冲战绩榜 · TOP 10',
+      metricLabel: '冲关总分',
+      unit: '分',
+      coverImage: './games/naiwa-gate-rush/cover.svg?v=2',
+      playPath: './games/naiwa-gate-rush/index.html',
+      enabled: true,
+      description: '统计奶蛙大军冲冲冲最高总分、推进关卡、巅峰兵力与击破 Boss 数。',
+      columns: [
+        { label: '关卡 / Boss', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-gate-rush');
+          var m = (e && e.meta) || {};
+          return '第' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + '关 · ' + Math.max(0, Math.floor(safeNum(m.bosses, 0))) + 'Boss';
+        } },
+        { label: '巅峰兵力', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-gate-rush');
+          return '×' + Math.max(1, Math.floor(safeNum(e.meta && e.meta.maxSquad, 1))) + ' 兵';
+        } }
+      ]
+    },
+    {
+      id: 'save-naiwa',
+      title: '救救柴犬奶蛙',
+      shortTitle: '救救柴犬',
+      emoji: '🐝',
+      boardTitle: '救救柴犬奶蛙护盾榜 · TOP 10',
+      metricLabel: '营救总分',
+      unit: '分',
+      coverImage: './games/save-naiwa/cover.svg?v=2',
+      playPath: './games/save-naiwa/index.html',
+      enabled: true,
+      description: '统计救救柴犬奶蛙累计总分、通过关卡数与三星收集总数。',
+      columns: [
+        { label: '通关进度', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'save-naiwa');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.cleared, 0))) + ' / 10 关';
+        } },
+        { label: '累计星数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'save-naiwa');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.stars, 0))) + ' ★';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-tower-math',
+      title: '奶蛙爬塔比大小',
+      shortTitle: '爬塔算术',
+      emoji: '⚔️',
+      boardTitle: '奶蛙爬塔比大小战力榜 · TOP 10',
+      metricLabel: '爬塔总分',
+      unit: '分',
+      coverImage: './games/naiwa-tower-math/cover.svg?v=2',
+      playPath: './games/naiwa-tower-math/index.html',
+      enabled: true,
+      description: '统计奶蛙爬塔比大小累计总分、通关数与巅峰战力值。',
+      columns: [
+        { label: '通关进度', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-tower-math');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.cleared, 0))) + ' / 10 关';
+        } },
+        { label: '巅峰战力', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-tower-math');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxPower, 0))) + ' 战力';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-black-hole',
+      title: '黑洞大嘴奶蛙',
+      shortTitle: '黑洞大嘴',
+      emoji: '🌀',
+      boardTitle: '黑洞大嘴奶蛙吞噬榜 · TOP 10',
+      metricLabel: '吞噬总分',
+      unit: '分',
+      coverImage: './games/naiwa-black-hole/cover.svg?v=2',
+      playPath: './games/naiwa-black-hole/index.html',
+      enabled: true,
+      description: '统计黑洞大嘴奶蛙 90 秒吞噬最高分、进化等级、吞噬件数与全场排名。',
+      columns: [
+        { label: '等级 / 排名', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-black-hole');
+          var m = (e && e.meta) || {};
+          return 'Lv.' + Math.max(1, Math.floor(safeNum(m.level, 1))) + ' · 第' + Math.max(1, Math.floor(safeNum(m.rank, 1))) + '名';
+        } },
+        { label: '吞噬总数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-black-hole');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.swallowed, 0))) + ' 件';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-pull-pin',
+      title: '拔针救奶蛙',
+      shortTitle: '拔针救蛙',
+      emoji: '📍',
+      boardTitle: '拔针救奶蛙解谜榜 · TOP 10',
+      metricLabel: '解谜总分',
+      unit: '分',
+      coverImage: './games/naiwa-pull-pin/cover.svg',
+      playPath: './games/naiwa-pull-pin/index.html',
+      enabled: true,
+      description: '统计拔针救奶蛙累计总分、通过关卡数与三星收集总数。',
+      columns: [
+        { label: '通关进度', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-pull-pin');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.cleared, 0))) + ' / 10 关';
+        } },
+        { label: '累计星数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-pull-pin');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.stars, 0))) + ' ★';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-tile-match',
+      title: '奶了个蛙',
+      shortTitle: '奶了个蛙',
+      emoji: '🧩',
+      boardTitle: '奶了个蛙三消闯关榜 · TOP 10',
+      metricLabel: '三消总分',
+      unit: '分',
+      coverImage: './games/naiwa-tile-match/cover.svg',
+      playPath: './games/naiwa-tile-match/index.html',
+      enabled: true,
+      description: '统计奶了个蛙累计总分、通关关卡数与最高连击数。',
+      columns: [
+        { label: '通关进度', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-tile-match');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.cleared, 0))) + ' / 5 关';
+        } },
+        { label: '最高连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-tile-match');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.combos, 0))) + ' 连';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-parking-jam',
+      title: '奶蛙停车大挪移',
+      shortTitle: '停车挪移',
+      emoji: '🚗',
+      boardTitle: '奶蛙停车大挪移车神榜 · TOP 10',
+      metricLabel: '挪车总分',
+      unit: '分',
+      coverImage: './games/naiwa-parking-jam/cover.svg',
+      playPath: './games/naiwa-parking-jam/index.html',
+      enabled: true,
+      description: '统计奶蛙停车大挪移累计总分、通关关卡数、累计星数与出库车辆数。',
+      columns: [
+        { label: '通关 / 星数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-parking-jam');
+          var m = (e && e.meta) || {};
+          return Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/10关 · ' + Math.max(0, Math.floor(safeNum(m.stars, 0))) + '★';
+        } },
+        { label: '出库车蛙', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-parking-jam');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.carsOut, 0))) + ' 台';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-ocean-eat',
+      title: '奶蛙大鱼吃小鱼',
+      shortTitle: '大鱼吃小鱼',
+      emoji: '🐳',
+      boardTitle: '奶蛙大鱼吃小鱼深海榜 · TOP 10',
+      metricLabel: '深海总分',
+      unit: '分',
+      coverImage: './games/naiwa-ocean-eat/cover.svg',
+      playPath: './games/naiwa-ocean-eat/index.html',
+      enabled: true,
+      description: '统计奶蛙大鱼吃小鱼最高积分、进化等级、吞食鱼数与最高连吃。',
+      columns: [
+        { label: '进化等级', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-ocean-eat');
+          return 'Lv.' + Math.max(1, Math.floor(safeNum(e.meta && e.meta.level, 1)));
+        } },
+        { label: '吞食 / 连吃', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-ocean-eat');
+          var m = (e && e.meta) || {};
+          return Math.max(0, Math.floor(safeNum(m.eaten, 0))) + '条 · ' + Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
+        } }
+      ]
+    },
+    {
+      id: 'naiwa-tower-bloxx',
+      title: '奶蛙叠叠乐摩天塔',
+      shortTitle: '叠叠摩天',
+      emoji: '🏗️',
+      boardTitle: '奶蛙叠叠乐摩天塔高度榜 · TOP 10',
+      metricLabel: '摩天总分',
+      unit: '分',
+      coverImage: './games/naiwa-tower-bloxx/cover.svg',
+      playPath: './games/naiwa-tower-bloxx/index.html',
+      enabled: true,
+      description: '统计奶蛙叠叠乐摩天塔最高积分、叠建层数、完美次数与最高连击。',
+      columns: [
+        { label: '塔高 / 完美', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-tower-bloxx');
+          var m = (e && e.meta) || {};
+          return Math.max(0, Math.floor(safeNum(m.floors, 0))) + '层 · ' + Math.max(0, Math.floor(safeNum(m.perfects, 0))) + '完';
+        } },
+        { label: '最高连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-tower-bloxx');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCombo, 0))) + ' 连';
         } }
       ]
     }
@@ -770,16 +1214,18 @@
     }
 
     if (gameId === 'tank-trouble') {
-      col0 = safeStr(m.modeLabel, '经典竞技');
-      var dmg = Math.max(0, Math.floor(safeNum(m.damage, 0)));
+      if (m.aiName) {
+        col0 = (m.duelWin ? '胜' : '战') + safeStr(m.aiName, 'Doubao');
+      } else {
+        col0 = safeStr(m.modeLabel, '1v1单挑');
+      }
       var tt = safeNum(m.clearTime, 0);
-      var wins = Math.max(0, Math.floor(safeNum(m.wins, 0)));
-      if (dmg > 0) {
-        col1 = dmg + 'DMG';
+      if (m.scoreText) {
+        col1 = m.scoreText;
       } else if (tt > 0) {
         col1 = formatDuration(tt);
       } else {
-        col1 = (wins > 0 ? wins : 1) + '胜';
+        col1 = Math.max(0, Math.floor(safeNum(m.wins, 0))) + '胜';
       }
       return packCloudBadge(col0, col1, 20);
     }
@@ -918,6 +1364,127 @@
       var r3Fp = Math.max(0, Math.floor(safeNum(m.footprints, 0)));
       col0 = r3Dist + 'm·' + r3Skin;
       col1 = r3Rages + '暴·' + r3Fp + '印';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'mochi-merge') {
+      var mmTier = Math.max(1, Math.min(9, Math.floor(safeNum(m.maxTier, 1))));
+      var mmName = sliceSafe(safeStr(m.maxTierName, '小鸡'), 4);
+      var mmMerges = Math.max(0, Math.floor(safeNum(m.merges, 0)));
+      var mmCombo = Math.max(0, Math.floor(safeNum(m.maxCombo, 0)));
+      col0 = (mmTier >= 9 ? '👑' : mmTier + '阶') + mmName;
+      col1 = mmMerges + '合·' + mmCombo + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'claw-machine') {
+      var cmRare = sliceSafe(safeStr(m.rarestName, '扭蛋'), 6);
+      var cmCaught = Math.max(0, Math.floor(safeNum(m.caught, 0)));
+      var cmStreak = Math.max(0, Math.floor(safeNum(m.bestStreak, 0)));
+      col0 = cmRare;
+      col1 = cmCaught + '只·' + cmStreak + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'neon-pinball') {
+      var npWave = Math.max(1, Math.floor(safeNum(m.wave, 1)));
+      var npCombo = Math.max(0, Math.floor(safeNum(m.maxCombo, 0)));
+      var npRelics = Math.max(0, Math.floor(safeNum(m.relics, 0)));
+      col0 = '第' + npWave + '波';
+      col1 = npCombo + '连·' + npRelics + '遗物';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'piano-tiles') {
+      var ptMode = sliceSafe(safeStr(m.modeLabel, '街机无尽'), 6);
+      var ptCombo = Math.max(0, Math.floor(safeNum(m.maxCombo, 0)));
+      var ptTps = safeNum(m.tps, 0).toFixed(1);
+      col0 = ptMode;
+      col1 = ptCombo + '连·' + ptTps + '/s';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-hillclimb') {
+      col0 = sliceSafe(safeStr(m.stageLabel, '草原'), 4) + '·' + Math.max(0, Math.floor(safeNum(m.distance, 0))) + 'm';
+      col1 = Math.max(0, Math.floor(safeNum(m.flips, 0))) + '空翻';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'slingshot-naiwa') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/8关';
+      col1 = Math.max(0, Math.floor(safeNum(m.stars, 0))) + '★';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-hook') {
+      col0 = '第' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + '关';
+      col1 = 'x' + Math.max(1, Math.floor(safeNum(m.bestCombo, 1))) + '连荡';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-brick') {
+      col0 = '第' + Math.max(1, Math.floor(safeNum(m.wave, 1))) + '波·' + Math.max(1, Math.floor(safeNum(m.balls, 5))) + '球';
+      col1 = Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'burning-naiwa') {
+      col0 = '第' + Math.max(1, Math.floor(safeNum(m.wave, 1))) + '波·' + Math.max(0, Math.floor(safeNum(m.bosses, 0))) + '王';
+      col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀·' + Math.max(0, Math.floor(safeNum(m.burningShots, 0))) + '燃';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-gate-rush') {
+      col0 = '第' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + '关·' + Math.max(0, Math.floor(safeNum(m.bosses, 0))) + '王';
+      col1 = '×' + Math.max(1, Math.floor(safeNum(m.maxSquad, 1))) + '兵';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'save-naiwa') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/10关';
+      col1 = Math.max(0, Math.floor(safeNum(m.stars, 0))) + '★';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-tower-math') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/10关';
+      col1 = Math.max(0, Math.floor(safeNum(m.maxPower, 0))) + '战力';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-black-hole') {
+      col0 = 'Lv.' + Math.max(1, Math.floor(safeNum(m.level, 1))) + '·#' + Math.max(1, Math.floor(safeNum(m.rank, 1)));
+      col1 = Math.max(0, Math.floor(safeNum(m.swallowed, 0))) + '吞';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-pull-pin') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/10关';
+      col1 = Math.max(0, Math.floor(safeNum(m.stars, 0))) + '★';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-tile-match') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/5关';
+      col1 = Math.max(0, Math.floor(safeNum(m.combos, 0))) + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-parking-jam') {
+      col0 = Math.max(0, Math.floor(safeNum(m.cleared, 0))) + '/10关·' + Math.max(0, Math.floor(safeNum(m.stars, 0))) + '★';
+      col1 = Math.max(0, Math.floor(safeNum(m.carsOut, 0))) + '台';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-ocean-eat') {
+      col0 = 'Lv.' + Math.max(1, Math.floor(safeNum(m.level, 1)));
+      col1 = Math.max(0, Math.floor(safeNum(m.eaten, 0))) + '条·' + Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-tower-bloxx') {
+      col0 = Math.max(0, Math.floor(safeNum(m.floors, 0))) + '层·' + Math.max(0, Math.floor(safeNum(m.perfects, 0))) + '完';
+      col1 = Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
       return packCloudBadge(col0, col1, 20);
     }
 
@@ -1467,7 +2034,7 @@
   var COIN_PROFILES = {
     'naiwa-jump':            { minScore: 15,   midScore: 220,   topScore: 650,   avgMin: 2.0,  cooldownSec: 20 },
     'naiwa-defense':         { minScore: 1200, midScore: 8000,  topScore: 16000, avgMin: 4.5,  cooldownSec: 45 },
-    'tank-trouble':          { minScore: 300,  midScore: 2400,  topScore: 5000,  avgMin: 2.5,  cooldownSec: 25 },
+    'tank-trouble':          { minScore: 350,  midScore: 2600,  topScore: 5200,  avgMin: 2.5,  cooldownSec: 30 },
     'naiwa-trial':           { minScore: 1500, midScore: 15000, topScore: 36000, avgMin: 6.5,  cooldownSec: 60 },
     'naiwa-trial-nightmare': { minScore: 1200, midScore: 14000, topScore: 36000, avgMin: 7.0,  cooldownSec: 60, maxCap: 86 },
     'naiwa-mario':           { minScore: 800,  midScore: 4500,  topScore: 10000, avgMin: 2.5,  cooldownSec: 25 },
@@ -1479,9 +2046,27 @@
     'naiwa-quest':           { minScore: 600,  midScore: 3400,  topScore: 5800,  avgMin: 3.0,  cooldownSec: 30 },
     'naiwa-crisis':          { minScore: 1500, midScore: 16000, topScore: 38000, avgMin: 5.0,  cooldownSec: 50 },
     'naiwa-puzzle':          { minScore: 800,  midScore: 3200,  topScore: 5800,  avgMin: 1.2,  cooldownSec: 25 },
-    'naiwa-slope':           { minScore: 1500, midScore: 28000, topScore: 90000, avgMin: 2.5,  cooldownSec: 25 },
-    'thunder-crash':         { minScore: 3500, midScore: 24000, topScore: 52000, avgMin: 0.55, cooldownSec: 18 },
-    'naiwa-run-3d':          { minScore: 1200, midScore: 11000, topScore: 28000, avgMin: 3.0,  cooldownSec: 30 }
+    'naiwa-slope':           { minScore: 3000, midScore: 42000, topScore: 110000, avgMin: 2.5,  cooldownSec: 25 },
+    'thunder-crash':         { minScore: 3500, midScore: 24000, topScore: 52000,  avgMin: 0.55, cooldownSec: 18 },
+    'naiwa-run-3d':          { minScore: 1200, midScore: 11000, topScore: 28000,  avgMin: 3.0,  cooldownSec: 30 },
+    'mochi-merge':           { minScore: 180,  midScore: 1800,  topScore: 4500,   avgMin: 3.0,  cooldownSec: 30 },
+    'claw-machine':          { minScore: 220,  midScore: 1500,  topScore: 3600,   avgMin: 2.5,  cooldownSec: 25 },
+    'neon-pinball':          { minScore: 2500, midScore: 24000, topScore: 72000,  avgMin: 2.5,  cooldownSec: 30 },
+    'piano-tiles':           { minScore: 2500, midScore: 14000, topScore: 36000,  avgMin: 0.75, cooldownSec: 25 },
+    'naiwa-hillclimb':       { minScore: 3500, midScore: 22000, topScore: 58000,  avgMin: 2.5,  cooldownSec: 25 },
+    'slingshot-naiwa':       { minScore: 1800, midScore: 9500,  topScore: 22000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-hook':            { minScore: 1200, midScore: 8500,  topScore: 22000,  avgMin: 2.0,  cooldownSec: 22 },
+    'naiwa-brick':           { minScore: 1500, midScore: 14000, topScore: 42000,  avgMin: 3.0,  cooldownSec: 30 },
+    'burning-naiwa':         { minScore: 2000, midScore: 12000, topScore: 36000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-gate-rush':       { minScore: 1500, midScore: 11000, topScore: 32000,  avgMin: 2.5,  cooldownSec: 25 },
+    'save-naiwa':            { minScore: 1500, midScore: 9000,  topScore: 21000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-tower-math':      { minScore: 1500, midScore: 10500, topScore: 26000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-black-hole':      { minScore: 1800, midScore: 12000, topScore: 35000,  avgMin: 2.0,  cooldownSec: 22 },
+    'naiwa-pull-pin':        { minScore: 900,  midScore: 5500,  topScore: 11500,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-tile-match':      { minScore: 400,  midScore: 6500,  topScore: 18000,  avgMin: 3.0,  cooldownSec: 30 },
+    'naiwa-parking-jam':     { minScore: 2200, midScore: 16000, topScore: 34000,  avgMin: 3.0,  cooldownSec: 25 },
+    'naiwa-ocean-eat':       { minScore: 1200, midScore: 8500,  topScore: 24000,  avgMin: 2.5,  cooldownSec: 25 },
+    'naiwa-tower-bloxx':     { minScore: 1200, midScore: 9000,  topScore: 24000,  avgMin: 2.0,  cooldownSec: 22 }
   };
 
   function getLocalDayKey(ts) {

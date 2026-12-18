@@ -129,10 +129,12 @@
       }
     });
 
-    // 2. 鼠标左键（舞台区域任意位置短按/长按）
+    // 2. 鼠标左键（舞台区域任意位置短按/长按；触摸后 600ms 内屏蔽幽灵鼠标事件）
+    var lastTouchMs = 0;
     var targetRoot = this.stageEl || global;
     targetRoot.addEventListener('mousedown', function (e) {
       if (e.button !== 0) return;
+      if (performance.now() - lastTouchMs < 600) return;
       if (!self.enabled || isInteractiveTarget(e.target)) return;
       e.preventDefault();
       self.mouseHeld = true;
@@ -148,6 +150,7 @@
       'touchstart',
       function (e) {
         if (!self.enabled || isInteractiveTarget(e.target)) return;
+        lastTouchMs = performance.now();
         e.preventDefault();
         for (var i = 0; i < e.changedTouches.length; i++) {
           self.activeTouches[e.changedTouches[i].identifier] = true;

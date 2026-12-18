@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>霓虹肉鸽弹珠台 // Neon Roguelike Pinball</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn hud-home" href="../../index.html">← 大厅</a>
+        <div class="hud-stat">
+          <span class="stat-label">SCORE</span>
+          <strong id="hudScore" class="stat-val cyan">0</strong>
+        </div>
+        <div class="hud-stat">
+          <span class="stat-label">WAVE</span>
+          <strong id="hudWave" class="stat-val gold">1</strong>
+        </div>
+        <div class="hud-stat">
+          <span class="stat-label">BALLS</span>
+          <strong id="hudBalls" class="stat-val pink">♥♥♥</strong>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <span id="hudCombo" class="combo-pill hidden">x1 COMBO</span>
+        <button id="btnAudio" class="hud-btn" type="button" title="音效开关 (M)">🔊</button>
+        <button id="btnLeaderboard" class="hud-btn" type="button" title="排行榜">🏆</button>
+        <button id="btnRestart" class="hud-btn" type="button" title="重开 (R)">↻</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="canvas-box">
+        <canvas id="pinballCanvas" width="480" height="760"></canvas>
+
+        <!-- 底部肉鸽遗物小图标栏 -->
+        <div id="relicBar" class="relic-bar" aria-label="已拥有肉鸽强化"></div>
+
+        <!-- 移动端/快捷触控按键区（不遮挡主台面） -->
+        <div class="touch-pad" aria-label="弹珠台快捷控制">
+          <button id="btnLeftFlip" class="pad-btn pad-left" type="button">◀ 左挡板 (A/←)</button>
+          <button id="btnLaunch" class="pad-btn pad-launch" type="button">⚡ 蓄力发射 (Space)</button>
+          <button id="btnRightFlip" class="pad-btn pad-right" type="button">右挡板 (D/→) ▶</button>
+        </div>
+
+        <!-- 开局弹窗 -->
+        <div id="startOverlay" class="overlay-modal">
+          <div class="modal-card">
+            <div class="modal-kicker">NEON ARCADE · ROGUELIKE</div>
+            <h1 class="modal-title">霓虹肉鸽弹珠台</h1>
+            <p class="modal-desc">发射能量弹珠轰碎顶部 TNT 砖阵、撞击发光弹柱与 ×3 传送门！每清一波即可三选一肉鸽强化，滚出满屏分裂与爆破连锁。</p>
+            <div class="ball-preview-row">
+              <span class="mini-chip cyan">⚡ 双子分裂</span>
+              <span class="mini-chip green">✦ 激光穿透</span>
+              <span class="mini-chip purple">◎ 黑洞引力</span>
+              <span class="mini-chip orange">🔥 烈焰爆破</span>
+            </div>
+            <div class="key-hint-box">
+              <span><b>左挡板</b> A / ← / 左按钮</span>
+              <span><b>右挡板</b> D / → / 右按钮</span>
+              <span><b>发射</b> 长按 Space / 发射键</span>
+            </div>
+            <div class="modal-actions">
+              <button id="btnStartGame" class="btn-primary btn-lg" type="button">启动弹珠台</button>
+              <button id="btnStartLeaderboard" class="btn-secondary" type="button">🏆 排行榜</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 波次肉鸽三选一弹窗 -->
+        <div id="relicOverlay" class="overlay-modal hidden">
+          <div class="modal-card relic-modal-card">
+            <div class="modal-kicker">WAVE CLEARED · 选择 1 项强化</div>
+            <h2 id="relicModalTitle" class="modal-title">第 1 波清空！挑选肉鸽遗物</h2>
+            <div id="relicChoices" class="relic-choices"></div>
+          </div>
+        </div>
+
+        <!-- 结算弹窗 -->
+        <div id="gameOverOverlay" class="overlay-modal hidden">
+          <div class="modal-card">
+            <div class="modal-kicker">RUN COMPLETE</div>
+            <h2 class="modal-title">弹珠耗尽</h2>
+            <div class="result-grid">
+              <div class="res-box">
+                <span>最终得分</span>
+                <strong id="finalScore" class="cyan">0</strong>
+              </div>
+              <div class="res-box">
+                <span>突破波次</span>
+                <strong id="finalWave" class="gold">1</strong>
+              </div>
+              <div class="res-box">
+                <span>最高连击</span>
+                <strong id="finalCombo" class="pink">0</strong>
+              </div>
+            </div>
+            <p id="finalSummary" class="modal-desc"></p>
+            <div class="modal-actions">
+              <button id="btnPlayAgain" class="btn-primary" type="button">再来一局 (R)</button>
+              <button id="btnOverLeaderboard" class="btn-secondary" type="button">🏆 排行榜</button>
+              <a class="btn-ghost" href="../../index.html">返回大厅</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../player-store.js?v=202612v6"></script>
+  <script src="game.js"></script>
+</body>
+</html>

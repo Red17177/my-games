@@ -92,7 +92,7 @@
   }
 
   function moveSwipe(x, y, id) {
-    if (!pointer.down || pointer.id !== id || !active) return;
+    if (!pointer.down || pointer.id !== id || !active || pointer.fired) return;
     var dx = x - pointer.x0;
     var dy = y - pointer.y0;
     if (Math.abs(dx) < SWIPE_DIST && Math.abs(dy) < SWIPE_DIST) return;
@@ -101,9 +101,7 @@
     } else {
       push(dy < 0 ? 'jump' : 'slide');
     }
-    // 允许连续单手滑动不抬手
-    pointer.x0 = x;
-    pointer.y0 = y;
+    // 单次滑动只触发一次变道/动作，避免拇指一滑连切多道撞墙
     pointer.fired = true;
   }
 

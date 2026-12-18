@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#68c4ff" />
+  <title>奶蛙叠叠乐摩天塔</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="tb-app">
+    <main id="stageWrap" class="stage-wrap">
+      <canvas id="gameCanvas" width="480" height="800" aria-label="奶蛙叠叠乐摩天塔游戏画布"></canvas>
+
+      <!-- 顶部 HUD -->
+      <header id="topHud" class="top-hud" role="banner">
+        <div class="hud-left">
+          <a id="btnBackLobby" class="hud-back-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+          <div id="hudZonePill" class="hud-zone-pill" title="当前高度区域">
+            <span id="hudZoneIcon" aria-hidden="true">🏙️</span>
+            <span id="hudZoneName">阳光玩具城</span>
+          </div>
+        </div>
+
+        <div class="hud-center" aria-live="polite">
+          <div class="score-line">
+            <strong id="hudScore" class="score-big">0</strong>
+            <span id="hudFloorBadge" class="floor-badge">0 层</span>
+          </div>
+          <div class="sub-hud-row">
+            <div id="hudHearts" class="hearts-row" aria-label="剩余生命值">
+              <span class="heart" data-idx="0">❤️</span>
+              <span class="heart" data-idx="1">❤️</span>
+              <span class="heart" data-idx="2">❤️</span>
+            </div>
+            <div id="hudComboBadge" class="combo-badge hidden">
+              <span aria-hidden="true">✨</span>
+              <strong id="hudComboText">PERFECT ×2</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button type="button" id="btnHudBoard" class="hud-icon-btn" title="排行榜" aria-label="排行榜">🏆</button>
+          <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">🔊</button>
+          <button type="button" id="btnRestart" class="hud-icon-btn" title="重新开始 (R)" aria-label="重新开始">↻</button>
+        </div>
+      </header>
+
+      <!-- 高空阵风预告胶囊 -->
+      <div id="windIndicator" class="wind-indicator hidden" role="status" aria-live="polite">
+        <span id="windArrow" class="wind-arrow" aria-hidden="true">➜</span>
+        <span id="windText" class="wind-text">微风预告</span>
+      </div>
+
+      <!-- 区域切换 / 里程碑轻提示 -->
+      <div id="gameToast" class="game-toast hidden" role="status" aria-live="polite">
+        <span id="gameToastIcon" class="toast-icon" aria-hidden="true">☁️</span>
+        <span id="gameToastText" class="toast-text">进入软绵云端！</span>
+      </div>
+
+      <!-- 切屏自动暂停提示 -->
+      <section id="pauseOverlay" class="pause-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="pause-card">
+          <div class="pause-icon" aria-hidden="true">⏸️</div>
+          <h2 id="pauseTitle" class="pause-title">已自动暂停</h2>
+          <p class="pause-desc">切屏保护已开启，防止误落楼块</p>
+          <button type="button" id="btnResume" class="btn-primary">继续盖楼</button>
+        </div>
+      </section>
+
+      <!-- 开局引导浮层 -->
+      <section id="startOverlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="start-card">
+          <div class="start-badge">钟摆落楼 · 完美连击冲星空</div>
+          <h1 id="startTitle" class="start-title">奶蛙叠叠乐摩天塔</h1>
+          <p class="start-desc">
+            点击屏幕或按 <strong>空格键</strong> 松开红钩，将公寓方块奶蛙稳稳叠高！<br />
+            偏差 ≤ <strong>8%</strong> 触发 <strong>PERFECT</strong> 连击与稳楼光环，一路盖到云端、夕阳与星空！
+          </p>
+
+          <div class="start-tips">
+            <span class="tip-chip">✨ 完美对齐稳塔加倍</span>
+            <span class="tip-chip">❤️ 共 3 颗心容错</span>
+            <span class="tip-chip">🌌 每 10 层跃升天际</span>
+          </div>
+
+          <div class="start-best-row">
+            <span>历史最高分</span>
+            <strong id="startBestVal">0</strong>
+          </div>
+
+          <div class="start-actions">
+            <button type="button" id="btnStart" class="btn-primary">
+              <span class="btn-shine" aria-hidden="true"></span>
+              <span>开始盖楼</span>
+            </button>
+            <button type="button" id="btnStartBoard" class="btn-secondary">
+              <span aria-hidden="true">🏆</span>
+              <span>排行榜</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 结算弹窗 -->
+      <section id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="modal-card">
+          <div class="modal-badge-row">
+            <span id="overZoneBadge" class="modal-badge">🏙️ 阳光玩具城</span>
+            <span id="newRecordBadge" class="modal-badge record-badge hidden">★ 新纪录</span>
+          </div>
+
+          <h2 id="overTitle" class="modal-title">摩天塔竣工啦！</h2>
+          <p id="overSummary" class="modal-desc">抓准钟摆过中线的瞬间落楼，连击稳塔能冲得更高～</p>
+
+          <div class="final-score-box">
+            <span class="final-score-label">本局得分</span>
+            <strong id="finalScore" class="final-score-num">0</strong>
+          </div>
+
+          <!-- 奶盖币奖励横幅 -->
+          <div id="naigaiBanner" class="naigai-banner hidden">🪙 本局获得 +0 奶盖币</div>
+
+          <div class="result-metrics">
+            <div class="metric-cell">
+              <span>盖楼层数</span>
+              <strong id="finalFloors">0 层</strong>
+            </div>
+            <div class="metric-cell">
+              <span>完美对齐</span>
+              <strong id="finalPerfects">0 次</strong>
+            </div>
+            <div class="metric-cell">
+              <span>最高连击</span>
+              <strong id="finalMaxCombo">0 连</strong>
+            </div>
+            <div class="metric-cell metric-best">
+              <span>历史最高</span>
+              <strong id="finalBest">0</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" id="btnPlayAgain" class="btn-primary">再来一局</button>
+            <button type="button" id="btnOverBoard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F7F5F0" />
+  <title>星云盲盒抓机 · Pastel Capsule Claw</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="cm-app">
+    <main class="stage-wrap">
+      <!-- 3D 复古精品娃娃机舞台 -->
+      <div id="canvasHost" class="canvas-host" aria-label="星云盲盒抓机 3D 游戏画布"></div>
+
+      <!-- 顶部 HUD -->
+      <header class="top-hud" role="banner">
+        <div class="hud-left">
+          <a class="hud-back-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+          <div class="hud-pill" title="剩余抓币">
+            <span class="pill-label">抓币</span>
+            <strong id="hudTokens" class="pill-val tabular-nums">6 / 6</strong>
+          </div>
+        </div>
+
+        <div class="hud-center" aria-live="polite">
+          <strong id="hudScore" class="score-big tabular-nums">0</strong>
+          <div id="hudStreak" class="streak-badge hidden">
+            <span aria-hidden="true">🌟</span>
+            <strong id="hudStreakText">2 连抓 ×1.25</strong>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button type="button" id="btnCamToggle" class="hud-text-btn" title="切换正面/侧面校准深度 (C)">🎥 正面</button>
+          <button type="button" id="btnShelf" class="hud-text-btn" title="盲盒展示柜">🧸 <span id="shelfCount">0/6</span></button>
+          <button type="button" id="btnLeaderboardHud" class="hud-icon-btn" title="全服排行榜">🏆</button>
+          <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-pressed="false">🔊</button>
+        </div>
+      </header>
+
+      <!-- 抓取结果轻提示 -->
+      <div id="gameToast" class="game-toast hidden" role="status" aria-live="polite">
+        <span id="gameToastIcon" aria-hidden="true">✨</span>
+        <span id="gameToastText">抓到了 虹彩星云鲸！+950</span>
+      </div>
+
+      <!-- 底部街机控制台（触屏/鼠标/键盘全兼容） -->
+      <footer id="arcadeDeck" class="arcade-deck">
+        <div class="dpad" aria-label="方向控制">
+          <button type="button" class="dpad-btn d-up" data-dir="up" aria-label="向后移动">▲</button>
+          <button type="button" class="dpad-btn d-left" data-dir="left" aria-label="向左移动">◀</button>
+          <button type="button" class="dpad-btn d-right" data-dir="right" aria-label="向右移动">▶</button>
+          <button type="button" class="dpad-btn d-down" data-dir="down" aria-label="向前移动">▼</button>
+        </div>
+        <div class="deck-mid">
+          <span class="deck-hint" id="deckHint">WASD / 方向键瞄准 · 切换侧面校准深度</span>
+          <button type="button" id="btnDropClaw" class="btn-drop-claw">
+            <span class="drop-shine" aria-hidden="true"></span>
+            <strong>下爪抓取</strong>
+            <small>SPACE</small>
+          </button>
+        </div>
+      </footer>
+
+      <!-- 盲盒收藏展示柜抽屉 -->
+      <aside id="shelfModal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="盲盒展示柜">
+        <div class="card">
+          <div class="shelf-head">
+            <div>
+              <span class="card-badge">我的盲盒展示柜</span>
+              <h2 class="card-title">星云梦境图鉴</h2>
+            </div>
+            <button type="button" id="btnCloseShelf" class="hud-icon-btn">✕</button>
+          </div>
+          <div id="shelfGrid" class="shelf-grid"></div>
+        </div>
+      </aside>
+
+      <!-- 精品海报开局浮层 -->
+      <section id="startOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+        <div class="poster-card">
+          <div class="poster-hero">
+            <img src="cover.webp" alt="星云盲盒抓机精美海报" class="poster-img" />
+            <div class="poster-scrim"></div>
+            <div class="poster-top-tags">
+              <span class="glass-tag">🧸 原创 3D 物理抓机</span>
+              <span class="glass-tag glass-tag-gold">🏆 支持全服榜 & 奶盖</span>
+            </div>
+            <div class="poster-title-block">
+              <span class="poster-en">PASTEL CAPSULE ARCADE</span>
+              <h1 id="startTitle" class="poster-title">星云盲盒抓机</h1>
+            </div>
+          </div>
+
+          <div class="poster-body">
+            <p class="poster-desc">
+              操控黄铜三爪在复古精品街机里精准落位！每局 <strong>6 枚抓币</strong>，支持<strong>正面/侧面双视角校准</strong>。<br />
+              瞄准底座光圈抓取云朵羊、美西螈、弯月狐、极光小企鹅，冲击隐藏款 <strong>✨ 虹彩星云鲸</strong> 与连抓翻倍！
+            </p>
+
+            <div class="feature-grid">
+              <div class="feature-item">
+                <span class="f-icon">🎥</span>
+                <div>
+                  <strong>双视角瞄准</strong>
+                  <small>正/侧面精准对位</small>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="f-icon">🐧</span>
+                <div>
+                  <strong>6 款原创盲盒</strong>
+                  <small>含隐藏珠光软胶</small>
+                </div>
+              </div>
+              <div class="feature-item">
+                <span class="f-icon">🏆</span>
+                <div>
+                  <strong>历史最高</strong>
+                  <small id="startBestVal" class="tabular-nums best-highlight">0 分</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="btn-row">
+              <button type="button" id="btnStart" class="btn-primary">
+                <span>投币开抓</span>
+                <span aria-hidden="true">→</span>
+              </button>
+              <button type="button" id="btnStartLeaderboard" class="btn-secondary">🏆 全服榜</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 本局结算弹窗 -->
+      <section id="gameOverModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="card">
+          <div class="badge-row">
+            <span class="card-badge">本局结算</span>
+            <span id="newRecordBadge" class="card-badge record-badge hidden">★ 新纪录</span>
+          </div>
+          <h2 id="overTitle" class="card-title">抓币用完啦！</h2>
+          <p id="overSummary" class="card-desc">收获满满，战绩已同步全服排行榜并结算奶盖奖励。</p>
+
+          <div class="final-score-box">
+            <span class="final-label">本局盲盒收藏分</span>
+            <strong id="finalScore" class="final-num tabular-nums">0</strong>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span>本局最稀有收获</span>
+              <strong id="finalRarest">暂无</strong>
+            </div>
+            <div class="metric-item">
+              <span>抓中数量 / 最高连抓</span>
+              <strong id="finalCatchStreak">0 只 · 0 连</strong>
+            </div>
+            <div class="metric-item">
+              <span>历史最高分</span>
+              <strong id="finalBest" class="tabular-nums">0</strong>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btnPlayAgain" class="btn-primary">再来 6 币</button>
+            <button type="button" id="btnOverLeaderboard" class="btn-secondary">🏆 排行榜</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="../naiwa-run-3d/vendor/three.min.js"></script>
+  <script src="../naiwa-run-3d/vendor/GLTFLoader.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

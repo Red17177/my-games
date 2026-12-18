@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奶蛙停车大挪移 · Naiwa Parking Jam</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 顶部 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <button id="btnLevelSelect" class="stat-pill clickable" type="button" title="选择关卡">
+          <span>关卡</span>
+          <strong id="hudLevel">1 / 10</strong>
+        </button>
+        <div class="stat-pill gold">
+          <span>总分</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="stat-pill stars">
+          <span>星数</span>
+          <strong id="hudStars">0 ★</strong>
+        </div>
+      </div>
+
+      <!-- 中央步数、星级预览与交警奶奶生命值 -->
+      <div class="hud-center">
+        <div class="moves-pill" id="movesPill">
+          <div class="moves-top">
+            <span class="moves-label" id="hudMovesLabel">🚗 步数</span>
+            <strong id="hudMoves">0</strong>
+            <span id="hudStarPreview" class="star-preview" title="当前步数预计星级">★★★</span>
+          </div>
+          <div class="moves-thresholds" id="hudThresholds">3★ ≤6 · 2★ ≤9</div>
+        </div>
+        <div class="hearts-pill hidden" id="heartsPill" title="避开外圈巡逻的交警奶奶">
+          <span class="hearts-label">👵 巡逻</span>
+          <strong id="hudHearts">❤️❤️❤️</strong>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btnRetryLv" class="hud-btn warn" type="button" title="快捷键 R（回滚本关分数）">↻ 重试本关</button>
+        <button id="btnSettle" class="hud-btn accent" type="button" title="主动结算当前总分并领奶盖币">🪙 主动结算</button>
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn icon-only" type="button" title="快捷键 M">🔊</button>
+      </div>
+    </header>
+
+    <!-- 底部提示条（仅玩法说明，绝不剧透顺序） -->
+    <div class="tip-bar" id="tipBar">
+      🚗 滑动或拖动奶蛙车沿车头/车尾方向挪动，轻点车头/车尾可单格微调，清空全部车蛙即可过关！
+    </div>
+
+    <!-- 开场弹窗 -->
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card start-card">
+        <div class="modal-badge">SUNNY TOY PARKING JAM · 滑块挪车解谜</div>
+        <h1>🚗 奶蛙停车大挪移</h1>
+        <p class="modal-desc">
+          阳光玩具停车场堵成一团啦！跑车、警车、出租车、校车与冰淇淋车奶蛙互相卡死，快观察解套顺序，把所有圆滚滚的暖黄奶蛙车丝滑送出出口！
+        </p>
+        <div class="feature-grid">
+          <div class="feat-item">👆 <strong>滑动 / 微调</strong><small>拖拽整段滑行，轻点车头尾微调 1 格</small></div>
+          <div class="feat-item">🚌 <strong>五大奶蛙车</strong><small>跑车/警车/出租车/校车/冰淇淋车</small></div>
+          <div class="feat-item">👵 <strong>交警老奶奶</strong><small>第 4 关起外圈巡逻，撞上会扣心挨骂</small></div>
+          <div class="feat-item">⭐ <strong>省步冲三星</strong><small>第 4 关起限步挑战，步数越省分越高</small></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">🚦 开始挪车</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 选关弹窗 -->
+    <div id="levelModal" class="modal-mask hidden">
+      <div class="modal-card level-card">
+        <div class="modal-badge">STAGE SELECT · 10 大停车场谜题</div>
+        <h2>选择停车关卡</h2>
+        <p class="modal-desc small">重玩已过关卡会先回滚该关旧分，再按新成绩重新计分（防止刷分）。</p>
+        <div id="levelGrid" class="level-grid"></div>
+        <div class="modal-actions">
+          <button id="btnCloseLevels" class="btn-secondary" type="button">返回游戏</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 过关 / 失败 / 主动结算弹窗 -->
+    <div id="resultModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div id="resBadge" class="modal-badge">出库成功！</div>
+        <h2 id="resTitle">第 1 关完美清空啦！</h2>
+        <div id="resStars" class="stars-row">⭐⭐⭐</div>
+        <p id="resSub" class="res-sub"></p>
+        <div class="result-grid">
+          <div class="res-cell"><span id="resCell1Label">本关得分</span><strong id="resLvScore">0</strong></div>
+          <div class="res-cell"><span>累计总分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>已通关 / 出库</span><strong id="resCleared">0 / 10</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnNext" class="btn-primary" type="button">▶ 下一关</button>
+          <button id="btnResRetry" class="btn-secondary" type="button">↻ 重试本关</button>
+          <button id="btnReplayAll" class="btn-secondary" type="button">🏁 从头挑战</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

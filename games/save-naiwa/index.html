@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>救救柴犬奶蛙 · Save Shiba Naiwa</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 顶部 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn" href="../../index.html">← 大厅</a>
+        <button id="btnLevelSelect" class="stat-pill clickable" type="button" title="选择关卡">
+          <span>关卡</span>
+          <strong id="hudLevel">1 / 10</strong>
+        </button>
+        <div class="stat-pill gold">
+          <span>总分</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="stat-pill stars">
+          <span>星数</span>
+          <strong id="hudStars">0 ★</strong>
+        </div>
+      </div>
+
+      <!-- 中央墨水量条与星级线 / 倒计时指示 -->
+      <div class="hud-center">
+        <div class="ink-wrap" id="inkWrap">
+          <div class="ink-head">
+            <span class="ink-label">🖌️ 护盾墨水</span>
+            <span id="inkStarsPreview" class="ink-stars">★★★</span>
+          </div>
+          <div class="ink-bar-bg">
+            <div id="inkBarFill" class="ink-bar-fill"></div>
+            <div class="ink-tick" style="left: 20%" title="2★ 分界线"><span>2★</span></div>
+            <div class="ink-tick" style="left: 42%" title="3★ 分界线"><span>3★</span></div>
+          </div>
+        </div>
+        <div class="timer-pill hidden" id="timerPill">
+          <span class="timer-icon">⏱️</span>
+          <strong id="hudTimer">6.0s</strong>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btnRetryLv" class="hud-btn warn" type="button" title="快捷键 R">↻ 重试本关</button>
+        <button id="btnSettle" class="hud-btn accent" type="button" title="立即结算当前总分并领奶盖币">🪙 结算</button>
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn icon-only" type="button" title="快捷键 M">🔊</button>
+      </div>
+    </header>
+
+    <!-- 底部提示条 -->
+    <div class="tip-bar" id="tipBar">🖌️ 一笔画线画出物理护盾，松手后护盾掉落，挡住虎头蜂奶蛙群死守 6 秒！</div>
+
+    <!-- 开场弹窗 -->
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card start-card">
+        <div class="modal-badge">ONE-LINE PHYSICS · 一笔画线防蜜蜂</div>
+        <h1>🐝 救救柴犬奶蛙</h1>
+        <p class="modal-desc">
+          凶萌的<strong>虎头蜂奶蛙群</strong>来袭！一笔画线为软萌的<strong>柴犬奶蛙</strong>画出物理护盾，抵挡蜂群狂轰乱炸死守 <strong>6 秒</strong>，且千万别让柴犬奶蛙掉进岩浆或碰上尖刺！
+        </p>
+        <div class="feature-grid">
+          <div class="feat-item">🖌️ <strong>一笔成盾</strong><small>松手化为真实重力刚体</small></div>
+          <div class="feat-item">⭐ <strong>省墨冲三星</strong><small>剩墨越多单关得分越高</small></div>
+          <div class="feat-item">🌋 <strong>10 大地形</strong><small>悬崖岩浆、斜坡、双蜂巢、尖刺</small></div>
+          <div class="feat-item">🐶 <strong>委屈猪头</strong><small>被蛰会瞬间肿成搞笑猪头</small></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">🛡️ 开始营救</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 选关弹窗 -->
+    <div id="levelModal" class="modal-mask hidden">
+      <div class="modal-card level-card">
+        <div class="modal-badge">STAGE SELECT · 10 大地形关卡</div>
+        <h2>选择营救关卡</h2>
+        <p class="modal-desc small">重玩已过关卡会先回滚该关旧分，再按本次新成绩重新计分（防止刷分）。</p>
+        <div id="levelGrid" class="level-grid"></div>
+        <div class="modal-actions">
+          <button id="btnCloseLevels" class="btn-secondary" type="button">返回游戏</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 过关 / 失败 / 结算弹窗 -->
+    <div id="resultModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div id="resBadge" class="modal-badge">守卫成功！</div>
+        <h2 id="resTitle">第 1 关完美防住啦！</h2>
+        <div id="resStars" class="stars-row">⭐⭐⭐</div>
+        <p id="resSub" class="res-sub"></p>
+        <div class="result-grid">
+          <div class="res-cell"><span>本关得分</span><strong id="resLvScore">0</strong></div>
+          <div class="res-cell"><span>累计总分</span><strong id="resScore">0</strong></div>
+          <div class="res-cell"><span>已通关数</span><strong id="resCleared">0 / 10</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnNext" class="btn-primary" type="button">▶ 下一关</button>
+          <button id="btnResRetry" class="btn-secondary" type="button">↻ 重试本关</button>
+          <button id="btnReplayAll" class="btn-secondary" type="button">🏁 从头挑战</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

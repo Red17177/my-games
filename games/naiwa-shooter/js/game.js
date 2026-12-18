@@ -375,30 +375,36 @@
         self.pointerX = ((clientX - rect.left) / Math.max(1, rect.width)) * Cfg.LOGICAL_W;
         self.pointerY = ((clientY - rect.top) / Math.max(1, rect.height)) * Cfg.LOGICAL_H - (isTouch ? 28 : 0);
       };
+      var lastTouchMs = 0;
       this.canvas.addEventListener('touchstart', function (e) {
         if (self.state !== 'playing') return;
+        lastTouchMs = performance.now();
+        if (e.cancelable) e.preventDefault();
         unlockOnce();
         if (e.touches && e.touches[0]) {
           self.pointerActive = true;
           mapPointer(e.touches[0].clientX, e.touches[0].clientY, true);
         }
-      }, { passive: true });
+      }, { passive: false });
       this.canvas.addEventListener('touchmove', function (e) {
         if (self.state !== 'playing') return;
-        e.preventDefault();
+        if (e.cancelable) e.preventDefault();
         if (e.touches && e.touches[0]) mapPointer(e.touches[0].clientX, e.touches[0].clientY, true);
       }, { passive: false });
       this.canvas.addEventListener('touchend', function () { self.pointerActive = false; });
       this.canvas.addEventListener('touchcancel', function () { self.pointerActive = false; });
 
       this.canvas.addEventListener('mousedown', function (e) {
-        if (self.state !== 'playing') return;
+        if (self.state !== 'playing' || performance.now() - lastTouchMs < 600) return;
+        e.preventDefault();
         unlockOnce();
         self.pointerActive = true;
         mapPointer(e.clientX, e.clientY, false);
       });
       global.addEventListener('mousemove', function (e) {
-        if (self.pointerActive && self.state === 'playing') mapPointer(e.clientX, e.clientY, false);
+        if (self.pointerActive && self.state === 'playing' && performance.now() - lastTouchMs >= 600) {
+          mapPointer(e.clientX, e.clientY, false);
+        }
       });
       global.addEventListener('mouseup', function () { self.pointerActive = false; });
     }
@@ -414,6 +420,10 @@
       }
     });
     global.addEventListener('keyup', function (e) { self.keys[e.code] = false; });
+    global.addEventListener('blur', function () {
+      self.keys = Object.create(null);
+      self.pointerActive = false;
+    });
 
     global.addEventListener('resize', function () { self.resize(); });
     if (typeof document !== 'undefined') {

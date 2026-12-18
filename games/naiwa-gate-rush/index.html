@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#3c94e8" />
+  <title>奶蛙大军冲冲冲 · 天空大桥突突突</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <canvas id="gameCanvas" aria-label="奶蛙大军冲冲冲游戏画布"></canvas>
+
+    <!-- 局内 HUD -->
+    <header id="hud" class="hud hidden" aria-label="游戏状态栏">
+      <div class="hud-left">
+        <div class="stat-pill score-pill">
+          <span class="pill-label">得分</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="stat-pill stage-pill">
+          <span class="pill-label">关卡</span>
+          <strong id="hudStage">第 1 关</strong>
+        </div>
+        <div class="stat-pill squad-pill">
+          <span class="pill-label">兵力</span>
+          <strong id="hudSquad">8</strong>
+        </div>
+        <div id="hudWeaponPill" class="stat-pill weapon-pill">
+          <span class="pill-label">武器</span>
+          <strong id="hudWeapon">加特林</strong>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <!-- 关卡进度条 -->
+        <div id="progressWrap" class="progress-wrap">
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+            <div id="progressMarker" class="progress-marker">🐸</div>
+          </div>
+          <span class="progress-boss-icon" title="终点熔岩奶蛙 Boss">🌋</span>
+        </div>
+
+        <!-- Boss 血条 -->
+        <div id="bossBarWrap" class="boss-bar-wrap hidden">
+          <div class="boss-bar-title">
+            <span class="boss-skull">💀</span>
+            <span id="bossName">巨型熔岩奶蛙 BOSS</span>
+            <span id="bossHpText" class="boss-hp-text">1000 / 1000</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="bossHpFill" class="boss-hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <a href="../../index.html" class="icon-btn" title="返回大厅" aria-label="返回大厅">🏠</a>
+        <button type="button" id="btnHudBoard" class="icon-btn" title="排行榜" aria-label="排行榜">🏆</button>
+        <button type="button" id="btnHudMute" class="icon-btn" title="音效开关 (M)" aria-label="音效开关">🔊</button>
+        <button type="button" id="btnHudPause" class="icon-btn" title="暂停 (P/Esc)" aria-label="暂停">⏸</button>
+      </div>
+    </header>
+
+    <!-- 中央横幅（Boss 降临 / 过关 / 进化） -->
+    <div id="centerBanner" class="center-banner hidden" aria-live="polite">
+      <div id="bannerTitle" class="banner-title"></div>
+      <div id="bannerSub" class="banner-sub"></div>
+    </div>
+
+    <!-- 竖屏轻提示（不阻断游戏） -->
+    <div id="rotateHint" class="rotate-hint" aria-hidden="true">📱 横屏游玩视野更宽广！</div>
+
+    <!-- 首页叠层 -->
+    <section id="startOverlay" class="overlay-screen" aria-label="开始界面">
+      <div class="top-nav-bar">
+        <a href="../../index.html" class="nav-pill">← 返回大厅</a>
+        <div class="nav-right-group">
+          <button type="button" id="btnStartBoard" class="nav-pill gold-pill">🏆 排行榜</button>
+          <button type="button" id="btnStartMute" class="nav-pill icon-pill" title="音效开关">🔊</button>
+        </div>
+      </div>
+
+      <div class="modal-card start-card">
+        <div class="hero-badge">天空大桥 · 蓝红数学门 × 桥头突突突</div>
+        <h1 class="game-title">奶蛙大军冲冲冲</h1>
+        <p class="game-subtitle">率领蓝钢盔加特林奶蛙大军横扫天空大桥，穿蓝门扩编、打爆木桶抢神器、满编进化双管激光机甲，齐射轰杀巨型熔岩奶蛙 Boss！</p>
+
+        <div class="rules-grid">
+          <div class="rule-item blue-rule">
+            <span class="rule-icon">⚡</span>
+            <div>
+              <strong>蓝门增兵 / 红门可打蓝</strong>
+              <p>穿 +N、×2、射速门扩军；红门可集中火力打成蓝门！</p>
+            </div>
+          </div>
+          <div class="rule-item barrel-rule">
+            <span class="rule-icon">🛢️</span>
+            <div>
+              <strong>爆桶抢神器</strong>
+              <p>打爆数字木桶解锁散弹、双管激光与追踪火箭！</p>
+            </div>
+          </div>
+          <div class="rule-item boss-rule">
+            <span class="rule-icon">🤖</span>
+            <div>
+              <strong>满编进化轰 Boss</strong>
+              <p>兵力达 25 进化机甲奶蛙，走位躲熔岩集火秒杀 Boss！</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-tips">
+          <span>🖱️ / 👆 左右拖拽横移</span>
+          <span>⌨️ ← → 或 A / D 操控</span>
+          <span>🔫 全队自动向前扫射</span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="btnStartGame" class="primary-btn pulse-btn">🚀 立即出击！</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 暂停叠层 -->
+    <section id="pauseOverlay" class="overlay-screen hidden" aria-label="暂停界面">
+      <div class="modal-card compact-card">
+        <h2 class="modal-heading">⏸ 战斗暂停</h2>
+        <p class="modal-desc">奶蛙大军正在天空大桥待命，随时继续冲锋！</p>
+        <div class="btn-col">
+          <button type="button" id="btnResume" class="primary-btn">▶ 继续冲锋</button>
+          <button type="button" id="btnPauseRestart" class="secondary-btn">↻ 重新开局</button>
+          <div class="btn-pair">
+            <button type="button" id="btnPauseBoard" class="secondary-btn">🏆 排行榜</button>
+            <a href="../../index.html" class="secondary-btn link-btn">🏠 返回大厅</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 结算叠层 -->
+    <section id="gameOverOverlay" class="overlay-screen hidden" aria-label="结算界面">
+      <div class="modal-card result-card">
+        <div class="result-badge" id="resultBadge">全军覆没 · 战果结算</div>
+        <h2 class="result-score-title">
+          <span class="score-caption">本局总分</span>
+          <strong id="finalScore">0</strong>
+        </h2>
+
+        <!-- 奶盖币奖励横幅 -->
+        <div id="coinBanner" class="coin-banner">
+          <div class="coin-banner-main">
+            <span id="coinIconSlot" class="coin-icon-slot">🪙</span>
+            <span class="coin-banner-label">本局获得奶盖币</span>
+            <strong id="coinEarned" class="coin-earned">+0</strong>
+          </div>
+          <div id="coinBalanceNote" class="coin-balance-note">最新余额 0 奶盖</div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span>到达关卡</span>
+            <strong id="finalStage">第 1 关</strong>
+          </div>
+          <div class="stat-box">
+            <span>最高兵力</span>
+            <strong id="finalMaxSquad">8</strong>
+          </div>
+          <div class="stat-box">
+            <span>击破 Boss</span>
+            <strong id="finalBosses">0</strong>
+          </div>
+        </div>
+
+        <div class="btn-col">
+          <button type="button" id="btnRestart" class="primary-btn">🔥 再来一局</button>
+          <div class="btn-pair">
+            <button type="button" id="btnOverBoard" class="secondary-btn gold-outline">🏆 排行榜</button>
+            <a href="../../index.html" class="secondary-btn link-btn">🏠 返回大厅</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

@@ -122,8 +122,9 @@
             <p id="winnerSub" class="modal-desc">统治了整座霓虹迷宫</p>
             <div id="finalScoreList" class="final-score-list"></div>
             <div class="modal-actions">
+              <button id="btnNextDuelAi" class="btn-primary btn-duel-next hidden">挑战下一位</button>
               <button id="btnRematch" class="btn-primary">再来一局 (R)</button>
-              <button id="btnTankLeaderboard" class="btn-secondary">🏆 排行榜</button>
+              <button id="btnTankLeaderboard" class="btn-secondary">🏆 单挑天梯榜</button>
               <button id="btnMatchLobby" class="btn-secondary">返回大厅</button>
             </div>
           </div>
@@ -141,21 +142,51 @@
             <h1 class="lobby-title">TANK TROUBLE <span class="accent-text">// 霓虹迷宫</span></h1>
           </div>
           <div class="lobby-header-right">
-            <button type="button" id="btnLobbyLeaderboard" class="btn-secondary btn-sm">🏆 排行榜</button>
-            <div class="lobby-badge">v2.0 · CO-OP BOSS</div>
+            <button type="button" id="btnLobbyLeaderboard" class="btn-secondary btn-sm">🏆 单挑天梯榜</button>
+            <div class="lobby-badge">v2.5 · AI 1v1</div>
           </div>
         </div>
 
         <!-- 模式标签页 -->
         <div class="tab-bar" role="tablist">
-          <button class="tab-btn active" data-tab="solo">单人 vs AI 混战</button>
-          <button class="tab-btn" data-tab="versus">本地双人同屏</button>
-          <button class="tab-btn tab-btn-boss" data-tab="coopBoss">合作打 Boss 模式</button>
-          <button class="tab-btn" data-tab="online">联机房间大厅</button>
+          <button class="tab-btn tab-btn-duel active" data-tab="duel">⚔️ 1v1 AI 单挑</button>
+          <button class="tab-btn" data-tab="solo">单人混战</button>
+          <button class="tab-btn" data-tab="versus">本地双人</button>
+          <button class="tab-btn tab-btn-boss" data-tab="coopBoss">合作打 Boss</button>
+          <button class="tab-btn" data-tab="online">联机大厅</button>
         </div>
 
+        <!-- Tab 0: 1v1 AI 单挑天梯（替代原排行榜） -->
+        <section class="tab-panel active" id="tab-duel">
+          <div class="duel-rule-bar">
+            <span class="duel-rule-pill">九局五胜制（BO9 · 先赢 5 局获胜）</span>
+            <span class="duel-rule-note">6 档 AI 固定配色 · 单挑战绩替代原排行榜计入天梯</span>
+          </div>
+
+          <div id="duelAiGrid" class="duel-ai-grid" aria-label="选择 AI 对手难度"></div>
+
+          <div class="duel-config-row">
+            <div class="config-item">
+              <label>单挑迷宫规模</label>
+              <div class="segmented" id="duelMazeSizeGroup">
+                <button type="button" class="seg-btn" data-value="compact">紧凑</button>
+                <button type="button" class="seg-btn active" data-value="standard">标准</button>
+                <button type="button" class="seg-btn" data-value="large">大型</button>
+              </div>
+            </div>
+            <div class="duel-selected-summary" id="duelSelectedSummary">
+              选择上方 AI 发起九局五胜 1v1 单挑
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="hint-text">操作：<b>WASD</b> 或 <b>方向键</b> 移动，<b>Space / J</b> 开火（注意子弹反弹自伤）</div>
+            <button id="btnStartDuel" class="btn-primary btn-lg">开始 1v1 单挑</button>
+          </div>
+        </section>
+
         <!-- Tab 1: 1P vs AI -->
-        <section class="tab-panel active" id="tab-solo">
+        <section class="tab-panel" id="tab-solo">
           <div class="config-grid">
             <div class="config-item">
               <label>AI 敌人数量</label>

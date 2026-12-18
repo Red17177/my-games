@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="bgWall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3a2a1e"/>
+      <stop offset="55%" stop-color="#281c14"/>
+      <stop offset="100%" stop-color="#19110c"/>
+    </linearGradient>
+    <linearGradient id="stoneBlock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b5645"/>
+      <stop offset="50%" stop-color="#4e3d30"/>
+      <stop offset="100%" stop-color="#362920"/>
+    </linearGradient>
+    <linearGradient id="pinGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff4ad"/>
+      <stop offset="45%" stop-color="#ffd03b"/>
+      <stop offset="100%" stop-color="#c97d0e"/>
+    </linearGradient>
+    <linearGradient id="naiwaBody" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#fff9bc"/>
+      <stop offset="28%" stop-color="#fde058"/>
+      <stop offset="72%" stop-color="#eca926"/>
+      <stop offset="100%" stop-color="#c77c14"/>
+    </linearGradient>
+    <linearGradient id="naiwaBelly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff9e8"/>
+      <stop offset="100%" stop-color="#f3e4be"/>
+    </linearGradient>
+    <linearGradient id="lavaGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe04a"/>
+      <stop offset="45%" stop-color="#ff741f"/>
+      <stop offset="100%" stop-color="#c82d0b"/>
+    </linearGradient>
+    <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8be9ff"/>
+      <stop offset="50%" stop-color="#22b8f0"/>
+      <stop offset="100%" stop-color="#0b6cb5"/>
+    </linearGradient>
+    <linearGradient id="goldCoin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff8b8"/>
+      <stop offset="55%" stop-color="#ffca28"/>
+      <stop offset="100%" stop-color="#b76e00"/>
+    </linearGradient>
+    <radialGradient id="lavaGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff7b24" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff4d00" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="waterGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glowGold" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background dungeon masonry -->
+  <rect width="640" height="360" fill="url(#bgWall)"/>
+  <g fill="#221710" opacity="0.55">
+    <rect x="20" y="96" width="84" height="34" rx="4"/>
+    <rect x="114" y="96" width="60" height="34" rx="4"/>
+    <rect x="470" y="120" width="90" height="34" rx="4"/>
+    <rect x="530" y="210" width="86" height="38" rx="4"/>
+    <rect x="18" y="246" width="96" height="36" rx="4"/>
+  </g>
+
+  <!-- Ambient glows inside chambers -->
+  <circle cx="235" cy="118" r="78" fill="url(#lavaGlow)"/>
+  <circle cx="405" cy="118" r="78" fill="url(#waterGlow)"/>
+
+  <!-- Upper left lava chamber -->
+  <path d="M168 88 L296 88 L296 154 L168 154 Z" fill="#23120c" stroke="#180d08" stroke-width="3"/>
+  <path d="M170 112 Q196 102 222 114 T274 110 L294 112 L294 152 L170 152 Z" fill="url(#lavaGrad)"/>
+  <circle cx="198" cy="134" r="5" fill="#fff07a" opacity="0.8"/>
+  <circle cx="256" cy="128" r="6" fill="#ffbe3b" opacity="0.75"/>
+  <circle cx="234" cy="100" r="4.5" fill="#ff9e2c" opacity="0.9"/>
+
+  <!-- Upper right water chamber -->
+  <path d="M344 88 L472 88 L472 154 L344 154 Z" fill="#0d2233" stroke="#08141f" stroke-width="3"/>
+  <path d="M346 112 Q374 104 402 114 T456 108 L470 111 L470 152 L346 152 Z" fill="url(#waterGrad)"/>
+  <ellipse cx="378" cy="120" rx="14" ry="3.5" fill="#d9f7ff" opacity="0.65"/>
+  <ellipse cx="436" cy="122" rx="12" ry="3" fill="#d9f7ff" opacity="0.5"/>
+  <circle cx="412" cy="138" r="4" fill="#c7f5ff" opacity="0.75"/>
+
+  <!-- Lower hero + gold chamber -->
+  <path d="M168 190 L472 190 L472 326 L168 326 Z" fill="#201711"/>
+  <!-- Gold coin mound -->
+  <g>
+    <circle cx="386" cy="306" r="11" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="404" cy="308" r="11" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="422" cy="304" r="11" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="440" cy="308" r="11" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="398" cy="292" r="10.5" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="416" cy="290" r="10.5" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="432" cy="293" r="10.5" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+    <circle cx="412" cy="276" r="10" fill="url(#goldCoin)" stroke="#8c5400" stroke-width="1.5"/>
+  </g>
+  <!-- Treasure chest -->
+  <g transform="translate(332, 272)">
+    <rect x="0" y="14" width="54" height="36" rx="5" fill="#7c471c" stroke="#3b1f09" stroke-width="2.2"/>
+    <path d="M0 16 Q27 0 54 16 Z" fill="#9c5b24" stroke="#3b1f09" stroke-width="2.2"/>
+    <rect x="2" y="15" width="50" height="5" fill="#ffca28"/>
+    <rect x="22" y="17" width="10" height="12" rx="2" fill="#ffe680" stroke="#7a4c00" stroke-width="1.5"/>
+  </g>
+
+  <!-- Stone dungeon frame walls -->
+  <g fill="url(#stoneBlock)" stroke="#1a120d" stroke-width="2.5">
+    <rect x="142" y="64" width="356" height="24" rx="5"/>
+    <rect x="142" y="64" width="28" height="278" rx="5"/>
+    <rect x="470" y="64" width="28" height="278" rx="5"/>
+    <rect x="296" y="88" width="48" height="72" rx="4"/>
+    <rect x="142" y="320" width="356" height="24" rx="5"/>
+    <!-- Left & right angled ledges -->
+    <polygon points="170,154 248,154 248,188 170,174"/>
+    <polygon points="470,154 392,154 392,188 470,174"/>
+  </g>
+
+  <!-- Golden Pull Pin Left (horizontal holding lava) -->
+  <g filter="url(#glowGold)">
+    <rect x="122" y="156" width="174" height="14" rx="6" fill="url(#pinGold)" stroke="#7a4b04" stroke-width="2"/>
+    <circle cx="106" cy="163" r="18" fill="none" stroke="url(#pinGold)" stroke-width="7"/>
+    <circle cx="106" cy="163" r="18" fill="none" stroke="#7a4b04" stroke-width="1.4"/>
+  </g>
+
+  <!-- Golden Pull Pin Right (horizontal holding water) -->
+  <g filter="url(#glowGold)">
+    <rect x="344" y="156" width="174" height="14" rx="6" fill="url(#pinGold)" stroke="#7a4b04" stroke-width="2"/>
+    <circle cx="534" cy="163" r="18" fill="none" stroke="url(#pinGold)" stroke-width="7"/>
+    <circle cx="534" cy="163" r="18" fill="none" stroke="#7a4b04" stroke-width="1.4"/>
+  </g>
+
+  <!-- Shark Naiwa lurking top-right outside chamber badge -->
+  <g transform="translate(566, 286)">
+    <!-- Dorsal fin -->
+    <path d="M-8 -44 Q6 -66 18 -40 Z" fill="#64748b" stroke="#2c3747" stroke-width="2"/>
+    <!-- Pear yellow body -->
+    <path d="M0 -42 C24 -42 36 -10 38 14 C39 32 24 40 0 40 C-24 40 -39 32 -38 14 C-36 -10 -24 -42 0 -42 Z" fill="url(#naiwaBody)" stroke="#754909" stroke-width="2"/>
+    <ellipse cx="0" cy="14" rx="22" ry="18" fill="url(#naiwaBelly)"/>
+    <!-- Fierce green eyes -->
+    <circle cx="-11" cy="-22" r="7" fill="#9bc37a" stroke="#4f6d3a" stroke-width="1.3"/>
+    <circle cx="11" cy="-22" r="7" fill="#9bc37a" stroke="#4f6d3a" stroke-width="1.3"/>
+    <circle cx="-11" cy="-21" r="3.2" fill="#171717"/>
+    <circle cx="11" cy="-21" r="3.2" fill="#171717"/>
+    <path d="M-19 -28 L-4 -24 M19 -28 L4 -24" stroke="#3b260b" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- Shark grin -->
+    <path d="M-13 -8 Q0 -2 13 -8" fill="none" stroke="#3b1d0a" stroke-width="2.2" stroke-linecap="round"/>
+    <polygon points="-8,-7 -5,-2 -2,-7" fill="#fff"/>
+    <polygon points="2,-7 5,-2 8,-7" fill="#fff"/>
+    <!-- Taupe webbed feet -->
+    <ellipse cx="-14" cy="40" rx="10" ry="5" fill="#6a5942"/>
+    <ellipse cx="14" cy="40" rx="10" ry="5" fill="#6a5942"/>
+  </g>
+
+  <!-- Explorer Naiwa (canonical pear yellow body, cream belly, green eyes, brown hands/feet, red scarf) -->
+  <g transform="translate(248, 266)">
+    <!-- Shadow -->
+    <ellipse cx="0" cy="49" rx="34" ry="7" fill="#0d0805" opacity="0.55"/>
+    <!-- Brown webbed feet -->
+    <ellipse cx="-16" cy="46" rx="13" ry="6" fill="#6b5840" stroke="#3a2e1f" stroke-width="1.5"/>
+    <ellipse cx="16" cy="46" rx="13" ry="6" fill="#6b5840" stroke="#3a2e1f" stroke-width="1.5"/>
+    <!-- Arms with taupe hands -->
+    <path d="M-26 -8 Q-44 6 -36 22" fill="none" stroke="#e5a624" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="-36" cy="24" r="7.5" fill="#6f5b42"/>
+    <path d="M26 -8 Q44 -18 46 -32" fill="none" stroke="#e5a624" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="46" cy="-33" r="7.5" fill="#6f5b42"/>
+    <!-- Pear body -->
+    <path d="M0 -48 C22 -48 34 -16 37 12 C39 34 24 44 0 44 C-24 44 -39 34 -37 12 C-34 -16 -22 -48 0 -48 Z" fill="url(#naiwaBody)" stroke="#8a560b" stroke-width="2"/>
+    <!-- Cream belly -->
+    <ellipse cx="0" cy="14" rx="25" ry="21" fill="url(#naiwaBelly)"/>
+    <!-- Red adventure scarf -->
+    <path d="M-20 -12 Q0 -4 20 -12 L22 -2 Q0 6 -22 -2 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+    <path d="M12 -4 L22 14 L10 17 L5 0 Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.3"/>
+    <!-- Round green-ringed eyes -->
+    <circle cx="-11" cy="-27" r="8" fill="#9bc37a" stroke="#53733d" stroke-width="1.3"/>
+    <circle cx="11" cy="-27" r="8" fill="#9bc37a" stroke="#53733d" stroke-width="1.3"/>
+    <circle cx="-10" cy="-26" r="4" fill="#171717"/>
+    <circle cx="12" cy="-26" r="4" fill="#171717"/>
+    <circle cx="-8.5" cy="-28" r="1.6" fill="#fff"/>
+    <circle cx="13.5" cy="-28" r="1.6" fill="#fff"/>
+    <!-- Happy smile -->
+    <path d="M-7 -17 Q0 -13 7 -17" fill="none" stroke="#6d4309" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Unified top-left poster title badge -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">拔针救奶蛙</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">物理拔插销解谜 · 引水灭熔岩</text>
+  </g>
+</svg>

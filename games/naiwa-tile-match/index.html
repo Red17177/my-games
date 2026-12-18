@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奶了个蛙 · Naiwa Tile Match</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="meadow-bg" aria-hidden="true">
+    <div class="sun-glow"></div>
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+    <div class="hill hill-back"></div>
+    <div class="hill hill-front"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- 顶部状态栏 -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-btn back-btn" href="../../index.html">← 返回大厅</a>
+        <div class="stat-pill level-pill">
+          <span>关卡</span>
+          <strong id="hudLevel">1 / 5</strong>
+        </div>
+        <div class="stat-pill score-pill">
+          <span>得分</span>
+          <strong id="hudScore">0</strong>
+        </div>
+        <div class="stat-pill remain-pill">
+          <span>剩余</span>
+          <strong id="hudRemain">36</strong>
+        </div>
+        <div class="stat-pill combo-pill" id="comboPill">
+          <span>连消</span>
+          <strong id="hudCombo">×0</strong>
+        </div>
+      </div>
+      <div class="hud-right">
+        <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnMute" class="hud-btn icon-btn" type="button" aria-label="音效开关" title="静音 / 开启音效">🔊</button>
+        <button id="btnRetryLv" class="hud-btn" type="button" title="回滚本关分数并重开本关">↻ 重试本关</button>
+      </div>
+    </header>
+
+    <!-- 规则提示条（只讲玩法规则，不剧透走法） -->
+    <div class="tip-bar" id="tipBar">
+      🐸 点击顶层高亮奶蛙牌放入底部 7 格槽位，凑齐 3 张相同自动消除；被压住的暗牌需先移开上层牌，槽满 7 张未消即失败！
+    </div>
+
+    <!-- 主游戏舞台 -->
+    <main class="stage-wrap">
+      <div class="board-stage" id="boardStage" aria-label="叠层奶蛙牌堆">
+        <div class="board-canvas-layer" id="boardLayer"></div>
+        <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+      </div>
+
+      <!-- 临时暂存区（移出 3 张道具专用） -->
+      <section class="holding-wrap" id="holdingWrap" aria-label="临时暂存区">
+        <div class="holding-label">暂存区</div>
+        <div class="holding-slots" id="holdingSlots"></div>
+      </section>
+
+      <!-- 底部 7 格消除槽 -->
+      <section class="tray-wrap" aria-label="底部 7 格消除槽">
+        <div class="tray-frame" id="trayFrame">
+          <div class="tray-slot-bg" data-slot="0"></div>
+          <div class="tray-slot-bg" data-slot="1"></div>
+          <div class="tray-slot-bg" data-slot="2"></div>
+          <div class="tray-slot-bg" data-slot="3"></div>
+          <div class="tray-slot-bg" data-slot="4"></div>
+          <div class="tray-slot-bg" data-slot="5"></div>
+          <div class="tray-slot-bg" data-slot="6"></div>
+          <div class="tray-tiles" id="trayTiles"></div>
+        </div>
+      </section>
+
+      <!-- 3 种限量道具栏 -->
+      <section class="props-bar" aria-label="本关限量道具">
+        <button id="btnPropRemove" class="prop-btn" type="button">
+          <span class="prop-icon">📤</span>
+          <span class="prop-name">移出 3 张</span>
+          <span class="prop-count" id="countRemove">1</span>
+        </button>
+        <button id="btnPropUndo" class="prop-btn" type="button">
+          <span class="prop-icon">↩️</span>
+          <span class="prop-name">撤回一步</span>
+          <span class="prop-count" id="countUndo">1</span>
+        </button>
+        <button id="btnPropShuffle" class="prop-btn" type="button">
+          <span class="prop-icon">🔀</span>
+          <span class="prop-name">洗牌重排</span>
+          <span class="prop-count" id="countShuffle">1</span>
+        </button>
+      </section>
+    </main>
+
+    <!-- 开始弹窗 -->
+    <div id="startModal" class="modal-mask">
+      <div class="modal-card start-card">
+        <div class="modal-badge">NAIWA TILE MATCH · 立体叠层三消</div>
+        <h1>🐸 奶了个蛙</h1>
+        <p class="modal-desc">
+          12 款正版暖黄奶蛙变体齐聚阳光草地！观察多层叠压与两侧盲堆，巧用底部 7 格槽位与 3 种限量道具，一口气连消通关全部 5 关！
+        </p>
+        <div class="preview-strip" id="startPreviewStrip" aria-hidden="true"></div>
+        <div class="rules-grid">
+          <div class="rule-item">
+            <strong>✨ 三消连击</strong>
+            <small>点选顶层高亮牌入槽，3 张同款自动消除，连续消除触发连消加分</small>
+          </div>
+          <div class="rule-item">
+            <strong>🧠 5 关进阶</strong>
+            <small>第 1 关 36 张热身，2～5 关层数、花色与盲堆递增至 150 张，100% 有解</small>
+          </div>
+          <div class="rule-item">
+            <strong>🎒 限量道具</strong>
+            <small>每关自带「移出 3 张」「撤回一步」「洗牌重排」各 1 次，关键时刻破局</small>
+          </div>
+          <div class="rule-item">
+            <strong>🛡️ 公平计分</strong>
+            <small>重试本关将回滚本关分数防刷分，全通 5 关冲击高分与奶盖币</small>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">▶ 开始挑战</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 过关 / 失败 / 全通结算弹窗 -->
+    <div id="resultModal" class="modal-mask hidden">
+      <div class="modal-card result-card">
+        <div id="resBadge" class="modal-badge">关卡通过！</div>
+        <h2 id="resTitle">第 1 关清空完成</h2>
+        <p id="resSub" class="modal-sub">阳光草地上的奶蛙全部归队啦！</p>
+        <div class="result-grid">
+          <div class="res-cell">
+            <span>当前总分</span>
+            <strong id="resScore">0</strong>
+          </div>
+          <div class="res-cell">
+            <span>通关进度</span>
+            <strong id="resCleared">1 / 5</strong>
+          </div>
+          <div class="res-cell">
+            <span>最高连消</span>
+            <strong id="resCombos">0 连</strong>
+          </div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden"></div>
+        <div class="modal-actions">
+          <button id="btnPrimaryAction" class="btn-primary" type="button">▶ 下一关</button>
+          <button id="btnSecondaryAction" class="btn-secondary" type="button">↻ 重试本关</button>
+          <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
