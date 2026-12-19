@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b1a2a" />
   <title>奶蛙的试炼 修仙版</title>
-  <link rel="stylesheet" href="style.css?v=202612v5" />
+  <link rel="stylesheet" href="style.css?v=202612v7" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -38,7 +38,7 @@
       <!-- 顶部全宽超薄修为经验条 -->
       <div class="exp-bar-top" aria-label="修为进度">
         <div id="hudExpFill" class="exp-bar-fill" style="width:0%"></div>
-        <span id="hudExpText" class="exp-bar-label">修为 0 / 85</span>
+        <span id="hudExpText" class="exp-bar-label">修为 0 / 135</span>
       </div>
 
       <div class="hud-top">
@@ -73,7 +73,7 @@
         <div class="hud-center">
           <div class="timer-capsule">
             <span id="hudTimer" class="timer-val">00:00</span>
-            <span id="hudNextEvent" class="timer-sub">00:45 镇魔金狮护法</span>
+            <span id="hudNextEvent" class="timer-sub hidden"></span>
           </div>
 
           <div id="bossBar" class="boss-bar hidden">
@@ -119,14 +119,21 @@
         </div>
       </div>
 
-      <!-- 右下：主动大招「万剑归宗」按钮 -->
-      <button id="btnWanJian" class="wanjian-btn locked" type="button" title="Space / 右键 释放万剑归宗">
-        <span class="wj-icon">⚔️</span>
-        <span class="wj-text">万剑归宗</span>
+      <!-- 右下：非打断式「境界突破」角标按钮（升级不强制暂停，随时可点 / 按 E 打开） -->
+      <button id="btnLevelUp" class="levelup-fab hidden" type="button" title="点击或按 E 键领悟境界突破">
+        <span class="lvup-ico">✨</span>
+        <span class="lvup-txt">突破</span>
+        <span id="lvUpCount" class="lvup-cnt">+1</span>
+      </button>
+
+      <!-- 右下：主动大招「万剑归宗」四阶成长按钮 -->
+      <button id="btnWanJian" class="wanjian-btn tier-1 locked" type="button" title="Space / 右键 释放剑意大招">
+        <span id="wjIcon" class="wj-icon">⚔️</span>
+        <span id="wjText" class="wj-text">青锋剑雨</span>
         <span id="wjPct" class="wj-pct">0%</span>
       </button>
 
-      <div class="control-tip">WASD / 方向键移动 · Space / 右键 释放「万剑归宗」</div>
+      <div class="control-tip">WASD / 方向键移动 · Space / 右键 释放剑意大招 · E 键领悟突破</div>
     </div>
 
     <!-- 开始封面弹窗（全屏实时 Canvas 动态演示 + 上下通透海报布局） -->
@@ -208,12 +215,12 @@
   </div>
 
   <script src="../../player-store.js?v=202612v8"></script>
-  <script src="js/config.js?v=202612v5"></script>
-  <script src="js/vfx.js?v=202612v5"></script>
-  <script src="js/sprites.js?v=202612v5"></script>
-  <script src="js/world.js?v=202612v5"></script>
-  <script src="js/skills.js?v=202612v5"></script>
-  <script src="js/enemies.js?v=202612v5"></script>
-  <script src="js/game.js?v=202612v5"></script>
+  <script src="js/config.js?v=202612v7"></script>
+  <script src="js/vfx.js?v=202612v7"></script>
+  <script src="js/sprites.js?v=202612v7"></script>
+  <script src="js/world.js?v=202612v7"></script>
+  <script src="js/skills.js?v=202612v7"></script>
+  <script src="js/enemies.js?v=202612v7"></script>
+  <script src="js/game.js?v=202612v7"></script>
 </body>
 </html>

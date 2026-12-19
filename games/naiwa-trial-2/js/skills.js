@@ -39,6 +39,7 @@
   var bannerWisps = [];   // 仙幡追踪剑灵
   var wanJianSwords = [];
   var dartSwords = [];
+  var wanJianCastCount = 0;
 
   function vfx() {
     return global.Trial2VFX;
@@ -83,6 +84,7 @@
     bannerWisps = [];
     wanJianSwords = [];
     dartSwords = [];
+    wanJianCastCount = 0;
   }
 
   function grantRelic(relicId, player) {
@@ -136,37 +138,90 @@
     };
   }
 
-  // -------------------- 主动大招：万剑归宗 --------------------
-  function triggerWanJian(player, enemiesApi, callbacks) {
-    if (player.intent < player.intentMax) return false;
-    player.intent = 0;
-    player.wanJianTimer = 2.6;
-
+  // -------------------- 主动大招：万剑归宗（四阶成长与动态充能门槛） --------------------
+  function getWanJianTierInfo(player) {
     var lv = weapons.flying_sword || 1;
     var isEvo = !!evolved.flying_sword;
-    var count = isEvo ? 24 : (14 + lv * 2);
-    var stats = getStats();
-    var baseDmg = (isEvo ? 125 : (72 + lv * 15)) * stats.dmgMult;
+    var pLv = (player && player.level) ? player.level : 1;
+    var castBonus = Math.min(60, wanJianCastCount * 15);
+    if (isEvo || pLv >= 16) {
+      return {
+        tier: 4, name: '诛仙归宗', icon: '🔥',
+        intentMax: 300 + castBonus, count: 24, dmgBase: 118, life: 2.25, maxHits: 4, dur: 2.6,
+        scale: 1.32, auraColor: '#fb7185', ringColor: '#fde047', trailColor: '#fb923c',
+        splash: 72, shake: 11, badge: '四阶 · 诛仙剑意', sub: '赤金诛仙大阵展开，二十四巨剑荡灭八荒！'
+      };
+    }
+    if (lv >= 4 || pLv >= 11) {
+      return {
+        tier: 3, name: '紫霄天剑', icon: '⚡',
+        intentMax: 220 + castBonus, count: 18, dmgBase: 86, life: 2.0, maxHits: 3, dur: 2.3,
+        scale: 1.18, auraColor: '#c084fc', ringColor: '#fde047', trailColor: '#c084fc',
+        splash: 58, shake: 9, badge: '三阶 · 紫霄剑意', sub: '紫霄雷剑倾泻，命中引爆范围天雷溅射！'
+      };
+    }
+    if (lv >= 2 || pLv >= 6) {
+      return {
+        tier: 2, name: '碧落剑岚', icon: '🌀',
+        intentMax: 150 + castBonus, count: 14, dmgBase: 60, life: 1.8, maxHits: 3, dur: 2.0,
+        scale: 1.08, auraColor: '#2dd4bf', ringColor: '#facc15', trailColor: '#5eead4',
+        splash: 0, shake: 7, badge: '二阶 · 碧落剑意', sub: '旋转八卦剑阵展开，青金剑岚横扫群魔！'
+      };
+    }
+    return {
+      tier: 1, name: '青锋剑雨', icon: '⚔️',
+      intentMax: 100 + castBonus, count: 10, dmgBase: 40, life: 1.55, maxHits: 3, dur: 1.75,
+      scale: 0.96, auraColor: '#38bdf8', ringColor: '#67e8f9', trailColor: '#67e8f9',
+      splash: 0, shake: 6, badge: '一阶 · 青锋剑意', sub: '青锋初鸣，十道灵剑破空穿刺！'
+    };
+  }
 
-    for (var i = 0; i < count; i++) {
-      var a = (i / count) * Math.PI * 2;
+  function triggerWanJian(player, enemiesApi, callbacks) {
+    var tierInfo = getWanJianTierInfo(player);
+    player.intentMax = tierInfo.intentMax;
+    if (player.intent < player.intentMax) return false;
+    player.intent = 0;
+    wanJianCastCount++;
+    player.wanJianTier = tierInfo.tier;
+    player.wanJianTimer = tierInfo.dur;
+
+    var stats = getStats();
+    var baseDmg = tierInfo.dmgBase * stats.dmgMult;
+
+    for (var i = 0; i < tierInfo.count; i++) {
+      var a = (i / tierInfo.count) * Math.PI * 2;
       wanJianSwords.push({
         x: player.x + Math.cos(a) * 34,
         y: player.y + Math.sin(a) * 34,
-        vx: Math.cos(a) * 145,
-        vy: Math.sin(a) * 145,
+        vx: Math.cos(a) * (145 + tierInfo.tier * 12),
+        vy: Math.sin(a) * (145 + tierInfo.tier * 12),
         angle: a,
-        delay: 0.1 + (i % 6) * 0.04,
-        life: 2.5,
+        delay: 0.08 + (i % 6) * 0.036,
+        life: tierInfo.life,
+        hitsLeft: tierInfo.maxHits,
         dmg: baseDmg,
-        gold: isEvo || (i % 3 === 0),
-        fire: player.fireSwordTimer > 0,
+        tier: tierInfo.tier,
+        scale: tierInfo.scale,
+        trailColor: tierInfo.trailColor,
+        splash: tierInfo.splash,
+        gold: tierInfo.tier >= 4 || (tierInfo.tier >= 2 && i % 2 === 0),
+        fire: tierInfo.tier >= 4 || player.fireSwordTimer > 0,
         hitIds: {}
       });
     }
 
-    if (vfx()) vfx().spawnRealmBurst(player.x, player.y, isEvo ? '#fbbf24' : '#38bdf8');
-    if (callbacks && callbacks.onWanJian) callbacks.onWanJian();
+    player.intentMax = getWanJianTierInfo(player).intentMax;
+
+    if (vfx()) {
+      vfx().spawnRealmBurst(player.x, player.y, tierInfo.auraColor);
+      if (tierInfo.tier >= 3) {
+        vfx().spawnRing(player.x, player.y, tierInfo.tier === 4 ? 220 : 165, tierInfo.auraColor, 4.5, 0.5);
+      }
+      if (tierInfo.tier >= 4) {
+        vfx().spawnRing(player.x, player.y, 150, '#fde047', 4.0, 0.42);
+      }
+    }
+    if (callbacks && callbacks.onWanJian) callbacks.onWanJian(tierInfo);
     return true;
   }
 
@@ -177,7 +232,7 @@
     var finalDmg = isCrit ? dmg * 1.40 : dmg;
     var actual = enemiesApi.damageEnemy(enemy, finalDmg, isCrit, opts);
     if (actual > 0 && player && !(opts && opts.noIntent)) {
-      var gain = (opts && opts.intentGain) || 1.8;
+      var gain = (opts && opts.intentGain) || 1.3;
       var lanternMult = player.inLanternZone ? 1.5 : 1.0;
       player.intent = Math.min(player.intentMax, player.intent + gain * stats.intentMult * lanternMult);
     }
@@ -275,6 +330,11 @@
 
   // -------------------- 主更新 --------------------
   function update(dt, time, player, enemiesApi, worldApi, callbacks) {
+    var wjInfo = getWanJianTierInfo(player);
+    if (player.intentMax !== wjInfo.intentMax) {
+      player.intentMax = wjInfo.intentMax;
+      if (player.intent > player.intentMax) player.intent = player.intentMax;
+    }
     // 检查玩家是否位于招魂镇魔幡阵内
     inBannerAura = false;
     for (var biCheck = 0; biCheck < banners.length; biCheck++) {
@@ -399,7 +459,7 @@
             var closeRisk = distToP <= 140;
             var finalSwordDmg = closeRisk ? hitDmg * 1.24 : hitDmg;
             dealSkillDamage(e, finalSwordDmg, false, enemiesApi, player, stats, {
-              intentGain: closeRisk ? 3.2 : 2.2,
+              intentGain: closeRisk ? 2.2 : 1.5,
               knockX: dx,
               knockY: dy,
               knockForce: e.isBoss ? 12 : 98,
@@ -908,16 +968,28 @@
         }
         ws.x += Math.cos(ws.angle) * 780 * dt;
         ws.y += Math.sin(ws.angle) * 780 * dt;
-        if (vfx() && Math.random() < 0.55) vfx().spawnTrail(ws.x, ws.y, ws.gold ? '#fde047' : '#67e8f9', 4);
+        if (vfx() && Math.random() < 0.58) vfx().spawnTrail(ws.x, ws.y, ws.trailColor || (ws.gold ? '#fde047' : '#67e8f9'), ws.tier >= 4 ? 5.2 : 4);
 
         for (var ei9 = 0; ei9 < enemies.length; ei9++) {
           var e9 = enemies[ei9];
           if (e9.hp <= 0 || e9.dormant) continue;
           if (ws.hitIds[e9.id] && ws.hitIds[e9.id] > time) continue;
           if (Math.hypot(e9.x - ws.x, e9.y - ws.y) <= 28 + e9.radius) {
-            ws.hitIds[e9.id] = time + 0.28;
-            dealSkillDamage(e9, ws.dmg, true, enemiesApi, player, stats, { noIntent: true, color: '#fef08a' });
-            if (vfx()) vfx().spawnSwordHit(ws.x, ws.y, ws.angle, { gold: ws.gold, big: true });
+            ws.hitIds[e9.id] = time + 0.45;
+            dealSkillDamage(e9, ws.dmg, false, enemiesApi, player, stats, { noIntent: true, color: ws.tier >= 3 ? ws.trailColor : '#fef08a' });
+            if (vfx()) vfx().spawnSwordHit(ws.x, ws.y, ws.angle, { gold: ws.gold, fire: ws.fire, big: ws.tier >= 2 });
+            if (ws.splash && ws.splash > 0) {
+              if (vfx()) vfx().spawnRing(ws.x, ws.y, ws.splash, ws.trailColor || '#c084fc', 2.4, 0.24);
+              for (var si = 0; si < enemies.length; si++) {
+                var se = enemies[si];
+                if (se.id === e9.id || se.hp <= 0 || se.dormant) continue;
+                if (Math.hypot(se.x - ws.x, se.y - ws.y) <= ws.splash + se.radius) {
+                  dealSkillDamage(se, ws.dmg * 0.45, false, enemiesApi, player, stats, { noIntent: true, color: ws.trailColor || '#c084fc' });
+                }
+              }
+            }
+            ws.hitsLeft = (ws.hitsLeft || 1) - 1;
+            if (ws.hitsLeft <= 0) { ws.life = 0; break; }
           }
         }
       }
@@ -967,44 +1039,66 @@
       ctx.restore();
     }
 
-    // 终极大招「万剑归宗」巨型青金剑尊法轮（大招激活期间展现在脚下/背后）
+    // 终极大招「万剑归宗」四阶剑阵法轮（随阶位外观逐级质变，零 shadowBlur）
     if (player.wanJianTimer > 0) {
-      var wjAlpha = Math.min(1, player.wanJianTimer / 0.5);
+      var wjTier = player.wanJianTier || 1;
+      var wjAlpha = Math.min(1, player.wanJianTimer / 0.45);
+      var outerR = wjTier === 4 ? 116 : (wjTier === 3 ? 96 : (wjTier === 2 ? 82 : 64));
+      var innerR = outerR - 18;
+      var fillCol = wjTier === 4 ? 'rgba(251, 113, 133, 0.18)' : (wjTier === 3 ? 'rgba(192, 132, 252, 0.16)' : (wjTier === 2 ? 'rgba(45, 212, 191, 0.15)' : 'rgba(56, 189, 248, 0.13)'));
+      var ringCol = wjTier === 4 ? 'rgba(253, 224, 71, 0.90)' : (wjTier === 3 ? 'rgba(192, 132, 252, 0.86)' : (wjTier === 2 ? 'rgba(250, 204, 21, 0.80)' : 'rgba(103, 232, 249, 0.78)'));
+      var subCol  = wjTier === 4 ? 'rgba(251, 146, 60, 0.84)' : (wjTier === 3 ? 'rgba(253, 224, 71, 0.82)' : (wjTier === 2 ? 'rgba(94, 234, 212, 0.78)' : 'rgba(186, 230, 253, 0.72)'));
+      var spokes  = wjTier === 4 ? 12 : (wjTier === 3 ? 8 : (wjTier === 2 ? 8 : 4));
+
       ctx.save();
       ctx.globalAlpha = wjAlpha;
       ctx.translate(player.x, player.y);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+      ctx.fillStyle = fillCol;
       ctx.beginPath();
-      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.arc(0, 0, outerR + 8, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.save();
-      ctx.rotate(time * 1.4);
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.82)';
-      ctx.lineWidth = 2.6;
+      ctx.rotate(time * (1.2 + wjTier * 0.25));
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = 2.0 + wjTier * 0.35;
       ctx.beginPath();
-      ctx.arc(0, 0, 86, 0, Math.PI * 2);
+      ctx.arc(0, 0, outerR, 0, Math.PI * 2);
       ctx.stroke();
-      // 八方剑尊法轮刻纹
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-      ctx.lineWidth = 2.0;
-      for (var wri = 0; wri < 8; wri++) {
-        var wra = (wri / 8) * Math.PI * 2;
+      ctx.strokeStyle = subCol;
+      ctx.lineWidth = 1.8;
+      for (var wri = 0; wri < spokes; wri++) {
+        var wra = (wri / spokes) * Math.PI * 2;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(wra) * 72, Math.sin(wra) * 72);
-        ctx.lineTo(Math.cos(wra) * 86, Math.sin(wra) * 86);
+        ctx.moveTo(Math.cos(wra) * (outerR - 14), Math.sin(wra) * (outerR - 14));
+        ctx.lineTo(Math.cos(wra) * outerR, Math.sin(wra) * outerR);
+        ctx.stroke();
+      }
+      if (wjTier >= 4) {
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (var si4 = 0; si4 <= 6; si4++) {
+          var sa4 = (si4 / 6) * Math.PI * 2;
+          if (si4 === 0) ctx.moveTo(Math.cos(sa4) * innerR, Math.sin(sa4) * innerR);
+          else ctx.lineTo(Math.cos(sa4) * innerR, Math.sin(sa4) * innerR);
+        }
         ctx.stroke();
       }
       ctx.restore();
-      ctx.save();
-      ctx.rotate(-time * 2.0);
-      ctx.strokeStyle = 'rgba(94, 234, 212, 0.78)';
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([12, 7]);
-      ctx.beginPath();
-      ctx.arc(0, 0, 68, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
+
+      if (wjTier >= 2) {
+        ctx.save();
+        ctx.rotate(-time * 2.1);
+        ctx.strokeStyle = subCol;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       ctx.restore();
     }
 
@@ -1551,16 +1645,18 @@
     }
     for (var wi = 0; wi < wanJianSwords.length; wi++) {
       var ws = wanJianSwords[wi];
+      var tailLen = 28 + (ws.tier || 1) * 7;
       ctx.save();
-      ctx.strokeStyle = ws.gold ? 'rgba(253, 224, 71, 0.58)' : 'rgba(45, 212, 191, 0.58)';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = ws.trailColor || (ws.gold ? 'rgba(253, 224, 71, 0.58)' : 'rgba(45, 212, 191, 0.58)');
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 2.8 + (ws.tier || 1) * 0.65;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(ws.x - Math.cos(ws.angle) * 34, ws.y - Math.sin(ws.angle) * 34);
+      ctx.moveTo(ws.x - Math.cos(ws.angle) * tailLen, ws.y - Math.sin(ws.angle) * tailLen);
       ctx.lineTo(ws.x, ws.y);
       ctx.stroke();
       ctx.restore();
-      Sprites.drawFlyingSword(ctx, ws.x, ws.y, ws.angle, 1.14, { evolved: true, gold: ws.gold, fire: ws.fire, time: time });
+      Sprites.drawFlyingSword(ctx, ws.x, ws.y, ws.angle, ws.scale || 1.05, { evolved: (ws.tier || 1) >= 2, gold: ws.gold, fire: ws.fire, time: time });
     }
   }
 
@@ -1662,6 +1758,7 @@
     grantRelic: grantRelic,
     getRelicCount: getRelicCount,
     getRelicsList: getRelicsList,
+    getWanJianTierInfo: getWanJianTierInfo,
     triggerWanJian: triggerWanJian,
     update: update,
     render: render,

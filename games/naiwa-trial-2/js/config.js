@@ -18,18 +18,18 @@
     border: 80
   };
 
-  // 前期更克制稳健的经验曲线：开局 ~18-24 秒首次升级，不刷屏打断割草节奏
+  // 稳健克制的经验曲线：前期放缓升级节奏，避免开局 90 秒速升十余级
   function getExpToNextLevel(level) {
     var lv = Math.max(1, Math.floor(level));
     if (lv <= 5) {
-      return Math.round(85 + (lv - 1) * 56 + (lv - 1) * (lv - 1) * 11);
+      return Math.round(135 + (lv - 1) * 95 + (lv - 1) * (lv - 1) * 20);
     }
     if (lv <= 15) {
       var d = lv - 5;
-      return Math.round(470 + d * 90 + Math.pow(d, 1.42) * 14);
+      return Math.round(835 + d * 150 + Math.pow(d, 1.48) * 22);
     }
     var k = lv - 15;
-    return Math.round(1820 + k * 270 + Math.pow(k, 1.75) * 32);
+    return Math.round(3000 + k * 320 + Math.pow(k, 1.72) * 36);
   }
 
   var REALMS = [
@@ -161,11 +161,11 @@
 
   // 5 大秘境中立灵兽（固定散落在五行秘境，和平游荡，击破掉落专属上古仙宝）
   var NEUTRAL_BEASTS = [
-    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1380, y: 1220, hp: 4000, radius: 36, speed: 74,  dmg: 24, exp: 340, score: 850 },
-    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2150, y: 2050, hp: 3400, radius: 34, speed: 86,  dmg: 22, exp: 320, score: 800 },
-    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 3880, y: 1280, hp: 4600, radius: 38, speed: 78,  dmg: 25, exp: 400, score: 920 },
-    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1320, y: 3840, hp: 5400, radius: 40, speed: 100, dmg: 26, exp: 380, score: 950 },
-    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 3560, y: 3540, hp: 6800, radius: 45, speed: 116, dmg: 30, exp: 460, score: 1150 }
+    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1380, y: 1220, hp: 4000, radius: 36, speed: 74,  dmg: 24, exp: 240, score: 850 },
+    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2150, y: 2050, hp: 3400, radius: 34, speed: 86,  dmg: 22, exp: 220, score: 800 },
+    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 3880, y: 1280, hp: 4600, radius: 38, speed: 78,  dmg: 25, exp: 280, score: 920 },
+    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1320, y: 3840, hp: 5400, radius: 40, speed: 100, dmg: 26, exp: 280, score: 950 },
+    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 3560, y: 3540, hp: 6800, radius: 45, speed: 116, dmg: 30, exp: 340, score: 1150 }
   ];
 
   // 8 位概念图宗门妖王小 Boss 时间轴（覆盖 00:45 ~ 06:00，血量与伤害随进度阶梯递增）
@@ -213,9 +213,9 @@
 
   // 3 档可击破仙侠宝箱
   var CHEST_TIERS = {
-    bronze_box: { id: 'bronze_box', name: '青铜丹匣', hp: 110, radius: 22, color: '#d97706', exp: 95,  score: 120 },
-    jade_box:   { id: 'jade_box',   name: '碧玉仙箱', hp: 240, radius: 24, color: '#10b981', exp: 210, score: 260 },
-    gold_box:   { id: 'gold_box',   name: '紫金道藏箱', hp: 420, radius: 26, color: '#a855f7', exp: 390, score: 480 }
+    bronze_box: { id: 'bronze_box', name: '青铜丹匣', hp: 110, radius: 22, color: '#d97706', exp: 70,  score: 120 },
+    jade_box:   { id: 'jade_box',   name: '碧玉仙箱', hp: 240, radius: 24, color: '#10b981', exp: 165, score: 260 },
+    gold_box:   { id: 'gold_box',   name: '紫金道藏箱', hp: 420, radius: 26, color: '#a855f7', exp: 320, score: 480 }
   };
 
   global.Trial2Config = {

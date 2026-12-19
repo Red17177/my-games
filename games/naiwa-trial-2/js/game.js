@@ -54,7 +54,11 @@
     alertBadge: document.getElementById('alertBadge'),
     alertTitle: document.getElementById('alertTitle'),
     alertSub: document.getElementById('alertSub'),
+    btnLevelUp: document.getElementById('btnLevelUp'),
+    lvUpCount: document.getElementById('lvUpCount'),
     btnWanJian: document.getElementById('btnWanJian'),
+    wjIcon: document.getElementById('wjIcon'),
+    wjText: document.getElementById('wjText'),
     wjPct: document.getElementById('wjPct'),
     joystickZone: document.getElementById('joystickZone'),
     touchJoystick: document.getElementById('touchJoystick'),
@@ -164,6 +168,7 @@
   var shakeTime = 0;
   var shakeMag = 0;
   var bannerTimer = 0;
+  var pendingLevelUps = 0;
   var hudWeaponKey = '';
   var hudRelicKey = '';
 
@@ -370,6 +375,9 @@
     if (e.code === 'Space' && state === 'playing') {
       e.preventDefault();
       tryWanJian();
+    } else if ((k === 'e' || e.code === 'Tab') && state === 'playing' && pendingLevelUps > 0) {
+      e.preventDefault();
+      openLevelUpModal();
     } else if ((k === 'escape' || k === 'p') && (state === 'playing' || state === 'paused')) {
       togglePause();
     } else if (k === 'm') {
@@ -490,21 +498,21 @@
 
   function tryWanJian() {
     return Skills.triggerWanJian(player, Enemies, {
-      onWanJian: function () {
+      onWanJian: function (tierInfo) {
         sfxWanJian();
-        triggerShake(0.32, 8);
-        showBanner('剑意爆发', '万剑归宗！', '青锋化雨，荡平群魔');
+        triggerShake(0.32, (tierInfo && tierInfo.shake) || 8);
+        showBanner((tierInfo && tierInfo.badge) || '剑意爆发', ((tierInfo && tierInfo.name) || '万剑归宗') + '！', (tierInfo && tierInfo.sub) || '青锋化雨，荡平群魔');
       }
     });
   }
 
-  // -------------------- 升级弹窗 --------------------
+  // -------------------- 非打断式境界突破弹窗 --------------------
   function openLevelUpModal() {
+    if (pendingLevelUps <= 0) return;
     state = 'levelup';
     resetJoystick();
-    sfxLevelUp();
-    if (VFX) VFX.spawnRealmBurst(player.x, player.y, '#38bdf8');
-    dom.levelUpBadge.textContent = '境界精进 · ' + CFG.getRealmName(player.level) + ' (Lv.' + player.level + ')';
+    var remTxt = pendingLevelUps > 1 ? (' · 待领悟 ' + pendingLevelUps + ' 次') : '';
+    dom.levelUpBadge.textContent = '境界精进 · ' + CFG.getRealmName(player.level) + ' (Lv.' + player.level + ')' + remTxt;
     dom.levelUpTitle.textContent = '择一道法宝 / 心法精修';
     renderUpgradeCards();
     dom.levelUpModal.classList.remove('hidden');
@@ -527,11 +535,8 @@
           '<div class="up-desc">' + opt.desc + '</div>';
         card.addEventListener('click', function () {
           Skills.applyUpgrade(opt, player);
-          if (player.exp >= player.expToNext) {
-            player.exp -= player.expToNext;
-            player.level++;
-            player.expToNext = CFG.getExpToNextLevel(player.level);
-            player.hp = Math.min(player.maxHp, player.hp + 16);
+          pendingLevelUps = Math.max(0, pendingLevelUps - 1);
+          if (pendingLevelUps > 0) {
             openLevelUpModal();
           } else {
             dom.levelUpModal.classList.add('hidden');
@@ -559,6 +564,7 @@
     elapsed = 0;
     shakeTime = 0;
     bannerTimer = 0;
+    pendingLevelUps = 0;
     hudWeaponKey = '';
     hudRelicKey = '';
     camX = player.x - viewW / 2;
@@ -727,14 +733,25 @@
     dom.hudExpFill.style.width = expPct + '%';
     dom.hudExpText.textContent = '修为 ' + Math.floor(player.exp) + ' / ' + player.expToNext;
 
+    var wjTierInfo = Skills.getWanJianTierInfo ? Skills.getWanJianTierInfo(player) : { tier: 1, name: '万剑归宗', icon: '⚔️' };
     var intPct = Math.max(0, Math.min(100, Math.floor((player.intent / player.intentMax) * 100)));
     dom.hudIntentFill.style.width = intPct + '%';
-    dom.hudIntentText.textContent = intPct >= 100 ? '已满！按空格释放万剑归宗' : ('剑意 ' + intPct + '% · Space 爆发');
+    dom.hudIntentText.textContent = intPct >= 100 ? ('已满！释放「' + wjTierInfo.name + '」') : ('剑意 ' + intPct + '% · ' + wjTierInfo.name);
+    if (dom.wjIcon) dom.wjIcon.textContent = wjTierInfo.icon;
+    if (dom.wjText) dom.wjText.textContent = wjTierInfo.name;
     dom.wjPct.textContent = intPct >= 100 ? '就绪！' : (intPct + '%');
     dom.btnWanJian.classList.toggle('locked', intPct < 100);
+    dom.btnWanJian.classList.remove('tier-1', 'tier-2', 'tier-3', 'tier-4');
+    dom.btnWanJian.classList.add('tier-' + wjTierInfo.tier);
+    if (dom.btnLevelUp) {
+      dom.btnLevelUp.classList.toggle('hidden', pendingLevelUps <= 0);
+      if (dom.lvUpCount) dom.lvUpCount.textContent = '+' + pendingLevelUps;
+    }
 
     dom.hudTimer.textContent = formatTime(elapsed);
-    dom.hudNextEvent.textContent = Enemies.getNextEventText(elapsed);
+    var nextTxt = Enemies.getNextEventText(elapsed);
+    dom.hudNextEvent.textContent = nextTxt;
+    dom.hudNextEvent.classList.toggle('hidden', !nextTxt);
 
     var zone = World.getZoneAt(player.x, player.y);
     dom.minimapZoneTag.textContent = zone ? zone.name : '五行秘境';
@@ -885,12 +902,19 @@
         },
         onExpGain: function (gain) {
           player.exp += gain;
-          if (player.exp >= player.expToNext && state === 'playing') {
+          var leveled = false;
+          while (player.exp >= player.expToNext) {
             player.exp -= player.expToNext;
             player.level++;
             player.expToNext = CFG.getExpToNextLevel(player.level);
             player.hp = Math.min(player.maxHp, player.hp + 16);
-            openLevelUpModal();
+            pendingLevelUps++;
+            leveled = true;
+          }
+          if (leveled) {
+            sfxLevelUp();
+            if (VFX) VFX.spawnRealmBurst(player.x, player.y, '#38bdf8');
+            Enemies.spawnFloatingText(player.x, player.y - 30, '境界突破！', '#38bdf8', 1.12);
           }
         }
       });
@@ -989,7 +1013,36 @@
       toggleLandscapeMode();
     });
   }
-  dom.btnWanJian.addEventListener('click', function () { if (state === 'playing') tryWanJian(); });
+  var lastWanJianPointerTime = 0;
+  dom.btnWanJian.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (state === 'playing') {
+      ensureAudio();
+      lastWanJianPointerTime = performance.now();
+      tryWanJian();
+    }
+  }, { passive: false });
+  dom.btnWanJian.addEventListener('click', function (e) {
+    if (performance.now() - lastWanJianPointerTime < 350) return;
+    if (state === 'playing') tryWanJian();
+  });
+  if (dom.btnLevelUp) {
+    var lastLvUpPointerTime = 0;
+    dom.btnLevelUp.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (state === 'playing' && pendingLevelUps > 0) {
+        ensureAudio();
+        lastLvUpPointerTime = performance.now();
+        openLevelUpModal();
+      }
+    }, { passive: false });
+    dom.btnLevelUp.addEventListener('click', function () {
+      if (performance.now() - lastLvUpPointerTime < 350) return;
+      if (state === 'playing' && pendingLevelUps > 0) openLevelUpModal();
+    });
+  }
   dom.btnReroll.addEventListener('click', function () {
     if (state === 'levelup' && Skills.consumeReroll()) renderUpgradeCards();
   });

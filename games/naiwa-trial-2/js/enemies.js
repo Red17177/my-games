@@ -2644,17 +2644,15 @@
   }
 
   function getNextEventText(elapsed) {
-    if (hiddenBossRef && hiddenBossRef.hp > 0) return '真结局：鸿蒙奶道祖';
-    if (finalBossRef && !finalBossRef.dormant && finalBossRef.hp > 0) {
-      return finalBossRef.phase === 2 ? '决战：九霄雷劫金身奶帝' : '决战：青莲奶蛙剑尊';
-    }
+    if (hiddenBossRef && hiddenBossRef.hp > 0) return '';
+    if (finalBossRef && !finalBossRef.dormant && finalBossRef.hp > 0) return '';
     if (bossTimelineIdx < CFG.BOSS_TIMELINE.length) {
       var next = CFG.BOSS_TIMELINE[bossTimelineIdx];
-      var rem = Math.max(0, Math.ceil(next.time - elapsed));
-      return next.name + ' ' + rem + 's';
+      var rem = Math.ceil(next.time - elapsed);
+      return (rem > 0 && rem <= 15) ? ('⚠ ' + next.name + ' ' + rem + 's') : '';
     }
-    var fbRem = Math.max(0, Math.ceil(CFG.FINAL_BOSS.time - elapsed));
-    return fbRem > 0 ? ('奶蛙剑尊降临 ' + fbRem + 's') : '决战：青莲奶蛙剑尊';
+    var fbRem = Math.ceil(CFG.FINAL_BOSS.time - elapsed);
+    return (fbRem > 0 && fbRem <= 15) ? ('⚠ 奶蛙剑尊 ' + fbRem + 's') : '';
   }
 
   global.Trial2Enemies = {
