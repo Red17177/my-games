@@ -221,7 +221,7 @@
   <!-- 全站统一左上角暗底金边圆角标题牌 -->
   <g transform="translate(22, 20)">
     <rect width="268" height="62" rx="15" fill="#081524" fill-opacity="0.86" stroke="#FFD447" stroke-opacity="0.82" stroke-width="2.2" />
-    <text x="16" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">奶蛙的试炼 2</text>
+    <text x="16" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">奶蛙的试炼 修仙版</text>
     <text x="16" y="53" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" fill="#BAE6FD">御剑飞升 · 五行秘境 · 奶蛙剑尊</text>
   </g>
 </svg>

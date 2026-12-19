@@ -7,12 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0b1a2a" />
-  <title>奶蛙的试炼 2 · 御剑飞升</title>
-  <link rel="stylesheet" href="style.css?v=202612v3" />
+  <title>奶蛙的试炼 修仙版</title>
+  <link rel="stylesheet" href="style.css?v=202612v5" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <canvas id="gameCanvas" aria-label="奶蛙的试炼2游戏画布"></canvas>
+    <canvas id="gameCanvas" aria-label="奶蛙的试炼 修仙版游戏画布"></canvas>
 
     <!-- 受击红晕与渡劫闪光层 -->
     <div id="damageVignette" class="damage-vignette" aria-hidden="true"></div>
@@ -33,39 +33,47 @@
       </div>
     </div>
 
-    <!-- 顶部与四周 HUD -->
+    <!-- 顶部与四周极简不挡屏 HUD（对齐第一版超薄顶栏 + 无框计时 + 紧凑血条） -->
     <div id="hud" class="hud hidden">
+      <!-- 顶部全宽超薄修为经验条 -->
+      <div class="exp-bar-top" aria-label="修为进度">
+        <div id="hudExpFill" class="exp-bar-fill" style="width:0%"></div>
+        <span id="hudExpText" class="exp-bar-label">修为 0 / 85</span>
+      </div>
+
       <div class="hud-top">
-        <!-- 左上：返回大厅、境界、血条、修为条、已装备法宝 -->
+        <!-- 左上：极简紧凑胶囊（返回大厅 + 境界 + 血条 + 细剑意条 + 法宝） -->
         <div class="hud-left">
           <div class="realm-row">
             <a class="back-hall-pill" href="../../index.html" title="返回游戏大厅">← 大厅</a>
-            <span id="hudRealm" class="realm-badge">炼气一层</span>
-            <span id="hudLevel" class="lv-text">Lv.1</span>
             <span id="hudKills" class="stat-pill">⚔️ 0</span>
             <span id="hudBossCount" class="stat-pill">👹 0/8</span>
           </div>
-          <div class="bar-wrap hp-wrap">
-            <div id="hudHpFill" class="bar-fill hp-fill" style="width:100%"></div>
-            <span id="hudHpText" class="bar-label">160 / 160</span>
-          </div>
-          <div class="bar-wrap exp-wrap">
-            <div id="hudExpFill" class="bar-fill exp-fill" style="width:0%"></div>
-            <span id="hudExpText" class="bar-label">修为 0 / 85</span>
-          </div>
-          <div class="bar-wrap intent-wrap" title="剑意满值按 Space / 右键释放「万剑归宗」">
-            <div id="hudIntentFill" class="bar-fill intent-fill" style="width:0%"></div>
-            <span id="hudIntentText" class="bar-label">剑意 0% · Space 万剑归宗</span>
+          <div class="status-compact-card">
+            <div class="realm-lv-box">
+              <span id="hudLevel" class="lv-text">Lv.1</span>
+              <span id="hudRealm" class="realm-mini">炼气一层</span>
+            </div>
+            <div class="bars-stack">
+              <div class="bar-wrap hp-wrap">
+                <div id="hudHpFill" class="bar-fill hp-fill" style="width:100%"></div>
+                <span id="hudHpText" class="bar-label">155 / 155</span>
+              </div>
+              <div class="bar-wrap intent-wrap" title="剑意满值按 Space / 右键释放「万剑归宗」">
+                <div id="hudIntentFill" class="bar-fill intent-fill" style="width:0%"></div>
+                <span id="hudIntentText" class="bar-label">剑意 0%</span>
+              </div>
+            </div>
           </div>
           <div id="hudWeapons" class="weapon-icons-row"></div>
           <div id="hudRelics" class="relic-icons-row"></div>
         </div>
 
-        <!-- 中上：时间 + Boss 专属双阶段血条 -->
+        <!-- 中上：无框极简计时 + 紧凑 Boss 血条（不挡视野） -->
         <div class="hud-center">
-          <div class="timer-pill">
+          <div class="timer-capsule">
             <span id="hudTimer" class="timer-val">00:00</span>
-            <span id="hudNextEvent" class="timer-sub">01:00 镇魔金狮降临</span>
+            <span id="hudNextEvent" class="timer-sub">00:45 镇魔金狮护法</span>
           </div>
 
           <div id="bossBar" class="boss-bar hidden">
@@ -81,11 +89,11 @@
           </div>
         </div>
 
-        <!-- 右上：横屏/静音/暂停 + 五境动态小地图 -->
+        <!-- 右上：横屏/静音/暂停 + 紧凑小地图 -->
         <div class="hud-right">
           <div class="hud-actions">
             <button id="btnLandscape" class="icon-btn btn-landscape" type="button" title="一键横屏" aria-label="一键横屏" aria-pressed="false">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="2.5" y="8.5" width="19" height="11" rx="2.4" />
                 <line x1="18.2" y1="12.3" x2="18.2" y2="15.7" />
                 <path d="M6.8 6.2A7.2 7.2 0 0 1 16.8 5.4" />
@@ -111,21 +119,21 @@
         </div>
       </div>
 
-      <!-- 右下：主动大招「万剑归宗」按钮（桌面可点/空格，手机直按） -->
+      <!-- 右下：主动大招「万剑归宗」按钮 -->
       <button id="btnWanJian" class="wanjian-btn locked" type="button" title="Space / 右键 释放万剑归宗">
         <span class="wj-icon">⚔️</span>
         <span class="wj-text">万剑归宗</span>
         <span id="wjPct" class="wj-pct">0%</span>
       </button>
 
-      <div class="control-tip">WASD / 方向键移动 · 触屏按住任意处拖出摇杆 · Space / 右键 释放「万剑归宗」</div>
+      <div class="control-tip">WASD / 方向键移动 · Space / 右键 释放「万剑归宗」</div>
     </div>
 
-    <!-- 开始封面弹窗（全屏实时 Canvas 动态演示 + 上下通透海报布局，对齐一代/噩梦版） -->
+    <!-- 开始封面弹窗（全屏实时 Canvas 动态演示 + 上下通透海报布局） -->
     <div id="startModal" class="modal-backdrop poster-modal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
       <div class="poster-top-bar">
         <div class="tag-pill">⚔️ 修仙肉鸽续作 · 传统大宝剑环绕</div>
-        <h1 id="startTitle" class="game-title">奶蛙的试炼 2 · 御剑飞升</h1>
+        <h1 id="startTitle" class="game-title">奶蛙的试炼 修仙版</h1>
         <p class="game-sub">化身御剑火柴人剑修，执青锋大宝剑环绕斩妖，闯五行秘境合成神魔超武，直面双形态青莲奶蛙剑尊！</p>
         <div class="best-record-bar">
           <span>🏆 最高得分：<strong id="startBestScore">0</strong></span>
@@ -200,12 +208,12 @@
   </div>
 
   <script src="../../player-store.js?v=202612v8"></script>
-  <script src="js/config.js?v=202612v3"></script>
-  <script src="js/vfx.js?v=202612v3"></script>
-  <script src="js/sprites.js?v=202612v3"></script>
-  <script src="js/world.js?v=202612v3"></script>
-  <script src="js/skills.js?v=202612v3"></script>
-  <script src="js/enemies.js?v=202612v3"></script>
-  <script src="js/game.js?v=202612v3"></script>
+  <script src="js/config.js?v=202612v5"></script>
+  <script src="js/vfx.js?v=202612v5"></script>
+  <script src="js/sprites.js?v=202612v5"></script>
+  <script src="js/world.js?v=202612v5"></script>
+  <script src="js/skills.js?v=202612v5"></script>
+  <script src="js/enemies.js?v=202612v5"></script>
+  <script src="js/game.js?v=202612v5"></script>
 </body>
 </html>

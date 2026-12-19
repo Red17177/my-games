@@ -1,5 +1,5 @@
 /* ==========================================================================
-   《奶蛙的试炼 2 · 御剑飞升》核心配置表 (js/config.js)
+   《奶蛙的试炼 修仙版》核心配置表 (js/config.js)
    - 全面超越第一部体量：
      * 8 种修仙主动法宝 + 6 种飞升超武 + 6 种修仙心法 + 5 大上古仙宝遗物
      * 8 大宗门妖王小 Boss + 5 大秘境中立灵兽 + 双形态奶蛙剑尊 + 隐藏真结局「鸿蒙奶道祖」
@@ -54,10 +54,10 @@
 
   var PLAYER = {
     radius: 18,
-    maxHp: 165,
+    maxHp: 155,
     speed: 250,
     pickupRadius: 98,
-    hitInvuln: 0.55,
+    hitInvuln: 0.48,
     intentMax: 100
   };
 
@@ -152,8 +152,8 @@
 
   // 5 大上古仙宝遗物（击破秘境中立灵兽永久掉落）
   var RELICS = {
-    relic_bell:    { id: 'relic_bell',    name: '东皇混沌钟', icon: '🔔', desc: '每 7 秒震出金色钟波，粉碎周围敌方弹幕并击退群怪！' },
-    relic_ginseng: { id: 'relic_ginseng', name: '长生灵果露', icon: '🌿', desc: '永久生命上限 +25%，并持续每秒回复生命值！' },
+    relic_bell:    { id: 'relic_bell',    name: '东皇混沌钟', icon: '🔔', desc: '每 8.5 秒震出金色钟波，粉碎周围敌方弹幕并击退群怪！' },
+    relic_ginseng: { id: 'relic_ginseng', name: '长生灵果露', icon: '🌿', desc: '永久生命上限 +20%，并持续每秒回复生命值！' },
     relic_toad:    { id: 'relic_toad',    name: '招财聚宝盆', icon: '🪙', desc: '灵珠吸取范围 +60%，每 9 秒在身旁凝结高额金元宝！' },
     relic_yinyang: { id: 'relic_yinyang', name: '太极两仪图', icon: '☯️', desc: '每 10 秒阴阳轮转：阳态暴击 +18%，阴态剑速 +20%、冷却 -14%！' },
     relic_monkey:  { id: 'relic_monkey',  name: '定海如意金箍', icon: '🪄', desc: '每 6 秒召唤巨型金箍棒虚影横扫大范围扇形妖群！' }
@@ -161,39 +161,41 @@
 
   // 5 大秘境中立灵兽（固定散落在五行秘境，和平游荡，击破掉落专属上古仙宝）
   var NEUTRAL_BEASTS = [
-    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1380, y: 1220, hp: 1650, radius: 36, speed: 68, exp: 320, score: 850 },
-    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2150, y: 2050, hp: 1500, radius: 34, speed: 82, exp: 300, score: 800 },
-    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 3880, y: 1280, hp: 1800, radius: 38, speed: 74, exp: 380, score: 920 },
-    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1320, y: 3840, hp: 1950, radius: 40, speed: 95, exp: 360, score: 950 },
-    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 3560, y: 3540, hp: 2200, radius: 38, speed: 108, exp: 420, score: 1100 }
+    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1380, y: 1220, hp: 4000, radius: 36, speed: 74,  dmg: 24, exp: 340, score: 850 },
+    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2150, y: 2050, hp: 3400, radius: 34, speed: 86,  dmg: 22, exp: 320, score: 800 },
+    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 3880, y: 1280, hp: 4600, radius: 38, speed: 78,  dmg: 25, exp: 400, score: 920 },
+    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1320, y: 3840, hp: 5400, radius: 40, speed: 100, dmg: 26, exp: 380, score: 950 },
+    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 3560, y: 3540, hp: 6800, radius: 45, speed: 116, dmg: 30, exp: 460, score: 1150 }
   ];
 
-  // 8 位概念图宗门妖王小 Boss 时间轴（覆盖 00:50 ~ 06:05）
+  // 8 位概念图宗门妖王小 Boss 时间轴（覆盖 00:45 ~ 06:00，血量与伤害随进度阶梯递增）
   var BOSS_TIMELINE = [
-    { time: 50,  id: 'boss_lion',           name: '镇魔金狮护法', tag: '护法妖王', sub: '小心拍地扇形金波与猛冲！',     hp: 1450, speed: 122, radius: 48, exp: 260, score: 650 },
-    { time: 95,  id: 'boss_cauldron',       name: '炼丹青铜鼎魔', tag: '丹炉魔灵', sub: '喷吐丹火流星并炼出丹火小傀！', hp: 2150, speed: 94,  radius: 52, exp: 360, score: 880 },
-    { time: 140, id: 'boss_nine_fox',       name: '九尾妖狐仙姬', tag: '青丘妖仙', sub: '四盏青焰鬼灯齐射魅惑灵球！',   hp: 2850, speed: 128, radius: 46, exp: 460, score: 1120 },
-    { time: 185, id: 'boss_jiangshi',       name: '镇尸符箓道长', tag: '古宗道傀', sub: '撒出八方旋转镇魂符弹幕！',     hp: 3450, speed: 118, radius: 46, exp: 560, score: 1350 },
-    { time: 230, id: 'boss_pipa_demon',     name: '墨玉琵琶魔姬', tag: '音律魔灵', sub: '扩散金色音波环与月牙音刃！',   hp: 4150, speed: 124, radius: 46, exp: 680, score: 1620 },
-    { time: 275, id: 'boss_xuanwu',         name: '玄武镇海巨龟', tag: '镇海神兽', sub: '高护甲震荡碧水波，注意绕后！', hp: 5200, speed: 88,  radius: 56, exp: 800, score: 1920 },
-    { time: 320, id: 'boss_sword_puppet',   name: '寒霜剑傀长老', tag: '镜像剑修', sub: '自带4把冰霜大宝剑与冰剑雨！',  hp: 5800, speed: 128, radius: 50, exp: 920, score: 2200 },
-    { time: 365, id: 'boss_vermilion_bird', name: '焚天朱雀炎灵', tag: '离火神禽', sub: '高速烈焰俯冲并洒出炎羽扇！',   hp: 6500, speed: 142, radius: 50, exp: 1080, score: 2550 }
+    { time: 45,  id: 'boss_lion',           name: '镇魔金狮护法', tag: '护法妖王', sub: '小心狮子吼震天波与金刚跃扑！', hp: 2400,  speed: 126, radius: 48, dmg: 22, exp: 260, score: 650 },
+    { time: 90,  id: 'boss_cauldron',       name: '炼丹青铜鼎魔', tag: '丹炉魔灵', sub: '喷吐丹火陨星留灼烧池并炼傀！', hp: 4200,  speed: 98,  radius: 52, dmg: 25, exp: 360, score: 880 },
+    { time: 135, id: 'boss_nine_fox',       name: '九尾妖狐仙姬', tag: '青丘妖仙', sub: '青焰鬼火折线追击与桃花魅惑阵！', hp: 6500,  speed: 134, radius: 46, dmg: 28, exp: 460, score: 1120 },
+    { time: 180, id: 'boss_jiangshi',       name: '镇尸符箓道长', tag: '古宗道傀', sub: '镇魂黄符雨、尸雷阵与锁魂链！', hp: 9500,  speed: 124, radius: 46, dmg: 31, exp: 560, score: 1350 },
+    { time: 225, id: 'boss_pipa_demon',     name: '墨玉琵琶魔姬', tag: '音律魔灵', sub: '月牙音刃、裂帛环与魔音五弦阵！', hp: 13200, speed: 132, radius: 46, dmg: 34, exp: 680, score: 1620 },
+    { time: 270, id: 'boss_xuanwu',         name: '玄武镇海巨龟', tag: '镇海神兽', sub: '六角镇海潮、腾蛇毒水与玄甲反震！', hp: 17500, speed: 94,  radius: 56, dmg: 38, exp: 820, score: 1920 },
+    { time: 315, id: 'boss_sword_puppet',   name: '寒霜剑傀长老', tag: '镜像剑修', sub: '四极冰剑、万剑陨落与极寒拔剑斩！', hp: 23500, speed: 136, radius: 50, dmg: 42, exp: 960, score: 2250 },
+    { time: 360, id: 'boss_vermilion_bird', name: '焚天朱雀炎灵', tag: '离火神禽', sub: '二段炎羽扇、离火俯冲与涅槃日冕！', hp: 31000, speed: 150, radius: 50, dmg: 46, exp: 1120, score: 2650 }
   ];
 
-  // 终极双形态 Boss（06:50 自动降临，或提前踏入东南飞升祭坛惊醒）
+  // 终极双形态 Boss（07:00 自动降临，或提前踏入东南飞升祭坛惊醒）
   var FINAL_BOSS = {
-    time: 410,
+    time: 420,
     id: 'boss_naiwa_immortal',
     namePhase1: '青莲奶蛙剑尊',
     namePhase2: '九霄雷劫金身奶帝',
-    hp: 15800,
-    speed: 114,
+    hp: 68000,
+    speed: 124,
     radius: 62,
+    dmgPhase1: 44,
+    dmgPhase2: 54,
     sanctumX: 4320,
     sanctumY: 4320,
     sanctumRadius: 520,
     wakeRadius: 210,
-    score: 5200
+    score: 5600
   };
 
   // 隐藏真结局 Boss：若击破 ≥2 只中立灵兽后斩杀雷劫金身奶帝，则触发「鸿蒙奶道祖」渡劫弑神战！
@@ -202,10 +204,11 @@
     name: '鸿蒙奶道祖 · 混沌真身',
     tag: '隐藏真结局',
     minRelicsRequired: 2,
-    hp: 21000,
-    speed: 126,
-    radius: 68,
-    score: 8888
+    hp: 96000,
+    speed: 132,
+    radius: 88,
+    dmg: 48,
+    score: 9999
   };
 
   // 3 档可击破仙侠宝箱

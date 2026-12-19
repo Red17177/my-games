@@ -1,5 +1,5 @@
 /* ==========================================================================
-   《奶蛙的试炼 2 · 御剑飞升》五行修仙秘境地图与地形机关引擎 (js/world.js)
+   《奶蛙的试炼 修仙版》五行修仙秘境地图与地形机关引擎 (js/world.js)
    - 5200×5200 五大特色生态区（中央问道八卦台 / 西北剑冢残碑 / 东北九霄雷池 /
      西南寒玉冰湖 / 东南丹霞熔岩谷与飞升青莲祭坛）
    - 动态地形机关：聚灵石灯、残剑共鸣、天雷劈怪+雷晶、冰面加速漂移、
@@ -266,7 +266,21 @@
     }
   }
 
-  function render(ctx, view, time, finalBossInfo) {
+  function render(ctx, timeOrView, camX, camY, viewW, viewH) {
+    var view;
+    var time;
+    if (typeof timeOrView === 'object' && timeOrView !== null) {
+      view = timeOrView;
+      time = camX || 0;
+    } else {
+      time = timeOrView || 0;
+      view = {
+        minX: (camX || 0) - 80,
+        maxX: (camX || 0) + (viewW || 1280) + 80,
+        minY: (camY || 0) - 80,
+        maxY: (camY || 0) + (viewH || 720) + 80
+      };
+    }
     // 底层青墨石板
     ctx.fillStyle = '#1b2630';
     ctx.fillRect(view.minX, view.minY, view.maxX - view.minX, view.maxY - view.minY);

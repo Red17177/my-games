@@ -1,5 +1,5 @@
 /* ==========================================================================
-   《奶蛙的试炼 2 · 御剑飞升》修仙法宝、超武与五大上古仙宝系统 (js/skills.js)
+   《奶蛙的试炼 修仙版》修仙法宝、超武与五大上古仙宝系统 (js/skills.js)
    - 8 大主动法宝 + 6 种飞升超武 + 6 种修仙心法 + 主动大招「万剑归宗」
    - 5 大永久上古仙宝遗物：东皇混沌钟 / 长生灵果露 / 招财聚宝盆 / 太极两仪图 / 定海如意金箍
    - 全程联动 Trial2VFX 粒子、斩击弧光、折线天雷与金箍横扫特效
@@ -89,9 +89,9 @@
     if (!relicId || relics[relicId]) return false;
     relics[relicId] = true;
     if (relicId === 'relic_ginseng' && player) {
-      var bonus = Math.round(player.maxHp * 0.25);
+      var bonus = Math.round(player.maxHp * 0.20);
       player.maxHp += bonus;
-      player.hp = Math.min(player.maxHp, player.hp + bonus + 35);
+      player.hp = Math.min(player.maxHp, player.hp + bonus + 28);
     }
     return true;
   }
@@ -292,7 +292,7 @@
 
     // 0. 五大上古仙宝被动机制
     if (relics.relic_ginseng && player.hp < player.maxHp) {
-      player.hp = Math.min(player.maxHp, player.hp + 2.8 * dt);
+      player.hp = Math.min(player.maxHp, player.hp + 2.0 * dt);
     }
     if (relics.relic_yinyang) {
       relicTimers.yinyang -= dt;
@@ -305,7 +305,7 @@
     if (relics.relic_bell) {
       relicTimers.bell -= dt;
       if (relicTimers.bell <= 0) {
-        relicTimers.bell = 7.0;
+        relicTimers.bell = 8.5;
         var bellR = 265;
         if (vfx()) vfx().spawnExplosion(player.x, player.y, bellR, '#fde047', 22);
         if (enemiesApi.clearEnemyBulletsInRadius) enemiesApi.clearEnemyBulletsInRadius(player.x, player.y, bellR);
@@ -949,7 +949,7 @@
     }
   }
 
-  // -------------------- 渲染所有法宝与环绕大宝剑 --------------------
+  // -------------------- 渲染所有法宝与环绕大宝剑（零 shadowBlur 高帧率重塑版） --------------------
   function render(ctx, time, player, worldApi) {
     var zone = worldApi.getZoneAt(player.x, player.y);
     var isFire = player.fireSwordTimer > 0;
@@ -958,7 +958,7 @@
     // 太极两仪图玩家状态光环
     if (relics.relic_yinyang) {
       ctx.save();
-      ctx.strokeStyle = yinYangPhase === 'yang' ? 'rgba(251, 191, 36, 0.55)' : 'rgba(56, 189, 248, 0.55)';
+      ctx.strokeStyle = yinYangPhase === 'yang' ? 'rgba(251, 191, 36, 0.58)' : 'rgba(56, 189, 248, 0.58)';
       ctx.lineWidth = 2.6;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
@@ -967,185 +967,410 @@
       ctx.restore();
     }
 
-    // 1. 招魂镇魔幡阵地与旌旗
+    // 终极大招「万剑归宗」巨型青金剑尊法轮（大招激活期间展现在脚下/背后）
+    if (player.wanJianTimer > 0) {
+      var wjAlpha = Math.min(1, player.wanJianTimer / 0.5);
+      ctx.save();
+      ctx.globalAlpha = wjAlpha;
+      ctx.translate(player.x, player.y);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(time * 1.4);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.82)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 86, 0, Math.PI * 2);
+      ctx.stroke();
+      // 八方剑尊法轮刻纹
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 2.0;
+      for (var wri = 0; wri < 8; wri++) {
+        var wra = (wri / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(wra) * 72, Math.sin(wra) * 72);
+        ctx.lineTo(Math.cos(wra) * 86, Math.sin(wra) * 86);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.rotate(-time * 2.0);
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.78)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([12, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // 1. 招魂镇魔幡 / 万魂青莲仙幡（青莲增伤阵 + 飘扬青金符幡）
     for (var bni = 0; bni < banners.length; bni++) {
       var bn = banners[bni];
       var ba = Math.min(1, bn.life / 0.8);
       ctx.save();
       ctx.globalAlpha = ba;
-      // 阵法领域
-      ctx.fillStyle = bn.evolved ? 'rgba(45, 212, 191, 0.14)' : 'rgba(56, 189, 248, 0.11)';
-      ctx.strokeStyle = bn.evolved ? '#fde047' : '#2dd4bf';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([10, 6]);
+      // 青莲增伤阵外环
+      ctx.fillStyle = bn.evolved ? 'rgba(20, 184, 166, 0.15)' : 'rgba(45, 212, 191, 0.11)';
       ctx.beginPath();
-      ctx.arc(bn.x, bn.y, bn.auraRadius, time * 0.6, time * 0.6 + Math.PI * 2);
+      ctx.arc(bn.x, bn.y, bn.auraRadius, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = bn.evolved ? '#2dd4bf' : '#38bdf8';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(bn.x, bn.y, bn.auraRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      // 内层旋转金虚线阵环
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.62)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath();
+      ctx.arc(bn.x, bn.y, bn.auraRadius * 0.75, time * 0.8, time * 0.8 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      // 幡杆与飘动青符幡布
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 3.5;
+      // 鎏金幡杆与顶珠
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(bn.x, bn.y + 8);
-      ctx.lineTo(bn.x, bn.y - 46);
+      ctx.moveTo(bn.x, bn.y + 10);
+      ctx.lineTo(bn.x, bn.y - 54);
       ctx.stroke();
-      ctx.fillStyle = bn.evolved ? '#0d9488' : '#0369a1';
+      ctx.fillStyle = '#5eead4';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bn.x, bn.y - 58, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 飘扬青金符文幡布
+      var wave = Math.sin(time * 6.5) * 5;
+      var flagG = ctx.createLinearGradient(bn.x, bn.y - 50, bn.x + 36, bn.y - 8);
+      flagG.addColorStop(0, bn.evolved ? '#0f766e' : '#0369a1');
+      flagG.addColorStop(0.6, bn.evolved ? '#14b8a6' : '#0284c7');
+      flagG.addColorStop(1, '#064e3b');
+      ctx.fillStyle = flagG;
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 1.8;
-      var wave = Math.sin(time * 6) * 5;
       ctx.beginPath();
-      ctx.moveTo(bn.x, bn.y - 44);
-      ctx.lineTo(bn.x + 24, bn.y - 40 + wave);
-      ctx.lineTo(bn.x + 20, bn.y - 10 + wave);
-      ctx.lineTo(bn.x, bn.y - 14);
+      ctx.moveTo(bn.x + 1, bn.y - 50);
+      ctx.bezierCurveTo(bn.x + 16, bn.y - 55 + wave * 0.4, bn.x + 28, bn.y - 44 + wave * 0.7, bn.x + 38, bn.y - 48 + wave);
+      ctx.lineTo(bn.x + 33, bn.y - 8 + wave);
+      ctx.lineTo(bn.x + 21, bn.y - 16 + wave * 0.6);
+      ctx.lineTo(bn.x + 11, bn.y - 6 + wave * 0.3);
+      ctx.lineTo(bn.x + 1, bn.y - 14);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // 幡面青莲纹
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(bn.x + 18, bn.y - 30 + wave * 0.45, 5.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
-    // 2. 丹火莲池（含焚天九品丹莲花瓣纹）
+    // 2. 赤焰丹炉炮 / 焚天九品丹莲（双层九品赤金火莲 + 灼亮丹火莲台）
     for (var i = 0; i < firePools.length; i++) {
       var fp = firePools[i];
       var alpha = Math.min(1, fp.life / 0.8);
       ctx.save();
       ctx.globalAlpha = alpha;
-      var fg = ctx.createRadialGradient(fp.x, fp.y, 10, fp.x, fp.y, fp.radius);
-      fg.addColorStop(0, fp.evolved ? 'rgba(254, 240, 138, 0.65)' : 'rgba(254, 215, 170, 0.52)');
-      fg.addColorStop(0.55, 'rgba(234, 88, 12, 0.42)');
-      fg.addColorStop(1, 'rgba(154, 52, 18, 0)');
+      ctx.translate(fp.x, fp.y);
+      var fg = ctx.createRadialGradient(0, 0, fp.radius * 0.1, 0, 0, fp.radius);
+      fg.addColorStop(0, 'rgba(254, 240, 138, 0.62)');
+      fg.addColorStop(0.52, 'rgba(249, 115, 22, 0.38)');
+      fg.addColorStop(1, 'rgba(220, 38, 38, 0)');
       ctx.fillStyle = fg;
       ctx.beginPath();
-      ctx.arc(fp.x, fp.y, fp.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, fp.radius, 0, Math.PI * 2);
       ctx.fill();
-      if (fp.evolved) {
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
-        ctx.lineWidth = 2.2;
-        for (var pt = 0; pt < 6; pt++) {
-          var pa = time * 1.1 + (pt / 6) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.ellipse(fp.x + Math.cos(pa) * fp.radius * 0.42, fp.y + Math.sin(pa) * fp.radius * 0.42, fp.radius * 0.34, fp.radius * 0.16, pa, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+      var petals = fp.evolved ? 9 : 6;
+      var pScale = fp.radius / 72;
+      ctx.save();
+      ctx.rotate(time * (fp.evolved ? 0.75 : 0.4));
+      for (var pt = 0; pt < petals; pt++) {
+        ctx.save();
+        ctx.rotate((pt / petals) * Math.PI * 2);
+        // 外赤金莲瓣
+        ctx.beginPath();
+        ctx.moveTo(0, -13 * pScale);
+        ctx.bezierCurveTo(13 * pScale, -32 * pScale, 11 * pScale, -52 * pScale, 0, -64 * pScale);
+        ctx.bezierCurveTo(-11 * pScale, -52 * pScale, -13 * pScale, -32 * pScale, 0, -13 * pScale);
+        ctx.closePath();
+        ctx.fillStyle = fp.evolved ? 'rgba(239, 68, 68, 0.72)' : 'rgba(234, 88, 12, 0.56)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.88)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // 内层金焰莲瓣
+        ctx.beginPath();
+        ctx.moveTo(0, -9 * pScale);
+        ctx.bezierCurveTo(7.5 * pScale, -22 * pScale, 6 * pScale, -37 * pScale, 0, -45 * pScale);
+        ctx.bezierCurveTo(-6 * pScale, -37 * pScale, -7.5 * pScale, -22 * pScale, 0, -9 * pScale);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.85)';
+        ctx.fill();
+        ctx.restore();
       }
+      ctx.restore();
+      // 中心灼亮丹火莲台
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(10, fp.radius * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(5, fp.radius * 0.11), 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
-    // 3. 太极镇魔印
+    // 3. 太极镇魔印 / 翻天八卦神印（天降金光柱 + 八边形八卦爻阵 + 立体太极）
     for (var si = 0; si < seals.length; si++) {
       var seal = seals[si];
       ctx.save();
       if (!seal.slammed) {
         var fallP = 1 - Math.max(0, seal.fallTimer / seal.maxFall);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
-        ctx.lineWidth = 2.5;
+        // 天降金光镇压光柱
+        var sBeam = ctx.createLinearGradient(seal.x - seal.radius * 0.75, seal.y, seal.x + seal.radius * 0.75, seal.y);
+        sBeam.addColorStop(0, 'rgba(250, 204, 21, 0)');
+        sBeam.addColorStop(0.5, 'rgba(254, 240, 138, 0.28)');
+        sBeam.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = sBeam;
+        ctx.fillRect(seal.x - seal.radius * 0.75, seal.y - 280, seal.radius * 1.5, 290);
+        // 地面八边形预警阵框
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.arc(seal.x, seal.y, seal.radius, 0, Math.PI * 2);
+        for (var oi = 0; oi < 8; oi++) {
+          var oa = (oi / 8) * Math.PI * 2 + Math.PI / 8;
+          var opx = seal.x + Math.cos(oa) * seal.radius;
+          var opy = seal.y + Math.sin(oa) * seal.radius;
+          if (oi === 0) ctx.moveTo(opx, opy); else ctx.lineTo(opx, opy);
+        }
+        ctx.closePath();
         ctx.stroke();
-        var dropY = seal.y - (1 - fallP) * 260;
+        // 下落太极金印
+        var dropY = seal.y - (1 - fallP) * 240;
         ctx.translate(seal.x, dropY);
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.38)';
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 3;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.42)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(0, 0, seal.radius * 0.75, 0, Math.PI * 2);
+        ctx.arc(0, 0, seal.radius * 0.62, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else {
         ctx.globalAlpha = Math.min(1, seal.lingerTimer / 0.6);
         ctx.translate(seal.x, seal.y);
-        ctx.rotate(time * (seal.evolved ? 1.5 : 0.6));
-        ctx.fillStyle = 'rgba(251, 191, 36, 0.2)';
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 3;
+        // 柔和金光底晕
+        var sg = ctx.createRadialGradient(0, 0, seal.radius * 0.15, 0, 0, seal.radius);
+        sg.addColorStop(0, 'rgba(253, 224, 71, 0.34)');
+        sg.addColorStop(0.72, 'rgba(245, 158, 11, 0.16)');
+        sg.addColorStop(1, 'rgba(180, 83, 9, 0)');
+        ctx.fillStyle = sg;
         ctx.beginPath();
         ctx.arc(0, 0, seal.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(254, 243, 199, 0.85)';
-        ctx.lineWidth = 2.4;
+        ctx.rotate(time * (seal.evolved ? 1.35 : 0.65));
+        // 外八边形八卦金框
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.92)';
+        ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.arc(0, -seal.radius * 0.35, seal.radius * 0.35, -Math.PI / 2, Math.PI / 2);
-        ctx.arc(0, seal.radius * 0.35, seal.radius * 0.35, -Math.PI / 2, Math.PI / 2, true);
+        for (var oi2 = 0; oi2 < 8; oi2++) {
+          var oa2 = (oi2 / 8) * Math.PI * 2 + Math.PI / 8;
+          var ox2 = Math.cos(oa2) * seal.radius * 0.92;
+          var oy2 = Math.sin(oa2) * seal.radius * 0.92;
+          if (oi2 === 0) ctx.moveTo(ox2, oy2); else ctx.lineTo(ox2, oy2);
+        }
+        ctx.closePath();
         ctx.stroke();
+        // 八卦爻符
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 2.0;
+        var yaoR = seal.radius * 0.74;
+        for (var yi = 0; yi < 8; yi++) {
+          ctx.save();
+          ctx.rotate((yi / 8) * Math.PI * 2);
+          ctx.beginPath();
+          ctx.moveTo(-9, -yaoR); ctx.lineTo(9, -yaoR);
+          ctx.moveTo(-9, -yaoR + 6); ctx.lineTo(-2.5, -yaoR + 6);
+          ctx.moveTo(2.5, -yaoR + 6); ctx.lineTo(9, -yaoR + 6);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // 中心立体太极图
+        var tr = seal.radius * 0.44;
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.90)';
+        ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+        ctx.beginPath(); ctx.arc(0, 0, tr, -Math.PI / 2, Math.PI / 2); ctx.fill();
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.95)';
+        ctx.beginPath(); ctx.arc(0, -tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+        ctx.beginPath(); ctx.arc(0, tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(0, -tr * 0.5, tr * 0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(0, tr * 0.5, tr * 0.16, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 4. 青竹剑牢
+    // 4. 青竹剑牢（翠玉竹节剑柱 + 交织青光激光剑网，零 shadowBlur）
     for (var bi = 0; bi < prisons.length; bi++) {
       var pr = prisons[bi];
       ctx.save();
       ctx.globalAlpha = Math.min(1, pr.life / 0.5);
       var pts = [];
       for (var k = 0; k < pr.sides; k++) {
-        var a = (k / pr.sides) * Math.PI * 2 + time * 0.45;
+        var a = (k / pr.sides) * Math.PI * 2 + time * 0.35;
         pts.push({ x: pr.x + Math.cos(a) * pr.radius, y: pr.y + Math.sin(a) * pr.radius });
       }
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = '#10b981';
-      ctx.shadowBlur = 12;
+      // 内部翠绿封禁区
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.15)';
       ctx.beginPath();
-      for (var k2 = 0; k2 < pts.length; k2++) {
-        if (k2 === 0) ctx.moveTo(pts[k2].x, pts[k2].y);
-        else ctx.lineTo(pts[k2].x, pts[k2].y);
+      for (var k0 = 0; k0 < pts.length; k0++) {
+        if (k0 === 0) ctx.moveTo(pts[k0].x, pts[k0].y);
+        else ctx.lineTo(pts[k0].x, pts[k0].y);
       }
       ctx.closePath();
-      ctx.stroke();
+      ctx.fill();
+      // 外框 + 对角交织青光激光剑网（双层宽晕+高光芯线）
+      ctx.lineCap = 'round';
+      for (var k2 = 0; k2 < pts.length; k2++) {
+        var pA = pts[k2];
+        var pB = pts[(k2 + 1) % pts.length];
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.42)';
+        ctx.lineWidth = 7.5;
+        ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(209, 250, 229, 0.95)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y); ctx.stroke();
+        // 对角斩线
+        if (k2 < Math.floor(pts.length / 2)) {
+          var pOpp = pts[(k2 + Math.floor(pts.length / 2)) % pts.length];
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pOpp.x, pOpp.y); ctx.stroke();
+          ctx.strokeStyle = 'rgba(209, 250, 229, 0.78)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pOpp.x, pOpp.y); ctx.stroke();
+        }
+      }
+      // 翠玉竹节剑柱
       for (var k3 = 0; k3 < pts.length; k3++) {
+        var bx = pts[k3].x;
+        var by = pts[k3].y;
         ctx.fillStyle = '#059669';
-        ctx.fillRect(pts[k3].x - 4, pts[k3].y - 26, 8, 30);
-        ctx.fillStyle = '#a7f3d0';
+        ctx.strokeStyle = '#a7f3d0';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(pts[k3].x, pts[k3].y - 36);
-        ctx.lineTo(pts[k3].x + 5, pts[k3].y - 24);
-        ctx.lineTo(pts[k3].x - 5, pts[k3].y - 24);
+        ctx.rect(bx - 5, by - 24, 10, 30);
+        ctx.fill();
+        ctx.stroke();
+        // 竹节金纹
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by - 12); ctx.lineTo(bx + 5, by - 12);
+        ctx.moveTo(bx - 5, by - 2); ctx.lineTo(bx + 5, by - 2);
+        ctx.stroke();
+        // 剑锋顶
+        ctx.fillStyle = '#6ee7b7';
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by - 24);
+        ctx.lineTo(bx, by - 37);
+        ctx.lineTo(bx + 5, by - 24);
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
     }
 
-    // 5. 锁妖灵链
+    // 5. 锁妖灵链 / 九霄缚龙雷链（金光符环锁链 + 紫霄锯齿雷弧 + 镇魔金印，零 shadowBlur）
     for (var ci = 0; ci < chains.length; ci++) {
       var ch = chains[ci];
       if (ch.targets.length < 2) continue;
       ctx.save();
-      ctx.strokeStyle = ch.evolved ? '#c084fc' : '#facc15';
-      ctx.lineWidth = ch.evolved ? 3.5 : 2.6;
-      ctx.shadowColor = ch.evolved ? '#a855f7' : '#f59e0b';
-      ctx.shadowBlur = 10;
-      ctx.setLineDash([10, 5]);
-      ctx.lineDashOffset = -time * 52;
-      ctx.beginPath();
-      for (var n = 0; n < ch.targets.length; n++) {
-        if (n === 0) ctx.moveTo(ch.targets[n].x, ch.targets[n].y);
-        else ctx.lineTo(ch.targets[n].x, ch.targets[n].y);
+      ctx.lineCap = 'round';
+      for (var n = 0; n < ch.targets.length - 1; n++) {
+        var t1 = ch.targets[n];
+        var t2 = ch.targets[n + 1];
+        // 外紫电/金光光带
+        ctx.strokeStyle = ch.evolved ? 'rgba(168, 85, 247, 0.42)' : 'rgba(245, 158, 11, 0.36)';
+        ctx.lineWidth = ch.evolved ? 10 : 7;
+        ctx.beginPath(); ctx.moveTo(t1.x, t1.y); ctx.lineTo(t2.x, t2.y); ctx.stroke();
+        // 锁妖金环链节
+        var cDist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
+        var cAng = Math.atan2(t2.y - t1.y, t2.x - t1.x);
+        var cSteps = Math.max(3, Math.min(8, Math.floor(cDist / 26)));
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.0;
+        for (var cs = 1; cs < cSteps; cs++) {
+          var ct = cs / cSteps;
+          var mx = t1.x + (t2.x - t1.x) * ct;
+          var my = t1.y + (t2.y - t1.y) * ct;
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 6.5, 3.6, cAng, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        // 锯齿雷弧
+        ctx.strokeStyle = ch.evolved ? 'rgba(233, 213, 255, 0.95)' : 'rgba(254, 249, 195, 0.90)';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(t1.x, t1.y);
+        var nx = -Math.sin(cAng);
+        var ny = Math.cos(cAng);
+        for (var zs = 1; zs < 5; zs++) {
+          var zt = zs / 5;
+          var zOff = ((zs % 2 === 0 ? 1 : -1) * (ch.evolved ? 10 : 6)) * Math.sin(time * 24 + zs * 2);
+          ctx.lineTo(t1.x + (t2.x - t1.x) * zt + nx * zOff, t1.y + (t2.y - t1.y) * zt + ny * zOff);
+        }
+        ctx.lineTo(t2.x, t2.y);
+        ctx.stroke();
       }
-      ctx.stroke();
+      // 节点镇魔金印
+      for (var n2 = 0; n2 < ch.targets.length; n2++) {
+        var tn = ch.targets[n2];
+        ctx.fillStyle = ch.evolved ? 'rgba(192, 132, 252, 0.34)' : 'rgba(250, 204, 21, 0.28)';
+        ctx.beginPath(); ctx.arc(tn.x, tn.y, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath(); ctx.arc(tn.x, tn.y, 12, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(tn.x, tn.y, 4, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
 
-    // 6. 阴阳聚灵葫 & 冲击波
+    // 6. 阴阳聚灵葫 & 双螺旋阴阳太极冲击光柱
     for (var gi = 0; gi < gourds.length; gi++) {
       var gd = gourds[gi];
       ctx.save();
       ctx.translate(gd.x, gd.y);
-      ctx.strokeStyle = 'rgba(103, 232, 249, 0.55)';
-      ctx.lineWidth = 2;
+      // 紫金聚灵光晕与吸灵旋涡环
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.26)';
+      ctx.beginPath(); ctx.arc(0, 0, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.58)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, gd.pullRadius * (gd.charge / gd.maxCharge), 0, Math.PI * 2);
       ctx.stroke();
+      // 紫金葫芦双肚
       ctx.fillStyle = '#d97706';
-      ctx.strokeStyle = '#fde68a';
+      ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 6, 10, 0, Math.PI * 2);
-      ctx.arc(0, -6, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 7, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(0, -6, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     for (var gbi = 0; gbi < gourdBeams.length; gbi++) {
@@ -1154,43 +1379,96 @@
       ctx.globalAlpha = gb.life / gb.maxLife;
       ctx.translate(gb.x, gb.y);
       ctx.rotate(gb.angle);
-      var bg = ctx.createLinearGradient(0, -gb.width * 0.5, 0, gb.width * 0.5);
-      bg.addColorStop(0, 'rgba(56, 189, 248, 0)');
-      bg.addColorStop(0.5, 'rgba(224, 242, 254, 0.95)');
-      bg.addColorStop(1, 'rgba(56, 189, 248, 0)');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, -gb.width * 0.5, gb.len, gb.width);
-      ctx.restore();
-    }
-
-    // 7. 紫金乾坤圈 / 混天乾坤双轮
-    for (var qi3 = 0; qi3 < chakrams.length; qi3++) {
-      var ck = chakrams[qi3];
-      ctx.save();
-      ctx.translate(ck.x, ck.y);
-      ctx.rotate(time * 12);
-      ctx.strokeStyle = ck.evolved ? '#f97316' : '#fbbf24';
-      ctx.lineWidth = ck.evolved ? 6 : 4.5;
-      ctx.shadowColor = ck.evolved ? '#ea580c' : '#f59e0b';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(0, 0, ck.radius * 0.78, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2;
-      for (var sp = 0; sp < 6; sp++) {
-        var spa = (sp / 6) * Math.PI * 2;
+      // 炮口吸灵旋涡环
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(10, 0, 8, gb.width * 0.68, 0, 0, Math.PI * 2); ctx.stroke();
+      // 主光柱外晕
+      var bg = ctx.createLinearGradient(0, 0, gb.len, 0);
+      bg.addColorStop(0, 'rgba(224, 242, 254, 0.90)');
+      bg.addColorStop(0.55, 'rgba(56, 189, 248, 0.62)');
+      bg.addColorStop(1, 'rgba(129, 140, 248, 0.08)');
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = gb.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(gb.len, 0); ctx.stroke();
+      // 双螺旋阴阳气带（白阳 + 金阴）
+      var helixColors = ['#ffffff', '#facc15'];
+      for (var hc = 0; hc < 2; hc++) {
+        var ph = hc * Math.PI - time * 18;
+        ctx.strokeStyle = helixColors[hc];
+        ctx.lineWidth = 3.0;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(spa) * ck.radius * 0.75, Math.sin(spa) * ck.radius * 0.75);
-        ctx.lineTo(Math.cos(spa + 0.25) * ck.radius * 1.12, Math.sin(spa + 0.25) * ck.radius * 1.12);
+        for (var hk = 0; hk <= 26; hk++) {
+          var ht = hk / 26;
+          var hx = 10 + ht * (gb.len - 10);
+          var hy = Math.sin(ht * 16 + ph) * (gb.width * 0.36 * (1 - ht * 0.25));
+          if (hk === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+        }
         ctx.stroke();
       }
       ctx.restore();
     }
 
-    // 8. 仙幡追踪剑灵 & 丹火弹
+    // 7. 紫金乾坤圈 / 混天乾坤双轮（紫金炽焰双轮 + 四方轮刺 + 弧形烈焰拖尾，零 shadowBlur）
+    for (var qi3 = 0; qi3 < chakrams.length; qi3++) {
+      var ck = chakrams[qi3];
+      var cAngle = Math.atan2(ck.vy, ck.vx);
+      ctx.save();
+      // 烈焰速度拖尾
+      ctx.lineCap = 'round';
+      var tailLen = ck.evolved ? 52 : 34;
+      var tx = ck.x - Math.cos(cAngle) * tailLen;
+      var ty = ck.y - Math.sin(cAngle) * tailLen;
+      ctx.strokeStyle = ck.evolved ? 'rgba(249, 115, 22, 0.38)' : 'rgba(250, 204, 21, 0.30)';
+      ctx.lineWidth = ck.evolved ? 16 : 11;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ck.x, ck.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.48)';
+      ctx.lineWidth = ck.evolved ? 8 : 5;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ck.x, ck.y); ctx.stroke();
+
+      ctx.translate(ck.x, ck.y);
+      ctx.rotate(time * 12);
+      var rad = ck.radius * 0.82;
+      // 紫焰外晕
+      ctx.fillStyle = ck.evolved ? 'rgba(168, 85, 247, 0.34)' : 'rgba(245, 158, 11, 0.24)';
+      ctx.beginPath(); ctx.arc(0, 0, rad + 7, 0, Math.PI * 2); ctx.fill();
+      // 外炽焰橙环 + 内鎏金环
+      ctx.strokeStyle = ck.evolved ? '#f97316' : '#f59e0b';
+      ctx.lineWidth = ck.evolved ? 7.5 : 5.5;
+      ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = ck.evolved ? 3.8 : 2.8;
+      ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI * 2); ctx.stroke();
+      // 内紫金符文虚环
+      ctx.strokeStyle = 'rgba(233, 213, 255, 0.90)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(4, rad - 5), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // 四方炽焰轮刺
+      ctx.fillStyle = '#fde047';
+      for (var sp = 0; sp < 4; sp++) {
+        ctx.save();
+        ctx.rotate(sp * Math.PI * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(rad - 1, -4);
+        ctx.lineTo(rad + 10, 0);
+        ctx.lineTo(rad - 1, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 8. 仙幡追踪剑灵 & 丹火弹（零 shadowBlur）
     for (var bwi = 0; bwi < bannerWisps.length; bwi++) {
       var bw = bannerWisps[bwi];
+      ctx.save();
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.32)';
+      ctx.beginPath(); ctx.arc(bw.x, bw.y, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
       Sprites.drawFlyingSword(ctx, bw.x, bw.y, bw.angle, 0.65, { ice: true, time: time });
     }
     for (var fi = 0; fi < fireballs.length; fi++) {
@@ -1198,29 +1476,25 @@
       var fx = fb.sx + (fb.tx - fb.sx) * fb.t;
       var fy = fb.sy + (fb.ty - fb.sy) * fb.t - Math.sin(fb.t * Math.PI) * 95;
       ctx.save();
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.35)';
+      ctx.beginPath(); ctx.arc(fx, fy, 17, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#f97316';
-      ctx.shadowColor = '#ea580c';
-      ctx.shadowBlur = 14;
-      ctx.beginPath();
-      ctx.arc(fx, fy, 11, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(fx, fy, 11, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(fx, fy, 5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(fx, fy, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
-    // 9. 本命青锋剑阵（核心视觉：传统大宝剑环绕 + 剑气拖尾）
+    // 9. 本命青锋剑阵 / 诛仙十二剑轮（双层剑意光轨 + 分段渐隐弧形剑气尾焰）
     var cfg = getSwordConfigs();
     for (var rIdx = 0; rIdx < cfg.rings.length; rIdx++) {
       var ring = cfg.rings[rIdx];
       var baseAng = rIdx === 0 ? orbitAngle : orbitOuterAngle;
       ctx.save();
       ctx.strokeStyle = isFire
-        ? 'rgba(251, 146, 60, 0.26)'
-        : (ring.gold ? 'rgba(251, 191, 36, 0.28)' : 'rgba(56, 189, 248, 0.24)');
-      ctx.lineWidth = ring.gold ? 5 : 3.5;
+        ? 'rgba(251, 146, 60, 0.30)'
+        : (ring.gold ? 'rgba(253, 224, 71, 0.34)' : 'rgba(94, 234, 212, 0.30)');
+      ctx.lineWidth = ring.gold ? 2.6 : 2.2;
       ctx.beginPath();
       ctx.arc(player.x, player.y, ring.radius, 0, Math.PI * 2);
       ctx.stroke();
@@ -1232,15 +1506,23 @@
         var sy = player.y + Math.sin(ang) * ring.radius;
         var tangent = ang + (ring.dir >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
 
+        // 5 段渐隐弧形青金剑气尾焰
         ctx.save();
-        ctx.strokeStyle = isFire
-          ? 'rgba(249, 115, 22, 0.58)'
-          : (ring.gold ? 'rgba(253, 224, 71, 0.58)' : 'rgba(103, 232, 249, 0.55)');
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        if (ring.dir >= 0) ctx.arc(player.x, player.y, ring.radius, ang - 0.42, ang);
-        else ctx.arc(player.x, player.y, ring.radius, ang, ang + 0.42);
-        ctx.stroke();
+        ctx.lineCap = 'round';
+        for (var seg = 0; seg < 5; seg++) {
+          var step = 0.11;
+          var sa0 = ring.dir >= 0 ? (ang - seg * step) : (ang + seg * step);
+          var sa1 = ring.dir >= 0 ? (sa0 - step * 1.08) : (sa0 + step * 1.08);
+          var segAlpha = 0.44 * (1 - seg / 5);
+          ctx.strokeStyle = isFire
+            ? ('rgba(249, 115, 22, ' + segAlpha.toFixed(2) + ')')
+            : (ring.gold ? ('rgba(250, 204, 21, ' + segAlpha.toFixed(2) + ')') : ('rgba(45, 212, 191, ' + segAlpha.toFixed(2) + ')'));
+          ctx.lineWidth = Math.max(1.5, 6.8 - seg * 1.15);
+          ctx.beginPath();
+          if (ring.dir >= 0) ctx.arc(player.x, player.y, ring.radius, sa1, sa0);
+          else ctx.arc(player.x, player.y, ring.radius, sa0, sa1);
+          ctx.stroke();
+        }
         ctx.restore();
 
         Sprites.drawFlyingSword(ctx, sx, sy, tangent, ring.scale, {
@@ -1253,13 +1535,31 @@
       }
     }
 
-    // 10. 诛仙飞刺 & 万剑归宗大宝剑
+    // 10. 诛仙飞刺 & 万剑归宗大宝剑（附带青金流光尾迹）
     for (var di = 0; di < dartSwords.length; di++) {
       var ds = dartSwords[di];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ds.x - Math.cos(ds.angle) * 30, ds.y - Math.sin(ds.angle) * 30);
+      ctx.lineTo(ds.x, ds.y);
+      ctx.stroke();
+      ctx.restore();
       Sprites.drawFlyingSword(ctx, ds.x, ds.y, ds.angle, 1.05, { evolved: true, gold: true, fire: isFire, time: time });
     }
     for (var wi = 0; wi < wanJianSwords.length; wi++) {
       var ws = wanJianSwords[wi];
+      ctx.save();
+      ctx.strokeStyle = ws.gold ? 'rgba(253, 224, 71, 0.58)' : 'rgba(45, 212, 191, 0.58)';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ws.x - Math.cos(ws.angle) * 34, ws.y - Math.sin(ws.angle) * 34);
+      ctx.lineTo(ws.x, ws.y);
+      ctx.stroke();
+      ctx.restore();
       Sprites.drawFlyingSword(ctx, ws.x, ws.y, ws.angle, 1.14, { evolved: true, gold: ws.gold, fire: ws.fire, time: time });
     }
   }

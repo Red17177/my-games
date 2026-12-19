@@ -1,5 +1,5 @@
 /* ==========================================================================
-   《奶蛙的试炼 2 · 御剑飞升》独立仙侠特效与粒子引擎 (js/vfx.js)
+   《奶蛙的试炼 修仙版》独立仙侠特效与粒子引擎 (js/vfx.js)
    - 剑气斩击弧光、多段折线天雷、金钟波纹、乾坤火尾、金箍横扫、宝箱爆裂、星辰鸿蒙粒子
    - 零外部依赖，严格控制粒子池上限以保证全端 60fps 丝滑渲染
    ========================================================================== */
@@ -229,23 +229,26 @@
   }
 
   function render(ctx) {
-    // 1. 冲击波扩散环
+    // 1. 冲击波扩散环（零 shadowBlur 双层柔光）
     for (var ri = 0; ri < rings.length; ri++) {
       var r = rings[ri];
       var a = Math.max(0, r.life / r.maxLife);
       ctx.save();
-      ctx.globalAlpha = a;
+      ctx.globalAlpha = a * 0.36;
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = r.width * a;
-      ctx.shadowColor = r.color;
-      ctx.shadowBlur = 12;
+      ctx.lineWidth = r.width * a * 2.4;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = a;
+      ctx.lineWidth = Math.max(1.2, r.width * a);
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 2. 金箍棒横扫弧影
+    // 2. 金箍棒横扫弧影（零 shadowBlur 双层炽金弧浪）
     for (var swi = 0; swi < sweeps.length; swi++) {
       var sw = sweeps[swi];
       var sa = Math.max(0, sw.life / sw.maxLife);
@@ -253,13 +256,16 @@
       var curA = sw.angle - 1.15 + sweepProg * 2.3;
       ctx.save();
       ctx.translate(sw.x, sw.y);
-      ctx.globalAlpha = sa;
-      // 金色弧形气浪
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
-      ctx.lineWidth = 22 * sa;
       ctx.lineCap = 'round';
-      ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 18;
+      ctx.globalAlpha = sa * 0.38;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 34 * sa;
+      ctx.beginPath();
+      ctx.arc(0, 0, sw.radius * 0.85, sw.angle - 1.15, curA);
+      ctx.stroke();
+      ctx.globalAlpha = sa;
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.86)';
+      ctx.lineWidth = 14 * sa;
       ctx.beginPath();
       ctx.arc(0, 0, sw.radius * 0.85, sw.angle - 1.15, curA);
       ctx.stroke();
@@ -273,20 +279,24 @@
       ctx.restore();
     }
 
-    // 3. 剑气斩击弧光
+    // 3. 剑气斩击弧光（零 shadowBlur 双层月牙光刃）
     for (var si = 0; si < slashes.length; si++) {
       var sl = slashes[si];
       var sla = Math.max(0, sl.life / sl.maxLife);
       ctx.save();
       ctx.translate(sl.x, sl.y);
       ctx.rotate(sl.angle);
-      ctx.globalAlpha = sla;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = sla * 0.36;
       ctx.strokeStyle = sl.color;
-      ctx.lineWidth = 4.5 * sla;
-      ctx.shadowColor = sl.color;
-      ctx.shadowBlur = 10;
+      ctx.lineWidth = 9.5 * sla;
       ctx.beginPath();
-      ctx.arc(0, 0, sl.radius, -0.85, 0.85);
+      ctx.arc(0, 0, sl.radius, -0.88, 0.88);
+      ctx.stroke();
+      ctx.globalAlpha = sla;
+      ctx.lineWidth = 4.2 * sla;
+      ctx.beginPath();
+      ctx.arc(0, 0, sl.radius, -0.82, 0.82);
       ctx.stroke();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2 * sla;
@@ -296,26 +306,33 @@
       ctx.restore();
     }
 
-    // 4. 折线天雷
+    // 4. 折线天雷（零 shadowBlur 三层紫金/青白电弧）
     for (var bi = 0; bi < bolts.length; bi++) {
       var bt = bolts[bi];
       var ba = Math.max(0, bt.life / bt.maxLife);
       ctx.save();
-      ctx.globalAlpha = ba;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
+      ctx.globalAlpha = ba * 0.34;
       ctx.strokeStyle = bt.color;
-      ctx.lineWidth = bt.width * 2.2;
-      ctx.shadowColor = bt.color;
-      ctx.shadowBlur = 14;
+      ctx.lineWidth = bt.width * 3.8;
+      ctx.beginPath();
+      for (var k0 = 0; k0 < bt.pts.length; k0++) {
+        if (k0 === 0) ctx.moveTo(bt.pts[k0].x, bt.pts[k0].y);
+        else ctx.lineTo(bt.pts[k0].x, bt.pts[k0].y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = ba * 0.88;
+      ctx.lineWidth = bt.width * 1.9;
       ctx.beginPath();
       for (var k = 0; k < bt.pts.length; k++) {
         if (k === 0) ctx.moveTo(bt.pts[k].x, bt.pts[k].y);
         else ctx.lineTo(bt.pts[k].x, bt.pts[k].y);
       }
       ctx.stroke();
+      ctx.globalAlpha = ba;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = bt.width * 0.7;
+      ctx.lineWidth = Math.max(1.4, bt.width * 0.72);
       ctx.beginPath();
       for (var k2 = 0; k2 < bt.pts.length; k2++) {
         if (k2 === 0) ctx.moveTo(bt.pts[k2].x, bt.pts[k2].y);

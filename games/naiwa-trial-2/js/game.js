@@ -1,5 +1,5 @@
 /* ==========================================================================
-   《奶蛙的试炼 2 · 御剑飞升》主控引擎 (js/game.js)
+   《奶蛙的试炼 修仙版》主控引擎 (js/game.js)
    - 主循环、WASD/方向键/虚拟摇杆 + 空格/右键「万剑归宗」
    - 联动独立粒子引擎 Trial2VFX、5 大秘境中立灵兽与上古仙宝、3 档宝箱与隐藏「鸿蒙奶道祖」真结局
    - 寒玉冰湖微滑物理 + 5 大秘境战术小地图（含中立灵兽与仙箱标点）+ WebAudio 仙侠合成音效
@@ -527,9 +527,17 @@
           '<div class="up-desc">' + opt.desc + '</div>';
         card.addEventListener('click', function () {
           Skills.applyUpgrade(opt, player);
-          dom.levelUpModal.classList.add('hidden');
-          state = 'playing';
-          lastFrame = performance.now();
+          if (player.exp >= player.expToNext) {
+            player.exp -= player.expToNext;
+            player.level++;
+            player.expToNext = CFG.getExpToNextLevel(player.level);
+            player.hp = Math.min(player.maxHp, player.hp + 16);
+            openLevelUpModal();
+          } else {
+            dom.levelUpModal.classList.add('hidden');
+            state = 'playing';
+            lastFrame = performance.now();
+          }
         });
         dom.upgradeCards.appendChild(card);
       })(opts[i]);
@@ -564,7 +572,7 @@
     if (dom.joystickZone) dom.joystickZone.classList.remove('hidden');
     state = 'playing';
     lastFrame = performance.now();
-    showBanner('五行秘境开启', '御剑飞升 · 奶蛙的试炼 2', '击破秘境灵兽夺上古仙宝，集齐 2 件可解锁隐藏「鸿蒙奶道祖」真结局！');
+    showBanner('五行秘境开启', '奶蛙的试炼 修仙版', '击破秘境灵兽夺上古仙宝，集齐 2 件可解锁隐藏「鸿蒙奶道祖」真结局！');
   }
 
   function togglePause() {
@@ -597,7 +605,7 @@
     if (isVictory && isTrueEnding) {
       dom.resBadge.textContent = '🌌 鸿蒙弑神 · 真结局通关';
       dom.resTitle.textContent = '斩破鸿蒙奶道祖，证道无上剑仙！';
-      dom.resSub.textContent = '你集齐上古仙宝并击碎星辰混沌真身，已登临《奶蛙的试炼 2》最高荣耀！';
+      dom.resSub.textContent = '你集齐上古仙宝并击碎星辰混沌真身，已登临《奶蛙的试炼 修仙版》最高荣耀！';
     } else if (isVictory) {
       dom.resBadge.textContent = '✨ 渡劫飞升 · 试炼通关';
       dom.resTitle.textContent = '斩落雷劫金身奶帝，御剑飞升！';
@@ -739,7 +747,9 @@
       var bp = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
       dom.bossHpFill.style.width = bp + '%';
       dom.bossHpPct.textContent = Math.ceil(bp) + '%';
-      dom.bossPhaseMark.style.display = boss.kind === 'boss_naiwa_immortal' ? 'block' : 'none';
+      var isDualBoss = boss.kind === 'boss_naiwa_immortal';
+      dom.bossPhaseMark.classList.toggle('hidden', !isDualBoss);
+      dom.bossPhaseMark.style.display = isDualBoss ? 'block' : 'none';
     } else {
       dom.bossBar.classList.add('hidden');
     }
