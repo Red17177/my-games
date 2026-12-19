@@ -48,6 +48,15 @@
       coverEmoji: '☠️'
     },
     {
+      id: 'naiwa-trial-2',
+      title: '奶蛙的试炼 2（Naiwa Trial 2）',
+      description: '传统大宝剑环绕护体的修仙割草续作！在五行秘境御剑斩妖、集齐 8 大修仙法宝、6 大飞升超武与 5 件上古仙宝，破 3 档仙箱拿神符，激战 8 大妖王、双形态青莲奶蛙剑尊与隐藏真结局「鸿蒙奶道祖」！',
+      tags: ['御剑修仙', '五行秘境', '隐藏真结局'],
+      path: './games/naiwa-trial-2/index.html',
+      coverImage: './games/naiwa-trial-2/cover.svg',
+      coverEmoji: '⚔️'
+    },
+    {
       id: 'naiwa-mario',
       title: '超级奶蛙大冒险（Super Naiwa Adventure）',
       description: '操控大笑奶蛙横版闯关冒险！用斜上方冲撞、肚皮千斤坠、奶瓶护盾与气泡二段跳，突破从阳光草地到终极城堡的 7 大主题关卡。',

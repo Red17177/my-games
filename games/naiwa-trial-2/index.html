@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>奶蛙的试炼 2 · 御剑飞升</title>
+  <link rel="stylesheet" href="style.css?v=202612v1" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 受击红晕与渡劫闪光层 -->
+    <div id="damageVignette" class="damage-vignette"></div>
+    <div id="tribulationFlash" class="tribulation-flash"></div>
+
+    <!-- 顶部与四周 HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-top">
+        <!-- 左上：境界、血条、修为条、已装备法宝 -->
+        <div class="hud-left">
+          <div class="realm-row">
+            <span id="hudRealm" class="realm-badge">炼气一层</span>
+            <span id="hudLevel" class="lv-text">Lv.1</span>
+            <span id="hudKills" class="stat-pill">⚔️ 0</span>
+            <span id="hudBossCount" class="stat-pill">👹 0/8</span>
+          </div>
+          <div class="bar-wrap hp-wrap">
+            <div id="hudHpFill" class="bar-fill hp-fill" style="width:100%"></div>
+            <span id="hudHpText" class="bar-label">160 / 160</span>
+          </div>
+          <div class="bar-wrap exp-wrap">
+            <div id="hudExpFill" class="bar-fill exp-fill" style="width:0%"></div>
+            <span id="hudExpText" class="bar-label">修为 0 / 85</span>
+          </div>
+          <div class="bar-wrap intent-wrap" title="剑意满值按 Space / 右键释放「万剑归宗」">
+            <div id="hudIntentFill" class="bar-fill intent-fill" style="width:0%"></div>
+            <span id="hudIntentText" class="bar-label">剑意 0% · Space 万剑归宗</span>
+          </div>
+          <div id="hudWeapons" class="weapon-icons-row"></div>
+          <div id="hudRelics" class="relic-icons-row"></div>
+        </div>
+
+        <!-- 中上：时间 + Boss 专属双阶段血条 -->
+        <div class="hud-center">
+          <div class="timer-pill">
+            <span id="hudTimer" class="timer-val">00:00</span>
+            <span id="hudNextEvent" class="timer-sub">01:00 镇魔金狮降临</span>
+          </div>
+
+          <div id="bossBar" class="boss-bar hidden">
+            <div class="boss-bar-head">
+              <span id="bossPhaseTag" class="boss-phase-tag">护法妖王</span>
+              <strong id="bossName" class="boss-name">镇魔金狮护法</strong>
+              <span id="bossHpPct" class="boss-hp-pct">100%</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="bossHpFill" class="boss-hp-fill" style="width:100%"></div>
+              <div id="bossPhaseMark" class="boss-phase-mark hidden"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右上：功能按钮 + 五境动态小地图 -->
+        <div class="hud-right">
+          <div class="hud-actions">
+            <button id="btnMute" class="icon-btn" type="button" title="音效开关 (M)">🔊</button>
+            <button id="btnPause" class="icon-btn" type="button" title="暂停 (P/Esc)">⏸</button>
+          </div>
+          <div class="minimap-box">
+            <canvas id="minimapCanvas" width="144" height="144"></canvas>
+            <span id="minimapZoneTag" class="minimap-zone-tag">问道八卦台</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 顶部大事件/渡劫/Boss 横幅 -->
+      <div id="alertBanner" class="alert-banner hidden">
+        <span id="alertBadge" class="alert-badge">渡劫破境</span>
+        <div class="alert-copy">
+          <strong id="alertTitle">镇魔金狮护法现身！</strong>
+          <span id="alertSub">小心扇形震荡波与滚球冲锋</span>
+        </div>
+      </div>
+
+      <!-- 右下：主动大招「万剑归宗」按钮（桌面可点/空格，手机直按） -->
+      <button id="btnWanJian" class="wanjian-btn locked" type="button" title="Space / 右键 释放万剑归宗">
+        <span class="wj-icon">⚔️</span>
+        <span class="wj-text">万剑归宗</span>
+        <span id="wjPct" class="wj-pct">0%</span>
+      </button>
+
+      <!-- 左下：触屏虚拟摇杆 -->
+      <div id="touchJoystick" class="touch-joystick hidden">
+        <div class="joy-base"><div id="joyKnob" class="joy-knob"></div></div>
+      </div>
+
+      <div class="control-tip">WASD / 方向键移动 · 自动御剑环绕 · Space / 右键 释放「万剑归宗」</div>
+    </div>
+
+    <!-- 开始封面弹窗 -->
+    <div id="startModal" class="modal-backdrop">
+      <div class="modal-card start-card">
+        <div class="tag-pill">修仙肉鸽续作 · 御剑大宝剑环绕</div>
+        <h1 class="game-title">奶蛙的试炼 2</h1>
+        <p class="game-sub">化身御剑火柴人剑修，执传统青锋大宝剑环绕斩妖，闯荡五行秘境、渡劫破境合成神魔超武，直面终极双形态「青莲奶蛙剑尊 · 雷劫金身奶帝」！</p>
+        <div class="feature-grid">
+          <div class="feat-item"><span>⚔️</span><strong>8法宝 + 6超武</strong><small>青锋大宝剑环绕 / 乾坤圈 / 镇魔幡 / 万剑归宗</small></div>
+          <div class="feat-item"><span>🗺️</span><strong>五行秘境 + 宝箱</strong><small>雷池 / 冰湖 / 熔岩 / 3档仙侠宝箱与神符</small></div>
+          <div class="feat-item"><span>👹</span><strong>8妖王 + 5灵兽</strong><small>九尾狐 / 琵琶魔 / 玄武 / 朱雀 + 5大上古仙宝</small></div>
+          <div class="feat-item"><span>🌌</span><strong>双形态 + 真结局</strong><small>青莲剑尊 → 雷劫奶帝 → 隐藏鸿蒙奶道祖</small></div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnStart" class="btn-primary" type="button">⚔️ 踏入秘境试炼</button>
+          <button id="btnStartBoard" class="btn-secondary" type="button">🏆 飞升榜</button>
+          <a class="btn-ghost" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 境界突破 / 三选一法宝弹窗 -->
+    <div id="levelUpModal" class="modal-backdrop hidden">
+      <div class="modal-card levelup-card">
+        <div id="levelUpBadge" class="tag-pill">修为突破 · 择一法宝</div>
+        <h2 id="levelUpTitle" class="modal-title">选择你的修仙机缘</h2>
+        <div id="upgradeCards" class="upgrade-cards"></div>
+        <div class="levelup-foot">
+          <button id="btnReroll" class="btn-secondary" type="button">🎲 重随天机 (<span id="rerollLeft">2</span>)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-backdrop hidden">
+      <div class="modal-card compact-card">
+        <h2 class="modal-title">打坐调息中</h2>
+        <p class="game-sub">随时可继续御剑试炼或返回游戏大厅。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">继续试炼</button>
+          <button id="btnPauseRestart" class="btn-secondary" type="button">重新开局</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- 结算弹窗 -->
+    <div id="resultModal" class="modal-backdrop hidden">
+      <div class="modal-card result-card">
+        <div id="resBadge" class="tag-pill">试炼结束</div>
+        <h2 id="resTitle" class="modal-title">道心未灭，卷土重来</h2>
+        <p id="resSub" class="game-sub">本局御剑战绩已收录</p>
+        <div class="res-stats">
+          <div><span>最终得分</span><strong id="resScore">0</strong></div>
+          <div><span>达到境界</span><strong id="resRealm">炼气一层</strong></div>
+          <div><span>存活时长</span><strong id="resTime">00:00</strong></div>
+          <div><span>斩妖总数</span><strong id="resKills">0</strong></div>
+        </div>
+        <div id="naigaiBanner" class="naigai-banner hidden">🪙 本局获得 +0 奶盖币</div>
+        <div class="modal-actions">
+          <button id="btnRetry" class="btn-primary" type="button">再来一局</button>
+          <button id="btnResBoard" class="btn-secondary" type="button">🏆 飞升榜</button>
+          <a class="btn-ghost" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../player-store.js?v=202612v8"></script>
+  <script src="js/config.js?v=202612v2"></script>
+  <script src="js/vfx.js?v=202612v2"></script>
+  <script src="js/sprites.js?v=202612v2"></script>
+  <script src="js/world.js?v=202612v2"></script>
+  <script src="js/skills.js?v=202612v2"></script>
+  <script src="js/enemies.js?v=202612v2"></script>
+  <script src="js/game.js?v=202612v2"></script>
+</body>
+</html>

@@ -225,6 +225,30 @@
       ]
     },
     {
+      id: 'naiwa-trial-2',
+      title: '奶蛙的试炼 2',
+      boardTitle: '御剑飞升试炼榜 · TOP 10',
+      metricLabel: '试炼积分',
+      unit: '分',
+      coverImage: './games/naiwa-trial-2/cover.svg',
+      playPath: './games/naiwa-trial-2/index.html',
+      enabled: true,
+      description: '记录御剑飞升试炼积分、修仙境界与斩妖数。',
+      columns: [
+        { label: '境界 / 飞升', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-trial-2');
+          var meta = e.meta || {};
+          var realm = safeStr(meta.realm, '炼气一层');
+          if (meta.trueEnding) return '🌌鸿蒙弑神 · ' + realm;
+          return meta.victory ? ('✨飞升 · ' + realm) : realm;
+        } },
+        { label: '斩妖数', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-trial-2');
+          return Math.max(0, Math.floor(safeNum((e.meta && e.meta.kills) || e.kills, 0))) + ' 斩';
+        } }
+      ]
+    },
+    {
       id: 'naiwa-mario',
       title: '超级奶蛙大冒险',
       boardTitle: '闯关综合得分榜 · TOP 10',
@@ -1286,6 +1310,13 @@
       return packCloudBadge(col0, col1, 20);
     }
 
+    if (gameId === 'naiwa-trial-2') {
+      var r2 = safeStr(m.realm, '炼气一层');
+      col0 = m.trueEnding ? '🌌弑神' : (m.victory ? ('✨' + r2) : r2);
+      col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '斩';
+      return packCloudBadge(col0, col1, 20);
+    }
+
     if (gameId === 'naiwa-mario') {
       col0 = safeStr(m.stage, '1-1');
       col1 = formatDuration(m.clearTime);
@@ -2071,6 +2102,7 @@
     'tank-trouble':          { minScore: 350,  midScore: 2600,  topScore: 5200,  avgMin: 2.5,  cooldownSec: 30 },
     'naiwa-trial':           { minScore: 1500, midScore: 15000, topScore: 36000, avgMin: 6.5,  cooldownSec: 60 },
     'naiwa-trial-nightmare': { minScore: 1200, midScore: 14000, topScore: 36000, avgMin: 7.0,  cooldownSec: 60, maxCap: 86 },
+    'naiwa-trial-2':         { minScore: 1200, midScore: 12000, topScore: 28000, avgMin: 6.0,  cooldownSec: 60 },
     'naiwa-mario':           { minScore: 800,  midScore: 4500,  topScore: 10000, avgMin: 2.5,  cooldownSec: 25 },
     'naigua-run':            { minScore: 180,  midScore: 1500,  topScore: 3600,  avgMin: 2.0,  cooldownSec: 20 },
     'laughing-naiwa':        { minScore: 900,  midScore: 2400,  topScore: 5000,  avgMin: 1.5,  cooldownSec: 45 },

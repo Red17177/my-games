@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07131e"/>
+      <stop offset="52%" stop-color="#0f293d"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <radialGradient id="lotusGlow" cx="50%" cy="55%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#f0f9ff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <!-- 水墨远山与星光 -->
+  <path d="M0 295 Q110 210 230 275 T470 250 T640 285 L640 360 L0 360 Z" fill="#0b1d2e" opacity="0.88"/>
+  <path d="M0 325 Q160 270 330 310 T640 298 L640 360 L0 360 Z" fill="#06101a"/>
+
+  <!-- 右侧青莲奶蛙剑尊剪影光环 -->
+  <circle cx="475" cy="182" r="135" fill="url(#lotusGlow)"/>
+  <circle cx="475" cy="182" r="96" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="10 7" opacity="0.65"/>
+  <!-- 背后剑轮 -->
+  <g transform="translate(475,172)" stroke="url(#gold)" stroke-width="3" opacity="0.82">
+    <line x1="0" y1="-108" x2="0" y2="-66"/><line x1="0" y1="66" x2="0" y2="108"/>
+    <line x1="-108" y1="0" x2="-66" y2="0"/><line x1="66" y1="0" x2="108" y2="0"/>
+    <line x1="-76" y1="-76" x2="-48" y2="-48"/><line x1="48" y1="48" x2="76" y2="76"/>
+    <line x1="76" y1="-76" x2="48" y2="-48"/><line x1="-48" y1="48" x2="-76" y2="76"/>
+  </g>
+  <!-- 青莲座 -->
+  <ellipse cx="475" cy="240" rx="76" ry="20" fill="#0284c7" opacity="0.45"/>
+  <path d="M415 236 Q445 206 475 234 Q505 206 535 236 Q505 256 475 252 Q445 256 415 236 Z" fill="#38bdf8" stroke="#bae6fd" stroke-width="2"/>
+  <!-- 正版梨形奶蛙剑尊 -->
+  <path d="M475 112 C454 112 440 138 434 176 C428 212 444 234 475 234 C506 234 522 212 516 176 C510 138 496 112 475 112 Z" fill="#facc15" stroke="#d97706" stroke-width="2.5"/>
+  <ellipse cx="475" cy="192" rx="30" ry="26" fill="#fef3c7"/>
+  <!-- 道冠 -->
+  <path d="M460 112 L475 94 L490 112 Z" fill="url(#gold)" stroke="#78350f" stroke-width="1.5"/>
+  <!-- 大眼睛与笑脸 -->
+  <circle cx="461" cy="138" r="7.5" fill="#16a34a"/><circle cx="461" cy="138" r="3.6" fill="#0f172a"/><circle cx="459" cy="136" r="1.6" fill="#fff"/>
+  <circle cx="489" cy="138" r="7.5" fill="#16a34a"/><circle cx="489" cy="138" r="3.6" fill="#0f172a"/><circle cx="487" cy="136" r="1.6" fill="#fff"/>
+  <path d="M467 151 Q475 157 483 151" fill="none" stroke="#92400e" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- 左侧修仙火柴人剑修 + 环绕青锋大宝剑 -->
+  <g transform="translate(172,196)">
+    <!-- 脚下八卦阵 -->
+    <ellipse cx="0" cy="46" rx="72" ry="22" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="7 5" opacity="0.7"/>
+    <!-- 仙气飘带 -->
+    <path d="M-12 -18 Q-58 -36 -74 -6 Q-56 18 -14 4" fill="none" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round" opacity="0.82"/>
+    <path d="M12 -16 Q56 -40 72 -8" fill="none" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
+    <!-- 火柴人本体 -->
+    <circle cx="0" cy="-36" r="14" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5"/>
+    <path d="M-7 -50 L0 -62 L7 -50 Z" fill="url(#gold)"/>
+    <line x1="0" y1="-22" x2="0" y2="18" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+    <line x1="0" y1="-10" x2="-24" y2="4" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="0" y1="-10" x2="28" y2="-16" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="0" y1="18" x2="-16" y2="46" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="0" y1="18" x2="18" y2="44" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+
+    <!-- 三把环绕传统大宝剑 -->
+    <g transform="translate(-82,-34) rotate(-32)">
+      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
+      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
+      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
+      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
+    </g>
+    <g transform="translate(64,-62) rotate(24)">
+      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
+      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
+      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
+      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
+    </g>
+    <g transform="translate(70,38) rotate(148)">
+      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
+      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
+      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
+      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
+    </g>
+  </g>
+
+  <!-- 标题徽章 -->
+  <rect x="26" y="22" width="136" height="28" rx="14" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="94" y="41" fill="#bae6fd" font-size="13" font-weight="700" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif">御剑飞升 · 续作</text>
+  <text x="28" y="88" fill="url(#gold)" font-size="36" font-weight="900" font-family="PingFang SC, Microsoft YaHei, sans-serif">奶蛙的试炼 2</text>
+  <text x="30" y="114" fill="#cbd5e1" font-size="15" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">环绕大宝剑 · 五行秘境 · 双形态奶蛙剑尊</text>
+</svg>
