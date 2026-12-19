@@ -95,4 +95,11 @@
     <path d="M2,-5 C-5,-14 -16,-7 2,8 C20,-7 9,-14 2,-5 Z" fill="#ff4d8d"/>
     <path d="M36,-10 A20 20 0 0 1 36,12" fill="none" stroke="#ff6ba6" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>
   </g>
+
+  <!-- 统一左上角标题简介框（按 480x270 画布等比 0.75 缩放） -->
+  <g transform="scale(0.75) translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">超级奶蛙大冒险</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">横版闯关冒险 · 7大主题世界</text>
+  </g>
 </svg>

@@ -80,8 +80,8 @@
   var mouse = {
     screenX: 640,
     screenY: 360,
-    worldX: 1000,
-    worldY: 720,
+    worldX: (CFG.WORLD ? CFG.WORLD.width * 0.5 : 1400),
+    worldY: (CFG.WORLD ? CFG.WORLD.height * 0.5 : 1000),
     down: false,
     hasMoved: false
   };
@@ -129,9 +129,11 @@
   function createFreshPlayer() {
     var startLv = 1;
     var nextExp = CFG.getExpForLevel ? CFG.getExpForLevel(startLv) : 60;
+    var cx = global.CrisisMap ? global.CrisisMap.width * 0.5 : (CFG.WORLD ? CFG.WORLD.width * 0.5 : 1400);
+    var cy = global.CrisisMap ? global.CrisisMap.height * 0.5 : (CFG.WORLD ? CFG.WORLD.height * 0.5 : 1000);
     return {
-      x: 1000,
-      y: 720,
+      x: cx,
+      y: cy,
       vx: 0,
       vy: 0,
       radius: PLAYER_CFG.radius || 20,
@@ -861,8 +863,10 @@
 
   function setupTitleDemo() {
     player = createFreshPlayer();
-    player.x = 1000;
-    player.y = 720;
+    var cx = global.CrisisMap ? global.CrisisMap.width * 0.5 : (CFG.WORLD ? CFG.WORLD.width * 0.5 : 1400);
+    var cy = global.CrisisMap ? global.CrisisMap.height * 0.5 : (CFG.WORLD ? CFG.WORLD.height * 0.5 : 1000);
+    player.x = cx;
+    player.y = cy;
     if (global.CrisisMap) global.CrisisMap.reset(player);
     if (global.CrisisWeapons) {
       global.CrisisWeapons.reset();
@@ -880,8 +884,10 @@
 
   function updateTitleDemo(dt) {
     demoState.angle += dt * 0.72;
-    var targetX = 1000 + Math.cos(demoState.angle) * 210;
-    var targetY = 720 + Math.sin(demoState.angle * 1.4) * 140;
+    var cx = global.CrisisMap ? global.CrisisMap.width * 0.5 : (CFG.WORLD ? CFG.WORLD.width * 0.5 : 1400);
+    var cy = global.CrisisMap ? global.CrisisMap.height * 0.5 : (CFG.WORLD ? CFG.WORLD.height * 0.5 : 1000);
+    var targetX = cx + Math.cos(demoState.angle) * 240;
+    var targetY = cy + Math.sin(demoState.angle * 1.4) * 160;
     var dx = targetX - player.x;
     var dy = targetY - player.y;
     var dist = Math.hypot(dx, dy);

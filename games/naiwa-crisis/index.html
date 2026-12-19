@@ -165,9 +165,9 @@
             <button type="button" id="btnMute" class="hud-icon-btn" title="切换音效 (M)" aria-label="切换音效">🔊</button>
             <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏">⏸</button>
           </div>
-          <div id="minimapWrap" class="minimap-wrap" aria-label="零食广场小地图">
+          <div id="minimapWrap" class="minimap-wrap" aria-label="奶蛙危机五大区域小地图">
             <canvas id="minimapCanvas" width="136" height="98"></canvas>
-            <span class="minimap-tag">PLAZA</span>
+            <span id="minimapTag" class="minimap-tag">中央广场</span>
           </div>
         </div>
       </header>
@@ -350,14 +350,14 @@
   </div>
 
   <!-- 原生普通脚本按严格依赖顺序加载（全部相对路径，严禁 ES Module） -->
-  <script src="../../player-store.js?v=202612v5"></script>
-  <script src="js/config.js"></script>
+  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="js/config.js?v=202612v2"></script>
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>
-  <script src="js/map.js"></script>
+  <script src="js/map.js?v=202612v2"></script>
   <script src="js/weapons.js"></script>
-  <script src="js/enemies.js"></script>
-  <script src="js/renderer.js"></script>
-  <script src="js/game.js"></script>
+  <script src="js/enemies.js?v=202612v2"></script>
+  <script src="js/renderer.js?v=202612v2"></script>
+  <script src="js/game.js?v=202612v2"></script>
 </body>
 </html>

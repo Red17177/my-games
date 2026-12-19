@@ -92,8 +92,8 @@
 
   <!-- 左上角统一风格标题角标 -->
   <g transform="translate(22, 20)">
-    <rect x="0" y="0" width="194" height="48" rx="12" fill="#0E0B29" fill-opacity="0.86" stroke="#00F0FF" stroke-opacity="0.55" stroke-width="1.5" />
-    <text x="14" y="23" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="800" fill="#67E8F9">霓虹肉鸽弹珠台</text>
-    <text x="14" y="39" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="10.5" font-weight="600" fill="#F4C2F8" opacity="0.92">物理弹射 · 遗物构筑连锁</text>
+    <rect width="234" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8" />
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">霓虹肉鸽弹珠台</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">物理弹射 · 遗物构筑连锁</text>
   </g>
 </svg>

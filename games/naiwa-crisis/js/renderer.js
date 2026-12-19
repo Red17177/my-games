@@ -101,12 +101,13 @@
      ======================================================================== */
 
   function drawPlazaFloor(ctx, mapApi, view) {
-    var W = mapApi ? mapApi.width : 2000;
-    var H = mapApi ? mapApi.height : 1440;
+    var W = mapApi ? mapApi.width : 2800;
+    var H = mapApi ? mapApi.height : 2000;
     var B = mapApi ? mapApi.border : 40;
     var cell = 80;
+    var nowSec = Date.now() * 0.001;
 
-    // 底层暖奶油野餐地砖
+    // 底层主干道暖奶油地砖
     ctx.fillStyle = '#e7ebd8';
     ctx.fillRect(0, 0, W, H);
 
@@ -123,8 +124,92 @@
       }
     }
 
-    // 柔和地砖缝线
-    ctx.strokeStyle = 'rgba(130, 152, 118, 0.22)';
+    // === 5 大战术区域专属地面材质 ===
+    // 1) 西北废弃奶制品厂 & 实验室 (0..1040, 0..860)
+    if (view.minX < 1040 && view.minY < 860) {
+      ctx.save();
+      ctx.fillStyle = '#d3dbd4';
+      ctx.fillRect(B, B, 1000, 820);
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.22)';
+      ctx.lineWidth = 2;
+      for (var lx = 120; lx <= 1000; lx += 120) {
+        ctx.beginPath(); ctx.moveTo(lx, B); ctx.lineTo(lx, 860); ctx.stroke();
+      }
+      for (var ly = 120; ly <= 840; ly += 120) {
+        ctx.beginPath(); ctx.moveTo(B, ly); ctx.lineTo(1040, ly); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.22)';
+      ctx.beginPath(); ctx.ellipse(520, 420, 88, 42, 0.2, 0, TWO_PI); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(320, 720, 64, 34, -0.3, 0, TWO_PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([18, 12]);
+      ctx.strokeRect(B + 4, B + 4, 992, 812);
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 2) 东北集装箱货运区 (1760..W, 0..860)
+    if (view.maxX > 1760 && view.minY < 860) {
+      ctx.save();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(1760, B, W - B - 1760, 820);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.06)';
+      for (var yx = 1800; yx < W - B; yx += 160) {
+        ctx.fillRect(yx, B, 80, 820);
+      }
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.72)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([24, 16]);
+      ctx.beginPath();
+      ctx.moveTo(1800, 380); ctx.lineTo(W - B - 40, 380);
+      ctx.moveTo(2220, B + 30); ctx.lineTo(2220, 830);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 3) 西南霓虹商业街 (0..1040, 1140..H)
+    if (view.minX < 1040 && view.maxY > 1140) {
+      ctx.save();
+      ctx.fillStyle = '#242b3d';
+      ctx.fillRect(B, 1140, 1000, H - B - 1140);
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(B + 6, 1146, 988, H - B - 1152);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+      for (var cw = 0; cw < 6; cw++) {
+        ctx.fillRect(460 + cw * 26, 1180, 14, 52);
+        ctx.fillRect(460 + cw * 26, 1860, 14, 52);
+      }
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(B + 20, 1560); ctx.lineTo(1020, 1560);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4) 东南瞭望孤岛 (1960..W, 1320..H)
+    if (view.maxX > 1920 && view.maxY > 1280) {
+      ctx.save();
+      ctx.fillStyle = '#d6dccb';
+      ctx.fillRect(1980, 1340, W - B - 1980, H - B - 1340);
+      ctx.strokeStyle = 'rgba(101, 163, 13, 0.36)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(2400, 1680, 135, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(2400, 1680, 175, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // 柔和全局地砖缝线
+    ctx.strokeStyle = 'rgba(130, 152, 118, 0.16)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (var gc = c0; gc <= c1; gc++) {
@@ -137,24 +222,23 @@
     }
     ctx.stroke();
 
-    // 中央野餐主广场红白格纹垫区域
-    var matX = 760;
-    var matY = 520;
-    var matW = 480;
-    var matH = 400;
+    // 5) 中央奶品广场主舞台 (1040..1760, 720..1280)
+    var matX = 1040;
+    var matY = 720;
+    var matW = 720;
+    var matH = 560;
     if (view.maxX >= matX && view.minX <= matX + matW && view.maxY >= matY && view.minY <= matY + matH) {
       ctx.save();
-      roundRectPath(ctx, matX, matY, matW, matH, 28);
-      ctx.fillStyle = 'rgba(255, 248, 232, 0.72)';
+      roundRectPath(ctx, matX, matY, matW, matH, 32);
+      ctx.fillStyle = 'rgba(255, 249, 235, 0.84)';
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.36)';
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.44)';
       ctx.stroke();
 
-      // 野餐垫淡粉格子装饰
       ctx.clip();
       var pTile = 40;
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.11)';
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.10)';
       for (var py = matY; py < matY + matH; py += pTile) {
         for (var px = matX; px < matX + matW; px += pTile) {
           if ((((px - matX) / pTile + (py - matY) / pTile) & 1) === 0) {
@@ -163,13 +247,34 @@
         }
       }
 
-      // 中央奶黄徽章圈
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(W * 0.5, H * 0.5, 92, 0, TWO_PI);
+      ctx.arc(W * 0.5, H * 0.5, 118, 0, TWO_PI);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.65)';
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, 58, 0, TWO_PI);
+      ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 绘制东南荧光奶泥河段与双钢桥（位于地面层）
+    if (mapApi) {
+      var obsList = mapApi.getObstacles();
+      for (var ri = 0; ri < obsList.length; ri++) {
+        var rv = obsList[ri];
+        if (rv.kind !== 'river_water') continue;
+        if (rv.x + rv.w < view.minX || rv.x > view.maxX || rv.y + rv.h < view.minY || rv.y > view.maxY) continue;
+        drawRiverSegment(ctx, rv, nowSec);
+      }
+      var bridgeList = mapApi.getBridges ? mapApi.getBridges() : [];
+      for (var bi = 0; bi < bridgeList.length; bi++) {
+        var br = bridgeList[bi];
+        if (br.x + br.w < view.minX || br.x > view.maxX || br.y + br.h < view.minY || br.y > view.maxY) continue;
+        drawSteelBridge(ctx, br);
+      }
     }
 
     // 4 个边缘出怪口地标与警戒条纹
@@ -187,7 +292,6 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // 入口箭头指向广场内部
       var ang = Math.atan2(gate.dirY, gate.dirX);
       ctx.rotate(ang);
       ctx.fillStyle = 'rgba(220, 38, 38, 0.48)';
@@ -201,24 +305,78 @@
       ctx.restore();
     }
 
-    // 四周威化饼干边界围栏（保留 4 个出怪口通道）
+    // 四周威化饼干边界围栏（动态居中留出 4 个出怪口通道）
     drawBorderWalls(ctx, W, H, B);
   }
 
+  function drawRiverSegment(ctx, rv, nowSec) {
+    ctx.save();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(rv.x - 4, rv.y - 4, rv.w + 8, rv.h + 8);
+    var g = ctx.createLinearGradient(rv.x, rv.y, rv.x + rv.w, rv.y + rv.h);
+    g.addColorStop(0, '#16a34a');
+    g.addColorStop(0.5, '#4ade80');
+    g.addColorStop(1, '#22c55e');
+    ctx.fillStyle = g;
+    ctx.fillRect(rv.x, rv.y, rv.w, rv.h);
+
+    ctx.fillStyle = 'rgba(236, 253, 245, 0.45)';
+    var count = Math.max(3, Math.floor((rv.w * rv.h) / 6500));
+    for (var i = 0; i < count; i++) {
+      var seed = (i * 73 + rv.x + rv.y) % 100;
+      var bx = rv.x + 16 + ((seed * 13 + nowSec * 14) % Math.max(20, rv.w - 32));
+      var by = rv.y + 16 + ((seed * 29 + Math.sin(nowSec * 2 + i) * 10) % Math.max(20, rv.h - 32));
+      var br = 4 + Math.sin(nowSec * 3.5 + i * 1.7) * 2.5;
+      ctx.beginPath(); ctx.arc(bx, by, Math.max(1.5, br), 0, TWO_PI); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawSteelBridge(ctx, br) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.fillRect(br.x + 4, br.y + 4, br.w, br.h);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(br.x, br.y, br.w, br.h);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(br.x + 6, br.y + 6, br.w - 12, br.h - 12);
+
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+    ctx.lineWidth = 3;
+    if (br.orientation === 'horizontal') {
+      for (var tx = br.x + 18; tx < br.x + br.w - 10; tx += 22) {
+        ctx.beginPath(); ctx.moveTo(tx, br.y + 8); ctx.lineTo(tx, br.y + br.h - 8); ctx.stroke();
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(br.x, br.y, br.w, 9);
+      ctx.fillRect(br.x, br.y + br.h - 9, br.w, 9);
+    } else {
+      for (var ty = br.y + 18; ty < br.y + br.h - 10; ty += 22) {
+        ctx.beginPath(); ctx.moveTo(br.x + 8, ty); ctx.lineTo(br.x + br.w - 8, ty); ctx.stroke();
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(br.x, br.y, 9, br.h);
+      ctx.fillRect(br.x + br.w - 9, br.y, 9, br.h);
+    }
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(br.x + 1, br.y + 1, br.w - 2, br.h - 2);
+    ctx.restore();
+  }
+
   function drawBorderWalls(ctx, W, H, B) {
+    var midX = W * 0.5;
+    var midY = H * 0.5;
+    var gateHalf = 120;
     var segs = [
-      // 上边左右两段
-      { x: 0, y: 0, w: 880, h: B },
-      { x: 1120, y: 0, w: W - 1120, h: B },
-      // 下边左右两段
-      { x: 0, y: H - B, w: 880, h: B },
-      { x: 1120, y: H - B, w: W - 1120, h: B },
-      // 左边上下两段
-      { x: 0, y: B, w: B, h: 600 - B },
-      { x: 0, y: 840, w: B, h: H - B - 840 },
-      // 右边上下两段
-      { x: W - B, y: B, w: B, h: 600 - B },
-      { x: W - B, y: 840, w: B, h: H - B - 840 }
+      { x: 0, y: 0, w: midX - gateHalf, h: B },
+      { x: midX + gateHalf, y: 0, w: W - (midX + gateHalf), h: B },
+      { x: 0, y: H - B, w: midX - gateHalf, h: B },
+      { x: midX + gateHalf, y: H - B, w: W - (midX + gateHalf), h: B },
+      { x: 0, y: B, w: B, h: midY - gateHalf - B },
+      { x: 0, y: midY + gateHalf, w: B, h: H - B - (midY + gateHalf) },
+      { x: W - B, y: B, w: B, h: midY - gateHalf - B },
+      { x: W - B, y: midY + gateHalf, w: B, h: H - B - (midY + gateHalf) }
     ];
 
     for (var i = 0; i < segs.length; i++) {
@@ -412,17 +570,120 @@
     ctx.restore();
   }
 
+  function drawVatTankObstacle(ctx, obs) {
+    var r = obs.r || 48;
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.beginPath(); ctx.ellipse(5, 10, r * 1.05, r * 0.96, 0, 0, TWO_PI); ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TWO_PI); ctx.fill(); ctx.stroke();
+    var g = ctx.createRadialGradient(-r * 0.22, -r * 0.22, r * 0.1, 0, 0, r * 0.78);
+    g.addColorStop(0, '#bbf7d0');
+    g.addColorStop(0.55, '#4ade80');
+    g.addColorStop(1, '#15803d');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.76, 0, TWO_PI); ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.72, 0); ctx.lineTo(r * 0.72, 0);
+    ctx.moveTo(0, -r * 0.72); ctx.lineTo(0, r * 0.72);
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, TWO_PI); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawContainerObstacle(ctx, obs) {
+    var palette = {
+      red: { main: '#dc2626', light: '#f87171', dark: '#7f1d1d' },
+      blue: { main: '#2563eb', light: '#60a5fa', dark: '#1e3a8a' },
+      teal: { main: '#0d9488', light: '#2dd4bf', dark: '#134e4a' },
+      amber: { main: '#d97706', light: '#fbbf24', dark: '#78350f' }
+    };
+    var c = palette[obs.variant] || palette.blue;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    roundRectPath(ctx, obs.x + 6, obs.y + 8, obs.w, obs.h, 8); ctx.fill();
+    ctx.fillStyle = c.main;
+    roundRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 8); ctx.fill();
+    ctx.fillStyle = c.light;
+    if (obs.w >= obs.h) {
+      for (var rx = obs.x + 12; rx < obs.x + obs.w - 14; rx += 18) {
+        ctx.fillRect(rx, obs.y + 7, 8, obs.h - 14);
+      }
+    } else {
+      for (var ry = obs.y + 12; ry < obs.y + obs.h - 14; ry += 18) {
+        ctx.fillRect(obs.x + 7, ry, obs.w - 14, 8);
+      }
+    }
+    ctx.strokeStyle = c.dark;
+    ctx.lineWidth = 3;
+    roundRectPath(ctx, obs.x + 1, obs.y + 1, obs.w - 2, obs.h - 2, 8); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawNeonStallObstacle(ctx, obs) {
+    var isCyan = obs.variant === 'cyan';
+    var neon = isCyan ? '#22d3ee' : '#f472b6';
+    var roof = isCyan ? '#0e7490' : '#9d174d';
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+    roundRectPath(ctx, obs.x + 5, obs.y + 7, obs.w, obs.h, 12); ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    roundRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 12); ctx.fill();
+    ctx.fillStyle = roof;
+    roundRectPath(ctx, obs.x + 5, obs.y + 5, obs.w - 10, obs.h - 10, 8); ctx.fill();
+    ctx.fillStyle = neon;
+    ctx.font = '900 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isCyan ? '⚡ 冰奶霓虹吧' : '💖 奶蛙甜品屋', obs.x + obs.w * 0.5, obs.y + obs.h * 0.5);
+    ctx.strokeStyle = neon;
+    ctx.lineWidth = 2.8;
+    roundRectPath(ctx, obs.x + 1, obs.y + 1, obs.w - 2, obs.h - 2, 12); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWatchtowerObstacle(ctx, obs) {
+    var r = obs.r || 50;
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+    ctx.beginPath(); ctx.ellipse(6, 12, r * 1.1, r * 1.0, 0, 0, TWO_PI); ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TWO_PI); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, TWO_PI); ctx.fill();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.54, 0, TWO_PI); ctx.stroke();
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.24, 0, TWO_PI); ctx.fill();
+    ctx.restore();
+  }
+
   function drawObstacles(ctx, mapApi, view) {
     if (!mapApi) return;
     var list = mapApi.getObstacles();
     for (var i = 0; i < list.length; i++) {
       var o = list[i];
+      if (o.kind === 'river_water') continue;
       if (o.shape === 'circle') {
         if (o.x + o.r < view.minX || o.x - o.r > view.maxX || o.y + o.r < view.minY || o.y - o.r > view.maxY) continue;
-        drawSodaCanObstacle(ctx, o);
+        if (o.kind === 'vat_tank') drawVatTankObstacle(ctx, o);
+        else if (o.kind === 'watchtower') drawWatchtowerObstacle(ctx, o);
+        else drawSodaCanObstacle(ctx, o);
       } else {
         if (o.x + o.w < view.minX || o.x > view.maxX || o.y + o.h < view.minY || o.y > view.maxY) continue;
         if (o.kind === 'milk_carton') drawMilkCartonObstacle(ctx, o);
+        else if (o.kind === 'container') drawContainerObstacle(ctx, o);
+        else if (o.kind === 'neon_stall') drawNeonStallObstacle(ctx, o);
         else drawBiscuitWallObstacle(ctx, o);
       }
     }
@@ -1182,23 +1443,46 @@
     if (!mctx) return;
     var mapApi = global.CrisisMap;
     var enemyApi = global.CrisisEnemies;
-    var W = mapApi ? mapApi.width : 2000;
-    var H = mapApi ? mapApi.height : 1440;
+    var W = mapApi ? mapApi.width : 2800;
+    var H = mapApi ? mapApi.height : 2000;
     var sx = mw / W;
     var sy = mh / H;
 
     mctx.clearRect(0, 0, mw, mh);
 
-    // 背景
-    mctx.fillStyle = 'rgba(18, 34, 24, 0.86)';
+    // 5 大区域底色分区缩略图
+    mctx.fillStyle = 'rgba(18, 34, 24, 0.90)';
     mctx.fillRect(0, 0, mw, mh);
+    mctx.fillStyle = 'rgba(74, 222, 128, 0.16)';
+    mctx.fillRect(0, 0, 1040 * sx, 860 * sy);
+    mctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    mctx.fillRect(1760 * sx, 0, (W - 1760) * sx, 860 * sy);
+    mctx.fillStyle = 'rgba(244, 114, 182, 0.18)';
+    mctx.fillRect(0, 1140 * sy, 1040 * sx, (H - 1140) * sy);
+    mctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+    mctx.fillRect(1040 * sx, 720 * sy, 720 * sx, 560 * sy);
 
-    // 静态掩体
+    // 动态刷新小地图右上角当前区域标签
+    if (player && mapApi && mapApi.getZoneAt) {
+      var zEl = document.getElementById('minimapTag');
+      if (zEl) {
+        var zInfo = mapApi.getZoneAt(player.x, player.y);
+        if (zEl.textContent !== zInfo.shortTag) zEl.textContent = zInfo.shortTag;
+      }
+    }
+
+    // 静态掩体、荧光奶泥河与双钢桥
     if (mapApi) {
       var obs = mapApi.getObstacles();
-      mctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
       for (var i = 0; i < obs.length; i++) {
         var o = obs[i];
+        if (o.kind === 'river_water') {
+          mctx.fillStyle = 'rgba(74, 222, 128, 0.78)';
+        } else if (o.kind === 'watchtower') {
+          mctx.fillStyle = '#facc15';
+        } else {
+          mctx.fillStyle = 'rgba(148, 163, 184, 0.62)';
+        }
         if (o.shape === 'circle') {
           mctx.beginPath();
           mctx.arc(o.x * sx, o.y * sy, Math.max(2, o.r * sx), 0, TWO_PI);
@@ -1206,6 +1490,12 @@
         } else {
           mctx.fillRect(o.x * sx, o.y * sy, Math.max(2, o.w * sx), Math.max(2, o.h * sy));
         }
+      }
+      var brs = mapApi.getBridges ? mapApi.getBridges() : [];
+      mctx.fillStyle = '#e2e8f0';
+      for (var bi = 0; bi < brs.length; bi++) {
+        var br = brs[bi];
+        mctx.fillRect(br.x * sx, br.y * sy, Math.max(2, br.w * sx), Math.max(2, br.h * sy));
       }
 
       // 焦糖布丁路障

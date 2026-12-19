@@ -1913,32 +1913,37 @@
       ctx.restore();
     }
 
-    // ==================== 正版暖黄梨形无脖海洋奶蛙绘制 ====================
+    // ==================== 正版软陶暖黄梨形 × 海底生物融合绘制 ====================
     drawNaiwaEye(ctx, x, y, r) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#2A1B0A';
-      ctx.lineWidth = Math.max(1.2, r * 0.22);
+      // 严格还原正版三视图：橄榄绿外圈 + 深黑亮眸 + 双高光
+      const ringGrad = ctx.createRadialGradient(x - r * 0.15, y - r * 0.15, r * 0.2, x, y, r * 1.08);
+      ringGrad.addColorStop(0, '#96BA62');
+      ringGrad.addColorStop(0.75, '#739448');
+      ringGrad.addColorStop(1, '#4C642D');
+      ctx.fillStyle = ringGrad;
+      ctx.strokeStyle = '#3B280E';
+      ctx.lineWidth = Math.max(1.1, r * 0.16);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // 圆绿眼虹膜
-      ctx.fillStyle = '#27B356';
+      // 深黑圆润瞳孔
+      ctx.fillStyle = '#151915';
       ctx.beginPath();
-      ctx.arc(x + r * 0.14, y, r * 0.64, 0, Math.PI * 2);
+      ctx.arc(x + r * 0.1, y, r * 0.62, 0, Math.PI * 2);
       ctx.fill();
 
-      // 瞳孔
-      ctx.fillStyle = '#122917';
-      ctx.beginPath();
-      ctx.arc(x + r * 0.22, y, r * 0.34, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 高光
+      // 主高光点
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(x - r * 0.18, y - r * 0.26, r * 0.24, 0, Math.PI * 2);
+      ctx.arc(x - r * 0.16, y - r * 0.24, r * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 次高光反光点
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(x + r * 0.26, y + r * 0.24, r * 0.12, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1979,11 +1984,25 @@
         ctx.restore();
       }
 
+      // 虎鲸王者海洋光环（Tier 6）
+      if (tier === 6) {
+        ctx.save();
+        const royalGlow = ctx.createRadialGradient(0, 0, r * 0.45, 0, 0, r * 1.38);
+        royalGlow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+        royalGlow.addColorStop(0.65, 'rgba(250, 204, 21, 0.10)');
+        royalGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = royalGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // 刺豚奶蛙警戒 / 鼓胀光圈
       if (!isPlayer && tier === 3 && ent.pufferState !== 'normal') {
         const warnColor = ent.pufferState === 'inflated'
-          ? 'rgba(255, 107, 53, 0.32)'
-          : 'rgba(251, 191, 36, 0.34)';
+          ? 'rgba(255, 107, 53, 0.34)'
+          : 'rgba(251, 191, 36, 0.36)';
         ctx.fillStyle = warnColor;
         ctx.beginPath();
         ctx.arc(0, 0, r + 16, 0, Math.PI * 2);
@@ -1999,190 +2018,343 @@
         ctx.translate(Math.sin(this.time * 55) * 2.6, 0);
       }
 
-      // ========== 1. 尾鳍与触手（位于身体后方） ==========
+      // ========== 1. 尾鳍、背鳍与触手（位于身体后方） ==========
       if (tier === 1) {
-        ctx.fillStyle = '#7CE8FF';
-        ctx.strokeStyle = '#1E4E6E';
+        // Lv.1 荧光水母小鱼苗奶蛙：半透明水蓝发光尾鳍 + 漂浮荧光丝带
+        const tailGrad = ctx.createLinearGradient(-r * 0.8, 0, -r * 1.75, 0);
+        tailGrad.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
+        tailGrad.addColorStop(1, 'rgba(56, 189, 248, 0.45)');
+        ctx.fillStyle = tailGrad;
+        ctx.strokeStyle = '#0369A1';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.85, 0);
-        ctx.lineTo(-r * 1.55, -r * 0.55 + wag * r * 0.22);
-        ctx.quadraticCurveTo(-r * 1.3, 0, -r * 1.55, r * 0.55 + wag * r * 0.22);
+        ctx.moveTo(-r * 0.82, 0);
+        ctx.quadraticCurveTo(-r * 1.28, -r * 0.68 + wag * r * 0.24, -r * 1.68, -r * 0.46 + wag * r * 0.28);
+        ctx.quadraticCurveTo(-r * 1.32, 0, -r * 1.68, r * 0.46 + wag * r * 0.28);
+        ctx.quadraticCurveTo(-r * 1.28, r * 0.68 + wag * r * 0.24, -r * 0.82, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 晶莹小背鳍
+        ctx.fillStyle = 'rgba(165, 243, 252, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35, -r * 0.72);
+        ctx.quadraticCurveTo(0, -r * 1.22, r * 0.3, -r * 0.7);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else if (tier === 2) {
-        ctx.fillStyle = '#FF7034';
-        ctx.strokeStyle = '#4D210B';
-        ctx.lineWidth = 2;
+        // Lv.2 小丑鱼奶蛙：圆润波浪珊瑚橙尾鳍（带黑边）+ 扇形橙白背鳍
+        const clownFinGrad = ctx.createLinearGradient(-r * 0.8, -r * 0.5, -r * 1.65, r * 0.5);
+        clownFinGrad.addColorStop(0, '#FF8C42');
+        clownFinGrad.addColorStop(0.75, '#F9571F');
+        clownFinGrad.addColorStop(1, '#2B140A');
+        ctx.fillStyle = clownFinGrad;
+        ctx.strokeStyle = '#2B140A';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.88, 0);
-        ctx.lineTo(-r * 1.62, -r * 0.62 + wag * r * 0.2);
-        ctx.quadraticCurveTo(-r * 1.35, 0, -r * 1.62, r * 0.62 + wag * r * 0.2);
+        ctx.moveTo(-r * 0.84, 0);
+        ctx.bezierCurveTo(-r * 1.25, -r * 0.78 + wag * r * 0.2, -r * 1.72, -r * 0.62 + wag * r * 0.24, -r * 1.56, wag * r * 0.14);
+        ctx.bezierCurveTo(-r * 1.72, r * 0.62 + wag * r * 0.24, -r * 1.25, r * 0.78 + wag * r * 0.2, -r * 0.84, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // 背鳍
+
+        // 圆润双瓣小丑鱼背鳍
+        ctx.fillStyle = '#FF7034';
         ctx.beginPath();
-        ctx.moveTo(-r * 0.45, -r * 0.72);
-        ctx.quadraticCurveTo(0, -r * 1.32, r * 0.42, -r * 0.72);
+        ctx.moveTo(-r * 0.54, -r * 0.68);
+        ctx.quadraticCurveTo(-r * 0.24, -r * 1.28, r * 0.04, -r * 0.82);
+        ctx.quadraticCurveTo(r * 0.28, -r * 1.24, r * 0.5, -r * 0.64);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else if (tier === 3) {
+        // Lv.3 刺豚奶蛙：小巧扇形琥珀尾鳍 + 鼓胀模式 14 根立体奶白尖刺
         ctx.fillStyle = '#F59E0B';
-        ctx.strokeStyle = '#5C3D0E';
+        ctx.strokeStyle = '#6B3E0B';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(-r * 0.82, 0);
-        ctx.lineTo(-r * 1.32, -r * 0.36 + wag * r * 0.16);
-        ctx.lineTo(-r * 1.32, r * 0.36 + wag * r * 0.16);
+        ctx.quadraticCurveTo(-r * 1.24, -r * 0.44 + wag * r * 0.18, -r * 1.38, -r * 0.28 + wag * r * 0.2);
+        ctx.quadraticCurveTo(-r * 1.24, 0, -r * 1.38, r * 0.28 + wag * r * 0.2);
+        ctx.quadraticCurveTo(-r * 1.24, r * 0.44 + wag * r * 0.18, -r * 0.82, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // 刺豚鼓胀尖刺
-        if (!isPlayer && ent.pufferState === 'inflated') {
-          ctx.fillStyle = '#FFF1D0';
-          ctx.strokeStyle = '#7A3410';
-          ctx.lineWidth = 1.8;
-          const spikes = 12;
-          for (let s = 0; s < spikes; s++) {
-            const ang = (s / spikes) * Math.PI * 2;
-            const bx = Math.cos(ang) * (r * 0.9);
-            const by = Math.sin(ang) * (r * 0.9);
-            const tx = Math.cos(ang) * (r * 1.32);
-            const ty = Math.sin(ang) * (r * 1.32);
-            const px = -Math.sin(ang) * (r * 0.14);
-            const py = Math.cos(ang) * (r * 0.14);
-            ctx.beginPath();
-            ctx.moveTo(bx + px, by + py);
-            ctx.lineTo(tx, ty);
-            ctx.lineTo(bx - px, by - py);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-          }
-        }
-      } else if (tier === 4) {
-        // 章鱼奶蛙波浪触手
-        ctx.strokeStyle = '#9D5CE6';
-        ctx.lineWidth = Math.max(5, r * 0.16);
-        ctx.lineCap = 'round';
-        for (let t = -2; t <= 2; t++) {
-          const yOff = t * r * 0.22;
-          const wave = Math.sin(ent.wigglePhase + t * 0.9) * r * 0.18;
+        const isInflated = !isPlayer && ent.pufferState === 'inflated';
+        const spikeCount = isInflated ? 14 : 8;
+        const spikeLen = isInflated ? r * 1.34 : r * 1.1;
+        ctx.fillStyle = isInflated ? '#FFF7DF' : '#FDE68A';
+        ctx.strokeStyle = '#7A3410';
+        ctx.lineWidth = isInflated ? 2 : 1.4;
+        for (let s = 0; s < spikeCount; s++) {
+          const ang = (s / spikeCount) * Math.PI * 2;
+          // 正常状态下只保留背部和腹部几个可爱小短刺，鼓胀时全身爆刺
+          if (!isInflated && Math.abs(Math.cos(ang)) > 0.75) continue;
+          const bx = Math.cos(ang) * (r * 0.86);
+          const by = Math.sin(ang) * (r * 0.86);
+          const tx = Math.cos(ang) * spikeLen;
+          const ty = Math.sin(ang) * spikeLen;
+          const px = -Math.sin(ang) * (r * (isInflated ? 0.14 : 0.09));
+          const py = Math.cos(ang) * (r * (isInflated ? 0.14 : 0.09));
           ctx.beginPath();
-          ctx.moveTo(-r * 0.55, yOff);
-          ctx.quadraticCurveTo(-r * 1.12, yOff + wave, -r * 1.52, yOff - wave * 0.8);
+          ctx.moveTo(bx + px, by + py);
+          ctx.lineTo(tx, ty);
+          ctx.lineTo(bx - px, by - py);
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
         }
+      } else if (tier === 4) {
+        // Lv.4 珊瑚皇冠章鱼克拉肯奶蛙（还原概念图：6 条卷曲紫粉荧光触手 + 奶油吸盘）
+        const tentacleDefs = [
+          { y0: -r * 0.42, amp: 0.22, len: 1.56, phase: 0.0 },
+          { y0: -r * 0.18, amp: 0.25, len: 1.72, phase: 0.8 },
+          { y0: r * 0.08, amp: 0.26, len: 1.76, phase: 1.6 },
+          { y0: r * 0.34, amp: 0.24, len: 1.66, phase: 2.4 },
+          { y0: r * 0.56, amp: 0.2, len: 1.46, phase: 3.2 }
+        ];
+        for (let ti = 0; ti < tentacleDefs.length; ti++) {
+          const td = tentacleDefs[ti];
+          const wave = Math.sin(ent.wigglePhase + td.phase) * r * td.amp;
+          const midX = -r * (td.len * 0.68);
+          const midY = td.y0 + wave;
+          const tipX = -r * td.len;
+          const tipY = td.y0 - wave * 0.72;
+
+          // 深紫描边外轮廓
+          ctx.strokeStyle = '#581C87';
+          ctx.lineWidth = Math.max(7, r * 0.22);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.52, td.y0);
+          ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+          ctx.stroke();
+
+          // 亮紫粉软陶主体
+          const tGrad = ctx.createLinearGradient(-r * 0.52, td.y0, tipX, tipY);
+          tGrad.addColorStop(0, '#A855F7');
+          tGrad.addColorStop(0.6, '#D946EF');
+          tGrad.addColorStop(1, '#F472B6');
+          ctx.strokeStyle = tGrad;
+          ctx.lineWidth = Math.max(4.5, r * 0.15);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.52, td.y0);
+          ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+          ctx.stroke();
+
+          // 奶油色圆点吸盘
+          ctx.fillStyle = '#FEF3C7';
+          for (let k = 0.32; k <= 0.82; k += 0.25) {
+            const inv = 1 - k;
+            const sx = inv * inv * (-r * 0.52) + 2 * inv * k * midX + k * k * tipX;
+            const sy = inv * inv * td.y0 + 2 * inv * k * midY + k * k * tipY + r * 0.06;
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(1.8, r * 0.042), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else if (tier === 5) {
-        // 锤头鲨新月尾鳍 & 高耸背鳍
-        ctx.fillStyle = '#4B7EA8';
-        ctx.strokeStyle = '#17324D';
-        ctx.lineWidth = 2.4;
+        // Lv.5 锤头鲨奶蛙（还原概念图：钢蓝渐层新月大尾鳍 + 高耸鲨鱼背鳍）
+        const sharkGrad = ctx.createLinearGradient(-r, -r, -r * 1.8, r);
+        sharkGrad.addColorStop(0, '#60A5FA');
+        sharkGrad.addColorStop(0.5, '#3B729F');
+        sharkGrad.addColorStop(1, '#1E3A5F');
+        ctx.fillStyle = sharkGrad;
+        ctx.strokeStyle = '#142942';
+        ctx.lineWidth = 2.6;
+        // 非对称鲨鱼新月尾鳍（上叶更长）
         ctx.beginPath();
-        ctx.moveTo(-r * 0.88, 0);
-        ctx.lineTo(-r * 1.78, -r * 0.72 + wag * r * 0.18);
-        ctx.quadraticCurveTo(-r * 1.32, 0, -r * 1.65, r * 0.62 + wag * r * 0.18);
+        ctx.moveTo(-r * 0.84, 0);
+        ctx.quadraticCurveTo(-r * 1.35, -r * 0.36, -r * 1.92, -r * 0.84 + wag * r * 0.18);
+        ctx.quadraticCurveTo(-r * 1.48, -r * 0.08, -r * 1.32, 0);
+        ctx.quadraticCurveTo(-r * 1.48, r * 0.28, -r * 1.72, r * 0.62 + wag * r * 0.18);
+        ctx.quadraticCurveTo(-r * 1.24, r * 0.36, -r * 0.84, r * 0.1);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
+        // 高耸鲨鱼背鳍
         ctx.beginPath();
-        ctx.moveTo(-r * 0.25, -r * 0.78);
-        ctx.quadraticCurveTo(r * 0.05, -r * 1.48, r * 0.35, -r * 0.72);
+        ctx.moveTo(-r * 0.34, -r * 0.72);
+        ctx.quadraticCurveTo(-r * 0.12, -r * 1.56, r * 0.14, -r * 1.48);
+        ctx.quadraticCurveTo(r * 0.22, -r * 1.0, r * 0.42, -r * 0.68);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       } else if (tier === 6) {
-        // 霸王虎鲸双叶尾鳍 & 霸主背鳍
-        ctx.fillStyle = '#1B263B';
-        ctx.strokeStyle = '#0D1321';
+        // Lv.6 霸王虎鲸奶蛙（还原概念图：黑曜石光泽双叶巨尾 + 霸主高背鳍）
+        const orcaGrad = ctx.createLinearGradient(0, -r * 1.5, 0, r * 0.8);
+        orcaGrad.addColorStop(0, '#334155');
+        orcaGrad.addColorStop(0.45, '#111827');
+        orcaGrad.addColorStop(1, '#030712');
+        ctx.fillStyle = orcaGrad;
+        ctx.strokeStyle = '#020617';
         ctx.lineWidth = 2.8;
+
+        // 巨型水平双叶尾鳍
         ctx.beginPath();
-        ctx.moveTo(-r * 0.86, 0);
-        ctx.lineTo(-r * 1.74, -r * 0.68 + wag * r * 0.16);
-        ctx.quadraticCurveTo(-r * 1.32, 0, -r * 1.74, r * 0.68 + wag * r * 0.16);
+        ctx.moveTo(-r * 0.84, 0);
+        ctx.bezierCurveTo(-r * 1.28, -r * 0.28, -r * 1.64, -r * 0.86 + wag * r * 0.16, -r * 1.88, -r * 0.72 + wag * r * 0.18);
+        ctx.quadraticCurveTo(-r * 1.48, -r * 0.08, -r * 1.38, 0);
+        ctx.quadraticCurveTo(-r * 1.48, r * 0.08, -r * 1.88, r * 0.72 + wag * r * 0.18);
+        ctx.bezierCurveTo(-r * 1.64, r * 0.86 + wag * r * 0.16, -r * 1.28, r * 0.28, -r * 0.84, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
+        // 霸主高耸虎鲸背鳍
         ctx.beginPath();
-        ctx.moveTo(-r * 0.32, -r * 0.78);
-        ctx.quadraticCurveTo(-r * 0.02, -r * 1.54, r * 0.34, -r * 0.72);
+        ctx.moveTo(-r * 0.42, -r * 0.72);
+        ctx.quadraticCurveTo(-r * 0.22, -r * 1.68, r * 0.04, -r * 1.62);
+        ctx.quadraticCurveTo(r * 0.12, -r * 1.05, r * 0.36, -r * 0.68);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
       }
 
-      // ========== 2. 正版暖黄 #FFD43B 梨形无脖奶蛙主体 ==========
-      const bodyGrad = ctx.createLinearGradient(0, -r, 0, r);
-      bodyGrad.addColorStop(0, '#FFE066');
-      bodyGrad.addColorStop(0.55, '#FFD43B');
-      bodyGrad.addColorStop(1, '#F0B418');
+      // ========== 2. 正版软陶暖黄梨形无脖奶蛙主体 ==========
+      const bodyGrad = ctx.createRadialGradient(r * 0.15, -r * 0.35, r * 0.12, 0, 0, r * 1.15);
+      bodyGrad.addColorStop(0, '#FFF08A');
+      bodyGrad.addColorStop(0.55, '#F8D452');
+      bodyGrad.addColorStop(1, '#E6A626');
       ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = '#5C3D0E';
-      ctx.lineWidth = Math.max(1.8, r * 0.06);
+      ctx.strokeStyle = '#5D441B';
+      ctx.lineWidth = Math.max(1.8, r * 0.055);
 
       ctx.beginPath();
       if (tier === 3 && !isPlayer && ent.pufferState === 'inflated') {
         ctx.arc(0, 0, r, 0, Math.PI * 2);
       } else {
-        // 经典梨形无脖轮廓（头圆略收、肚腹饱满）
-        ctx.moveTo(-r * 0.94, -r * 0.18);
-        ctx.bezierCurveTo(-r * 0.98, -r * 0.95, r * 0.45, -r * 1.0, r * 0.94, -r * 0.25);
-        ctx.bezierCurveTo(r * 1.15, r * 0.32, r * 0.72, r * 0.98, -r * 0.06, r * 0.98);
-        ctx.bezierCurveTo(-r * 0.76, r * 0.98, -r * 1.04, r * 0.44, -r * 0.94, -r * 0.18);
+        // 正版软陶梨形无脖轮廓（头圆略收、肚腹饱满）
+        ctx.moveTo(-r * 0.94, -r * 0.16);
+        ctx.bezierCurveTo(-r * 0.98, -r * 0.94, r * 0.46, -r * 1.02, r * 0.94, -r * 0.26);
+        ctx.bezierCurveTo(r * 1.16, r * 0.3, r * 0.74, r * 0.98, -r * 0.06, r * 0.98);
+        ctx.bezierCurveTo(-r * 0.78, r * 0.98, -r * 1.04, r * 0.44, -r * 0.94, -r * 0.16);
       }
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // ========== 3. 各等级海洋特征头罩/花纹 ==========
-      if (tier === 2) {
-        // 小丑鱼橙白花纹带
-        ctx.fillStyle = '#FF7034';
+      // ========== 3. 各等级海洋生物融合装甲 / 花纹 / 头冠 ==========
+      if (tier === 1) {
+        // 小鱼苗顶部软陶水润高光
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
         ctx.beginPath();
-        ctx.ellipse(-r * 0.48, 0, r * 0.22, r * 0.72, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(-r * 0.1, -r * 0.56, r * 0.38, r * 0.16, -0.25, 0, Math.PI * 2);
         ctx.fill();
+      } else if (tier === 2) {
+        // 小丑鱼：生动珊瑚橙 + 纯白双条纹（带深棕细边，贴合梨形轮廓）
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.94, -r * 0.16);
+        ctx.bezierCurveTo(-r * 0.98, -r * 0.94, r * 0.46, -r * 1.02, r * 0.94, -r * 0.26);
+        ctx.bezierCurveTo(r * 1.16, r * 0.3, r * 0.74, r * 0.98, -r * 0.06, r * 0.98);
+        ctx.bezierCurveTo(-r * 0.78, r * 0.98, -r * 1.04, r * 0.44, -r * 0.94, -r * 0.16);
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.fillStyle = '#FF6B2B';
+        ctx.fillRect(-r * 1.1, -r * 1.1, r * 0.62, r * 2.2);
+
         ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = '#4D210B';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.ellipse(-r * 0.24, 0, r * 0.16, r * 0.82, 0.08, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (tier === 4) {
-        // 章鱼紫色头罩
-        ctx.fillStyle = '#9D5CE6';
-        ctx.strokeStyle = '#4A1D7A';
+        ctx.strokeStyle = '#2B140A';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(-r * 0.05, -r * 0.52, r * 0.84, r * 0.46, 0, Math.PI, Math.PI * 2);
-        ctx.closePath();
+        ctx.ellipse(-r * 0.42, 0, r * 0.18, r * 1.05, 0.12, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-      } else if (tier === 5) {
-        // 锤头鲨钢蓝背罩 + 横向锤头冠
-        ctx.fillStyle = '#4B7EA8';
-        ctx.strokeStyle = '#17324D';
+
+        ctx.fillStyle = '#FF7E3D';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.12, -r * 0.48, r * 0.34, r * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (tier === 3) {
+        // 刺豚奶蛙：背部琥珀斑点装饰
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.38)';
+        const spots = [
+          [-0.48, -0.42, 0.14],
+          [-0.12, -0.58, 0.16],
+          [0.24, -0.52, 0.11],
+          [-0.62, -0.06, 0.12]
+        ];
+        for (let sp = 0; sp < spots.length; sp++) {
+          ctx.beginPath();
+          ctx.arc(spots[sp][0] * r, spots[sp][1] * r, spots[sp][2] * r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tier === 4) {
+        // 珊瑚皇冠章鱼克拉肯奶蛙：光泽紫粉软陶帽兜 + 珊瑚金冠
+        const hoodGrad = ctx.createRadialGradient(-r * 0.2, -r * 0.68, r * 0.1, -r * 0.1, -r * 0.52, r * 0.92);
+        hoodGrad.addColorStop(0, '#E879F9');
+        hoodGrad.addColorStop(0.55, '#A855F7');
+        hoodGrad.addColorStop(1, '#6B21A8');
+        ctx.fillStyle = hoodGrad;
+        ctx.strokeStyle = '#4C1D95';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.92, -r * 0.18);
-        ctx.bezierCurveTo(-r * 0.85, -r * 0.98, r * 0.48, -r * 1.0, r * 0.95, -r * 0.22);
-        ctx.quadraticCurveTo(0, -r * 0.44, -r * 0.92, -r * 0.18);
+        ctx.moveTo(-r * 0.92, -r * 0.12);
+        ctx.bezierCurveTo(-r * 0.98, -r * 1.08, r * 0.32, -r * 1.08, r * 0.72, -r * 0.46);
+        ctx.quadraticCurveTo(-r * 0.08, -r * 0.22, -r * 0.92, -r * 0.12);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // 锤头前突冠（通用胶囊圆角路径，兼容所有浏览器）
-        const hx = r * 0.56;
-        const hy = -r * 0.62;
-        const hw = r * 0.58;
-        const hh = r * 0.28;
+        // 头顶珊瑚金冠
+        ctx.fillStyle = '#FDE047';
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.24, -r * 0.9);
+        ctx.lineTo(-r * 0.18, -r * 1.22);
+        ctx.lineTo(-r * 0.04, -r * 1.02);
+        ctx.lineTo(r * 0.08, -r * 1.28);
+        ctx.lineTo(r * 0.2, -r * 1.0);
+        ctx.lineTo(r * 0.32, -r * 1.18);
+        ctx.lineTo(r * 0.28, -r * 0.86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (tier === 5) {
+        // 锤头鲨奶蛙：钢蓝背甲 + 标志性前突锤头冠
+        const backGrad = ctx.createLinearGradient(0, -r, 0, 0);
+        backGrad.addColorStop(0, '#7DD3FC');
+        backGrad.addColorStop(0.45, '#3B729F');
+        backGrad.addColorStop(1, '#1E3A5F');
+        ctx.fillStyle = backGrad;
+        ctx.strokeStyle = '#142942';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.94, -r * 0.12);
+        ctx.bezierCurveTo(-r * 0.88, -r * 0.98, r * 0.46, -r * 1.04, r * 0.96, -r * 0.24);
+        ctx.quadraticCurveTo(0, -r * 0.34, -r * 0.94, -r * 0.12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 三道酷炫鲨鱼鳃裂
+        ctx.strokeStyle = '#142942';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        for (let g = 0; g < 3; g++) {
+          const gx = -r * 0.18 + g * r * 0.11;
+          ctx.beginPath();
+          ctx.moveTo(gx, -r * 0.14);
+          ctx.lineTo(gx - r * 0.04, r * 0.08);
+          ctx.stroke();
+        }
+
+        // 前突横向锤头冠（软陶钢蓝圆角立体感）
+        const hx = r * 0.44;
+        const hy = -r * 0.66;
+        const hw = r * 0.68;
+        const hh = r * 0.34;
         const hr = hh * 0.5;
+        ctx.fillStyle = backGrad;
         ctx.beginPath();
         ctx.moveTo(hx + hr, hy);
         ctx.lineTo(hx + hw - hr, hy);
@@ -2193,81 +2365,127 @@
         ctx.fill();
         ctx.stroke();
       } else if (tier === 6) {
-        // 霸王虎鲸黑曜石背纹 + 标志白斑 + 金色皇冠
-        ctx.fillStyle = '#1B263B';
-        ctx.strokeStyle = '#0D1321';
-        ctx.lineWidth = 2.4;
+        // 霸王虎鲸奶蛙：黑曜石虎鲸背纹 + 经典纯白眼斑与侧鞍斑 + 海洋霸主宝石金冠
+        const orcaBack = ctx.createLinearGradient(0, -r, 0, r * 0.2);
+        orcaBack.addColorStop(0, '#334155');
+        orcaBack.addColorStop(0.45, '#111827');
+        orcaBack.addColorStop(1, '#030712');
+        ctx.fillStyle = orcaBack;
+        ctx.strokeStyle = '#020617';
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.94, -r * 0.14);
-        ctx.bezierCurveTo(-r * 0.88, -r * 1.0, r * 0.48, -r * 1.02, r * 0.96, -r * 0.2);
-        ctx.quadraticCurveTo(0, -r * 0.4, -r * 0.94, -r * 0.14);
+        ctx.moveTo(-r * 0.94, -r * 0.08);
+        ctx.bezierCurveTo(-r * 0.9, -r * 1.02, r * 0.48, -r * 1.04, r * 0.98, -r * 0.22);
+        ctx.quadraticCurveTo(r * 0.16, -r * 0.26, -r * 0.22, -r * 0.08);
+        ctx.quadraticCurveTo(-r * 0.62, r * 0.08, -r * 0.94, -r * 0.08);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
 
-        // 虎鲸眼后白斑
+        // 虎鲸经典纯白眼后斑
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.ellipse(r * 0.12, -r * 0.56, r * 0.24, r * 0.11, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.12, -r * 0.56, r * 0.25, r * 0.11, -0.22, 0, Math.PI * 2);
         ctx.fill();
 
-        // 霸主金冠
-        ctx.fillStyle = '#FFE680';
-        ctx.strokeStyle = '#92400E';
-        ctx.lineWidth = 1.8;
+        // 虎鲸背侧浅灰白流线鞍斑
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.36)';
         ctx.beginPath();
-        ctx.moveTo(-r * 0.18, -r * 0.92);
-        ctx.lineTo(-r * 0.1, -r * 1.24);
-        ctx.lineTo(r * 0.04, -r * 1.02);
-        ctx.lineTo(r * 0.16, -r * 1.28);
-        ctx.lineTo(r * 0.28, -r * 0.92);
+        ctx.ellipse(-r * 0.44, -r * 0.48, r * 0.22, r * 0.09, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 海洋霸主三尖金冠 + 蓝宝石镶嵌
+        ctx.fillStyle = '#FDE047';
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.24, -r * 0.92);
+        ctx.lineTo(-r * 0.16, -r * 1.28);
+        ctx.lineTo(-r * 0.02, -r * 1.02);
+        ctx.lineTo(r * 0.12, -r * 1.36);
+        ctx.lineTo(r * 0.24, -r * 1.02);
+        ctx.lineTo(r * 0.36, -r * 1.24);
+        ctx.lineTo(r * 0.34, -r * 0.88);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = '#38BDF8';
+        ctx.beginPath();
+        ctx.arc(r * 0.1, -r * 1.04, r * 0.075, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // ========== 4. 奶白 #FFF6DC 大圆肚 ==========
-      ctx.fillStyle = '#FFF6DC';
+      // ========== 4. 正版奶白大圆肚 + 可爱侧胸鳍/小手 ==========
+      const bellyGrad = ctx.createRadialGradient(r * 0.18, r * 0.36, r * 0.08, r * 0.14, r * 0.44, r * 0.65);
+      bellyGrad.addColorStop(0, '#FFFDF7');
+      bellyGrad.addColorStop(0.7, '#FBF4E3');
+      bellyGrad.addColorStop(1, '#E6D6B5');
+      ctx.fillStyle = bellyGrad;
       ctx.beginPath();
-      ctx.ellipse(r * 0.14, r * 0.42, r * 0.58, r * 0.36, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.16, r * 0.44, r * 0.6, r * 0.38, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 小腮红
-      ctx.fillStyle = 'rgba(255, 130, 130, 0.42)';
+      // 软萌侧鳍（按海洋生物配色融合，模拟奶蛙垂手）
+      ctx.save();
+      ctx.translate(-r * 0.16, r * 0.24);
+      ctx.rotate(0.28 + wag * 0.16);
+      const finColor = tier === 6 ? '#1E293B' : (tier === 5 ? '#3B729F' : (tier === 4 ? '#C084FC' : (tier === 2 ? '#FF7034' : '#F8D452')));
+      ctx.fillStyle = finColor;
+      ctx.strokeStyle = tier >= 5 ? '#0F172A' : '#5D441B';
+      ctx.lineWidth = Math.max(1.4, r * 0.045);
       ctx.beginPath();
-      ctx.ellipse(r * 0.42, r * 0.14, r * 0.16, r * 0.09, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, r * 0.14, r * 0.18, r * 0.3, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 柔和腮红
+      ctx.fillStyle = 'rgba(255, 130, 145, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(r * 0.46, r * 0.14, r * 0.15, r * 0.085, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // ========== 5. 圆绿眼 & 嘴巴 ==========
-      const eyeR = clamp(r * 0.24, 4.2, 14);
-      this.drawNaiwaEye(ctx, r * 0.48, -r * 0.24, eyeR);
+      // ========== 5. 正版橄榄绿圈大眼 & 嘴巴 ==========
+      const eyeR = clamp(r * 0.23, 4.4, 14.5);
+      const eyeX = tier === 5 ? r * 0.82 : r * 0.5;
+      const eyeY = tier === 5 ? -r * 0.48 : -r * 0.22;
+      this.drawNaiwaEye(ctx, eyeX, eyeY, eyeR);
 
-      // 锤头鲨/虎鲸霸气眉弓
+      // 锤头鲨/虎鲸神气眉弓
       if (tier >= 5) {
-        ctx.strokeStyle = '#17324D';
-        ctx.lineWidth = Math.max(2.4, r * 0.06);
+        ctx.strokeStyle = tier === 6 ? '#0F172A' : '#142942';
+        ctx.lineWidth = Math.max(2.4, r * 0.055);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(r * 0.28, -r * 0.46);
-        ctx.lineTo(r * 0.68, -r * 0.36);
+        ctx.moveTo(eyeX - eyeR * 0.9, eyeY - eyeR * 0.95);
+        ctx.lineTo(eyeX + eyeR * 0.75, eyeY - eyeR * 0.55);
         ctx.stroke();
       }
 
-      // 张嘴吞噬动画
+      // 张嘴吞噬动画（锤头鲨/虎鲸露出可爱小白牙）
       if (ent.chompTimer > 0) {
-        ctx.fillStyle = '#D94854';
+        ctx.fillStyle = '#E11D48';
         ctx.strokeStyle = '#4D210B';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.ellipse(r * 0.78, r * 0.18, r * 0.22, r * 0.18, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.78, r * 0.18, r * 0.24, r * 0.19, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        if (tier >= 5) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.moveTo(r * 0.64, r * 0.04); ctx.lineTo(r * 0.7, r * 0.15); ctx.lineTo(r * 0.76, r * 0.04);
+          ctx.moveTo(r * 0.78, r * 0.04); ctx.lineTo(r * 0.84, r * 0.15); ctx.lineTo(r * 0.9, r * 0.04);
+          ctx.fill();
+        }
       } else {
-        ctx.strokeStyle = '#5C3D0E';
+        ctx.strokeStyle = '#5D441B';
         ctx.lineWidth = Math.max(1.6, r * 0.045);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(r * 0.68, r * 0.12, r * 0.18, 0.2, Math.PI * 0.85);
+        ctx.arc(r * 0.66, r * 0.12, r * 0.17, 0.22, Math.PI * 0.84);
         ctx.stroke();
       }
 
@@ -2277,12 +2495,15 @@
       if (isPlayer) {
         ctx.save();
         ctx.fillStyle = '#FFE680';
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(ent.x, ent.y - r - 12);
-        ctx.lineTo(ent.x - 6, ent.y - r - 21);
-        ctx.lineTo(ent.x + 6, ent.y - r - 21);
+        ctx.lineTo(ent.x - 6.5, ent.y - r - 22);
+        ctx.lineTo(ent.x + 6.5, ent.y - r - 22);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       } else if (ent.chasing) {
         ctx.save();

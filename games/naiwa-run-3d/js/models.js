@@ -49,18 +49,27 @@
   function loadGLTF(id) {
     var rid = resolveSkinId(id);
     if (cache[rid]) return cache[rid];
-    cache[rid] = loadScript('./assets/models/' + rid + '.glb.js').then(function () {
+    var src = './assets/models/' + rid + '.glb.js';
+    if (!(global.NAIWA_GLB && global.NAIWA_GLB[rid])) {
+      delete scriptLoads[src];
+    }
+    cache[rid] = loadScript(src).then(function () {
       var b64 = global.NAIWA_GLB && global.NAIWA_GLB[rid];
       if (!b64) throw new Error('missing glb ' + rid);
       var buf = b64ToArrayBuffer(b64);
-      // 释放 base64 字符串内存
-      global.NAIWA_GLB[rid] = null;
       return new Promise(function (resolve, reject) {
         var loader = new THREE.GLTFLoader();
-        loader.parse(buf, './', resolve, reject);
+        loader.parse(buf, './', function (gltf) {
+          // 解析成功后再释放 base64 字符串内存，避免失败重试时丢失数据
+          if (global.NAIWA_GLB) global.NAIWA_GLB[rid] = null;
+          resolve(gltf);
+        }, reject);
       });
     });
-    cache[rid].catch(function () { delete cache[rid]; });
+    cache[rid].catch(function () {
+      delete cache[rid];
+      delete scriptLoads[src];
+    });
     return cache[rid];
   }
 
@@ -393,6 +402,7 @@
     var all = [];
     root.traverse(function (o) { if (o.isBone) all.push(o); });
     all.forEach(function (b) {
+      if (!b || !b.parent) return;
       var P = new THREE.Quaternion();
       b.parent.getWorldQuaternion(P);
       P.premultiply(rootInvQ);
@@ -796,6 +806,7 @@
 
   function prepareMaterials(obj, opts) {
     obj.traverse(function (o) {
+      o.visible = true;
       if (o.isMesh) {
         o.castShadow = true;
         o.receiveShadow = false;
@@ -811,7 +822,7 @@
               m.needsUpdate = true;
             }
           }
-          m.side = THREE.FrontSide;
+          m.visible = true;
         }
       }
     });
@@ -845,11 +856,28 @@
     var center = new THREE.Vector3();
     box.getSize(size);
     box.getCenter(center);
-    var h = size.y || 1;
-    var s = TARGET_HEIGHT / h;
+    if (box.isEmpty() || !isFinite(size.y) || size.y < 1e-4 || size.y > 1e5) {
+      box.makeEmpty();
+      model.traverse(function (o) {
+        if (o.isMesh && o.geometry) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          if (o.geometry.boundingBox && !o.geometry.boundingBox.isEmpty()) {
+            box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+          }
+        }
+      });
+      box.getSize(size);
+      box.getCenter(center);
+    }
+    var h = (isFinite(size.y) && size.y > 1e-4) ? size.y : 1;
+    var s = clamp(TARGET_HEIGHT / h, 0.0005, 1000);
+    if (!isFinite(s)) s = 1;
     model.scale.setScalar(s);
-    // 脚底精准对齐地面 y = 0，水平中心略微归中
-    model.position.set(-center.x * s * 0.5, -box.min.y * s, 0);
+    // 脚底精准对齐地面 y = 0，水平中心归中
+    var px = isFinite(center.x) ? -center.x * s * 0.5 : 0;
+    var py = isFinite(box.min.y) ? -box.min.y * s : 0;
+    var pz = isFinite(center.z) ? -center.z * s * 0.35 : 0;
+    model.position.set(px, py, pz);
     model.updateMatrixWorld(true);
     return s;
   }
@@ -868,8 +896,19 @@
     this.body = new THREE.Group();  // 姿态偏移（弹跳 / 倾斜 / 翻滚）
     this.group.add(this.body);
 
-    var model = THREE.SkeletonUtils ? THREE.SkeletonUtils.clone(gltf.scene) : gltf.scene;
+    var model = gltf.scene;
+    if (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function') {
+      try {
+        model = THREE.SkeletonUtils.clone(gltf.scene);
+      } catch (e) {
+        console.warn('[naiwa] SkeletonUtils.clone failed, using source scene', e);
+        model = gltf.scene;
+      }
+    }
     this.model = model;
+    this.group.visible = true;
+    this.body.visible = true;
+    model.visible = true;
     prepareMaterials(model, opts);
     this.body.add(model);
 

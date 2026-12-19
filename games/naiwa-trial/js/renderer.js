@@ -9053,6 +9053,47 @@
       drawGroundShadow(ctx, 0, 0, r, r * 0.45, 0.42 - Math.min(0.27, proj.height * 0.003));
       ctx.translate(0, -proj.height);
     }
+    if (pKind === 'spiral_feather') {
+      // 奶鸽「圣翼回旋·螺旋羽幕」发光金羽弹幕（雷霆战机式高辨识度弯曲拖尾光羽）
+      var sfAng = Math.atan2(proj.vy || 0, proj.vx || 1);
+      var sfLen = Math.max(22, r * 2.35);
+      var sfW = Math.max(8, r * 0.85);
+      ctx.rotate(sfAng);
+      var trailG = ctx.createLinearGradient(sfLen * 0.3, 0, -sfLen * 2.1, 0);
+      trailG.addColorStop(0, 'rgba(254, 240, 138, 0.72)');
+      trailG.addColorStop(0.55, 'rgba(250, 204, 21, 0.34)');
+      trailG.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = trailG;
+      ctx.beginPath();
+      ctx.moveTo(sfLen * 0.25, 0);
+      ctx.lineTo(-sfLen * 2.0, -sfW * 0.58);
+      ctx.lineTo(-sfLen * 1.65, 0);
+      ctx.lineTo(-sfLen * 2.0, sfW * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sfLen * 0.78, sfW * 0.95, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.fillStyle = '#FACC15';
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sfLen * 0.72, 0);
+      ctx.quadraticCurveTo(sfLen * 0.12, -sfW * 0.82, -sfLen * 0.70, -sfW * 0.18);
+      ctx.lineTo(-sfLen * 0.42, 0);
+      ctx.lineTo(-sfLen * 0.70, sfW * 0.18);
+      ctx.quadraticCurveTo(sfLen * 0.12, sfW * 0.82, sfLen * 0.72, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(sfLen * 0.12, 0, sfLen * 0.34, sfW * 0.24, 0, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (pKind === 'kangaroo_sonic') {
       // 袋鼠高速音波：极其显眼的亮白色多层月牙/扩散高速音波（追踪态叠加白蓝定向箭头尾迹，无 shadowBlur）
       var kAng = typeof proj.angle === 'number' ? proj.angle : Math.atan2(proj.vy || 0, proj.vx || 1);
@@ -9539,10 +9580,13 @@
       ? Math.min(1, beam.activeTimer / 0.22)
       : (beam.timer != null ? Math.min(1, beam.timer / 0.22) : 1);
     var flicker = 0.86 + 0.14 * Math.sin(t * 48 + seed * 3);
+    var isEmp = !!beam.empowered;
 
-    // 1) 外层半透明淡青金能量带
-    ctx.strokeStyle = 'rgba(103, 232, 249, ' + (0.28 * fade).toFixed(3) + ')';
-    ctx.lineWidth = width * 1.24 * flicker;
+    // 1) 外层半透明能量带（深渊噬魂强化态呈紫金爆裂光晕）
+    ctx.strokeStyle = isEmp
+      ? ('rgba(192, 132, 252, ' + (0.42 * fade).toFixed(3) + ')')
+      : ('rgba(103, 232, 249, ' + (0.28 * fade).toFixed(3) + ')');
+    ctx.lineWidth = width * (isEmp ? 1.48 : 1.24) * flicker;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -9550,20 +9594,22 @@
     ctx.stroke();
 
     // 2) 中层暖金电束
-    ctx.strokeStyle = 'rgba(253, 224, 71, ' + (0.68 * fade).toFixed(3) + ')';
-    ctx.lineWidth = width * 0.56 * flicker;
+    ctx.strokeStyle = isEmp
+      ? ('rgba(250, 204, 21, ' + (0.82 * fade).toFixed(3) + ')')
+      : ('rgba(253, 224, 71, ' + (0.68 * fade).toFixed(3) + ')');
+    ctx.lineWidth = width * (isEmp ? 0.66 : 0.56) * flicker;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(len, 0);
     ctx.stroke();
 
-    // 3) 淡青金锯齿折线高压电弧（双道交错，零随机分配）
+    // 3) 锯齿折线高压电弧（双道交错，零随机分配）
     var steps = Math.max(10, Math.min(24, Math.floor(len / 52)));
     for (var arcIdx = 0; arcIdx < 2; arcIdx++) {
-      ctx.strokeStyle = arcIdx === 0
-        ? ('rgba(186, 230, 253, ' + (0.90 * fade).toFixed(3) + ')')
-        : ('rgba(254, 240, 138, ' + (0.85 * fade).toFixed(3) + ')');
-      ctx.lineWidth = arcIdx === 0 ? 2.6 : 2.0;
+      ctx.strokeStyle = isEmp
+        ? (arcIdx === 0 ? ('rgba(232, 121, 249, ' + (0.95 * fade).toFixed(3) + ')') : ('rgba(255, 251, 235, ' + (0.92 * fade).toFixed(3) + ')'))
+        : (arcIdx === 0 ? ('rgba(186, 230, 253, ' + (0.90 * fade).toFixed(3) + ')') : ('rgba(254, 240, 138, ' + (0.85 * fade).toFixed(3) + ')'));
+      ctx.lineWidth = isEmp ? (arcIdx === 0 ? 3.2 : 2.4) : (arcIdx === 0 ? 2.6 : 2.0);
       ctx.lineJoin = 'miter';
       ctx.beginPath();
       ctx.moveTo(0, 0);

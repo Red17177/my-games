@@ -302,17 +302,24 @@
   }
 
   function loadSkinModel(skinId) {
-    if (loadingSkinId === skinId && activeChar && activeChar.id === skinId) {
+    var resolvedId = (SR.Models && typeof SR.Models.resolveSkinId === 'function')
+      ? SR.Models.resolveSkinId(skinId)
+      : (skinId || 'naiwa');
+    if (loadingSkinId === resolvedId && activeChar && activeChar.id === resolvedId) {
+      syncCharTransformForState();
       return Promise.resolve(activeChar);
     }
-    loadingSkinId = skinId;
-    currentSkinObj = C.SKINS.find(function (s) { return s.id === skinId; }) || C.SKINS[0];
+    loadingSkinId = resolvedId;
+    currentSkinObj = C.SKINS.find(function (s) { return s.id === resolvedId; }) || C.SKINS[0];
     if (dom.wardrobeLoading) dom.wardrobeLoading.classList.remove('hidden');
 
-    return SR.Models.create(skinId, { lowQuality: lowQuality }).then(function (ch) {
-      if (loadingSkinId !== skinId) return ch;
+    return SR.Models.create(resolvedId, { lowQuality: lowQuality }).then(function (ch) {
+      if (loadingSkinId !== resolvedId) return ch;
       if (activeChar) scene.remove(activeChar.group);
       activeChar = ch;
+      activeChar.group.visible = true;
+      activeChar.body.visible = true;
+      if (activeChar.model) activeChar.model.visible = true;
       scene.add(activeChar.group);
       if (hatMesh) {
         if (hatMesh.parent) hatMesh.parent.remove(hatMesh);
@@ -323,11 +330,18 @@
       syncCharTransformForState();
       if (dom.wardrobeLoading) dom.wardrobeLoading.classList.add('hidden');
       return activeChar;
+    }).catch(function (err) {
+      console.warn('[naiwa] loadSkinModel error', resolvedId, err);
+      if (dom.wardrobeLoading) dom.wardrobeLoading.classList.add('hidden');
+      return activeChar;
     });
   }
 
   function syncCharTransformForState() {
     if (!activeChar) return;
+    activeChar.group.visible = true;
+    activeChar.body.visible = true;
+    if (activeChar.model) activeChar.model.visible = true;
     if (state === 'menu') {
       activeChar.group.position.set(0, 0, -0.5);
       activeChar.group.rotation.y = 0.35;
@@ -1443,8 +1457,8 @@
     if (dom.menuBest) dom.menuBest.textContent = '最高 ' + d.best.toLocaleString() + ' 分';
     var sk = C.SKINS.find(function (s) { return s.id === d.skin; }) || C.SKINS[0];
     if (dom.menuSkinTag) dom.menuSkinTag.textContent = '当前：' + sk.name + '（' + sk.rarity + '）';
-    // 红点：今天未签到 或 有已完成未领任务
-    var hasRed = !SR.Save.loginStatus().claimedToday || d.daily.missions.some(function (m) { return m.done && !m.claimed; });
+    // 红点：有已完成未领任务
+    var hasRed = d.daily.missions.some(function (m) { return m.done && !m.claimed; });
     if (dom.missionDot) dom.missionDot.classList.toggle('hidden', !hasRed);
   }
 
@@ -1561,7 +1575,7 @@
     }
   }
 
-  // ---------------- 每日签到 & 每日任务 ----------------
+  // ---------------- 每日任务 ----------------
   function openMissionModal() {
     SR.Save.ensureDaily();
     renderMissionModal();
@@ -1569,27 +1583,6 @@
   }
 
   function renderMissionModal() {
-    var st = SR.Save.loginStatus();
-    var streak = st.streak;
-    dom.loginStrip.innerHTML = C.DAILY_LOGIN.map(function (rawRew, idx) {
-      var rew = (typeof rawRew === 'number')
-        ? { coins: Math.min(35, Math.max(10, rawRew)), potatoes: idx === 6 ? 2 : 1 }
-        : rawRew;
-      var claimed = st.claimedToday ? (idx <= (streak - 1) % 7) : (idx < streak % 7);
-      var isToday = !st.claimedToday && idx === (streak % 7);
-      return '<div class="login-day ' + (claimed ? 'claimed ' : '') + (isToday ? 'today' : '') + '">' +
-        '<span>第' + (idx + 1) + '天</span>' +
-        '<span class="login-pot">🍠×' + (rew.potatoes || 1) + '</span>' +
-        '<strong>' + naigaiSvg(12) + '+' + (rew.coins || 0) + '</strong>' +
-        '</div>';
-    }).join('');
-    dom.btnClaimLogin.disabled = st.claimedToday;
-    if (st.claimedToday) {
-      dom.btnClaimLogin.textContent = '✓ 今日已签到';
-    } else {
-      dom.btnClaimLogin.innerHTML = '<span>领取 🍠×' + (st.potatoes || 1) + ' + </span>' + naigaiSvg(15) + '<span>+' + (st.reward || 0) + ' 奶盖</span>';
-    }
-
     var missions = SR.Save.data.daily.missions;
     dom.missionList.innerHTML = missions.map(function (m, i) {
       var pct = Math.min(100, Math.round((m.progress / Math.max(1, m.n)) * 100));
@@ -1809,24 +1802,8 @@
       global.addEventListener('pointerup', function () { draggingWardrobe = false; });
     }
 
-    // 任务 & 签到
+    // 每日任务
     dom.btnMissionClose.addEventListener('click', function () { dom.missionModal.classList.add('hidden'); refreshTopCurrency(); });
-    dom.btnClaimLogin.addEventListener('click', function () {
-      var rew = SR.Save.claimLogin();
-      if (rew) {
-        SR.Audio.playCoin(3);
-        var msg = '🎁 签到成功，获得 🍠×' + (rew.potatoes || 1);
-        if (rew.coinsGranted > 0) {
-          msg += ' + ' + rew.coinsGranted + ' 奶盖';
-          if (rew.capped) msg += '（已达今日福利上限）';
-        } else if (rew.coinsRequested > 0 && rew.capped) {
-          msg += '（今日奶盖福利已达上限）';
-        }
-        showToast(msg + '！');
-        renderMissionModal();
-        refreshTopCurrency();
-      }
-    });
     dom.missionList.addEventListener('click', function (e) {
       var btn = e.target.closest('.m-claim');
       if (!btn) return;
@@ -1943,7 +1920,7 @@
       'tabSkins', 'tabPrints', 'skinPanel', 'printPanel', 'skinName', 'skinRarity', 'skinDesc', 'skinIndex',
       'skinProgressWrap', 'skinProgressFill', 'skinProgressText', 'btnSkinPrev', 'btnSkinNext', 'btnLaughTest',
       'btnSkinAction', 'skinStrip', 'printList',
-      'missionModal', 'btnMissionClose', 'loginStrip', 'btnClaimLogin', 'missionList',
+      'missionModal', 'btnMissionClose', 'missionList',
       'settingsModal', 'btnSettingsClose', 'rngMusic', 'rngSfx', 'selQuality', 'chkShake', 'chkFps',
       'pauseModal', 'btnResume', 'btnPauseRestart', 'btnPauseMenu',
       'reviveModal', 'reviveCostText', 'reviveBar', 'reviveSec', 'btnReviveUse', 'btnReviveSkip',

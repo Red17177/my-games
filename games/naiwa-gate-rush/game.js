@@ -695,7 +695,7 @@
   function fireSquadVolley() {
     const w = WEAPONS[state.weaponId] || WEAPONS.gatling;
     const count = state.squadCount;
-    // 有效火力随兵力非线性平滑增长（保证大军爽感且不崩数值）
+    // 有效火力随兵力非线性平滑增长（保证小队爽感且不崩数值）
     const activeShooters = Math.min(12, Math.max(2, Math.ceil(Math.sqrt(count) * 1.35)));
     const dmgScale = (1 + (state.weaponLevel - 1) * 0.30) * (1 + Math.min(0.45, Math.max(0, count - 30) * 0.005));
     const dmgPerBullet = w.damage * dmgScale * (count / activeShooters) * 0.46;
@@ -907,7 +907,7 @@
     if (finalScore >= 25000) {
       dom.resultBadge.textContent = '👑 传说奶蛙指挥官 · 大桥战神';
     } else if (finalScore >= 8000) {
-      dom.resultBadge.textContent = '🔥 精英奶蛙大军 · 战果辉煌';
+      dom.resultBadge.textContent = '🔥 精英奶蛙小队 · 战果辉煌';
     } else {
       dom.resultBadge.textContent = '全军覆没 · 再接再厉';
     }
@@ -1158,7 +1158,7 @@
       if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 8);
       if (b.recoil > 0) b.recoil = Math.max(0, b.recoil - dt * 6);
 
-      // 撞击玩家大军
+      // 撞击玩家奶蛙小队
       if (b.z <= 3.5 && b.z >= -3) {
         const squadHalfW = Math.min(0.42, 0.12 + Math.sqrt(state.squadCount) * 0.035);
         if (Math.abs(b.wx - state.squadX) < b.radius + squadHalfW) {
@@ -1534,7 +1534,7 @@
       drawList.push({ z: bul.wz, fn: () => drawBullet(bul) });
     }
 
-    // 奶蛙大军（带有机编队排布）
+    // 奶蛙小队（带有机编队排布）
     const squadUnits = buildSquadVisualList();
     for (const u of squadUnits) {
       drawList.push({
@@ -1553,7 +1553,7 @@
     drawList.sort((a, b) => b.z - a.z);
     for (const item of drawList) item.fn();
 
-    // 奶蛙大军头顶总兵力徽标
+    // 奶蛙小队头顶总兵力徽标
     if (state.squadCount > 0 && state.mode !== 'gameover') {
       drawSquadBadge();
     }

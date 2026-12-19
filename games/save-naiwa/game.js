@@ -143,7 +143,7 @@
   const LEVELS = [
     {
       name: '初遇蜂巢',
-      tip: '🖌️ 画一个结实的拱门罩住柴犬奶蛙，挡住上方虎头蜂死守 6 秒！',
+      tip: '🖌️ 画一个结实的拱门罩住奶蛙，挡住上方虎头蜂死守 6 秒！',
       maxInk: 520,
       dog: { x: 640, y: 506 },
       hives: [{ x: 640, y: 152, count: 12, speed: 325 }],
@@ -173,7 +173,7 @@
     },
     {
       name: '悬崖斜坡',
-      tip: '⛰️ 柴犬奶蛙在斜坡上会往下滚！一笔既要挡住蜜蜂，又要兜住奶蛙别滑进岩浆！',
+      tip: '⛰️ 奶蛙在斜坡上会往下滚！一笔既要挡住蜜蜂，又要兜住奶蛙别滑进岩浆！',
       maxInk: 590,
       dog: { x: 455, y: 392 },
       hives: [{ x: 760, y: 152, count: 15, speed: 345 }],
@@ -908,7 +908,7 @@
     isPointBlocked(x, y) {
       if (x < 12 || x > LOGICAL_W - 12 || y < 80 || y > LOGICAL_H - 12) return true;
       const lv = this.getCurrentLevel();
-      // 不能画在柴犬奶蛙身体内
+      // 不能画在奶蛙身体内
       if (distSq(x, y, this.dog.x, this.dog.y) < (this.dog.r + LINE_RADIUS + 4) ** 2) return true;
       // 不能画在蜂巢内
       for (const h of lv.hives) {
@@ -1060,7 +1060,7 @@
       const sdt = dt / SUBSTEPS;
 
       for (let step = 0; step < SUBSTEPS; step++) {
-        // 1. 柴犬奶蛙受力与积分
+        // 1. 奶蛙受力与积分
         this.dog.vy += GRAVITY * sdt;
         this.dog.x += this.dog.vx * sdt;
         this.dog.y += this.dog.vy * sdt;
@@ -1085,10 +1085,10 @@
           this.shield.syncWorldPts();
         }
 
-        // 4. 柴犬奶蛙 vs 静态地形与锚点
+        // 4. 奶蛙 vs 静态地形与锚点
         this.solveDogVsStatic(lv);
 
-        // 5. 柴犬奶蛙 vs 护盾（双向刚体碰撞）
+        // 5. 奶蛙 vs 护盾（双向刚体碰撞）
         if (this.shield) {
           this.solveDogVsShield();
           this.shield.syncWorldPts();
@@ -1260,7 +1260,7 @@
         if (d2 >= minR * minR || d2 < 1e-6) continue;
 
         const dist = Math.sqrt(d2);
-        const nx = dx / dist; // 指向柴犬奶蛙
+        const nx = dx / dist; // 指向奶蛙
         const ny = dy / dist;
         const pen = minR - dist;
 
@@ -1309,7 +1309,7 @@
           b.vx *= 0.985;
           b.vy *= 0.985;
         } else {
-          // 瞄准柴犬奶蛙俯冲，附带轻微寻缝摆动
+          // 瞄准奶蛙俯冲，附带轻微寻缝摆动
           const dx = d.x - b.x;
           const dy = d.y - b.y;
           const dist = Math.hypot(dx, dy) || 1;
@@ -1437,7 +1437,7 @@
           }
         }
 
-        // 判定是否蛰到柴犬奶蛙！
+        // 判定是否蛰到奶蛙！
         if (this.phase === 'defending') {
           const hitR = d.r + BEE_RADIUS - 5;
           if (distSq(b.x, b.y, d.x, d.y) < hitR * hitR) {
@@ -1576,7 +1576,7 @@
         const isAllClear = this.levelIdx + 1 >= LEVELS.length;
         this.dom.resBadge.textContent = isAllClear ? '👑 10 关全部通关！' : `第 ${this.levelIdx + 1} 关守卫成功！`;
         this.dom.resTitle.textContent = isAllClear
-          ? '柴犬奶蛙大获全胜！'
+          ? '奶蛙大获全胜！'
           : `【${lv.name}】完美防住啦！`;
         this.dom.resStars.textContent = '⭐'.repeat(lvStars) + '☆'.repeat(3 - lvStars);
         const inkPct = Math.round(clamp(1 - this.inkUsed / lv.maxInk, 0, 1) * 100);
@@ -1592,13 +1592,13 @@
       } else if (mode === 'lost') {
         this.dom.resBadge.textContent = '营救失败';
         if (this.loseReason === 'stung') {
-          this.dom.resTitle.textContent = '柴犬奶蛙被蛰成委屈猪头啦！';
+          this.dom.resTitle.textContent = '奶蛙被蛰成委屈猪头啦！';
           this.dom.resSub.textContent = '虎头蜂钻进了缝隙或把护盾顶翻了，调整弧度卡稳重心再试一次！';
         } else if (this.loseReason === 'lava') {
-          this.dom.resTitle.textContent = '柴犬奶蛙掉进滚烫岩浆啦！';
+          this.dom.resTitle.textContent = '奶蛙掉进滚烫岩浆啦！';
           this.dom.resSub.textContent = '注意斜坡滚落或护盾推挤，先兜住奶蛙再防蜂群！';
         } else {
-          this.dom.resTitle.textContent = '柴犬奶蛙碰到了尖刺陷阱！';
+          this.dom.resTitle.textContent = '奶蛙碰到了尖刺陷阱！';
           this.dom.resSub.textContent = '留出安全间距，避免护盾把奶蛙挤向尖刺！';
         }
         this.dom.resStars.textContent = '☆☆☆';
@@ -1710,7 +1710,7 @@
 
         if (this.bees.length > 0) {
           this.sfx.playBuzzPulse();
-          // 蜂群逼近时柴犬奶蛙紧张
+          // 蜂群逼近时奶蛙紧张
           if (this.dog.state === 'normal') this.dog.state = 'scared';
         }
 
@@ -1797,13 +1797,13 @@
       this.drawAnchors(ctx, lv);
       this.drawLava(ctx, lv.lavaY);
       this.drawHives(ctx, lv);
-      this.drawShibaNaiwa(ctx, this.dog);
+      this.drawClassicNaiwa(ctx, this.dog);
       this.drawShield(ctx);
       this.drawDrawingPreview(ctx);
       this.drawBees(ctx);
       this.drawParticlesAndPopups(ctx);
 
-      // 空闲待画时在柴犬奶蛙上方绘制淡虚线引导弧（仅第 1 关）
+      // 空闲待画时在奶蛙上方绘制淡虚线引导弧（仅第 1 关）
       if (this.phase === 'idle' && this.levelIdx === 0) {
         this.drawFirstLevelHint(ctx);
       }
@@ -2124,8 +2124,8 @@
       }
     }
 
-    // 严格按附图正版奶蛙 + 柴犬特征绘制主角「柴犬奶蛙」
-    drawShibaNaiwa(ctx, d) {
+    // 严格按正版三视图重绘主角「经典软陶奶蛙」
+    drawClassicNaiwa(ctx, d) {
       if (!d) return;
       ctx.save();
       ctx.translate(d.x, d.y);
@@ -2136,285 +2136,236 @@
       ctx.rotate(clamp(d.roll * 0.25, -0.45, 0.45));
       ctx.scale(1 + breathe, 1 - breathe);
 
-      // 1. 柴犬卷尾（暖黄毛茸茸小卷尾）
-      const tailWag = Math.sin(this.animTime * (d.state === 'happy' ? 18 : 6)) * 0.14;
-      ctx.save();
-      ctx.translate(22, 10);
-      ctx.rotate(tailWag);
-      ctx.fillStyle = '#FFD43B';
-      ctx.strokeStyle = '#5C3A21';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(10, -4, 11, -Math.PI * 0.3, Math.PI * 1.35);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(11, -5, 5, 0, Math.PI * 1.4);
-      ctx.stroke();
-      ctx.restore();
-
-      // 2. 柴犬尖耳（左右一对，外暖黄内奶白）
-      const drawEar = (side) => {
+      // 1. 短腿与深褐炭色蹼足（还原三视图外八短腿 + 渐变深褐脚掌）
+      const drawLeg = (side) => {
         ctx.save();
         ctx.scale(side, 1);
+        const legGrad = ctx.createLinearGradient(11, 20, 14, 34);
+        legGrad.addColorStop(0, '#F0BA38');
+        legGrad.addColorStop(0.55, '#B5893D');
+        legGrad.addColorStop(1, '#4E4337');
+        ctx.fillStyle = legGrad;
+        ctx.strokeStyle = '#5B4220';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(10, -24);
-        ctx.lineTo(22, -43);
-        ctx.lineTo(27, -18);
+        ctx.moveTo(8, 20);
+        ctx.quadraticCurveTo(13, 27, 15, 30);
+        ctx.quadraticCurveTo(23, 31, 24, 33.5);
+        ctx.quadraticCurveTo(16, 35, 9, 33.2);
+        ctx.quadraticCurveTo(6, 28, 5, 21);
         ctx.closePath();
-        ctx.fillStyle = '#FFD43B';
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#5C3A21';
         ctx.stroke();
-
-        ctx.beginPath();
-        ctx.moveTo(14, -24);
-        ctx.lineTo(21, -36);
-        ctx.lineTo(24, -20);
-        ctx.closePath();
-        ctx.fillStyle = '#FFF6DC';
-        ctx.fill();
         ctx.restore();
       };
-      drawEar(-1);
-      drawEar(1);
+      drawLeg(-1);
+      drawLeg(1);
 
-      // 3. 暖黄梨形无脖胖身 (#FFD43B)
-      const bodyGrad = ctx.createLinearGradient(0, -32, 0, 32);
-      bodyGrad.addColorStop(0, '#FFE055');
-      bodyGrad.addColorStop(0.65, '#FFD43B');
-      bodyGrad.addColorStop(1, '#E59D17');
+      // 2. 下垂手臂（暖黄过渡到深褐指尖）
+      const armWave = d.state === 'happy' ? Math.sin(this.animTime * 15) * 0.22 : (d.state === 'scared' ? Math.sin(this.animTime * 22) * 0.14 : 0);
+      const drawArm = (side) => {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.translate(18, -4);
+        ctx.rotate(-0.18 + armWave);
+        const armGrad = ctx.createLinearGradient(0, -2, 6, 24);
+        armGrad.addColorStop(0, '#F7D04A');
+        armGrad.addColorStop(0.68, '#E6AC2E');
+        armGrad.addColorStop(0.86, '#6E5A3E');
+        armGrad.addColorStop(1, '#3F352C');
+        ctx.fillStyle = armGrad;
+        ctx.strokeStyle = '#5B4220';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-2, -3);
+        ctx.bezierCurveTo(8, 2, 11, 13, 7, 23);
+        ctx.quadraticCurveTo(4, 26, 1, 22);
+        ctx.bezierCurveTo(-1, 14, -2, 6, -4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawArm(-1);
+      drawArm(1);
+
+      // 3. 正版保龄球梨形软陶躯干（头肩一体平滑过渡，上窄圆头下宽圆腹）
+      const bodyGrad = ctx.createRadialGradient(-7, -22, 4, 0, 4, 40);
+      bodyGrad.addColorStop(0, '#FFF08A');
+      bodyGrad.addColorStop(0.35, '#F8D452');
+      bodyGrad.addColorStop(0.78, '#EEB431');
+      bodyGrad.addColorStop(1, '#D6941E');
 
       ctx.beginPath();
-      ctx.moveTo(-21, -20);
-      ctx.bezierCurveTo(-28, -4, -34, 10, -28, 24);
-      ctx.bezierCurveTo(-22, 33, 22, 33, 28, 24);
-      ctx.bezierCurveTo(34, 10, 28, -4, 21, -20);
-      ctx.bezierCurveTo(15, -33, -15, -33, -21, -20);
+      ctx.moveTo(0, -35);
+      ctx.bezierCurveTo(10, -35, 14, -27, 16, -16);
+      ctx.bezierCurveTo(19, -5, 27, 4, 26, 17);
+      ctx.bezierCurveTo(25, 28, 13, 30, 0, 30);
+      ctx.bezierCurveTo(-13, 30, -25, 28, -26, 17);
+      ctx.bezierCurveTo(-27, 4, -19, -5, -16, -16);
+      ctx.bezierCurveTo(-14, -27, -10, -35, 0, -35);
       ctx.closePath();
       ctx.fillStyle = bodyGrad;
       ctx.fill();
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = '#5C3A21';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#6A4D22';
       ctx.stroke();
 
-      // 4. 奶白大圆肚 (#FFF6DC)
-      ctx.fillStyle = '#FFF6DC';
+      // 4. 标志性饱满微凸奶白大圆肚 (#FBF6EA)
+      const bellyGrad = ctx.createRadialGradient(-4, 4, 2, 0, 10, 21);
+      bellyGrad.addColorStop(0, '#FFFDF7');
+      bellyGrad.addColorStop(0.68, '#FBF4E3');
+      bellyGrad.addColorStop(1, '#E6D6B5');
+      ctx.fillStyle = bellyGrad;
       ctx.beginPath();
-      ctx.ellipse(0, 11, 21, 17, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 9.5, 19.5, 16.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 5. 棕褐小手小脚 (#7A4E2D)
-      ctx.fillStyle = '#7A4E2D';
-      ctx.strokeStyle = '#3B2314';
-      ctx.lineWidth = 2.4;
-      // 左手
-      ctx.save();
-      ctx.translate(-22, 6);
-      ctx.rotate(0.42);
+      // 顶部柔和软陶高光
+      ctx.fillStyle = 'rgba(255, 252, 224, 0.42)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 8.5, 5.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(-4, -28, 5, 3, -0.35, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // 右手
-      ctx.save();
-      ctx.translate(22, 6);
-      ctx.rotate(-0.42);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 8.5, 5.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // 左脚
-      ctx.save();
-      ctx.translate(-15, 27);
-      ctx.rotate(-0.2);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 9, 5.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      // 右脚
-      ctx.save();
-      ctx.translate(15, 27);
-      ctx.rotate(0.2);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 9, 5.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
 
-      // 6. 面部表情（正常 / 紧张 / 胜利 / 被蛰肿成委屈猪头 / 烫伤）
+      // 5. 面部表情（正常 / 紧张 / 胜利 / 被蛰肿成委屈猪头 / 烫伤）
       if (d.state === 'stung') {
-        // 肿成委屈猪头：两侧红肿大脸包 + 额头大包 + 泪眼汪汪 + 委屈撇嘴
         const sw = 0.5 + d.swell * 0.5;
-        // 额头大红肿包
         ctx.fillStyle = '#FB7185';
         ctx.strokeStyle = '#9F1239';
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.1;
         ctx.beginPath();
-        ctx.ellipse(-8, -28 * sw, 9 * sw, 7.5 * sw, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(-6, -34 * sw, 8 * sw, 6.5 * sw, -0.2, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // 左右鼓胀腮帮子
         ctx.fillStyle = '#FDA4AF';
         ctx.beginPath();
-        ctx.ellipse(-20, -6, 13 * sw, 11 * sw, 0, 0, Math.PI * 2);
+        ctx.ellipse(-16, -16, 11 * sw, 9.5 * sw, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(20, -6, 13 * sw, 11 * sw, 0, 0, Math.PI * 2);
+        ctx.ellipse(16, -16, 11 * sw, 9.5 * sw, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        // 委屈眯成条的泪眼
         ctx.strokeStyle = '#3B2314';
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(-14, -15);
-        ctx.lineTo(-6, -12);
-        ctx.moveTo(14, -15);
-        ctx.lineTo(6, -12);
+        ctx.moveTo(-12, -25);
+        ctx.lineTo(-5, -22);
+        ctx.moveTo(12, -25);
+        ctx.lineTo(5, -22);
         ctx.stroke();
-        // 泪珠
         ctx.fillStyle = '#38BDF8';
         ctx.beginPath();
-        ctx.arc(-11, -8, 3.2, 0, Math.PI * 2);
-        ctx.arc(11, -8, 3.2, 0, Math.PI * 2);
+        ctx.arc(-9.5, -18, 2.8, 0, Math.PI * 2);
+        ctx.arc(9.5, -18, 2.8, 0, Math.PI * 2);
         ctx.fill();
 
-        // 肿胀猪鼻子
         ctx.fillStyle = '#F472B6';
         ctx.strokeStyle = '#831843';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
-        ctx.ellipse(0, -6, 9 * sw, 6.5 * sw, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, -16, 8 * sw, 5.8 * sw, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#831843';
         ctx.beginPath();
-        ctx.arc(-3, -6, 1.8, 0, Math.PI * 2);
-        ctx.arc(3, -6, 1.8, 0, Math.PI * 2);
+        ctx.arc(-2.6, -16, 1.6, 0, Math.PI * 2);
+        ctx.arc(2.6, -16, 1.6, 0, Math.PI * 2);
         ctx.fill();
 
-        // 委屈波浪嘴
         ctx.strokeStyle = '#3B2314';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(-8, 4);
-        ctx.quadraticCurveTo(0, -1, 8, 4);
+        ctx.moveTo(-6.5, -8);
+        ctx.quadraticCurveTo(0, -12, 6.5, -8);
         ctx.stroke();
 
-        // 头顶旋转晕眩星星
         for (let i = 0; i < 3; i++) {
           const ang = this.animTime * 5 + (i * Math.PI * 2) / 3;
-          const sx = Math.cos(ang) * 20;
-          const sy = -42 + Math.sin(ang) * 5;
-          this.drawMiniStar(ctx, sx, sy, 5, '#FDE047');
+          const sx = Math.cos(ang) * 18;
+          const sy = -45 + Math.sin(ang) * 4.5;
+          this.drawMiniStar(ctx, sx, sy, 4.8, '#FDE047');
         }
       } else {
-        // 柴犬豆豆眉
-        ctx.fillStyle = '#FFF6DC';
-        ctx.beginPath();
-        ctx.ellipse(-9, -22, 3.2, 2, 0, 0, Math.PI * 2);
-        ctx.ellipse(9, -22, 3.2, 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 圆绿眼（外白 + 绿虹膜 + 黑瞳孔 + 高光）
-        const drawGreenEye = (ex, ey) => {
+        // 正版宽距橄榄绿眼圈 + 大黑瞳孔（还原三视图）
+        const drawNaiwaEye = (ex, ey) => {
           if (d.state === 'happy') {
-            ctx.strokeStyle = '#3B2314';
-            ctx.lineWidth = 2.8;
+            ctx.strokeStyle = '#3B2A14';
+            ctx.lineWidth = 2.6;
+            ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.arc(ex, ey + 2, 5.5, Math.PI * 1.15, Math.PI * 1.85);
+            ctx.arc(ex, ey + 1.5, 4.4, Math.PI * 1.15, Math.PI * 1.85);
             ctx.stroke();
             return;
           }
           if (d.state === 'burned') {
-            ctx.strokeStyle = '#3B2314';
-            ctx.lineWidth = 2.8;
+            ctx.strokeStyle = '#3B2A14';
+            ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.moveTo(ex - 4, ey - 4);
-            ctx.lineTo(ex + 4, ey + 4);
-            ctx.moveTo(ex + 4, ey - 4);
-            ctx.lineTo(ex - 4, ey + 4);
+            ctx.moveTo(ex - 3.6, ey - 3.6);
+            ctx.lineTo(ex + 3.6, ey + 3.6);
+            ctx.moveTo(ex + 3.6, ey - 3.6);
+            ctx.lineTo(ex - 3.6, ey + 3.6);
             ctx.stroke();
             return;
           }
           if (d.isBlinking && d.state === 'normal') {
-            ctx.strokeStyle = '#3B2314';
-            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#3B2A14';
+            ctx.lineWidth = 2.3;
             ctx.beginPath();
-            ctx.moveTo(ex - 5, ey);
-            ctx.lineTo(ex + 5, ey);
+            ctx.moveTo(ex - 4.2, ey);
+            ctx.lineTo(ex + 4.2, ey);
             ctx.stroke();
             return;
           }
-          ctx.fillStyle = '#FFFFFF';
-          ctx.strokeStyle = '#3B2314';
-          ctx.lineWidth = 2;
+          ctx.fillStyle = '#739448';
           ctx.beginPath();
-          ctx.arc(ex, ey, 5.8, 0, Math.PI * 2);
+          ctx.ellipse(ex, ey, 4.5, 5.1, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = '#2E7D32';
+          ctx.fillStyle = '#151915';
           ctx.beginPath();
-          ctx.arc(ex, ey, 3.8, 0, Math.PI * 2);
+          ctx.ellipse(ex, ey + 0.2, 2.9, 3.3, 0, 0, Math.PI * 2);
           ctx.fill();
-
-          ctx.fillStyle = '#111827';
-          ctx.beginPath();
-          ctx.arc(ex, ey, 1.9, 0, Math.PI * 2);
-          ctx.fill();
-
           ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
-          ctx.arc(ex - 1.6, ey - 1.6, 1.4, 0, Math.PI * 2);
+          ctx.arc(ex - 1.1, ey - 1.4, 1.2, 0, Math.PI * 2);
           ctx.fill();
         };
 
-        drawGreenEye(-9.5, -14);
-        drawGreenEye(9.5, -14);
+        drawNaiwaEye(-7.5, -24.5);
+        drawNaiwaEye(7.5, -24.5);
 
-        // 小黑鼻
-        ctx.fillStyle = '#2D1B10';
-        ctx.beginPath();
-        ctx.ellipse(0, -8, 3.4, 2.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 嘴巴
-        ctx.strokeStyle = '#3B2314';
-        ctx.lineWidth = 2.2;
+        // 标志性呆萌小平嘴（无狗鼻）
+        ctx.strokeStyle = '#5D441B';
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
         if (d.state === 'scared') {
           ctx.fillStyle = '#991B1B';
           ctx.beginPath();
-          ctx.ellipse(0, -1, 4.5, 5.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, -16.5, 3.8, 4.5, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          // 紧张冷汗滴
           ctx.fillStyle = '#38BDF8';
           ctx.beginPath();
-          ctx.ellipse(19, -22 + Math.sin(this.animTime * 10) * 2, 2.5, 4.2, 0.2, 0, Math.PI * 2);
+          ctx.ellipse(15, -29 + Math.sin(this.animTime * 10) * 2, 2.3, 3.8, 0.2, 0, Math.PI * 2);
           ctx.fill();
         } else if (d.state === 'burned') {
           ctx.fillStyle = '#991B1B';
           ctx.beginPath();
-          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+          ctx.arc(0, -16.5, 4.6, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+        } else if (d.state === 'happy') {
+          ctx.beginPath();
+          ctx.moveTo(-5.5, -18);
+          ctx.quadraticCurveTo(0, -13.5, 5.5, -18);
           ctx.stroke();
         } else {
           ctx.beginPath();
-          ctx.moveTo(-6, -4);
-          ctx.quadraticCurveTo(0, 1.5, 6, -4);
+          ctx.moveTo(-5.2, -17.8);
+          ctx.quadraticCurveTo(0, -16.2, 5.2, -17.8);
           ctx.stroke();
-          // 开心吐舌
-          ctx.fillStyle = '#F472B6';
-          ctx.beginPath();
-          ctx.arc(0, -2, 3.2, 0, Math.PI);
-          ctx.fill();
         }
       }
 

@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="霓虹碎砖风暴封面">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070518"/>
+      <stop offset="55%" stop-color="#0e0a2c"/>
+      <stop offset="100%" stop-color="#17092e"/>
+    </linearGradient>
+    <radialGradient id="cyanBloom" cx="28%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#00f0ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pinkBloom" cx="68%" cy="42%" r="46%">
+      <stop offset="0%" stop-color="#ff2e93" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ff2e93" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldBloom" cx="50%" cy="84%" r="36%">
+      <stop offset="0%" stop-color="#00f0ff" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#00f0ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trailCyan" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00f0ff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#00f0ff" stop-opacity="0.95"/>
+    </linearGradient>
+    <filter id="neonGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="5.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 暗夜赛博底色与雷达网格 -->
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <g stroke="#00f0ff" stroke-opacity="0.075" stroke-width="1">
+    <path d="M0 45H640M0 90H640M0 135H640M0 180H640M0 225H640M0 270H640M0 315H640"/>
+    <path d="M64 0V360M128 0V360M192 0V360M256 0V360M320 0V360M384 0V360M448 0V360M512 0V360M576 0V360"/>
+  </g>
+  <rect width="640" height="360" fill="url(#cyanBloom)"/>
+  <rect width="640" height="360" fill="url(#pinkBloom)"/>
+  <rect width="640" height="360" fill="url(#goldBloom)"/>
+
+  <!-- 外框霓虹能量边界 -->
+  <rect x="20" y="16" width="600" height="328" rx="18" fill="none" stroke="#6c5ce7" stroke-width="5" opacity="0.65" filter="url(#neonGlow)"/>
+  <rect x="20" y="16" width="600" height="328" rx="18" fill="none" stroke="#9be8ff" stroke-width="1.6" opacity="0.9"/>
+
+  <!-- 顶部霓虹激光钢梁 + 中央 U 型霓虹能量笼（发光管+白炽内核） -->
+  <g fill="none" stroke="#00f0ff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.72" filter="url(#neonGlow)">
+    <path d="M88 78 H552"/>
+    <path d="M174 98 V212 H466 V98"/>
+    <path d="M142 92 V208 H88"/>
+    <path d="M498 92 V208 H552"/>
+  </g>
+  <g fill="none" stroke="#e0f9ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95">
+    <path d="M88 78 H552"/>
+    <path d="M174 98 V212 H466 V98"/>
+    <path d="M142 92 V208 H88"/>
+    <path d="M498 92 V208 H552"/>
+  </g>
+
+  <!-- 左侧电光青微砖矩阵 -->
+  <g fill="#00f0ff" fill-opacity="0.22" stroke="#00f0ff" stroke-width="1.4" filter="url(#neonGlow)">
+    <rect x="92" y="96" width="11" height="10" rx="2"/><rect x="107" y="96" width="11" height="10" rx="2"/><rect x="122" y="96" width="11" height="10" rx="2"/>
+    <rect x="92" y="110" width="11" height="10" rx="2"/><rect x="107" y="110" width="11" height="10" rx="2"/><rect x="122" y="110" width="11" height="10" rx="2"/>
+    <rect x="92" y="124" width="11" height="10" rx="2"/><rect x="107" y="124" width="11" height="10" rx="2"/><rect x="122" y="124" width="11" height="10" rx="2"/>
+    <rect x="92" y="138" width="11" height="10" rx="2"/><rect x="107" y="138" width="11" height="10" rx="2"/><rect x="122" y="138" width="11" height="10" rx="2"/>
+    <rect x="92" y="152" width="11" height="10" rx="2"/><rect x="107" y="152" width="11" height="10" rx="2"/><rect x="122" y="152" width="11" height="10" rx="2"/>
+    <rect x="92" y="166" width="11" height="10" rx="2"/><rect x="107" y="166" width="11" height="10" rx="2"/><rect x="122" y="166" width="11" height="10" rx="2"/>
+    <rect x="92" y="180" width="11" height="10" rx="2"/><rect x="107" y="180" width="11" height="10" rx="2"/><rect x="122" y="180" width="11" height="10" rx="2"/>
+  </g>
+  <!-- 右侧霓虹紫微砖矩阵 -->
+  <g fill="#b469ff" fill-opacity="0.24" stroke="#c084fc" stroke-width="1.4" filter="url(#neonGlow)">
+    <rect x="507" y="96" width="11" height="10" rx="2"/><rect x="522" y="96" width="11" height="10" rx="2"/><rect x="537" y="96" width="11" height="10" rx="2"/>
+    <rect x="507" y="110" width="11" height="10" rx="2"/><rect x="522" y="110" width="11" height="10" rx="2"/><rect x="537" y="110" width="11" height="10" rx="2"/>
+    <rect x="507" y="124" width="11" height="10" rx="2"/><rect x="522" y="124" width="11" height="10" rx="2"/><rect x="537" y="124" width="11" height="10" rx="2"/>
+    <rect x="507" y="138" width="11" height="10" rx="2"/><rect x="522" y="138" width="11" height="10" rx="2"/><rect x="537" y="138" width="11" height="10" rx="2"/>
+    <rect x="507" y="152" width="11" height="10" rx="2"/><rect x="522" y="152" width="11" height="10" rx="2"/><rect x="537" y="152" width="11" height="10" rx="2"/>
+    <rect x="507" y="166" width="11" height="10" rx="2"/><rect x="522" y="166" width="11" height="10" rx="2"/><rect x="537" y="166" width="11" height="10" rx="2"/>
+    <rect x="507" y="180" width="11" height="10" rx="2"/><rect x="522" y="180" width="11" height="10" rx="2"/><rect x="537" y="180" width="11" height="10" rx="2"/>
+  </g>
+
+  <!-- 中央霓虹洋红超密微砖核心（发光边框+深色玻璃内核） -->
+  <g fill="#ff2e93" fill-opacity="0.28" stroke="#ff4fa8" stroke-width="1.45">
+    <!-- Row 1 (顶部被弹球啃出爆裂缺口) -->
+    <rect x="188" y="102" width="13" height="10" rx="2"/><rect x="205" y="102" width="13" height="10" rx="2"/><rect x="222" y="102" width="13" height="10" rx="2"/><rect x="239" y="102" width="13" height="10" rx="2"/><rect x="358" y="102" width="13" height="10" rx="2"/><rect x="375" y="102" width="13" height="10" rx="2"/><rect x="392" y="102" width="13" height="10" rx="2"/><rect x="409" y="102" width="13" height="10" rx="2"/><rect x="426" y="102" width="13" height="10" rx="2"/><rect x="443" y="102" width="13" height="10" rx="2"/>
+    <!-- Row 2 -->
+    <rect x="188" y="116" width="13" height="10" rx="2"/><rect x="205" y="116" width="13" height="10" rx="2"/><rect x="222" y="116" width="13" height="10" rx="2"/><rect x="239" y="116" width="13" height="10" rx="2"/><rect x="256" y="116" width="13" height="10" rx="2"/><rect x="341" y="116" width="13" height="10" rx="2"/><rect x="358" y="116" width="13" height="10" rx="2"/><rect x="375" y="116" width="13" height="10" rx="2"/><rect x="392" y="116" width="13" height="10" rx="2"/><rect x="409" y="116" width="13" height="10" rx="2"/><rect x="426" y="116" width="13" height="10" rx="2"/><rect x="443" y="116" width="13" height="10" rx="2"/>
+    <!-- Row 3 -->
+    <rect x="188" y="130" width="13" height="10" rx="2"/><rect x="205" y="130" width="13" height="10" rx="2"/><rect x="222" y="130" width="13" height="10" rx="2"/><rect x="239" y="130" width="13" height="10" rx="2"/><rect x="256" y="130" width="13" height="10" rx="2"/><rect x="273" y="130" width="13" height="10" rx="2"/><rect x="324" y="130" width="13" height="10" rx="2"/><rect x="341" y="130" width="13" height="10" rx="2"/><rect x="358" y="130" width="13" height="10" rx="2"/><rect x="375" y="130" width="13" height="10" rx="2"/><rect x="392" y="130" width="13" height="10" rx="2"/><rect x="409" y="130" width="13" height="10" rx="2"/><rect x="426" y="130" width="13" height="10" rx="2"/><rect x="443" y="130" width="13" height="10" rx="2"/>
+    <!-- Row 4 -->
+    <rect x="188" y="144" width="13" height="10" rx="2"/><rect x="205" y="144" width="13" height="10" rx="2"/><rect x="222" y="144" width="13" height="10" rx="2"/><rect x="239" y="144" width="13" height="10" rx="2"/><rect x="256" y="144" width="13" height="10" rx="2"/><rect x="273" y="144" width="13" height="10" rx="2"/><rect x="290" y="144" width="13" height="10" rx="2"/><rect x="307" y="144" width="13" height="10" rx="2"/><rect x="324" y="144" width="13" height="10" rx="2"/><rect x="341" y="144" width="13" height="10" rx="2"/><rect x="358" y="144" width="13" height="10" rx="2"/><rect x="375" y="144" width="13" height="10" rx="2"/><rect x="392" y="144" width="13" height="10" rx="2"/><rect x="409" y="144" width="13" height="10" rx="2"/><rect x="426" y="144" width="13" height="10" rx="2"/><rect x="443" y="144" width="13" height="10" rx="2"/>
+    <!-- Row 5 -->
+    <rect x="188" y="158" width="13" height="10" rx="2"/><rect x="205" y="158" width="13" height="10" rx="2"/><rect x="222" y="158" width="13" height="10" rx="2"/><rect x="239" y="158" width="13" height="10" rx="2"/><rect x="256" y="158" width="13" height="10" rx="2"/><rect x="273" y="158" width="13" height="10" rx="2"/><rect x="290" y="158" width="13" height="10" rx="2"/><rect x="307" y="158" width="13" height="10" rx="2"/><rect x="324" y="158" width="13" height="10" rx="2"/><rect x="341" y="158" width="13" height="10" rx="2"/><rect x="358" y="158" width="13" height="10" rx="2"/><rect x="375" y="158" width="13" height="10" rx="2"/><rect x="392" y="158" width="13" height="10" rx="2"/><rect x="409" y="158" width="13" height="10" rx="2"/><rect x="426" y="158" width="13" height="10" rx="2"/><rect x="443" y="158" width="13" height="10" rx="2"/>
+    <!-- Row 6 -->
+    <rect x="188" y="172" width="13" height="10" rx="2"/><rect x="205" y="172" width="13" height="10" rx="2"/><rect x="222" y="172" width="13" height="10" rx="2"/><rect x="239" y="172" width="13" height="10" rx="2"/><rect x="256" y="172" width="13" height="10" rx="2"/><rect x="273" y="172" width="13" height="10" rx="2"/><rect x="290" y="172" width="13" height="10" rx="2"/><rect x="307" y="172" width="13" height="10" rx="2"/><rect x="324" y="172" width="13" height="10" rx="2"/><rect x="341" y="172" width="13" height="10" rx="2"/><rect x="358" y="172" width="13" height="10" rx="2"/><rect x="375" y="172" width="13" height="10" rx="2"/><rect x="392" y="172" width="13" height="10" rx="2"/><rect x="409" y="172" width="13" height="10" rx="2"/><rect x="426" y="172" width="13" height="10" rx="2"/><rect x="443" y="172" width="13" height="10" rx="2"/>
+    <!-- Row 7 -->
+    <rect x="188" y="186" width="13" height="10" rx="2"/><rect x="205" y="186" width="13" height="10" rx="2"/><rect x="222" y="186" width="13" height="10" rx="2"/><rect x="239" y="186" width="13" height="10" rx="2"/><rect x="256" y="186" width="13" height="10" rx="2"/><rect x="273" y="186" width="13" height="10" rx="2"/><rect x="290" y="186" width="13" height="10" rx="2"/><rect x="307" y="186" width="13" height="10" rx="2"/><rect x="324" y="186" width="13" height="10" rx="2"/><rect x="341" y="186" width="13" height="10" rx="2"/><rect x="358" y="186" width="13" height="10" rx="2"/><rect x="375" y="186" width="13" height="10" rx="2"/><rect x="392" y="186" width="13" height="10" rx="2"/><rect x="409" y="186" width="13" height="10" rx="2"/><rect x="426" y="186" width="13" height="10" rx="2"/><rect x="443" y="186" width="13" height="10" rx="2"/>
+  </g>
+  <!-- 发光橙金 TNT 爆破核 -->
+  <g filter="url(#neonGlow)">
+    <rect x="239" y="158" width="13" height="10" rx="2" fill="#ff7a2f" stroke="#fef08a" stroke-width="1.6"/>
+    <rect x="392" y="158" width="13" height="10" rx="2" fill="#ff7a2f" stroke="#fef08a" stroke-width="1.6"/>
+  </g>
+
+  <!-- 穿入窄缝的霓虹激光弹道 + 爆裂能量球 -->
+  <polyline points="248,296 158,186 158,88 278,88 302,124 334,88" fill="none" stroke="#ffd43b" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.32" filter="url(#neonGlow)"/>
+  <polyline points="248,296 158,186 158,88 278,88 302,124 334,88" fill="none" stroke="#fef08a" stroke-width="2.2" stroke-dasharray="9 6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g filter="url(#softGlow)">
+    <circle cx="302" cy="122" r="8" fill="#00f0ff" stroke="#ffffff" stroke-width="2.4"/>
+    <circle cx="274" cy="100" r="6.5" fill="#ff7a2f" stroke="#fef08a" stroke-width="2"/>
+    <circle cx="332" cy="98" r="6.5" fill="#ff2e93" stroke="#ffffff" stroke-width="2"/>
+  </g>
+  <!-- 霓虹爆裂碎屑 -->
+  <g filter="url(#neonGlow)">
+    <rect x="288" y="106" width="6" height="6" rx="1" fill="#ff4fa8" transform="rotate(24 291 109)"/>
+    <rect x="314" y="112" width="5" height="5" rx="1" fill="#00f0ff" transform="rotate(-18 316 114)"/>
+    <rect x="294" y="92" width="4.5" height="4.5" rx="1" fill="#ffd43b" transform="rotate(40 296 94)"/>
+  </g>
+
+  <!-- 霓虹发光 ×3 胶囊 -->
+  <g transform="translate(418, 252)" filter="url(#neonGlow)">
+    <rect x="-25" y="-12" width="50" height="24" rx="12" fill="#0e1638" stroke="#00f0ff" stroke-width="2.2"/>
+    <text x="0" y="4.5" font-family="Consolas, sans-serif" font-size="13" font-weight="900" fill="#67e8f9" text-anchor="middle">×3</text>
+  </g>
+
+  <!-- 底部霓虹激光挡板（电光青发光管 + 白炽核心 + 霓虹粉端帽） -->
+  <g transform="translate(262, 304)">
+    <line x1="-68" y1="0" x2="68" y2="0" stroke="#00f0ff" stroke-width="15" stroke-linecap="round" filter="url(#softGlow)"/>
+    <line x1="-64" y1="0" x2="64" y2="0" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="-68" cy="0" r="7.5" fill="#ff2e93" stroke="#ffffff" stroke-width="2" filter="url(#neonGlow)"/>
+    <circle cx="68" cy="0" r="7.5" fill="#ff2e93" stroke="#ffffff" stroke-width="2" filter="url(#neonGlow)"/>
+  </g>
+
+  <!-- 左上角全站统一风格标题角标 -->
+  <g transform="translate(22, 20)">
+    <rect width="234" height="58" rx="15" fill="#1E1410" fill-opacity="0.84" stroke="#FFD447" stroke-opacity="0.65" stroke-width="1.8"/>
+    <text x="16" y="32" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="900" fill="#FFE680">霓虹碎砖风暴</text>
+    <text x="16" y="49" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11" font-weight="700" fill="#FDE68A">15大霓虹关 · 夹缝穿入疯弹</text>
+  </g>
+</svg>

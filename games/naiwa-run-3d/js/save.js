@@ -1,4 +1,4 @@
-/* 奶蛙快跑 · 存档（localStorage）：皮肤 / 烤红薯 / 雪痕成就 / 每日任务 / 签到
+/* 奶蛙快跑 · 存档（localStorage）：皮肤 / 烤红薯 / 雪痕成就 / 每日任务
  * 货币余额已全面迁移至全站统一【奶盖】钱包（PlayroomStore），本地仅留一次性旧币迁移兼容
  */
 (function (global) {
@@ -32,8 +32,7 @@
       bestDist: 0,
       stats: { runs: 0, distance: 0, footprints: 0, rages: 0, smashed: 0, coinsTotal: 0, playSec: 0, best: 0 },
       settings: { music: 0.6, sfx: 0.9, muted: false, quality: 'auto', shake: true, fps: false, tutorial: true },
-      daily: { day: '', ver: 2, missions: [], stats: {} },
-      login: { last: '', streak: 0, claimedDay: '' }
+      daily: { day: '', ver: 2, missions: [], stats: {} }
     };
   }
 
@@ -179,58 +178,6 @@
     }
   }
 
-  // ---------------- 签到（以烤红薯为主 + 受控奶盖福利） ----------------
-  function getLoginEntry(idx) {
-    var raw = C.DAILY_LOGIN[Math.max(0, idx) % C.DAILY_LOGIN.length];
-    if (typeof raw === 'number') return { coins: Math.min(35, Math.max(10, raw)), potatoes: idx === 6 ? 2 : 1 };
-    return { coins: raw.coins || 0, potatoes: raw.potatoes || 0 };
-  }
-
-  function loginStatus() {
-    var t = todayKey();
-    var claimedToday = data.login.claimedDay === t;
-    var streak = data.login.streak || 0;
-    if (!claimedToday) {
-      if (!data.login.last || daysBetween(data.login.last, t) > 1) streak = 0;
-    }
-    var idx = claimedToday ? (streak - 1) % 7 : streak % 7;
-    var entry = getLoginEntry(Math.max(0, idx));
-    return {
-      claimedToday: claimedToday,
-      streak: streak,
-      nextIdx: idx,
-      reward: entry.coins,
-      potatoes: entry.potatoes,
-      entry: entry
-    };
-  }
-
-  function claimLogin() {
-    var st = loginStatus();
-    if (st.claimedToday) return null;
-    var t = todayKey();
-    var dayIdx = st.streak % 7;
-    var entry = getLoginEntry(dayIdx);
-    data.login.streak = st.streak + 1;
-    data.login.last = t;
-    data.login.claimedDay = t;
-
-    var potGain = entry.potatoes || 0;
-    if (potGain > 0) data.potatoes += potGain;
-
-    var bonusRes = { granted: 0, capped: false };
-    if (entry.coins > 0 && global.PlayroomStore && typeof global.PlayroomStore.grantBonusCoins === 'function') {
-      bonusRes = global.PlayroomStore.grantBonusCoins(C.GAME_ID, entry.coins, 'daily_login_day_' + (dayIdx + 1));
-    }
-
-    save();
-    return {
-      coinsRequested: entry.coins,
-      coinsGranted: bonusRes ? (bonusRes.granted || 0) : 0,
-      capped: !!(bonusRes && bonusRes.capped),
-      potatoes: potGain
-    };
-  }
 
   // ---------------- 结算（不再直接写钱包，奶盖由 PlayroomStore.submitScore 统一发放） ----------------
   function applyRun(run) {
@@ -345,8 +292,6 @@
     getMigrationNotice: function () { return lastMigration; },
     onChange: function (fn) { listeners.push(fn); },
     ensureDaily: ensureDaily,
-    loginStatus: loginStatus,
-    claimLogin: claimLogin,
     applyRun: applyRun,
     claimMission: claimMission,
     buySkin: buySkin,

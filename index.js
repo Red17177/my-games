@@ -1040,6 +1040,7 @@
         activeCategory = cat.id;
         renderCategoryPills();
         renderCatalog();
+        saveHubState();
       });
 
       categoryPillsEl.appendChild(btn);
@@ -1590,12 +1591,59 @@
     }
   }
 
+  // ==================== 6.5 大厅滚动位置与筛选状态记忆 ====================
+  var HUB_STATE_KEY = 'playroom_hub_state_v1';
+  var hubScrollSaveTimer = null;
+
+  function saveHubState(overrideScrollY) {
+    if (activeView !== 'catalog') return;
+    try {
+      var sy = typeof overrideScrollY === 'number'
+        ? Math.max(0, Math.round(overrideScrollY))
+        : Math.max(0, Math.round(window.scrollY || document.documentElement.scrollTop || 0));
+      window.sessionStorage.setItem(HUB_STATE_KEY, JSON.stringify({
+        scrollY: sy,
+        category: activeCategory,
+        sort: activeSort,
+        query: searchQuery
+      }));
+    } catch (e) {}
+  }
+
+  function loadHubState() {
+    try {
+      var raw = window.sessionStorage.getItem(HUB_STATE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  window.addEventListener('scroll', function () {
+    if (activeView !== 'catalog') return;
+    if (hubScrollSaveTimer) clearTimeout(hubScrollSaveTimer);
+    hubScrollSaveTimer = setTimeout(function () { saveHubState(); }, 120);
+  }, { passive: true });
+
+  document.addEventListener('click', function (e) {
+    var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (link && link.getAttribute('href') && link.getAttribute('href').indexOf('games/') !== -1) {
+      saveHubState();
+    }
+  }, true);
+
+  window.addEventListener('pagehide', function () { saveHubState(); });
+  window.addEventListener('beforeunload', function () { saveHubState(); });
+
   // ==================== 7. 事件绑定与初始化 ====================
   if (brandHomeLink) {
     brandHomeLink.addEventListener('click', function (e) {
       e.preventDefault();
       switchHallView('catalog');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      saveHubState(0);
     });
   }
 
@@ -1636,6 +1684,7 @@
       searchQuery = searchInput.value || '';
       if (btnSearchClear) btnSearchClear.classList.toggle('hidden', !searchQuery);
       renderCatalog();
+      saveHubState();
     });
   }
 
@@ -1648,6 +1697,7 @@
       }
       btnSearchClear.classList.add('hidden');
       renderCatalog();
+      saveHubState();
     });
   }
 
@@ -1656,6 +1706,7 @@
     if (sortDefaultBtn) sortDefaultBtn.classList.toggle('active', activeSort === 'default');
     if (sortPlayedBtn) sortPlayedBtn.classList.toggle('active', activeSort === 'played');
     renderCatalog();
+    saveHubState();
   }
 
   if (sortDefaultBtn) {
@@ -1749,12 +1800,42 @@
     refreshNaigaiUI();
   });
 
+  // 恢复上次离开大厅时的筛选条件与滚动位置（退出游戏后不再弹回顶部）
+  var restoredHub = loadHubState();
+  if (restoredHub) {
+    if (typeof restoredHub.category === 'string' && restoredHub.category) {
+      activeCategory = restoredHub.category;
+    }
+    if (restoredHub.sort === 'played' || restoredHub.sort === 'default') {
+      activeSort = restoredHub.sort;
+      if (sortDefaultBtn) sortDefaultBtn.classList.toggle('active', activeSort === 'default');
+      if (sortPlayedBtn) sortPlayedBtn.classList.toggle('active', activeSort === 'played');
+    }
+    if (typeof restoredHub.query === 'string' && restoredHub.query) {
+      searchQuery = restoredHub.query;
+      if (searchInput) searchInput.value = searchQuery;
+      if (btnSearchClear) btnSearchClear.classList.remove('hidden');
+    }
+  }
+
   // 启动渲染（静默首帧初始化奶盖图标与数值）
   refreshNaigaiUI(null, { silent: true });
   refreshPassportUI();
   initHero();
   renderCategoryPills();
   renderCatalog();
+
+  if (restoredHub && typeof restoredHub.scrollY === 'number' && restoredHub.scrollY > 0 && !(window.location && window.location.hash === '#leaderboard')) {
+    try { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; } catch (e) {}
+    var targetScrollY = restoredHub.scrollY;
+    var applyRestoreScroll = function () {
+      window.scrollTo(0, targetScrollY);
+    };
+    window.requestAnimationFrame(function () {
+      applyRestoreScroll();
+      setTimeout(applyRestoreScroll, 90);
+    });
+  }
 
   // 静默同步一次全服榜单，刷新首页卡片与战绩护照的实时排名
   if (Store && typeof Store.syncAllLeaderboards === 'function') {

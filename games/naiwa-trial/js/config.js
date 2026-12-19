@@ -689,10 +689,10 @@
       shortName: '奶猴',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 250,       // 04:10
+      spawnTime: 245,       // 04:05
       neverDespawn: true,
       radius: 31,
-      hp: 24000,
+      hp: 48000,
       speed: 164,
       damage: 34,
       attackType: 'staff_spin',
@@ -702,9 +702,11 @@
       splitSpeedCap: 1.38,
       splitBoostDuration: 1.8,
       splitBurstBonus: 1.275,
+      splitInvulnDuration: 0.65,
+      splitScatterSpeed: 320,
       rewardGoldOrbs: 4,
       rewardPurpleOrbs: 7,
-      alertSub: '「奶猴」挥舞金箍棒！击倒时炸开并分裂，体型越小速度越快，清除全族才算击败！'
+      alertSub: '「奶猴」挥舞金箍棒！击倒分裂瞬间无敌散开并甩棒，清除全族才算击败！'
     },
     {
       id: 'dog',
@@ -712,10 +714,10 @@
       shortName: '奶狗',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 274,       // 04:34
+      spawnTime: 270,       // 04:30
       neverDespawn: true,
       radius: 32,
-      hp: 43500,
+      hp: 68000,
       speed: 170,
       damage: 36,
       attackType: 'charge',
@@ -733,10 +735,10 @@
       shortName: '奶羊',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 298,       // 04:58
+      spawnTime: 295,       // 04:55
       neverDespawn: true,
       radius: 34,
-      hp: 52500,
+      hp: 82000,
       speed: 146,
       damage: 38,
       attackType: 'shock_ring',
@@ -748,7 +750,7 @@
       ringRadius: 175,
       rewardGoldOrbs: 5,
       rewardPurpleOrbs: 8,
-      alertSub: '重装「奶羊」携厚重体魄压阵，释放轻伤震荡奶波！'
+      alertSub: '重装「奶羊」携厚重体魄压阵，注意绕背避开金色角盾！'
     },
     {
       id: 'rat',
@@ -756,10 +758,10 @@
       shortName: '奶鼠',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 322,       // 05:22
+      spawnTime: 320,       // 05:20
       neverDespawn: true,
       radius: 29,
-      hp: 66000,
+      hp: 102000,
       speed: 176,
       damage: 40,
       attackType: 'summon_dash',
@@ -785,22 +787,23 @@
       shortName: '奶猪',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 346,       // 05:46
+      spawnTime: 345,       // 05:45
       neverDespawn: true,
       radius: 38,
-      hp: 81000,
-      speed: 142,
+      hp: 155000,
+      speed: 148,
       damage: 44,
       attackType: 'roll_crush',
       attackCooldown: 2.9,
       fartRadius: 63,
       fartLife: 9.2,
-      chargeSpeed: 425,
+      chargeSpeed: 550,
       chargeWindup: 0.72,
       chargeDuration: 0.88,
+      rollDamageReduction: 0.60,
       rewardGoldOrbs: 6,
       rewardPurpleOrbs: 10,
-      alertSub: '铁甲「奶猪」狂暴翻滚碾压，拉开身位持续输出！'
+      alertSub: '铁甲「奶猪」高速翻滚享 60% 铁甲减伤并炸出毒屁波，躲开滚筒再反打！'
     },
     {
       id: 'horse',
@@ -811,7 +814,7 @@
       spawnTime: 370,       // 06:10
       neverDespawn: true,
       radius: 36,
-      hp: 102000,
+      hp: 175000,
       speed: 180,
       damage: 48,
       attackType: 'horse_dash',
@@ -832,18 +835,20 @@
       shortName: '奶龙',
       tier: 'zodiac',
       afterMidBoss: true,
-      spawnTime: 394,       // 06:34
+      spawnTime: 395,       // 06:35
       neverDespawn: true,
       radius: 42,
-      hp: 162000,
+      hp: 340000,
       speed: 192,
       damage: 62,
       breathBoostDuration: 1.8,
+      breathDamageReduction: 0.50,
+      breathFireTrailDuration: 3.0,
       attackType: 'dragon_breath',
       breath: {
-        length: 1012,
+        length: 1350,
         moveSpeedMult: 0.45,
-        width: 42,
+        width: 44,
         arc: 1.85,
         duration: 1.75,
         tickInterval: 0.26,
@@ -852,11 +857,11 @@
         slowDuration: 2.0
       },
       attackCooldown: 2.6,
-      projectileCount: 4,
-      projectileSpeed: 355,
+      projectileCount: 6,
+      projectileSpeed: 365,
       rewardGoldOrbs: 9,
       rewardPurpleOrbs: 13,
-      alertSub: '十二生肖最强压轴「奶龙」降世！横扫巨型灼烧龙息，命中后大幅减速！'
+      alertSub: '十二生肖最强压轴「奶龙」降世！超长灼烧龙息克制远程，横扫后留火带并齐射火球！'
     }
   ];
 
@@ -1008,15 +1013,15 @@
       freeUpgradeChoices: 1,
       rewardGoldOrbs: 22,
       rewardPurpleOrbs: 14,
-      alertSub: '三档高坦彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +32% & 常驻减伤 14%】+ 3 大血包 + 免费升级！',
+      alertSub: '三档高坦彩蛋「奶蛋」降临西南花田！击败必得【最大生命 +22% & 常驻减伤 12%】+ 3 大血包 + 免费升级！',
       relic: {
         id: 'relic_naidan',
         name: '不碎奶蛋壳',
         icon: '🥚',
-        desc: '【奶蛋永久祝福】最大生命值 +32%，常驻受到伤害降低 14%',
-        badgeText: '🥚 生命+32%/减伤14%',
-        bannerSummary: '最大生命+32% / 常驻减伤14%',
-        effects: { maxHpMultAdd: 0.32, damageReduceAdd: 0.14 }
+        desc: '【奶蛋永久祝福】最大生命值 +22%，常驻受到伤害降低 12%',
+        badgeText: '🥚 生命+22%/减伤12%',
+        bannerSummary: '最大生命+22% / 常驻减伤12%',
+        effects: { maxHpMultAdd: 0.22, damageReduceAdd: 0.12 }
       },
       // 奶蛋三阶段觉醒 + 死亡巨爆 + 双蛋融合机制配置
       awakening: {
@@ -1166,10 +1171,10 @@
     phase2Radius: 62,
     phase2TransitionDur: 0.55,
     jiAudioPath: './assets/naige-ji.mp3',
-    hp: 64000,
+    hp: 96000,
     phase2Threshold: 0.5,
     egg: {
-      hp: 2500,
+      hp: 2800,
       radius: 22,
       maxActive: 8,
       phase1IntervalMin: 4.5,
@@ -1181,42 +1186,57 @@
       phase2HatchSec: 3.6
     },
     chick: {
-      hp: 5000,
+      hp: 5600,
       radius: 20,
-      speed: 122,
+      speed: 132,
       contactDamage: 22,
       maxActive: 9,
-      throwCooldownMin: 2.2,
-      throwCooldownMax: 2.8,
-      ballSpeed: 380,
+      keepDist: 245,
+      throwRange: 720,
+      throwCooldownMin: 2.1,
+      throwCooldownMax: 2.7,
+      ballSpeed: 440,
       ballDamage: 18,
       ballSlowDuration: 1.5,
       ballSlowFactor: 0.70,
       ballRadius: 10,
-      maxConcurrentBalls: 4
+      maxConcurrentBalls: 6
     },
     phase1: {
       badge: '一阶段 · 粘土胖鸽',
-      speed: 126,
+      speed: 146,
       contactDamage: 34,
-      featherCooldown: 3.6,
+      featherCooldown: 3.5,
       featherCount: 4,
-      featherSpeed: 315,
+      featherSpeed: 325,
       featherDamage: 24,
-      diveCooldown: 6.2,
-      diveWindup: 0.72,
-      diveSpeed: 430,
+      diveCooldown: 5.8,
+      diveWindup: 0.68,
+      diveSpeed: 520,
       diveDuration: 0.72,
-      diveDamage: 38
+      diveDamage: 40,
+      diveDamageReduction: 0.35
     },
     phase2: {
       badge: '二阶段 · 圣翼觉醒',
-      speed: 142,
+      speed: 168,
       contactDamage: 40,
-      featherCooldown: 3.1,
+      featherCooldown: 3.0,
       featherCount: 4,
-      featherSpeed: 335,
+      featherSpeed: 345,
       featherDamage: 26,
+      spiralFeathers: {
+        cooldown: 9.5,
+        windup: 0.65,
+        duration: 2.6,
+        arms: 4,
+        fireInterval: 0.145,
+        rotSpeed: 1.45,
+        reverseMid: false,
+        speed: 330,
+        damage: 22,
+        radius: 11
+      },
       healCooldown: 12.0,
       healRadius: 290,
       healDuration: 3.8,
@@ -1242,14 +1262,14 @@
       id: 'relic_naige_blessing',
       name: '圣羽庇护',
       icon: '🪽',
-      desc: '【奶鸽专属被动】最大生命 +18%（立即回复等量生命），每 7 秒自身漾开圣羽治疗光环回复 3.8% 最大生命',
-      badgeText: '🪽 生命+18%/7s圣疗',
-      bannerSummary: '最大生命+18% / 每7秒圣羽治疗3.8%',
+      desc: '【奶鸽专属被动】最大生命 +12%（立即回复等量生命），每 7 秒自身漾开圣羽治疗光环回复 3.0% 最大生命',
+      badgeText: '🪽 生命+12%/7s圣疗',
+      bannerSummary: '最大生命+12% / 每7秒圣羽治疗3.0%',
       effects: {
-        maxHpMultAdd: 0.18,
+        maxHpMultAdd: 0.12,
         holyFeatherHalo: true,
         holyFeatherInterval: 7.0,
-        holyFeatherHealPct: 0.038,
+        holyFeatherHealPct: 0.030,
         holyFeatherRadius: 90
       }
     }
@@ -1262,16 +1282,31 @@
     id: 'naiwa',
     name: '终极 Boss：大笑奶蛙',
     tier: 'final_apex',
-    spawnTime: 420,            // 07:00 正式降临（或闯入领地贴近/攻击提前唤醒）
+    spawnTime: 455,            // 07:35 正式降临（搭配奶龙存活宽限锁，确保先打完奶龙）
     countdownWarningSec: 15,   // 降临前 15 秒触发全屏倒计时预警
-    warningStartTime: 405,     // 06:45 触发全屏倒计时预警
+    warningStartTime: 440,     // 07:20 触发全屏倒计时预警
+    dragonGraceMaxSec: 45,     // 奶龙存活时最多宽限 45 秒再开终战倒计时
     territory: FINAL_BOSS_TERRITORY,
     radius: 96,
     phase2Radius: 112,
     phase2TransitionDur: 0.6,
     finaleLaughAudioPath: '../laughing-naiwa/assets/finale-laugh.mp3',
     WAVE_DAMAGE_MULT: 0.30,    // 全屏/扩散波动技能伤害统一乘以 0.30（削弱 70%）
-    hp: 1050000,               // 顺应 7 分钟成长平滑校对（温和 ~1.24x）
+    hp: 1050000,
+    milkArmor: {
+      dr: 0.25,
+      hpRatio: 0.14,
+      minHp: 110000,
+      weakDuration: 3.5,
+      weakDmgMult: 1.50,
+      regenDelay: 18.0
+    },
+    zodiacAbsorb: {
+      dmgPerStack: 0.05,
+      spdPerStack: 0.02,
+      maxStacks: 10,
+      empoweredDragonLength: 1080
+    },
     phase2Threshold: 0.5,
     rearZodiacInterval: 0.35,
     horseDashSpeed: 612,       // 一/二阶段复刻奶马加速冲刺移速（原 510 提升 +20%）
@@ -1378,7 +1413,7 @@
         laughSpeedBonusPerStack: 0.04,
         laughDurationBonusPerStack: 0.6
       },
-      dragonBreath: { length: 693, width: 32, damage: 52, slowDuration: 1.6 },
+      dragonBreath: { length: 924, width: 34, damage: 52, slowDuration: 1.6 },
       cudgelSpeed: 580,
       cudgelDamage: 42,
       cudgelRadius: 18,
@@ -1408,10 +1443,10 @@
       maxActive: 2,
       minDist: 150,
       maxDist: 370,
-      instantHeal: 0.30,
-      healPerSecond: 0.08,
+      instantHeal: 0.22,
+      healPerSecond: 0.06,
       speedBoost: 0.45,
-      buffDuration: 4.5
+      buffDuration: 4.0
     }
   };
 
@@ -1587,11 +1622,30 @@
       minDamage: 18
     },
 
-    // 终局强化版中立彩蛋召唤配置
+    // 顽固奶皮护甲与克制版深渊噬魂配置
+    milkArmor: {
+      dr: 0.25,
+      hpRatio: 0.10,
+      minHp: 320000,
+      weakDuration: 3.5,
+      weakDmgMult: 1.50,
+      regenDelay: 18.0
+    },
+    abyssSoul: {
+      wormsPerCharge: 5,
+      maxCharges: 2,
+      empowerCd: 6.0,
+      baseDmgBonus: 0.12,
+      stackDmgBonus: 0.03,
+      maxStacks: 6
+    },
+
+    // 终局强化版中立彩蛋 + 圣光奶鸽召唤配置
     summons: {
-      pool: ['dounai', 'naidan', 'naicha', 'naishi', 'sigma_nai'],
+      pool: ['dounai', 'naidan', 'naicha', 'naishi', 'sigma_nai', 'naige'],
       firstDelay: 8.5,
       interval: 18.0,             // 每 18 秒召唤 1 只
+      naigeGuaranteeSec: 24.0,    // 开战 24 秒内保底圣光召唤 1 次奶鸽，后续可多次复出
       maxActive: 2,               // 场上最多同时存在 2 只防卡顿
       medkitDropCount: 1,         // 击杀直接掉落 1 个急救血包（不给永久 Buff）
       candyDropChance: 0.28,      // 小概率额外掉 1 颗奶糖
@@ -1600,7 +1654,8 @@
         naidan:    { hpMult: 1.72, dmgMult: 1.25, speedMult: 1.10 }, // 192,640 HP，合体后 385,280 HP
         naicha:    { hpMult: 3.80, dmgMult: 1.32, speedMult: 1.12 }, // 190,000 HP
         naishi:    { hpMult: 1.35, dmgMult: 1.12, speedMult: 1.08 }, // ~209,250 HP
-        sigma_nai: { hpMult: 1.12, dmgMult: 1.12, speedMult: 1.08 }  // ~240,800 HP
+        sigma_nai: { hpMult: 1.12, dmgMult: 1.12, speedMult: 1.08 }, // ~240,800 HP
+        naige:     { hp: 220000, dmgMult: 1.25, speedMult: 1.12, dropCandies: 1, dropMedkits: 1 }
       }
     },
 
@@ -1784,10 +1839,10 @@
       maxActive: 2,
       minDist: 160,
       maxDist: 380,
-      instantHeal: 0.30,
-      healPerSecond: 0.08,
+      instantHeal: 0.22,
+      healPerSecond: 0.06,
       speedBoost: 0.45,
-      buffDuration: 4.5
+      buffDuration: 4.0
     },
     medkitRateMult: 4.0,
     medkitMaxActive: 16
@@ -1913,10 +1968,10 @@
       kindLabel: '被动 · 生命与恢复',
       maxLevel: 4,
       levels: [
-        { maxHpAdd: 73.25, regenAdd: 2.15, instantHeal: 29, desc: '最大生命 +73.25，每秒回血 +2.15，立刻回复 29 点生命。' },
-        { maxHpAdd: 146.5, regenAdd: 4.3, instantHeal: 58, desc: '累计最大生命 +146.5，每秒回血 +4.3，立刻回复 58 点生命。' },
-        { maxHpAdd: 219.75, regenAdd: 6.45, instantHeal: 87, desc: '累计最大生命 +219.75，每秒回血 +6.45，立刻回复 87 点生命，并解锁周期奶盾。' },
-        { maxHpAdd: 293, regenAdd: 8.6, instantHeal: 116, capstoneApplied: true, desc: '【满级】累计最大生命 +293，每秒回血 +8.6，立刻回复 116 点生命，奶盾周期缩短至 8.5 秒。' }
+        { maxHpAdd: 55, regenAdd: 1.6, instantHeal: 22, desc: '最大生命 +55，每秒回血 +1.6，立刻回复 22 点生命。' },
+        { maxHpAdd: 110, regenAdd: 3.2, instantHeal: 44, desc: '累计最大生命 +110，每秒回血 +3.2，立刻回复 44 点生命。' },
+        { maxHpAdd: 165, regenAdd: 4.8, instantHeal: 66, desc: '累计最大生命 +165，每秒回血 +4.8，立刻回复 66 点生命，并解锁周期奶盾。' },
+        { maxHpAdd: 220, regenAdd: 6.5, instantHeal: 88, capstoneApplied: true, desc: '【满级】累计最大生命 +220，每秒回血 +6.5，立刻回复 88 点生命，奶盾周期缩短至 10.5 秒。' }
       ]
     },
     {

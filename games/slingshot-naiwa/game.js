@@ -2,21 +2,23 @@
   'use strict';
 
   const GAME_ID = 'slingshot-naiwa';
-  const WORLD_W = 1280;
-  const WORLD_H = 680;
-  const GROUND_Y = 580;
-  const SLING_X = 225;
-  const SLING_Y = 448;
-  const MAX_PULL = 118;
-  const LAUNCH_MULT = 9.4;
-  const GRAVITY = 960;
+  const WORLD_W = 1680;
+  const WORLD_H = 760;
+  const GROUND_Y = 655;
+  const SLING_X = 240;
+  const SLING_Y = 518;
+  const MAX_PULL = 132;
+  const LAUNCH_MULT = 10.6;
+  const GRAVITY = 940;
+  const LEVEL_SHIFT_X = 330;
+  const LEVEL_SHIFT_Y = 75;
 
-  // 4 种呆萌有生命的小怪弹药
+  // 4 种炫酷战宠小怪弹药
   const AMMO_TYPES = {
-    mochi: { name: '团子怪', color: '#fb923c', stroke: '#9a3412', r: 22, mass: 1.35, skill: '重击稳撞' },
-    ice:   { name: '冰蓝三胞胎', color: '#38bdf8', stroke: '#0369a1', r: 17, mass: 0.9, skill: '空中点击一分三' },
-    bomb:  { name: '爆脾气圆怪', color: '#ef4444', stroke: '#7f1d1d', r: 24, mass: 1.5, skill: '空中/撞击大爆破' },
-    dash:  { name: '疾风小翼怪', color: '#22c55e', stroke: '#14532d', r: 19, mass: 1.1, skill: '空中点击高速冲刺' }
+    mochi: { name: '重锤角怪', color: '#f97316', stroke: '#7c2d12', r: 23, mass: 1.38, skill: '重甲破墙稳撞' },
+    ice:   { name: '冰晶刺客', color: '#38bdf8', stroke: '#0c4a6e', r: 18, mass: 0.92, skill: '空中点击一分三' },
+    bomb:  { name: '熔岩爆弹魔', color: '#dc2626', stroke: '#450a0a', r: 25, mass: 1.52, skill: '空中/撞击大爆破' },
+    dash:  { name: '疾风影翼怪', color: '#10b981', stroke: '#064e3b', r: 20, mass: 1.12, skill: '空中点击高速冲刺' }
   };
 
   // 方块材质参数
@@ -353,14 +355,14 @@
       this.settleTimer = 0;
 
       this.blocks = lv.blocks.map((b) => ({
-        x: b.x, y: b.y, w: b.w, h: b.h,
+        x: b.x + LEVEL_SHIFT_X, y: b.y + LEVEL_SHIFT_Y, w: b.w, h: b.h,
         vx: 0, vy: 0, angle: 0, angVel: 0,
         mat: b.mat, hp: MATS[b.mat].hp, maxHp: MATS[b.mat].hp,
         dead: false
       }));
 
       this.targets = lv.targets.map((t, i) => ({
-        x: t.x, y: t.y, r: t.r,
+        x: t.x + LEVEL_SHIFT_X, y: t.y + LEVEL_SHIFT_Y, r: t.r,
         vx: 0, vy: 0, angle: 0,
         hp: t.hp, maxHp: t.hp,
         hat: t.hat || 'none',
@@ -944,215 +946,479 @@
       this.dom.hudScore.textContent = String(this.totalScore + this.levelScore);
     }
 
+    // 精致呆萌软陶风 4 种小怪弹药（圆润Q弹轮廓、腮红、大眼高光、精致软陶质感与专属小配饰）
     drawMonster(ctx, type, x, y, r, angle, excited) {
-      const spec = AMMO_TYPES[type];
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle || 0);
 
-      // 小怪专属小配件
-      if (type === 'dash') {
-        // 萌萌小翅膀
-        ctx.fillStyle = '#bbf7d0';
-        ctx.strokeStyle = spec.stroke;
+      // 发射/蓄力时的柔和光晕
+      if (excited) {
+        const auraColors = {
+          mochi: 'rgba(251, 146, 60, 0.30)',
+          ice: 'rgba(56, 189, 248, 0.32)',
+          bomb: 'rgba(248, 113, 113, 0.32)',
+          dash: 'rgba(52, 211, 153, 0.32)'
+        };
+        ctx.fillStyle = auraColors[type] || 'rgba(255,255,255,0.25)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 通用呆萌大眼绘制（圆润亮眸 + 双高光）
+      const drawCuteEyes = (sepX, eyeY, eyeR, ringColor) => {
+        [-1, 1].forEach((side) => {
+          const ex = side * sepX;
+          if (ringColor) {
+            ctx.fillStyle = ringColor;
+            ctx.beginPath();
+            ctx.arc(ex, eyeY, eyeR * 1.24, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#1f2937';
+          ctx.beginPath();
+          ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
+          ctx.fill();
+          // 主高光
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ex - eyeR * 0.3, eyeY - eyeR * 0.32, eyeR * 0.38, 0, Math.PI * 2);
+          ctx.fill();
+          // 次高光
+          ctx.beginPath();
+          ctx.arc(ex + eyeR * 0.28, eyeY + eyeR * 0.28, eyeR * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      };
+
+      // 通用柔和腮红
+      const drawBlush = (sepX, by, rx, ry, color) => {
+        ctx.fillStyle = color || 'rgba(255, 130, 150, 0.52)';
+        [-1, 1].forEach((side) => {
+          ctx.beginPath();
+          ctx.ellipse(side * sepX, by, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      };
+
+      if (type === 'mochi') {
+        // 1. 呆萌小橘角团子（圆润奶黄小角 + 软陶橘粉渐变身体 + 奶白小肚皮 + 猫猫嘴）
+        [-1, 1].forEach((side) => {
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.fillStyle = '#fef3c7';
+          ctx.strokeStyle = '#9a3412';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(r * 0.34, -r * 0.72);
+          ctx.quadraticCurveTo(r * 0.76, -r * 1.18, r * 0.56, -r * 1.24);
+          ctx.quadraticCurveTo(r * 0.26, -r * 1.16, r * 0.14, -r * 0.84);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        const g = ctx.createRadialGradient(-r * 0.28, -r * 0.34, r * 0.1, 0, 0, r * 1.08);
+        g.addColorStop(0, '#fed7aa');
+        g.addColorStop(0.55, '#fb923c');
+        g.addColorStop(1, '#ea580c');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.04, r * 1.02, r * 0.94, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 顶部Q弹高光
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.32, -r * 0.48, r * 0.28, r * 0.14, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 奶白软肚皮
+        ctx.fillStyle = '#fffbeb';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.44, r * 0.56, r * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawBlush(r * 0.54, r * 0.12, r * 0.16, r * 0.09);
+        drawCuteEyes(r * 0.34, -r * 0.08, r * 0.18, '#fff7ed');
+
+        // 呆萌猫猫嘴 / 开心张嘴
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        if (excited) {
+          ctx.fillStyle = '#fb7185';
+          ctx.beginPath();
+          ctx.arc(0, r * 0.18, r * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(-r * 0.09, r * 0.14, r * 0.09, 0.1, Math.PI - 0.1);
+          ctx.arc(r * 0.09, r * 0.14, r * 0.09, 0.1, Math.PI - 0.1);
+          ctx.stroke();
+        }
+      } else if (type === 'ice') {
+        // 2. 呆萌冰晶雪团宝（水润天蓝小雪团 + 圆润冰晶皇冠 + 晶莹耳鳍）
+        [-1, 1].forEach((side) => {
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.fillStyle = '#bae6fd';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(r * 0.88, r * 0.08, r * 0.22, r * 0.32, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // 头顶呆萌三瓣小冰晶冠
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#0284c7';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(-r * 0.85, -3, 9, 5, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(r * 0.85, -3, 9, 5, 0.4, 0, Math.PI * 2);
+        ctx.moveTo(-r * 0.34, -r * 0.8);
+        ctx.quadraticCurveTo(-r * 0.24, -r * 1.24, -r * 0.08, -r * 0.92);
+        ctx.quadraticCurveTo(0, -r * 1.38, r * 0.08, -r * 0.92);
+        ctx.quadraticCurveTo(r * 0.24, -r * 1.24, r * 0.34, -r * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const g = ctx.createRadialGradient(-r * 0.26, -r * 0.32, r * 0.1, 0, 0, r * 1.08);
+        g.addColorStop(0, '#f0f9ff');
+        g.addColorStop(0.5, '#7dd3fc');
+        g.addColorStop(1, '#0284c7');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#075985';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 雪白小脸蛋罩
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.16, r * 0.72, r * 0.56, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 顶部玻璃质感反光
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.34, -r * 0.46, r * 0.24, r * 0.12, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawBlush(r * 0.46, r * 0.18, r * 0.14, r * 0.08, 'rgba(244, 114, 182, 0.42)');
+        drawCuteEyes(r * 0.32, -r * 0.02, r * 0.17, '#ffffff');
+
+        // 呆萌小黄嘴/微笑
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.2, r * 0.15, excited ? r * 0.13 : r * 0.09, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       } else if (type === 'bomb') {
-        // 头顶冒火星引信
-        ctx.strokeStyle = '#78350f';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(0, -r);
-        ctx.quadraticCurveTo(6, -r - 12, 13, -r - 9);
-        ctx.stroke();
-        ctx.fillStyle = (Math.floor(this.animTime * 16) % 2 === 0) ? '#fde047' : '#ff7a2f';
-        ctx.beginPath();
-        ctx.arc(14, -r - 9, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (type === 'ice') {
-        // 头顶小冰晶呆毛
-        ctx.fillStyle = '#e0f2fe';
-        ctx.beginPath();
-        ctx.moveTo(-4, -r + 2);
-        ctx.lineTo(0, -r - 9);
-        ctx.lineTo(5, -r + 2);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        // 橘团子怪两只呆萌小角
-        ctx.fillStyle = '#fed7aa';
-        ctx.strokeStyle = spec.stroke;
+        // 3. 呆萌小煤球炸弹宝（圆滚滚软陶深蓝灰 + 金色星星引信 + 暖粉腮红 + 无辜大眼）
+        // 顶部金属小帽
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(-r * 0.55, -r * 0.72, 5.5, 0, Math.PI * 2);
-        ctx.arc(r * 0.55, -r * 0.72, 5.5, 0, Math.PI * 2);
+        ctx.roundRect(-r * 0.28, -r * 1.12, r * 0.56, r * 0.26, 6);
         ctx.fill();
         ctx.stroke();
-      }
 
-      // 圆滚滚小怪身体
-      ctx.fillStyle = spec.color;
-      ctx.strokeStyle = spec.stroke;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // 高光与腮红
-      ctx.fillStyle = 'rgba(255,255,255,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(-r * 0.3, -r * 0.35, r * 0.32, r * 0.18, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,100,120,0.35)';
-      ctx.beginPath();
-      ctx.arc(-r * 0.5, 4, 4, 0, Math.PI * 2);
-      ctx.arc(r * 0.5, 4, 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 呆萌大眼睛
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-r * 0.3, -3, r * 0.24, 0, Math.PI * 2);
-      ctx.arc(r * 0.3, -3, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-r * 0.26, -3, r * 0.12, 0, Math.PI * 2);
-      ctx.arc(r * 0.34, -3, r * 0.12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(-r * 0.3, -5, 1.8, 0, Math.PI * 2);
-      ctx.arc(r * 0.3, -5, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 表情嘴巴（发射/飞行时张大嘴呐喊，平时呆萌微笑）
-      ctx.fillStyle = '#5c1a1b';
-      if (excited) {
+        // Q弹弯弯引信
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.ellipse(0, r * 0.34, r * 0.22, r * 0.18, 0, 0, Math.PI * 2);
+        ctx.moveTo(0, -r * 1.12);
+        ctx.quadraticCurveTo(r * 0.28, -r * 1.52, r * 0.62, -r * 1.36);
+        ctx.stroke();
+
+        // 闪烁小星星火花
+        const sparkR = (Math.floor(this.animTime * 14) % 2 === 0) ? 7.2 : 5.2;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(r * 0.64, -r * 1.35, sparkR, 0, Math.PI * 2);
         ctx.fill();
-      } else {
-        ctx.strokeStyle = spec.stroke;
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = '#fb923c';
         ctx.beginPath();
-        ctx.arc(0, r * 0.18, r * 0.22, 0.2, Math.PI - 0.2);
+        ctx.arc(r * 0.64, -r * 1.35, sparkR * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 两侧圆润小豆耳
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        [-1, 1].forEach((s) => {
+          ctx.beginPath();
+          ctx.arc(s * r * 0.88, -r * 0.14, r * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        const g = ctx.createRadialGradient(-r * 0.28, -r * 0.34, r * 0.1, 0, 0, r * 1.06);
+        g.addColorStop(0, '#64748b');
+        g.addColorStop(0.55, '#334155');
+        g.addColorStop(1, '#1e293b');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.98, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 软陶圆高光
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.34, -r * 0.44, r * 0.26, r * 0.13, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 胸前暖红小爱心徽章
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.54, r * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawBlush(r * 0.54, r * 0.14, r * 0.15, r * 0.085, 'rgba(251, 113, 133, 0.62)');
+        drawCuteEyes(r * 0.34, -r * 0.06, r * 0.18, '#fef3c7');
+
+        // 呆萌小惊讶嘴 / 憨笑
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        if (excited) {
+          ctx.fillStyle = '#fda4af';
+          ctx.beginPath();
+          ctx.arc(0, r * 0.22, r * 0.13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, r * 0.14, r * 0.15, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+        }
+      } else {
+        // 4. 呆萌薄荷小飞团（圆润薄荷绿团子 + 软萌扇动小翅膀 + 额头星星宝石 + 开心笑脸）
+        const wingFlap = Math.sin(this.animTime * (excited ? 24 : 9)) * 0.24;
+        [-1, 1].forEach((side) => {
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.translate(-r * 0.72, -r * 0.08);
+          ctx.rotate(-0.22 + wingFlap * side);
+          ctx.fillStyle = '#d1fae5';
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(-r * 0.28, 0, r * 0.38, r * 0.22, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // 头顶呆萌小嫩叶呆毛
+        ctx.fillStyle = '#a7f3d0';
+        ctx.strokeStyle = '#047857';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 1.06, r * 0.16, r * 0.26, 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const g = ctx.createRadialGradient(-r * 0.24, -r * 0.3, r * 0.1, 0, 0, r * 1.08);
+        g.addColorStop(0, '#a7f3d0');
+        g.addColorStop(0.55, '#34d399');
+        g.addColorStop(1, '#059669');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = '#065f46';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 1.04, r * 0.92, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 奶白小肚子
+        ctx.fillStyle = '#ecfdf5';
+        ctx.beginPath();
+        ctx.ellipse(0, r * 0.42, r * 0.56, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 顶部柔光
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.32, -r * 0.46, r * 0.26, r * 0.12, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 额头金色小宝石
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, -r * 0.48, r * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        drawBlush(r * 0.54, r * 0.12, r * 0.15, r * 0.085, 'rgba(251, 146, 160, 0.55)');
+        drawCuteEyes(r * 0.34, -r * 0.04, r * 0.17, '#ecfdf5');
+
+        ctx.strokeStyle = '#064e3b';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, r * 0.12, r * 0.16, 0.15, Math.PI - 0.15);
         ctx.stroke();
       }
       ctx.restore();
     }
 
+    // 严格按正版三视图重绘目标「经典软陶奶蛙」
     drawClassicNaiwaTarget(ctx, t) {
       ctx.save();
       ctx.translate(t.x, t.y);
-      const wobble = Math.sin(this.animTime * 4 + t.phase) * 0.04;
+      const wobble = Math.sin(this.animTime * 4 + t.phase) * 0.035;
       ctx.rotate(wobble);
       const r = t.r;
 
-      // 经典奶蛙梨形胖身体（暖黄渐变 + 奶白圆肚 + 深褐小蹼手）
-      const bodyGrad = ctx.createLinearGradient(-r, -r, r, r);
-      bodyGrad.addColorStop(0, '#fff078');
-      bodyGrad.addColorStop(0.55, '#ffd43b');
-      bodyGrad.addColorStop(1, '#e89a14');
+      [-1, 1].forEach((side) => {
+        ctx.save();
+        ctx.scale(side, 1);
+        const legGrad = ctx.createLinearGradient(0, r * 0.68, 0, r * 1.15);
+        legGrad.addColorStop(0, '#eeb530');
+        legGrad.addColorStop(0.55, '#9d7939');
+        legGrad.addColorStop(1, '#4e4337');
+        ctx.fillStyle = legGrad;
+        ctx.strokeStyle = '#5c4220';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.26, r * 0.68);
+        ctx.quadraticCurveTo(r * 0.44, r * 0.92, r * 0.5, r * 1.0);
+        ctx.quadraticCurveTo(r * 0.78, r * 1.03, r * 0.8, r * 1.1);
+        ctx.quadraticCurveTo(r * 0.52, r * 1.14, r * 0.28, r * 1.08);
+        ctx.quadraticCurveTo(r * 0.18, r * 0.9, r * 0.16, r * 0.7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
 
+      [-1, 1].forEach((side) => {
+        ctx.save();
+        ctx.scale(side, 1);
+        const armGrad = ctx.createLinearGradient(r * 0.6, -r * 0.1, r * 0.86, r * 0.78);
+        armGrad.addColorStop(0, '#f7d04a');
+        armGrad.addColorStop(0.68, '#e6ac2e');
+        armGrad.addColorStop(0.86, '#6e5a3e');
+        armGrad.addColorStop(1, '#3f352c');
+        ctx.fillStyle = armGrad;
+        ctx.strokeStyle = '#5c4220';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.58, -r * 0.12);
+        ctx.bezierCurveTo(r * 0.94, r * 0.08, r * 1.04, r * 0.44, r * 0.88, r * 0.78);
+        ctx.quadraticCurveTo(r * 0.76, r * 0.86, r * 0.66, r * 0.72);
+        ctx.bezierCurveTo(r * 0.62, r * 0.46, r * 0.58, r * 0.18, r * 0.52, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      const bodyGrad = ctx.createRadialGradient(-r * 0.24, -r * 0.66, 3, 0, r * 0.12, r * 1.38);
+      bodyGrad.addColorStop(0, '#fff08a');
+      bodyGrad.addColorStop(0.36, '#f8d452');
+      bodyGrad.addColorStop(0.78, '#eeb431');
+      bodyGrad.addColorStop(1, '#d4901c');
       ctx.fillStyle = bodyGrad;
-      ctx.strokeStyle = '#995b06';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#6a4d22';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(0, -r * 1.04);
-      ctx.bezierCurveTo(r * 0.68, -r * 1.04, r * 1.06, -r * 0.2, r * 1.0, r * 0.45);
-      ctx.bezierCurveTo(r * 0.94, r * 0.95, r * 0.55, r * 1.02, 0, r * 1.02);
-      ctx.bezierCurveTo(-r * 0.55, r * 1.02, -r * 0.94, r * 0.95, -r * 1.0, r * 0.45);
-      ctx.bezierCurveTo(-r * 1.06, -r * 0.2, -r * 0.68, -r * 1.04, 0, -r * 1.04);
+      ctx.moveTo(0, -r * 1.18);
+      ctx.bezierCurveTo(r * 0.38, -r * 1.18, r * 0.52, -r * 0.86, r * 0.58, -r * 0.48);
+      ctx.bezierCurveTo(r * 0.68, -r * 0.12, r * 0.94, r * 0.16, r * 0.9, r * 0.56);
+      ctx.bezierCurveTo(r * 0.86, r * 0.92, r * 0.46, r * 0.98, 0, r * 0.98);
+      ctx.bezierCurveTo(-r * 0.46, r * 0.98, -r * 0.86, r * 0.92, -r * 0.9, r * 0.56);
+      ctx.bezierCurveTo(-r * 0.94, r * 0.16, -r * 0.68, -r * 0.12, -r * 0.58, -r * 0.48);
+      ctx.bezierCurveTo(-r * 0.52, -r * 0.86, -r * 0.38, -r * 1.18, 0, -r * 1.18);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // 奶白圆肚皮
-      ctx.fillStyle = '#fff9e6';
+      const bellyGrad = ctx.createRadialGradient(-r * 0.14, r * 0.14, 2, 0, r * 0.34, r * 0.72);
+      bellyGrad.addColorStop(0, '#fffdf7');
+      bellyGrad.addColorStop(0.68, '#fbf4e3');
+      bellyGrad.addColorStop(1, '#e6d6b5');
+      ctx.fillStyle = bellyGrad;
       ctx.beginPath();
-      ctx.ellipse(0, r * 0.34, r * 0.64, r * 0.54, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, r * 0.32, r * 0.68, r * 0.56, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 两侧深褐小蹼手
-      ctx.fillStyle = '#4a4035';
-      ctx.beginPath();
-      ctx.arc(-r * 0.88, r * 0.32, r * 0.19, 0, Math.PI * 2);
-      ctx.arc(r * 0.88, r * 0.32, r * 0.19, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 经典圆绿眼
-      const eyeY = -r * 0.44;
-      [-r * 0.32, r * 0.32].forEach((ex) => {
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#8a5208';
-        ctx.lineWidth = 1.6;
+      const eyeY = -r * 0.82;
+      [-r * 0.27, r * 0.27].forEach((ex) => {
+        ctx.fillStyle = '#739448';
         ctx.beginPath();
-        ctx.arc(ex, eyeY, r * 0.23, 0, Math.PI * 2);
+        ctx.ellipse(ex, eyeY, r * 0.16, r * 0.18, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#2e9d5b';
+        ctx.fillStyle = '#151915';
         ctx.beginPath();
-        ctx.arc(ex, eyeY, r * 0.14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#111827';
-        ctx.beginPath();
-        ctx.arc(ex, eyeY, r * 0.075, 0, Math.PI * 2);
+        ctx.ellipse(ex, eyeY + 0.3, r * 0.1, r * 0.115, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(ex - 1.5, eyeY - 1.5, 1.8, 0, Math.PI * 2);
+        ctx.arc(ex - r * 0.04, eyeY - r * 0.05, r * 0.045, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // 贱笑大嘴 / 惊慌 O 型嘴 / 受伤创可贴
       if (t.scared > 0 || t.hp < t.maxHp * 0.65) {
-        ctx.fillStyle = '#5c1a1b';
+        ctx.fillStyle = '#6b1d1d';
         ctx.beginPath();
-        ctx.ellipse(0, -r * 0.08, r * 0.22, r * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, -r * 0.56, r * 0.14, r * 0.16, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = '#5c1a1b';
+        ctx.strokeStyle = '#5d441b';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, -r * 0.16, r * 0.28, 0.1, Math.PI - 0.1);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#ff7875';
-        ctx.beginPath();
-        ctx.arc(0, -r * 0.02, r * 0.14, 0, Math.PI);
-        ctx.fill();
+        ctx.moveTo(-r * 0.19, -r * 0.59);
+        ctx.quadraticCurveTo(0, -r * 0.53, r * 0.19, -r * 0.59);
+        ctx.stroke();
       }
 
-      // 滑稽头饰（锅盖/钢盔/橡果/皇冠）
       if (t.hat === 'pot' || t.hat === 'helmet') {
         ctx.fillStyle = t.hat === 'pot' ? '#94a3b8' : '#4d7c0f';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, -r * 0.72, r * 0.68, Math.PI, 0);
+        ctx.arc(0, -r * 1.04, r * 0.48, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         if (t.hat === 'pot') {
-          ctx.fillRect(r * 0.56, -r * 0.88, r * 0.42, 5);
+          ctx.fillRect(r * 0.38, -r * 1.16, r * 0.36, 4.5);
         }
       } else if (t.hat === 'crown') {
         ctx.fillStyle = '#facc15';
         ctx.strokeStyle = '#a16207';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(-r * 0.48, -r * 0.82);
-        ctx.lineTo(-r * 0.36, -r * 1.28);
-        ctx.lineTo(-r * 0.1, -r * 0.98);
-        ctx.lineTo(0, -r * 1.36);
-        ctx.lineTo(r * 0.1, -r * 0.98);
-        ctx.lineTo(r * 0.36, -r * 1.28);
-        ctx.lineTo(r * 0.48, -r * 0.82);
+        ctx.moveTo(-r * 0.36, -r * 1.08);
+        ctx.lineTo(-r * 0.28, -r * 1.46);
+        ctx.lineTo(-r * 0.08, -r * 1.22);
+        ctx.lineTo(0, -r * 1.54);
+        ctx.lineTo(r * 0.08, -r * 1.22);
+        ctx.lineTo(r * 0.28, -r * 1.46);
+        ctx.lineTo(r * 0.36, -r * 1.08);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -1161,7 +1427,7 @@
         ctx.strokeStyle = '#451a03';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, -r * 0.76, r * 0.58, Math.PI, 0);
+        ctx.arc(0, -r * 1.06, r * 0.42, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -1196,7 +1462,7 @@
 
       // 远景云朵与青翠山丘
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      [[180, 120, 42], [220, 114, 34], [520, 96, 46], [566, 98, 34], [980, 118, 50]].forEach(([x, y, r]) => {
+      [[180, 120, 42], [220, 114, 34], [560, 96, 48], [610, 98, 36], [1020, 116, 52], [1420, 108, 46]].forEach(([x, y, r]) => {
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1205,8 +1471,8 @@
       ctx.fillStyle = '#86efac';
       ctx.beginPath();
       ctx.moveTo(-200, GROUND_Y);
-      ctx.quadraticCurveTo(220, 430, 620, GROUND_Y);
-      ctx.quadraticCurveTo(960, 440, WORLD_W + 200, GROUND_Y);
+      ctx.quadraticCurveTo(280, 470, 760, GROUND_Y);
+      ctx.quadraticCurveTo(1240, 460, WORLD_W + 200, GROUND_Y);
       ctx.lineTo(WORLD_W + 200, WORLD_H + 100);
       ctx.lineTo(-200, WORLD_H + 100);
       ctx.closePath();
@@ -1246,13 +1512,13 @@
         const vx = (SLING_X - this.pullX) * LAUNCH_MULT;
         const vy = (SLING_Y - this.pullY) * LAUNCH_MULT;
         ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        for (let k = 1; k <= 16; k++) {
-          const t = k * 0.065;
+        for (let k = 1; k <= 22; k++) {
+          const t = k * 0.06;
           const px = this.pullX + vx * t;
           const py = this.pullY + vy * t + 0.5 * GRAVITY * t * t;
           if (py > GROUND_Y) break;
           ctx.beginPath();
-          ctx.arc(px, py, Math.max(2.5, 6 - k * 0.22), 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(2.5, 6.2 - k * 0.17), 0, Math.PI * 2);
           ctx.fill();
         }
       }

@@ -6,7 +6,8 @@
   const PLAY_RIGHT = 424; // 右侧 424..468 为发射轨道
   const BALL_R = 9;
   const GRAVITY = 860;
-  const MAX_SPEED = 980;
+  const MAX_SPEED = 1480;
+  const PLAY_MAX_SPEED = 1120;
   const SUBSTEPS = 6;
   const FIXED_DT = 1 / 60;
 
@@ -673,21 +674,24 @@
       }
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 28);
 
-      // 发射器蓄力与松手发射
-      const hasLaneBall = this.balls.some((b) => b.inLane);
-      if (hasLaneBall) {
+      // 发射器蓄力与松手发射（仅当弹珠确实接触底部弹簧板时才允许蓄力/弹出）
+      const isOnPlunger = (b) => b.inLane && b.x >= PLAY_RIGHT + BALL_R - 2 && b.y >= 672;
+      const hasPlungerBall = this.balls.some(isOnPlunger);
+      if (hasPlungerBall) {
         if (this.input.launch) {
           this.charge = Math.min(1, this.charge + dt * 1.45);
           this.wasCharging = true;
         } else if (this.wasCharging) {
-          const power = 690 + Math.max(0.32, this.charge) * 310;
+          const power = 1140 + Math.max(0.25, this.charge) * 320;
+          let launched = false;
           this.balls.forEach((b) => {
-            if (b.inLane) {
+            if (isOnPlunger(b)) {
               b.vy = -power;
-              b.vx = -22 - Math.random() * 18;
+              b.vx = 0;
+              launched = true;
             }
           });
-          this.audio.playLaunch();
+          if (launched) this.audio.playLaunch();
           this.charge = 0;
           this.wasCharging = false;
         }
@@ -933,10 +937,11 @@
             this.audio.playPortal();
           }
 
-          // 限速
+          // 限速（发射道允许更高初速冲过顶拱，主台面维持可控速度）
+          const speedLimit = b.inLane ? MAX_SPEED : PLAY_MAX_SPEED;
           const spd = Math.hypot(b.vx, b.vy);
-          if (spd > MAX_SPEED) {
-            const ratio = MAX_SPEED / spd;
+          if (spd > speedLimit) {
+            const ratio = speedLimit / spd;
             b.vx *= ratio;
             b.vy *= ratio;
           }
@@ -1118,7 +1123,7 @@
         ctx.lineTo(454, sy + 2);
       }
       ctx.stroke();
-      if (this.balls.some((b) => b.inLane)) {
+      if (this.balls.some((b) => b.inLane && b.y >= 672)) {
         ctx.font = '700 10px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(255, 212, 59, 0.85)';

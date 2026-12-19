@@ -687,11 +687,11 @@
       if (lvData.expMult) expMultAdd += lvData.expMult;
     }
 
-    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾，满级缩短至 8.5s
+    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾，满级缩短至 10.5s
     var vitLv = player.passiveSkills.vitality || 0;
     var vitMax = getSkillMaxLevel(pMap.vitality, true);
     if (vitLv >= 3) {
-      shieldInterval = vitLv >= vitMax ? 8.5 : 15;
+      shieldInterval = vitLv >= vitMax ? 10.5 : 15;
     }
 
     // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
@@ -734,7 +734,7 @@
     player.cooldownMult = Math.max(0.32, 1 - cooldownReduce);
     player.areaMult = 1 + areaMultAdd;
     player.expMult = 1 + expMultAdd;
-    player.damageReduce = Math.min(0.65, damageReduce);
+    player.damageReduce = Math.min(0.55, damageReduce);
     player.critChance = Math.min(0.80, 0.08 + critChanceAdd);
     player.critMult = 1.8 + critDamageAdd;
     player.poisonResist = Math.min(0.60, poisonResistAdd);
@@ -1019,10 +1019,10 @@
         sourceId: 'naidan',
         name: '不碎奶蛋壳',
         icon: '🥚',
-        desc: '【奶蛋永久祝福】最大生命值 +32%，常驻受到伤害降低 14%',
-        badgeText: '🥚 生命+32%/减伤14%',
-        bannerSummary: '最大生命+32% / 常驻减伤14%',
-        effects: { maxHpMultAdd: 0.32, damageReduceAdd: 0.14 }
+        desc: '【奶蛋永久祝福】最大生命值 +22%，常驻受到伤害降低 12%',
+        badgeText: '🥚 生命+22%/减伤12%',
+        bannerSummary: '最大生命+22% / 常驻减伤12%',
+        effects: { maxHpMultAdd: 0.22, damageReduceAdd: 0.12 }
       };
     }
     return null;

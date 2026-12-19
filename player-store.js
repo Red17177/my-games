@@ -659,16 +659,16 @@
     },
     {
       id: 'slingshot-naiwa',
-      title: '弹弓拆楼打奶蛙',
-      shortTitle: '弹弓拆楼',
+      title: '奶蛙弹弓',
+      shortTitle: '奶蛙弹弓',
       emoji: '🎯',
-      boardTitle: '弹弓拆楼打奶蛙战绩榜 · TOP 10',
-      metricLabel: '拆楼总分',
+      boardTitle: '奶蛙弹弓战绩榜 · TOP 10',
+      metricLabel: '弹弓总分',
       unit: '分',
       coverImage: './games/slingshot-naiwa/cover.svg',
       playPath: './games/slingshot-naiwa/index.html',
       enabled: true,
-      description: '统计弹弓拆楼打奶蛙累计总分、通关数与星级评定。',
+      description: '统计奶蛙弹弓累计总分、通关数与星级评定。',
       columns: [
         { label: '通关数', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'slingshot-naiwa');
@@ -682,20 +682,24 @@
     },
     {
       id: 'naiwa-hook',
-      title: '奶蛙飞索大冒险',
-      shortTitle: '飞索冒险',
+      title: '奶蛙飞索',
+      shortTitle: '奶蛙飞索',
       emoji: '🪢',
-      boardTitle: '奶蛙飞索大冒险连荡榜 · TOP 10',
+      boardTitle: '奶蛙飞索连荡榜 · TOP 10',
       metricLabel: '飞索总分',
       unit: '分',
       coverImage: './games/naiwa-hook/cover.svg',
       playPath: './games/naiwa-hook/index.html',
       enabled: true,
-      description: '统计奶蛙飞索大冒险最高积分、抵达关卡与最高连荡倍率。',
+      description: '统计奶蛙飞索最高积分、无尽飞跃距离与最高连荡倍率。',
       columns: [
-        { label: '抵达关卡', render: function (e) {
+        { label: '飞行距离', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-hook');
-          return '第 ' + Math.max(1, Math.floor(safeNum(e.meta && e.meta.stage, 1))) + ' 关';
+          var m = (e && e.meta) || {};
+          if (typeof m.distance === 'number' && m.distance >= 0) {
+            return Math.floor(safeNum(m.distance, 0)) + ' m';
+          }
+          return '第 ' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + ' 关';
         } },
         { label: '最高连荡', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-hook');
@@ -728,6 +732,30 @@
       ]
     },
     {
+      id: 'naiwa-pixel-smash',
+      title: '霓虹碎砖风暴',
+      shortTitle: '霓虹碎砖',
+      emoji: '🧱',
+      boardTitle: '霓虹碎砖风暴碎砖榜 · TOP 10',
+      metricLabel: '碎砖总分',
+      unit: '分',
+      coverImage: './games/naiwa-pixel-smash/cover.svg?v=3',
+      playPath: './games/naiwa-pixel-smash/index.html',
+      enabled: true,
+      description: '统计霓虹碎砖风暴最高得分、抵达关卡、击碎霓虹微砖数与最高连击。',
+      columns: [
+        { label: '关卡 / 碎砖', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-pixel-smash');
+          var m = (e && e.meta) || {};
+          return '第' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + '关 · ' + Math.max(0, Math.floor(safeNum(m.bricks, 0))) + '砖';
+        } },
+        { label: '最高连击', render: function (e) {
+          if (e && e.isCloud) return renderCloudColumn(e, 1, 'naiwa-pixel-smash');
+          return Math.max(0, Math.floor(safeNum(e.meta && e.meta.maxCombo, 0))) + ' 连击';
+        } }
+      ]
+    },
+    {
       id: 'burning-naiwa',
       title: '燃烧的奶蛙',
       shortTitle: '燃烧奶蛙',
@@ -754,16 +782,16 @@
     },
     {
       id: 'naiwa-gate-rush',
-      title: '奶蛙大军冲冲冲',
-      shortTitle: '大军冲冲',
+      title: '奶蛙冲冲冲',
+      shortTitle: '奶蛙冲冲',
       emoji: '🔫',
-      boardTitle: '奶蛙大军冲冲冲战绩榜 · TOP 10',
+      boardTitle: '奶蛙冲冲冲战绩榜 · TOP 10',
       metricLabel: '冲关总分',
       unit: '分',
       coverImage: './games/naiwa-gate-rush/cover.svg?v=2',
       playPath: './games/naiwa-gate-rush/index.html',
       enabled: true,
-      description: '统计奶蛙大军冲冲冲最高总分、推进关卡、巅峰兵力与击破 Boss 数。',
+      description: '统计奶蛙冲冲冲最高总分、推进关卡、巅峰兵力与击破 Boss 数。',
       columns: [
         { label: '关卡 / Boss', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'naiwa-gate-rush');
@@ -778,16 +806,16 @@
     },
     {
       id: 'save-naiwa',
-      title: '救救柴犬奶蛙',
-      shortTitle: '救救柴犬',
+      title: '救救奶蛙',
+      shortTitle: '救救奶蛙',
       emoji: '🐝',
-      boardTitle: '救救柴犬奶蛙护盾榜 · TOP 10',
+      boardTitle: '救救奶蛙护盾榜 · TOP 10',
       metricLabel: '营救总分',
       unit: '分',
       coverImage: './games/save-naiwa/cover.svg?v=2',
       playPath: './games/save-naiwa/index.html',
       enabled: true,
-      description: '统计救救柴犬奶蛙累计总分、通过关卡数与三星收集总数。',
+      description: '统计救救奶蛙累计总分、通过关卡数与三星收集总数。',
       columns: [
         { label: '通关进度', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'save-naiwa');
@@ -1424,6 +1452,12 @@
 
     if (gameId === 'naiwa-brick') {
       col0 = '第' + Math.max(1, Math.floor(safeNum(m.wave, 1))) + '波·' + Math.max(1, Math.floor(safeNum(m.balls, 5))) + '球';
+      col1 = Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
+      return packCloudBadge(col0, col1, 20);
+    }
+
+    if (gameId === 'naiwa-pixel-smash') {
+      col0 = '第' + Math.max(1, Math.floor(safeNum(m.stage, 1))) + '关·' + Math.max(0, Math.floor(safeNum(m.bricks, 0))) + '砖';
       col1 = Math.max(0, Math.floor(safeNum(m.maxCombo, 0))) + '连';
       return packCloudBadge(col0, col1, 20);
     }
@@ -2066,7 +2100,8 @@
     'naiwa-tile-match':      { minScore: 400,  midScore: 6500,  topScore: 18000,  avgMin: 3.0,  cooldownSec: 30 },
     'naiwa-parking-jam':     { minScore: 2200, midScore: 16000, topScore: 34000,  avgMin: 3.0,  cooldownSec: 25 },
     'naiwa-ocean-eat':       { minScore: 1200, midScore: 8500,  topScore: 24000,  avgMin: 2.5,  cooldownSec: 25 },
-    'naiwa-tower-bloxx':     { minScore: 1200, midScore: 9000,  topScore: 24000,  avgMin: 2.0,  cooldownSec: 22 }
+    'naiwa-tower-bloxx':     { minScore: 1200, midScore: 9000,  topScore: 24000,  avgMin: 2.0,  cooldownSec: 22 },
+    'naiwa-pixel-smash':     { minScore: 1800, midScore: 15000, topScore: 45000,  avgMin: 2.5,  cooldownSec: 25 }
   };
 
   function getLocalDayKey(ts) {

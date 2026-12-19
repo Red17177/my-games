@@ -8,7 +8,7 @@
       description: '2.5D 等轴测暖瓷软陶风休闲解压跳一跳！长按蓄力、松手起跳，精准落点靶心叠加中心连击与隐藏彩蛋方块加分，全端畅玩轻松上瘾！',
       tags: ['休闲', '奶蛙宇宙', '解压'],
       path: './games/naiwa-jump/index.html',
-      coverImage: './games/naiwa-jump/cover.svg',
+      coverImage: './games/naiwa-jump/cover.svg?v=2',
       coverEmoji: '🐸'
     },
     {
@@ -17,7 +17,7 @@
       description: '十二星座黄金圣殿清新策略塔防！排兵布阵建造升级特色炮塔、集火障碍爆金币，在晨曦草坪、黄金砂岩与星穹神殿击退来袭敌军，冲刺满血金奶蛙评级！',
       tags: ['策略', '塔防', '奶蛙宇宙'],
       path: './games/naiwa-defense/index.html',
-      coverImage: './games/naiwa-defense/cover.svg',
+      coverImage: './games/naiwa-defense/cover.svg?v=2',
       coverEmoji: '🛡️'
     },
     {
@@ -26,7 +26,7 @@
       description: '驾驶霓虹战车穿梭变幻迷宫！新增 6 大 AI 天梯 1v1 单挑（Doubao→DeepSeek→Grok→Gemini→Claude→终极不可战胜 GPT，九局五胜），并支持单人混战、双人对决与合作打 Boss。',
       tags: ['1v1 AI单挑', '动作迷宫', '合作Boss'],
       path: './games/tank-trouble/index.html',
-      coverImage: './games/tank-trouble/cover.svg',
+      coverImage: './games/tank-trouble/cover.svg?v=2',
       coverEmoji: '🎯'
     },
     {
@@ -53,7 +53,7 @@
       description: '操控大笑奶蛙横版闯关冒险！用斜上方冲撞、肚皮千斤坠、奶瓶护盾与气泡二段跳，突破从阳光草地到终极城堡的 7 大主题关卡。',
       tags: ['横版闯关', '7大主题关', '触屏适配'],
       path: './games/naiwa-mario/index.html',
-      coverImage: './games/naiwa-mario/cover.svg',
+      coverImage: './games/naiwa-mario/cover.svg?v=2',
       coverEmoji: '⭐'
     },
     {
@@ -62,7 +62,7 @@
       description: '带领奶黄家族开启甜点大暴走！单键波浪队列跳跃、凑齐 2~16 只推翻 5 级载具，喝魔法奶茶触发 5 种变身，招到彩蛋奔跑奶蛙还会一路魔性狂笑！',
       tags: ['横版跑酷', '队列玩法', '触屏适配'],
       path: './games/naigua-run/index.html',
-      coverImage: './games/naigua-run/cover.svg',
+      coverImage: './games/naigua-run/cover.svg?v=2',
       coverEmoji: '🧋'
     },
         {
@@ -98,7 +98,7 @@
       description: '横版 2.5D 实景快节奏爆兵对决！每 7.5 秒极速爆兵倾泻、滚雪球涨经济，支持缩放观战与 10 大兵种克制，积满士气召唤大笑元帅战吼冲锋！',
       tags: ['策略爆兵', '兵种克制', '触屏适配'],
       path: './games/naiwa-war/index.html',
-      coverImage: './games/naiwa-war/cover.svg',
+      coverImage: './games/naiwa-war/cover.svg?v=2',
       coverEmoji: '⚔️'
     },
     {
@@ -107,7 +107,7 @@
       description: '横版纵深甜品清版大乱斗！用魔性舞步「跳」连招攒气、砸箱抢 6 档品质甜品「唱」出千变音浪，满气开「Rap」变身大笑奶蛙霸体狂飙，激战 3 大主题关食物 Boss！',
       tags: ['横版清版', '唱跳Rap', '触屏适配'],
       path: './games/naiwa-quest/index.html',
-      coverImage: './games/naiwa-quest/cover.svg',
+      coverImage: './games/naiwa-quest/cover.svg?v=2',
       coverEmoji: '🔥'
     },
     {
@@ -134,7 +134,7 @@
       description: '完全复刻《滑雪大冒险》机制与数值的雪山逃亡！单键起跳、空中长按 360° 后空翻叠满 8 倍黄焰→蓝焰碎石加速，骑乘并叠乘企鹅、双形态雪怪、老鹰与雪地摩托冲破木屋、甩开滚滚雪崩！',
       tags: ['滑雪冒险', '坐骑叠乘', '触屏适配'],
       path: './games/naiwa-slope/index.html',
-      coverImage: './games/naiwa-slope/cover.svg',
+      coverImage: './games/naiwa-slope/cover.svg?v=2',
       coverEmoji: '🏂'
     },
     {
@@ -179,7 +179,7 @@
       description: '暗夜霓虹风 2D 物理肉鸽弹珠街机！6 次子步高精度碰撞、左右发光挡板与弹簧发射道，击碎顶部 TNT 连锁砖阵、穿过 ×3 旋转传送门，每过一波三选一解锁分身球、穿透激光、黑洞引力等 7 大肉鸽遗物！',
       tags: ['物理弹珠', '肉鸽构筑', '全端适配'],
       path: './games/neon-pinball/index.html',
-      coverImage: './games/neon-pinball/cover.svg',
+      coverImage: './games/neon-pinball/cover.svg?v=2',
       coverEmoji: '🔮'
     },
     {
@@ -188,7 +188,7 @@
       description: '高对比四轨星光钢琴音游！只踩亮色琴键、绝不碰白块，内含街机无尽、经典 50 块竞速与禅意 30 秒三大模式，支持经典钢琴黑/粉樱马卡龙/赛博霓虹三套主题、5 首内置钢琴曲目与长按/FEVER ×2/皇冠块！',
       tags: ['节奏音游', '手速冲榜', '全端适配'],
       path: './games/piano-tiles/index.html',
-      coverImage: './games/piano-tiles/cover.svg',
+      coverImage: './games/piano-tiles/cover.svg?v=2',
       coverEmoji: '🎹'
     },
     {  
@@ -202,20 +202,20 @@
     },
     {
       id: 'slingshot-naiwa',
-      title: '弹弓拆楼打奶蛙（Slingshot Naiwa）',
-      description: '呆萌小怪军团物理弹弓拆迁！拉弹弓发射团子怪、冰蓝三胞胎、爆脾气圆怪与疾风小翼怪，轰塌木板/冰块/石柱/TNT 堡垒，把躲在里面贱笑的经典奶蛙全部击飞！',
+      title: '奶蛙弹弓（Naiwa Slingshot）',
+      description: '远程超宽视距物理弹弓拆迁！拉满弹弓发射重锤角怪、冰晶刺客、熔岩爆弹魔与疾风影翼怪，轰塌木板/冰块/石柱/TNT 堡垒，把躲在里面的正版奶蛙全部掀翻！',
       tags: ['物理弹弓', '拆楼解压', '全端适配'],
       path: './games/slingshot-naiwa/index.html',
-      coverImage: './games/slingshot-naiwa/cover.svg?v=2',
+      coverImage: './games/slingshot-naiwa/cover.svg?v=3',
       coverEmoji: '🎯'
     },
     {
       id: 'naiwa-hook',
-      title: '奶蛙飞索大冒险（Naiwa Hook）',
-      description: '单键丝滑物理摆荡闯关！长按抓住浮空岛金色锚环荡出星光圆弧，松手借惯性飞跃，配合弹簧床与霓虹加速环叠加连荡倍率冲过终点门！',
-      tags: ['单键飞索', '物理摆荡', '全端适配'],
+      title: '奶蛙飞索（Naiwa Hook）',
+      description: '神庙逃亡式无尽高空物理摆荡跑酷！单键长按抓住浮空金色锚环荡出星光圆弧，松手飞跃穿越弹簧床与加速环、躲避空中棘刺，横跨 5 大天穹秘境冲击最远纪录！',
+      tags: ['无尽跑酷', '物理飞索', '全端适配'],
       path: './games/naiwa-hook/index.html',
-      coverImage: './games/naiwa-hook/cover.svg?v=2',
+      coverImage: './games/naiwa-hook/cover.svg?v=3',
       coverEmoji: '🪢'
     },
     {
@@ -224,7 +224,7 @@
       description: '暗夜霓虹肉鸽弹球打砖块！拉激光瞄准线发射成群奶蛙能量球疯狂连环弹射，吃 +1 球、引爆 TNT，每 3 波三选一解锁连锁闪电、烈焰溅射、暴击核心与冰霜护盾！',
       tags: ['肉鸽破砖', '满屏弹射', '全端适配'],
       path: './games/naiwa-brick/index.html',
-      coverImage: './games/naiwa-brick/cover.svg?v=2',
+      coverImage: './games/naiwa-brick/cover.svg?v=3',
       coverEmoji: '⚡'
     },
     {
@@ -238,20 +238,20 @@
     },
     {
       id: 'naiwa-gate-rush',
-      title: '奶蛙大军冲冲冲（Naiwa Gate Rush）',
-      description: '超解压天空大桥倍率门突突突！左右走位穿过蓝色 ×2 / +N 增兵门避开红色减兵门，率领数十只奶蛙大军端起加特林疯狂扫射油桶，终极集火轰爆巨型熔岩奶蛙 Boss！',
+      title: '奶蛙冲冲冲（Naiwa Gate Rush）',
+      description: '超解压天空大桥倍率门突突突！左右走位穿过蓝色 ×2 / +N 增兵门避开红色减兵门，率领数十只奶蛙小队端起加特林疯狂扫射油桶，终极集火轰爆巨型熔岩奶蛙 Boss！',
       tags: ['倍率增兵', '爽快扫射', '全端适配'],
       path: './games/naiwa-gate-rush/index.html',
-      coverImage: './games/naiwa-gate-rush/cover.svg?v=2',
+      coverImage: './games/naiwa-gate-rush/cover.svg?v=3',
       coverEmoji: '🔫'
     },
     {
       id: 'save-naiwa',
-      title: '救救柴犬奶蛙（Save Shiba Naiwa）',
-      description: '魔性一笔画线物理护盾闯关！用有限墨水为软萌柴犬奶蛙画出真实重力护盾，在岩浆池、尖刺与斜坡地形中死守 6 秒抵挡凶萌虎头蜂奶蛙狂轰乱炸，省墨冲三星！',
+      title: '救救奶蛙（Save Naiwa）',
+      description: '魔性一笔画线物理护盾闯关！用有限墨水为正版软陶奶蛙画出真实重力护盾，在岩浆池、尖刺与斜坡地形中死守 6 秒抵挡凶萌虎头蜂奶蛙狂轰乱炸，省墨冲三星！',
       tags: ['一笔画线', '物理解谜', '全端适配'],
       path: './games/save-naiwa/index.html',
-      coverImage: './games/save-naiwa/cover.svg?v=2',
+      coverImage: './games/save-naiwa/cover.svg?v=3',
       coverEmoji: '🐝'
     },
     {
@@ -316,6 +316,15 @@
       path: './games/naiwa-tower-bloxx/index.html',
       coverImage: './games/naiwa-tower-bloxx/cover.svg',
       coverEmoji: '🏗️'
+    },
+    {
+      id: 'naiwa-pixel-smash',
+      title: '霓虹碎砖风暴（Neon Pixel Smash）',
+      description: '暗夜赛博霓虹超密微砖打砖块！内置 15 大手工霓虹像素关卡与无尽超频模式，操控激光挡板把弹球送进钢铁窄缝，引爆数百块荧光微砖与 TNT 链式轰炸，接住 ×3 分裂、烈焰穿透与双联激光胶囊爽快清屏！',
+      tags: ['霓虹街机', '15大关卡', '多球狂轰'],
+      path: './games/naiwa-pixel-smash/index.html',
+      coverImage: './games/naiwa-pixel-smash/cover.svg?v=3',
+      coverEmoji: '🧱'
     }
   ];
 })();

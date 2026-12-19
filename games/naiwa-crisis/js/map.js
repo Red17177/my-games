@@ -14,11 +14,11 @@
 
   var CFG = global.CrisisConfig || {};
   var WORLD = CFG.WORLD || {
-    width: 2000,
-    height: 1440,
+    width: 2800,
+    height: 2000,
     tileSize: 40,
-    cols: 50,
-    rows: 36,
+    cols: 70,
+    rows: 50,
     borderThickness: 40
   };
 
@@ -48,7 +48,8 @@
   var bfsQueue = new Int32Array(TOTAL_CELLS * 2);
 
   // 地图实体集合
-  var obstacles = [];     // 静态掩体（可乐罐圆柱、牛奶盒矩形、夹心饼干矮墙）
+  var obstacles = [];     // 静态掩体（含5大区域建筑掩体与荧光奶泥河段）
+  var bridges = [];       // 东南荧光奶泥河双钢桥（宽阔可通行）
   var spawnGates = [];    // 4 个主要边缘出怪口
   var barrels = [];       // 场上所有可引爆红可乐罐（场内刷新 + 玩家放置）
   var puddingWalls = [];  // 玩家放置的焦糖布丁路障
@@ -102,54 +103,100 @@
     obstacles = [];
 
     // 4 个边缘出怪口（北、南、西、东），宽度充裕
+    var midX = W * 0.5;
+    var midY = H * 0.5;
     spawnGates = [
-      { id: 'north', x: 1000, y: 68, dirX: 0, dirY: 1, label: '北入口', gateW: 220, gateH: 40 },
-      { id: 'south', x: 1000, y: H - 68, dirX: 0, dirY: -1, label: '南入口', gateW: 220, gateH: 40 },
-      { id: 'west', x: 68, y: 720, dirX: 1, dirY: 0, label: '西入口', gateW: 40, gateH: 220 },
-      { id: 'east', x: W - 68, y: 720, dirX: -1, dirY: 0, label: '东入口', gateW: 40, gateH: 220 }
+      { id: 'north', x: midX, y: 68, dirX: 0, dirY: 1, label: '北入口', gateW: 240, gateH: 40 },
+      { id: 'south', x: midX, y: H - 68, dirX: 0, dirY: -1, label: '南入口', gateW: 240, gateH: 40 },
+      { id: 'west', x: 68, y: midY, dirX: 1, dirY: 0, label: '西入口', gateW: 40, gateH: 240 },
+      { id: 'east', x: W - 68, y: midY, dirX: -1, dirY: 0, label: '东入口', gateW: 40, gateH: 240 }
     ];
 
-    // --- 中央野餐广场四角：巨型红/蓝可乐罐圆柱（留出 >420px 宽阔中央舞台） ---
+    // === 区域 1：中央奶品广场 (1040..1760, 720..1280) ===
     obstacles.push(
-      { id: 'obs_c1', kind: 'cola_can', variant: 'red', shape: 'circle', x: 740, y: 500, r: 44 },
-      { id: 'obs_c2', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 1260, y: 500, r: 44 },
-      { id: 'obs_c3', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 740, y: 940, r: 44 },
-      { id: 'obs_c4', kind: 'cola_can', variant: 'red', shape: 'circle', x: 1260, y: 940, r: 44 }
+      { id: 'obs_c1', kind: 'cola_can', variant: 'red', shape: 'circle', x: 1040, y: 740, r: 44 },
+      { id: 'obs_c2', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 1760, y: 740, r: 44 },
+      { id: 'obs_c3', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 1040, y: 1260, r: 44 },
+      { id: 'obs_c4', kind: 'cola_can', variant: 'red', shape: 'circle', x: 1760, y: 1260, r: 44 }
     );
 
-    // --- 外环走廊巨型牛奶盒（草莓粉 / 原味奶白，对齐 40px 网格） ---
+    // 主干道衔接矮墙与绕桩罐（保证全部走廊 >= 160px）
     obstacles.push(
-      { id: 'obs_m1', kind: 'milk_carton', variant: 'strawberry', shape: 'rect', x: 280, y: 240, w: 120, h: 80 },
-      { id: 'obs_m2', kind: 'milk_carton', variant: 'original', shape: 'rect', x: 1600, y: 240, w: 120, h: 80 },
-      { id: 'obs_m3', kind: 'milk_carton', variant: 'original', shape: 'rect', x: 280, y: 1120, w: 120, h: 80 },
-      { id: 'obs_m4', kind: 'milk_carton', variant: 'strawberry', shape: 'rect', x: 1600, y: 1120, w: 120, h: 80 }
+      { id: 'obs_b1', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 1080, y: 320, w: 160, h: 40 },
+      { id: 'obs_b2', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 1560, y: 320, w: 160, h: 40 },
+      { id: 'obs_b3', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 1080, y: 1640, w: 160, h: 40 },
+      { id: 'obs_b4', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 1560, y: 1640, w: 160, h: 40 },
+      { id: 'obs_c5', kind: 'cola_can', variant: 'red', shape: 'circle', x: 560, y: 1000, r: 42 },
+      { id: 'obs_c6', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 2240, y: 1000, r: 42 }
     );
 
-    // --- 左右中段辅助绕桩可乐罐 ---
+    // === 区域 2：西北废弃奶制品厂 & 实验室 (x < 1040, y < 860) ===
     obstacles.push(
-      { id: 'obs_c5', kind: 'cola_can', variant: 'red', shape: 'circle', x: 420, y: 720, r: 42 },
-      { id: 'obs_c6', kind: 'cola_can', variant: 'blue', shape: 'circle', x: 1580, y: 720, r: 42 }
+      { id: 'obs_vat1', kind: 'vat_tank', variant: 'green', shape: 'circle', x: 340, y: 300, r: 48 },
+      { id: 'obs_vat2', kind: 'vat_tank', variant: 'green', shape: 'circle', x: 700, y: 260, r: 48 },
+      { id: 'obs_vat3', kind: 'vat_tank', variant: 'green', shape: 'circle', x: 400, y: 620, r: 48 },
+      { id: 'obs_m1', kind: 'milk_carton', variant: 'original', shape: 'rect', x: 680, y: 520, w: 120, h: 80 },
+      { id: 'obs_b5', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 160, y: 440, w: 40, h: 160 }
     );
 
-    // --- 夹心饼干矮墙（分流南北与东西巷道，脆片手雷可轻松越墙炸怪） ---
+    // === 区域 3：东北集装箱货运区 (x > 1760, y < 860) ===
     obstacles.push(
-      { id: 'obs_b1', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 640, y: 240, w: 160, h: 40 },
-      { id: 'obs_b2', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 1200, y: 240, w: 160, h: 40 },
-      { id: 'obs_b3', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 640, y: 1160, w: 160, h: 40 },
-      { id: 'obs_b4', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 1200, y: 1160, w: 160, h: 40 },
-      { id: 'obs_b5', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 240, y: 480, w: 40, h: 120 },
-      { id: 'obs_b6', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 1720, y: 480, w: 40, h: 120 },
-      { id: 'obs_b7', kind: 'biscuit_wall', variant: 'cream', shape: 'rect', x: 240, y: 840, w: 40, h: 120 },
-      { id: 'obs_b8', kind: 'biscuit_wall', variant: 'choco', shape: 'rect', x: 1720, y: 840, w: 40, h: 120 }
+      { id: 'obs_ct1', kind: 'container', variant: 'red', shape: 'rect', x: 1960, y: 200, w: 200, h: 80 },
+      { id: 'obs_ct2', kind: 'container', variant: 'blue', shape: 'rect', x: 2360, y: 200, w: 200, h: 80 },
+      { id: 'obs_ct3', kind: 'container', variant: 'teal', shape: 'rect', x: 2000, y: 480, w: 80, h: 200 },
+      { id: 'obs_ct4', kind: 'container', variant: 'amber', shape: 'rect', x: 2320, y: 520, w: 200, h: 80 }
+    );
+
+    // === 区域 4：西南霓虹商业街 (x < 1040, y > 1140) ===
+    obstacles.push(
+      { id: 'obs_ns1', kind: 'neon_stall', variant: 'cyan', shape: 'rect', x: 240, y: 1320, w: 160, h: 80 },
+      { id: 'obs_ns2', kind: 'neon_stall', variant: 'magenta', shape: 'rect', x: 640, y: 1320, w: 160, h: 80 },
+      { id: 'obs_ns3', kind: 'neon_stall', variant: 'magenta', shape: 'rect', x: 240, y: 1680, w: 160, h: 80 },
+      { id: 'obs_ns4', kind: 'neon_stall', variant: 'cyan', shape: 'rect', x: 640, y: 1680, w: 160, h: 80 },
+      { id: 'obs_m2', kind: 'milk_carton', variant: 'strawberry', shape: 'rect', x: 480, y: 1520, w: 120, h: 80 }
+    );
+
+    // === 区域 5：东南荧光奶泥河 + 双钢桥 + 瞭望孤岛 (x > 1920, y > 1280) ===
+    bridges = [
+      { id: 'bridge_west', x: 1920, y: 1480, w: 120, h: 200, orientation: 'horizontal' },
+      { id: 'bridge_north', x: 2240, y: 1280, w: 200, h: 120, orientation: 'vertical' }
+    ];
+    obstacles.push(
+      { id: 'obs_rv1', kind: 'river_water', variant: 'toxic', shape: 'rect', x: 1920, y: 1280, w: 120, h: 200, allowBullets: true },
+      { id: 'obs_rv2', kind: 'river_water', variant: 'toxic', shape: 'rect', x: 1920, y: 1680, w: 120, h: 280, allowBullets: true },
+      { id: 'obs_rv3', kind: 'river_water', variant: 'toxic', shape: 'rect', x: 2040, y: 1280, w: 200, h: 120, allowBullets: true },
+      { id: 'obs_rv4', kind: 'river_water', variant: 'toxic', shape: 'rect', x: 2440, y: 1280, w: 320, h: 120, allowBullets: true },
+      { id: 'obs_wt1', kind: 'watchtower', variant: 'beacon', shape: 'circle', x: 2400, y: 1680, r: 50 }
     );
 
     bakeStaticGrid();
+  }
+
+  function getZoneAt(x, y) {
+    if (x >= 1040 && x <= 1760 && y >= 720 && y <= 1280) {
+      return { id: 'plaza', name: '中央奶品广场', shortTag: '中央广场', color: '#f59e0b' };
+    }
+    if (x < 1040 && y < 960) {
+      return { id: 'lab', name: '西北废弃奶厂', shortTag: '废弃奶厂', color: '#4ade80' };
+    }
+    if (x > 1760 && y < 1040) {
+      return { id: 'yard', name: '东北集装箱区', shortTag: '集装箱区', color: '#38bdf8' };
+    }
+    if (x < 1120 && y >= 1040) {
+      return { id: 'neon', name: '西南霓虹商街', shortTag: '霓虹商街', color: '#f472b6' };
+    }
+    if (x >= 1920 && y >= 1280) {
+      return { id: 'island', name: '东南奶泥孤岛', shortTag: '奶泥孤岛', color: '#a3e635' };
+    }
+    return { id: 'avenue', name: '零食主干道', shortTag: '主干道', color: '#fbbf24' };
   }
 
   function bakeStaticGrid() {
     staticGrid.fill(0);
 
     // 1) 四周边界围栏（保留 4 个出怪口通道）
+    var midX = W * 0.5;
+    var midY = H * 0.5;
     for (var r = 0; r < ROWS; r++) {
       for (var c = 0; c < COLS; c++) {
         var isEdge = (c === 0 || c === COLS - 1 || r === 0 || r === ROWS - 1);
@@ -157,8 +204,8 @@
           var cx = c * TILE + TILE * 0.5;
           var cy = r * TILE + TILE * 0.5;
           var inGate =
-            (Math.abs(cx - 1000) < 110 && (r === 0 || r === ROWS - 1)) ||
-            (Math.abs(cy - 720) < 110 && (c === 0 || c === COLS - 1));
+            (Math.abs(cx - midX) < 120 && (r === 0 || r === ROWS - 1)) ||
+            (Math.abs(cy - midY) < 120 && (c === 0 || c === COLS - 1));
           if (!inGate) {
             staticGrid[cellIndex(c, r)] = 1;
           }
@@ -565,13 +612,14 @@
      4. 射线 / 掩体碰撞检测（供子弹、激光炮与 AI 视线判定）
      ======================================================================== */
 
-  function hitStaticObstacle(x, y, radius) {
+  function hitStaticObstacle(x, y, radius, includeWater) {
     var rad = radius || 0;
     if (x - rad < BORDER || x + rad > W - BORDER || y - rad < BORDER || y + rad > H - BORDER) {
       return { kind: 'border' };
     }
     for (var i = 0; i < obstacles.length; i++) {
       var obs = obstacles[i];
+      if (!includeWater && obs.allowBullets) continue;
       if (obs.shape === 'circle') {
         var dx = x - obs.x;
         var dy = y - obs.y;
@@ -633,7 +681,7 @@
   function isSpotFree(x, y, radius, excludePlayer, minPlayerDist) {
     if (x < BORDER + radius + 16 || x > W - BORDER - radius - 16) return false;
     if (y < BORDER + radius + 16 || y > H - BORDER - radius - 16) return false;
-    if (hitStaticObstacle(x, y, radius + 10)) return false;
+    if (hitStaticObstacle(x, y, radius + 10, true)) return false;
     if (hitPuddingWall(x, y, radius + 8)) return false;
 
     for (var i = 0; i < barrels.length; i++) {
@@ -673,7 +721,7 @@
       var d = candidates[i];
       var tx = clamp(playerX + cosA * d, BORDER + radius + 4, W - BORDER - radius - 4);
       var ty = clamp(playerY + sinA * d, BORDER + radius + 4, H - BORDER - radius - 4);
-      if (!hitStaticObstacle(tx, ty, radius + 2)) {
+      if (!hitStaticObstacle(tx, ty, radius + 2, true)) {
         return { x: tx, y: ty };
       }
     }
@@ -726,8 +774,8 @@
     var x = clamp(cx - w * 0.5, BORDER + 4, W - BORDER - w - 4);
     var y = clamp(cy - h * 0.5, BORDER + 4, H - BORDER - h - 4);
 
-    // 避免与静态掩体严重重叠
-    if (hitStaticObstacle(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.45)) {
+    // 避免与静态掩体或奶泥河道重叠
+    if (hitStaticObstacle(x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.45, true)) {
       return null;
     }
 
@@ -788,16 +836,18 @@
     barrelSpawnTimer = spawnCfg.barrelRespawnInterval || 9.5;
     supplySpawnTimer = (spawnCfg.supplySpawnInterval || 14.0) * 0.65;
 
-    // 预布置 6 个高辨识度摇晃红可乐罐（战略点位 + 安全空地）
+    // 预布置 8 个战略摇晃红可乐罐（覆盖中央广场、奶厂、集装箱、霓虹街与双钢桥孤岛）
     var presetBarrels = [
-      { x: 1000, y: 420 },
-      { x: 1000, y: 1020 },
-      { x: 600, y: 720 },
-      { x: 1400, y: 720 },
-      { x: 520, y: 390 },
-      { x: 1480, y: 1050 }
+      { x: 1400, y: 600 },
+      { x: 1400, y: 1400 },
+      { x: 880, y: 1000 },
+      { x: 1920, y: 1000 },
+      { x: 540, y: 440 },
+      { x: 2220, y: 380 },
+      { x: 480, y: 1360 },
+      { x: 2240, y: 1680 }
     ];
-    var targetInit = spawnCfg.initialMapBarrels || 6;
+    var targetInit = Math.max(spawnCfg.initialMapBarrels || 6, 8);
     for (var i = 0; i < Math.min(targetInit, presetBarrels.length); i++) {
       spawnBarrel(presetBarrels[i].x, presetBarrels[i].y, { isMapBarrel: true });
     }
@@ -921,6 +971,8 @@
     spawnPickup: spawnPickup,
 
     getObstacles: function () { return obstacles; },
+    getBridges: function () { return bridges; },
+    getZoneAt: getZoneAt,
     getSpawnGates: function () { return spawnGates; },
     getBarrels: function () { return barrels; },
     getPuddingWalls: function () { return puddingWalls; },

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>霓虹碎砖风暴 - Neon Pixel Smash</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <a class="back-btn" href="../../index.html" title="返回游戏大厅">← 大厅</a>
+        <h1 class="game-title">霓虹碎砖风暴</h1>
+      </div>
+      <div class="hud-pills">
+        <div class="hud-pill"><span class="lbl">关卡</span><strong id="hudStage">1</strong></div>
+        <div class="hud-pill"><span class="lbl">分数</span><strong id="hudScore">0</strong></div>
+        <div class="hud-pill"><span class="lbl">剩余砖</span><strong id="hudLeft">0</strong></div>
+        <div class="hud-pill"><span class="lbl">生命</span><strong id="hudLives">♥♥♥</strong></div>
+      </div>
+      <div class="action-group">
+        <button id="btnLeaderboard" class="icon-btn" type="button" title="排行榜">🏆</button>
+        <button id="btnMute" class="icon-btn" type="button" title="音效开关">🔊</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="canvas-frame">
+        <canvas id="gameCanvas" width="540" height="820"></canvas>
+
+        <!-- 状态 Buff 条 -->
+        <div id="buffBar" class="buff-bar hidden"></div>
+
+        <!-- 顶部连击飘标 -->
+        <div id="comboBadge" class="combo-badge hidden">x10 COMBO</div>
+
+        <!-- 开始弹窗 -->
+        <div id="startModal" class="overlay-modal">
+          <div class="modal-card">
+            <div class="modal-badge">15大霓虹关卡 · 夹缝穿入疯弹</div>
+            <h2>霓虹碎砖风暴</h2>
+            <p class="modal-desc">
+              操控电光青激光挡板，把等离子弹球送进钢铁窄缝，看数百块霓虹微砖在连击风暴中瞬间粉碎！接住掉落胶囊解锁 <strong>×3 分裂</strong>、<strong>烈焰穿透</strong> 与 <strong>双联激光</strong>。
+            </p>
+            <div class="control-tips">
+              <span>🖱️ 鼠标 / 触屏拖动挡板</span>
+              <span>⌨️ ← → / A D 移动 · 空格发球</span>
+            </div>
+            <div class="modal-actions">
+              <button id="btnStart" class="primary-btn" type="button">开始碎砖</button>
+              <button id="btnStartBoard" class="ghost-btn" type="button">🏆 排行榜</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 过关横幅 -->
+        <div id="stageBanner" class="stage-banner hidden">
+          <div class="stage-banner-title" id="stageBannerTitle">第 1 关 · 绯红金库</div>
+          <div class="stage-banner-sub" id="stageBannerSub">钻进两侧钢缝，引爆核心碎砖风暴！</div>
+        </div>
+
+        <!-- 结算弹窗 -->
+        <div id="overModal" class="overlay-modal hidden">
+          <div class="modal-card">
+            <div class="modal-badge">本局结算</div>
+            <h2 id="overTitle">碎砖风暴结束</h2>
+            <div class="stats-grid">
+              <div class="stat-box"><span>最终得分</span><strong id="resScore">0</strong></div>
+              <div class="stat-box"><span>抵达关卡</span><strong id="resStage">1</strong></div>
+              <div class="stat-box"><span>击碎微砖</span><strong id="resBricks">0</strong></div>
+              <div class="stat-box"><span>最高连击</span><strong id="resCombo">0</strong></div>
+            </div>
+            <div id="naigaiBanner" class="naigai-banner hidden"></div>
+            <div class="modal-actions">
+              <button id="btnAgain" class="primary-btn" type="button">再来一局</button>
+              <button id="btnOverBoard" class="ghost-btn" type="button">🏆 排行榜</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../../player-store.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>

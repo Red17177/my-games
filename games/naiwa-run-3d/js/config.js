@@ -90,17 +90,6 @@
       { id: 'bottle', name: '奶瓶印', desc: '单局最高分达到 30000', req: { stat: 'best', n: 30000 } }
     ],
 
-    // 七日签到：以烤红薯 🍠 为主 + 受全站每日福利上限控制的适量奶盖（10~35）
-    DAILY_LOGIN: [
-      { coins: 10, potatoes: 1 },
-      { coins: 15, potatoes: 1 },
-      { coins: 18, potatoes: 1 },
-      { coins: 22, potatoes: 1 },
-      { coins: 25, potatoes: 2 },
-      { coins: 30, potatoes: 2 },
-      { coins: 35, potatoes: 3 }
-    ],
-
     // 每日挑战：以烤红薯 🍠 为主 + 适量奶盖福利（10~20）
     MISSION_POOL: [
       { id: 'deep', text: '单局在深雪中奔跑 {n} 米', stat: 'runDeep', n: [250, 400, 600], reward: [10, 15, 20], potatoes: [1, 1, 2] },

@@ -7,11 +7,11 @@
   'use strict';
 
   var WORLD = {
-    width: 2000,
-    height: 1440,
+    width: 2800,
+    height: 2000,
     tileSize: 40,
-    cols: 50,
-    rows: 36,
+    cols: 70,
+    rows: 50,
     borderThickness: 40
   };
 

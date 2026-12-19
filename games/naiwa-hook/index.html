@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>奶蛙飞索大冒险 · Naiwa Hook</title>
+  <title>奶蛙飞索 · Naiwa Hook</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -13,7 +13,7 @@
     <header class="top-hud">
       <div class="hud-left">
         <a class="hud-btn" href="../../index.html">← 大厅</a>
-        <div class="stat-pill"><span>关卡</span><strong id="hudStage">第 1 关</strong></div>
+        <div class="stat-pill"><span>距离</span><strong id="hudStage">0 m</strong></div>
         <div class="stat-pill gold"><span>总分</span><strong id="hudScore">0</strong></div>
         <div class="stat-pill"><span>连荡</span><strong id="hudCombo">x1</strong></div>
       </div>
@@ -24,19 +24,19 @@
       </div>
     </header>
 
-    <div class="progress-wrap">
+    <div class="progress-wrap" title="距离下一个里程碑加速门进度">
       <div id="progressFill" class="progress-fill"></div>
     </div>
 
-    <div class="tip-bar">🪢 按住屏幕任意处 / 空格键 挂钩摆荡 · 松手借惯性飞跃冲过终点！</div>
+    <div class="tip-bar" id="tipBar">🪢 无尽模式：按住屏幕 / 空格键挂钩摆荡，松手借惯性飞跃，躲避空中棘刺冲刺极限距离！</div>
 
     <div id="startModal" class="modal-mask">
       <div class="modal-card">
-        <div class="modal-badge">GRAPPLING SWING · 单键物理飞索</div>
-        <h1>🪢 奶蛙飞索大冒险</h1>
-        <p class="modal-desc">系上青色围巾的奶蛙穿梭黄昏浮空岛！单键长按抓住上方金色锚环荡出丝滑圆弧，踩弹簧床、穿加速环，一路连荡冲刺终点！</p>
+        <div class="modal-badge">ENDLESS GRAPPLE RUN · 无尽物理飞索</div>
+        <h1>🪢 奶蛙飞索</h1>
+        <p class="modal-desc">像神庙逃亡一样永无止境的空中飞索冲刺！单键长按抓住浮空金色锚环荡出丝滑圆弧，松手飞跃穿越加速环与弹簧床，躲开空中棘刺，穿越 5 大天穹秘境冲击最远纪录！</p>
         <div class="modal-actions">
-          <button id="btnStart" class="btn-primary" type="button">🚀 飞索起航</button>
+          <button id="btnStart" class="btn-primary" type="button">🚀 无尽起航</button>
           <button id="btnStartBoard" class="btn-secondary" type="button">🏆 排行榜</button>
         </div>
       </div>
@@ -44,24 +44,24 @@
 
     <div id="overModal" class="modal-mask hidden">
       <div class="modal-card">
-        <div id="overBadge" class="modal-badge">掉下浮空岛啦！</div>
-        <h2 id="overTitle">本轮飞索结算</h2>
+        <div id="overBadge" class="modal-badge">掉下浮空云海啦！</div>
+        <h2 id="overTitle">本轮无尽飞索结算</h2>
         <div class="result-grid">
           <div class="res-cell"><span>总分</span><strong id="resScore">0</strong></div>
-          <div class="res-cell"><span>抵达关卡</span><strong id="resStage">第 1 关</strong></div>
+          <div class="res-cell"><span>最远距离</span><strong id="resStage">0 m</strong></div>
           <div class="res-cell"><span>最高连荡</span><strong id="resCombo">x1</strong></div>
           <div class="res-cell"><span>收集星星</span><strong id="resCoins">0</strong></div>
         </div>
         <div id="naigaiBanner" class="naigai-banner hidden"></div>
         <div class="modal-actions">
-          <button id="btnAgain" class="btn-primary" type="button">↻ 再荡一轮</button>
+          <button id="btnAgain" class="btn-primary" type="button">↻ 再冲一轮</button>
           <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script src="../../player-store.js"></script>
-  <script src="./game.js"></script>
+  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="./game.js?v=202612v2"></script>
 </body>
 </html>

@@ -6,12 +6,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#3c94e8" />
-  <title>奶蛙大军冲冲冲 · 天空大桥突突突</title>
+  <title>奶蛙冲冲冲 · 天空大桥突突突</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <canvas id="gameCanvas" aria-label="奶蛙大军冲冲冲游戏画布"></canvas>
+    <canvas id="gameCanvas" aria-label="奶蛙冲冲冲游戏画布"></canvas>
 
     <!-- 局内 HUD -->
     <header id="hud" class="hud hidden" aria-label="游戏状态栏">
@@ -86,8 +86,8 @@
 
       <div class="modal-card start-card">
         <div class="hero-badge">天空大桥 · 蓝红数学门 × 桥头突突突</div>
-        <h1 class="game-title">奶蛙大军冲冲冲</h1>
-        <p class="game-subtitle">率领蓝钢盔加特林奶蛙大军横扫天空大桥，穿蓝门扩编、打爆木桶抢神器、满编进化双管激光机甲，齐射轰杀巨型熔岩奶蛙 Boss！</p>
+        <h1 class="game-title">奶蛙冲冲冲</h1>
+        <p class="game-subtitle">率领蓝钢盔加特林奶蛙小队横扫天空大桥，穿蓝门扩编、打爆木桶抢神器、满编进化双管激光机甲，齐射轰杀巨型熔岩奶蛙 Boss！</p>
 
         <div class="rules-grid">
           <div class="rule-item blue-rule">
@@ -129,7 +129,7 @@
     <section id="pauseOverlay" class="overlay-screen hidden" aria-label="暂停界面">
       <div class="modal-card compact-card">
         <h2 class="modal-heading">⏸ 战斗暂停</h2>
-        <p class="modal-desc">奶蛙大军正在天空大桥待命，随时继续冲锋！</p>
+        <p class="modal-desc">奶蛙小队正在天空大桥待命，随时继续冲锋！</p>
         <div class="btn-col">
           <button type="button" id="btnResume" class="primary-btn">▶ 继续冲锋</button>
           <button type="button" id="btnPauseRestart" class="secondary-btn">↻ 重新开局</button>
@@ -186,7 +186,7 @@
     </section>
   </div>
 
-  <script src="../../player-store.js"></script>
-  <script src="./game.js"></script>
+  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="./game.js?v=202612v2"></script>
 </body>
 </html>
