@@ -787,10 +787,10 @@
       boardTitle: '燃烧的奶蛙守城榜 · TOP 10',
       metricLabel: '守城总分',
       unit: '分',
-      coverImage: './games/burning-naiwa/cover.svg?v=2',
+      coverImage: './games/burning-naiwa/cover.svg?v=3',
       playPath: './games/burning-naiwa/index.html',
       enabled: true,
-      description: '统计燃烧的奶蛙最高守城积分、防守波次、击退菜怪与燃烧弹命中数。',
+      description: '统计燃烧的奶蛙最高守城积分、防守波次、击退妖虫与燃烧弹命中数。',
       columns: [
         { label: '防守波次', render: function (e) {
           if (e && e.isCloud) return renderCloudColumn(e, 0, 'burning-naiwa');

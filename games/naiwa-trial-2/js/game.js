@@ -219,6 +219,20 @@
     keys[e.key.toLowerCase()] = false;
   });
 
+  function clearAllInputs(autoPause) {
+    keys = {};
+    joyActive = false;
+    joyTouchId = null;
+    joyX = 0;
+    joyY = 0;
+    if (dom.joyThumb) dom.joyThumb.style.transform = 'translate(-50%, -50%)';
+    if (autoPause && state === 'playing') togglePause();
+  }
+  window.addEventListener('blur', function () { clearAllInputs(true); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) clearAllInputs(true);
+  });
+
   canvas.addEventListener('contextmenu', function (e) {
     e.preventDefault();
     if (state === 'playing') tryWanJian();
@@ -438,8 +452,10 @@
           trueEnding: !!isTrueEnding,
           badge: (isTrueEnding ? '🌌弑神' : (isVictory ? ('✨' + realm) : realm)) + ' | ' + Enemies.getKills() + '斩'
         });
-        if (res && res.coinsEarned > 0) {
-          dom.naigaiBanner.textContent = '🎉 本局获得 +' + res.coinsEarned + ' 奶盖！';
+        var earned = (res && res.coins && res.coins.earned) ? res.coins.earned : 0;
+        if (earned > 0) {
+          var pbTxt = (res.coins.pbBonus > 0) ? ('（含破纪录 +' + res.coins.pbBonus + '）') : '';
+          dom.naigaiBanner.textContent = '🪙 本局获得 +' + earned + ' 奶盖' + pbTxt;
           dom.naigaiBanner.classList.remove('hidden');
         }
       } catch (e) {}

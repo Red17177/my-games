@@ -87,9 +87,10 @@
     </g>
   </g>
 
-  <!-- 标题徽章 -->
-  <rect x="26" y="22" width="136" height="28" rx="14" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.2"/>
-  <text x="94" y="41" fill="#bae6fd" font-size="13" font-weight="700" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif">御剑飞升 · 续作</text>
-  <text x="28" y="88" fill="url(#gold)" font-size="36" font-weight="900" font-family="PingFang SC, Microsoft YaHei, sans-serif">奶蛙的试炼 2</text>
-  <text x="30" y="114" fill="#cbd5e1" font-size="15" font-weight="600" font-family="PingFang SC, Microsoft YaHei, sans-serif">环绕大宝剑 · 五行秘境 · 双形态奶蛙剑尊</text>
+  <!-- 全站统一左上角暗底金边标题徽章 -->
+  <g transform="translate(22, 20)">
+    <rect width="268" height="74" rx="15" fill="rgba(10, 18, 32, 0.86)" stroke="#FFD447" stroke-width="2.2"/>
+    <text x="16" y="34" fill="#FFD447" font-size="25" font-weight="900" font-family="PingFang SC, Microsoft YaHei, sans-serif">奶蛙的试炼 2</text>
+    <text x="16" y="58" fill="#BAE6FD" font-size="13.5" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">御剑飞升 · 五行秘境 · 奶蛙剑尊</text>
+  </g>
 </svg>

@@ -239,10 +239,10 @@
     {
       id: 'burning-naiwa',
       title: '燃烧的奶蛙（Burning Naiwa）',
-      description: '致敬经典《燃烧的蔬菜》的弹弓蓄力炙烤守城！拉弓把辣椒奶蛙、冰块奶蛙、炸弹奶蛙与分裂奶蛙蓄力烤至「燃烧状态」再发射，轰飞成群蔬菜怪与巨型紫萝卜王！',
-      tags: ['弹弓守城', '蓄力燃烧', '全端适配'],
+      description: '致敬经典《燃烧的蔬菜》的竖屏弹弓蓄力塔防！拉弓蓄力点燃烈焰、冰霜、三连分裂、雷霆、重装炸弹与圣骑 6 大软陶奶蛙，轰退蓝角小恶魔、重甲独角仙与巨型尖刺毛虫王 Boss！',
+      tags: ['竖屏弹弓', '蓄力燃烧', '全端适配'],
       path: './games/burning-naiwa/index.html',
-      coverImage: './games/burning-naiwa/cover.svg?v=2',
+      coverImage: './games/burning-naiwa/cover.svg?v=3',
       coverEmoji: '🔥'
     },
     {
