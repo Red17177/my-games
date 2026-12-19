@@ -51,9 +51,9 @@
       id: 'naiwa-trial-2',
       title: '奶蛙的试炼 2（Naiwa Trial 2）',
       description: '传统大宝剑环绕护体的修仙割草续作！在五行秘境御剑斩妖、集齐 8 大修仙法宝、6 大飞升超武与 5 件上古仙宝，破 3 档仙箱拿神符，激战 8 大妖王、双形态青莲奶蛙剑尊与隐藏真结局「鸿蒙奶道祖」！',
-      tags: ['御剑修仙', '五行秘境', '隐藏真结局'],
+      tags: ['御剑修仙', '五行秘境', '全端适配'],
       path: './games/naiwa-trial-2/index.html',
-      coverImage: './games/naiwa-trial-2/cover.svg',
+      coverImage: './games/naiwa-trial-2/cover.svg?v=2',
       coverEmoji: '⚔️'
     },
     {
@@ -77,7 +77,7 @@
         {
       id: 'laughing-naiwa',
       title: '会大笑的奶蛙（Laughing Naiwa）',
-      description: '3D 骨骼奶蛙汤姆猫互动舞台！麦克风花栗鼠变声学舌、戳头弹脑门拍肚挠脚心、辣椒冰块尖叫鸡花式整蛊，对抗高难耐受憋笑冲破 Lv.4 捧腹魔性终极大笑，攒笑点币直接解锁切换五套 3D 模型皮肤！',
+      description: '3D 骨骼奶蛙互动喜剧舞台！麦克风花栗鼠变声学舌、戳头弹脑门拍肚挠脚心、辣椒冰块尖叫鸡花式整蛊，对抗高难耐受憋笑冲破 Lv.4 捧腹魔性终极大笑，攒笑点币直接解锁切换五套 3D 模型皮肤！',
       tags: ['3D互动', '变声学舌', '全端适配'],
       path: './games/laughing-naiwa/index.html',
       coverImage: './games/laughing-naiwa/cover.svg?v=2',
@@ -140,10 +140,10 @@
     {
       id: 'naiwa-slope',
       title: '奶蛙大滑坡（Naiwa Big Slope）',
-      description: '完全复刻《滑雪大冒险》机制与数值的雪山逃亡！单键起跳、空中长按 360° 后空翻叠满 8 倍黄焰→蓝焰碎石加速，骑乘并叠乘企鹅、双形态雪怪、老鹰与雪地摩托冲破木屋、甩开滚滚雪崩！',
+      description: '极限雪山速降逃亡！单键起跳、空中长按 360° 后空翻叠满 8 倍黄焰→蓝焰碎石加速，骑乘并叠乘企鹅、双形态雪怪、老鹰与雪地摩托冲破木屋、甩开滚滚雪崩！',
       tags: ['滑雪冒险', '坐骑叠乘', '触屏适配'],
       path: './games/naiwa-slope/index.html',
-      coverImage: './games/naiwa-slope/cover.svg?v=2',
+      coverImage: './games/naiwa-slope/cover.svg?v=3',
       coverEmoji: '🏂'
     },
     {
@@ -221,7 +221,7 @@
     {
       id: 'naiwa-hook',
       title: '奶蛙飞索（Naiwa Hook）',
-      description: '神庙逃亡式无尽高空物理摆荡跑酷！单键长按抓住浮空金色锚环荡出星光圆弧，松手飞跃穿越弹簧床与加速环、躲避空中棘刺，横跨 5 大天穹秘境冲击最远纪录！',
+      description: '无尽高空物理摆荡跑酷！单键长按抓住浮空金色锚环荡出星光圆弧，松手飞跃穿越弹簧床与加速环、躲避空中棘刺，横跨 5 大天穹秘境冲击最远纪录！',
       tags: ['无尽跑酷', '物理飞索', '全端适配'],
       path: './games/naiwa-hook/index.html',
       coverImage: './games/naiwa-hook/cover.svg?v=3',
@@ -239,7 +239,7 @@
     {
       id: 'burning-naiwa',
       title: '燃烧的奶蛙（Burning Naiwa）',
-      description: '致敬经典《燃烧的蔬菜》的竖屏弹弓蓄力塔防！拉弓蓄力点燃烈焰、冰霜、三连分裂、雷霆、重装炸弹与圣骑 6 大软陶奶蛙，轰退蓝角小恶魔、重甲独角仙与巨型尖刺毛虫王 Boss！',
+      description: '竖屏森林弹弓蓄力塔防！拉弓蓄力点燃烈焰、冰霜、三连分裂、雷霆、重装炸弹与圣骑 6 大软陶奶蛙，轰退蓝角小恶魔、重甲独角仙与巨型尖刺毛虫王 Boss！',
       tags: ['竖屏弹弓', '蓄力燃烧', '全端适配'],
       path: './games/burning-naiwa/index.html',
       coverImage: './games/burning-naiwa/cover.svg?v=3',

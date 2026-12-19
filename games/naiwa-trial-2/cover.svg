@@ -1,96 +1,227 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#07131e"/>
-      <stop offset="52%" stop-color="#0f293d"/>
-      <stop offset="100%" stop-color="#1e1b4b"/>
-    </linearGradient>
-    <radialGradient id="lotusGlow" cx="50%" cy="55%" r="50%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
-      <stop offset="65%" stop-color="#0ea5e9" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    <!-- 仙侠青冥夜空径向渐变 -->
+    <radialGradient id="bgSky" cx="52%" cy="44%" r="70%">
+      <stop offset="0%" stop-color="#134e5e" />
+      <stop offset="52%" stop-color="#0b283b" />
+      <stop offset="100%" stop-color="#071222" />
     </radialGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fef08a"/>
-      <stop offset="55%" stop-color="#fbbf24"/>
-      <stop offset="100%" stop-color="#b45309"/>
+    <!-- 拟3D奶黄粘土主体渐变（与一代/噩梦版同源） -->
+    <radialGradient id="clayBody" cx="38%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#FFF29C" />
+      <stop offset="46%" stop-color="#FFD447" />
+      <stop offset="84%" stop-color="#F2A41A" />
+      <stop offset="100%" stop-color="#CC750E" />
+    </radialGradient>
+    <!-- 奶油大肚皮渐变 -->
+    <radialGradient id="clayBelly" cx="46%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFDF5" />
+      <stop offset="65%" stop-color="#FFF0C4" />
+      <stop offset="100%" stop-color="#EED08B" />
+    </radialGradient>
+    <!-- 青莲剑尊背光 -->
+    <radialGradient id="lotusAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.46" />
+      <stop offset="55%" stop-color="#2DD4BF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0" />
+    </radialGradient>
+    <!-- 剑修背衬灵光 -->
+    <radialGradient id="heroAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.40" />
+      <stop offset="60%" stop-color="#0EA5E9" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#071222" stop-opacity="0" />
+    </radialGradient>
+    <!-- 仙金渐变 -->
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="52%" stop-color="#FACC15" />
+      <stop offset="100%" stop-color="#B45309" />
     </linearGradient>
-    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e0f2fe"/>
-      <stop offset="50%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#f0f9ff"/>
+    <!-- 青锋剑刃渐变 -->
+    <linearGradient id="bladeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F0F9FF" />
+      <stop offset="45%" stop-color="#7DD3FC" />
+      <stop offset="100%" stop-color="#0284C7" />
     </linearGradient>
+    <!-- 青莲花瓣渐变 -->
+    <linearGradient id="lotusPetal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#BAE6FD" />
+      <stop offset="55%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0369A1" />
+    </linearGradient>
+    <filter id="softShadow" x="-20%" y="-15%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#040b14" flood-opacity="0.54" />
+    </filter>
   </defs>
 
-  <rect width="640" height="360" fill="url(#bg)"/>
-  <!-- 水墨远山与星光 -->
-  <path d="M0 295 Q110 210 230 275 T470 250 T640 285 L640 360 L0 360 Z" fill="#0b1d2e" opacity="0.88"/>
-  <path d="M0 325 Q160 270 330 310 T640 298 L640 360 L0 360 Z" fill="#06101a"/>
+  <!-- 仙侠秘境背景 -->
+  <rect width="640" height="360" fill="url(#bgSky)" />
 
-  <!-- 右侧青莲奶蛙剑尊剪影光环 -->
-  <circle cx="475" cy="182" r="135" fill="url(#lotusGlow)"/>
-  <circle cx="475" cy="182" r="96" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="10 7" opacity="0.65"/>
-  <!-- 背后剑轮 -->
-  <g transform="translate(475,172)" stroke="url(#gold)" stroke-width="3" opacity="0.82">
-    <line x1="0" y1="-108" x2="0" y2="-66"/><line x1="0" y1="66" x2="0" y2="108"/>
-    <line x1="-108" y1="0" x2="-66" y2="0"/><line x1="66" y1="0" x2="108" y2="0"/>
-    <line x1="-76" y1="-76" x2="-48" y2="-48"/><line x1="48" y1="48" x2="76" y2="76"/>
-    <line x1="76" y1="-76" x2="48" y2="-48"/><line x1="-48" y1="48" x2="-76" y2="76"/>
+  <!-- 远景云月与水墨仙山 -->
+  <circle cx="322" cy="86" r="46" fill="#FEF9C3" opacity="0.14" />
+  <circle cx="322" cy="86" r="30" fill="#FEF08A" opacity="0.22" />
+  <path d="M0,256 Q95,186 198,238 T424,214 T640,248 L640,360 L0,360 Z" fill="#0A2233" opacity="0.88" />
+  <path d="M0,302 Q145,254 295,292 T640,278 L640,360 L0,360 Z" fill="#061421" opacity="0.96" />
+
+  <!-- 四角仙松剪影（呼应一代/噩梦版构图框架） -->
+  <g fill="#081C28" opacity="0.9">
+    <polygon points="40,14 86,104 -6,104" />
+    <polygon points="96,0 132,70 60,70" />
+    <polygon points="602,16 648,108 556,108" />
+    <polygon points="550,0 588,72 512,72" />
+    <polygon points="36,246 86,360 -14,360" />
+    <polygon points="604,244 654,360 554,360" />
   </g>
-  <!-- 青莲座 -->
-  <ellipse cx="475" cy="240" rx="76" ry="20" fill="#0284c7" opacity="0.45"/>
-  <path d="M415 236 Q445 206 475 234 Q505 206 535 236 Q505 256 475 252 Q445 256 415 236 Z" fill="#38bdf8" stroke="#bae6fd" stroke-width="2"/>
-  <!-- 正版梨形奶蛙剑尊 -->
-  <path d="M475 112 C454 112 440 138 434 176 C428 212 444 234 475 234 C506 234 522 212 516 176 C510 138 496 112 475 112 Z" fill="#facc15" stroke="#d97706" stroke-width="2.5"/>
-  <ellipse cx="475" cy="192" rx="30" ry="26" fill="#fef3c7"/>
-  <!-- 道冠 -->
-  <path d="M460 112 L475 94 L490 112 Z" fill="url(#gold)" stroke="#78350f" stroke-width="1.5"/>
-  <!-- 大眼睛与笑脸 -->
-  <circle cx="461" cy="138" r="7.5" fill="#16a34a"/><circle cx="461" cy="138" r="3.6" fill="#0f172a"/><circle cx="459" cy="136" r="1.6" fill="#fff"/>
-  <circle cx="489" cy="138" r="7.5" fill="#16a34a"/><circle cx="489" cy="138" r="3.6" fill="#0f172a"/><circle cx="487" cy="136" r="1.6" fill="#fff"/>
-  <path d="M467 151 Q475 157 483 151" fill="none" stroke="#92400e" stroke-width="2.4" stroke-linecap="round"/>
 
-  <!-- 左侧修仙火柴人剑修 + 环绕青锋大宝剑 -->
-  <g transform="translate(172,196)">
-    <!-- 脚下八卦阵 -->
-    <ellipse cx="0" cy="46" rx="72" ry="22" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="7 5" opacity="0.7"/>
+  <!-- 渡劫紫金天雷电弧 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="304,0 288,42 312,70 282,114 296,138" stroke="#FACC15" stroke-width="6" opacity="0.24" />
+    <polyline points="304,0 288,42 312,70 282,114 296,138" stroke="#FEF08A" stroke-width="2.2" opacity="0.92" />
+    <polyline points="366,8 386,44 368,72 390,102" stroke="#38BDF8" stroke-width="5" opacity="0.26" />
+    <polyline points="366,8 386,44 368,72 390,102" stroke="#E0F2FE" stroke-width="2" opacity="0.9" />
+  </g>
+
+  <!-- 右侧：青莲剑尊背后剑意光波 + 八方剑轮 -->
+  <g transform="translate(448, 174)">
+    <circle r="168" fill="url(#lotusAura)" />
+    <circle r="112" fill="none" stroke="#5EEAD4" stroke-width="4.5" opacity="0.62" />
+    <circle r="138" fill="none" stroke="#38BDF8" stroke-width="3" stroke-dasharray="18 10" opacity="0.52" />
+    <circle r="162" fill="none" stroke="#FACC15" stroke-width="2.5" opacity="0.34" />
+    <!-- 八方飞剑光轮 -->
+    <g opacity="0.88">
+      <g transform="rotate(0) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(45) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(90) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(135) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(180) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(225) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(270) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+      <g transform="rotate(315) translate(0, -118)"><polygon points="0,-22 5,4 0,10 -5,4" fill="url(#bladeGrad)" /><rect x="-7" y="4" width="14" height="3.5" rx="1.5" fill="url(#goldGrad)" /></g>
+    </g>
+  </g>
+
+  <!-- 飘散五行修为灵珠 -->
+  <g>
+    <circle cx="118" cy="274" r="7.5" fill="#4ADE80" opacity="0.92" />
+    <circle cx="144" cy="296" r="9" fill="#38BDF8" opacity="0.92" />
+    <circle cx="248" cy="292" r="8.5" fill="#FACC15" opacity="0.92" />
+    <circle cx="282" cy="272" r="7" fill="#C084FC" opacity="0.9" />
+    <circle cx="310" cy="306" r="6.5" fill="#5EEAD4" opacity="0.88" />
+  </g>
+
+  <!-- 左侧：御剑火柴人剑修 + 4把传统青锋大宝剑环绕 + 三层青金月牙剑气 -->
+  <g transform="translate(194, 214)">
+    <circle r="78" fill="url(#heroAura)" />
+    <!-- 脚下八卦剑阵光环 -->
+    <ellipse cx="0" cy="40" rx="68" ry="20" fill="none" stroke="#2DD4BF" stroke-width="2.5" stroke-dasharray="10 6" opacity="0.72" />
+    <!-- 旋转大宝剑轨道 -->
+    <circle r="76" fill="none" stroke="#7DD3FC" stroke-width="3.5" stroke-dasharray="46 22" opacity="0.74" />
+
+    <!-- 三层凌厉青金月牙剑气 -->
+    <g>
+      <path d="M 48,-82 A 96 96 0 0 1 60,78 A 76 76 0 0 0 72,0 A 76 76 0 0 0 48,-82 Z" fill="#0EA5E9" opacity="0.76" />
+      <path d="M 55,-72 A 90 90 0 0 1 64,68 A 80 80 0 0 0 78,0 A 80 80 0 0 0 55,-72 Z" fill="#7DD3FC" opacity="0.92" />
+      <path d="M 62,-58 A 86 86 0 0 1 68,58" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.96" />
+    </g>
+
+    <!-- 四把环绕传统大宝剑（含护手与红剑穗） -->
+    <g transform="translate(-76, -34) rotate(-36)">
+      <polygon points="0,-5.5 42,-2.8 56,0 42,2.8 0,5.5" fill="url(#bladeGrad)" />
+      <line x1="2" y1="0" x2="46" y2="0" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85" />
+      <rect x="-4" y="-11" width="5.5" height="22" rx="2" fill="url(#goldGrad)" />
+      <rect x="-17" y="-2.8" width="13" height="5.6" rx="1.5" fill="#0F766E" />
+      <path d="M-17,0 Q-29,7 -33,15" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+    <g transform="translate(36, -74) rotate(20)">
+      <polygon points="0,-5.5 42,-2.8 56,0 42,2.8 0,5.5" fill="url(#bladeGrad)" />
+      <line x1="2" y1="0" x2="46" y2="0" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85" />
+      <rect x="-4" y="-11" width="5.5" height="22" rx="2" fill="url(#goldGrad)" />
+      <rect x="-17" y="-2.8" width="13" height="5.6" rx="1.5" fill="#0F766E" />
+      <path d="M-17,0 Q-29,7 -33,15" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+    <g transform="translate(52, 56) rotate(142)">
+      <polygon points="0,-5.5 42,-2.8 56,0 42,2.8 0,5.5" fill="url(#bladeGrad)" />
+      <line x1="2" y1="0" x2="46" y2="0" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85" />
+      <rect x="-4" y="-11" width="5.5" height="22" rx="2" fill="url(#goldGrad)" />
+      <rect x="-17" y="-2.8" width="13" height="5.6" rx="1.5" fill="#0F766E" />
+      <path d="M-17,0 Q-29,7 -33,15" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+    <g transform="translate(-56, 54) rotate(-135)">
+      <polygon points="0,-5.5 42,-2.8 56,0 42,2.8 0,5.5" fill="url(#bladeGrad)" />
+      <line x1="2" y1="0" x2="46" y2="0" stroke="#FFFFFF" stroke-width="1.3" opacity="0.85" />
+      <rect x="-4" y="-11" width="5.5" height="22" rx="2" fill="url(#goldGrad)" />
+      <rect x="-17" y="-2.8" width="13" height="5.6" rx="1.5" fill="#0F766E" />
+      <path d="M-17,0 Q-29,7 -33,15" stroke="#EF4444" stroke-width="2.8" stroke-linecap="round" fill="none" />
+    </g>
+
     <!-- 仙气飘带 -->
-    <path d="M-12 -18 Q-58 -36 -74 -6 Q-56 18 -14 4" fill="none" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round" opacity="0.82"/>
-    <path d="M12 -16 Q56 -40 72 -8" fill="none" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" opacity="0.75"/>
-    <!-- 火柴人本体 -->
-    <circle cx="0" cy="-36" r="14" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5"/>
-    <path d="M-7 -50 L0 -62 L7 -50 Z" fill="url(#gold)"/>
-    <line x1="0" y1="-22" x2="0" y2="18" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
-    <line x1="0" y1="-10" x2="-24" y2="4" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
-    <line x1="0" y1="-10" x2="28" y2="-16" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
-    <line x1="0" y1="18" x2="-16" y2="46" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
-    <line x1="0" y1="18" x2="18" y2="44" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M-10,-14 Q-52,-30 -64,-2 Q-48,20 -12,6" fill="none" stroke="#E0F2FE" stroke-width="4.5" stroke-linecap="round" opacity="0.85" />
+    <path d="M10,-14 Q44,-34 58,-8" fill="none" stroke="#5EEAD4" stroke-width="3.6" stroke-linecap="round" opacity="0.78" />
 
-    <!-- 三把环绕传统大宝剑 -->
-    <g transform="translate(-82,-34) rotate(-32)">
-      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
-      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
-      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
-      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
-    </g>
-    <g transform="translate(64,-62) rotate(24)">
-      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
-      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
-      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
-      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
-    </g>
-    <g transform="translate(70,38) rotate(148)">
-      <polygon points="0,-6 44,-3 58,0 44,3 0,6" fill="url(#blade)"/>
-      <rect x="-4" y="-12" width="6" height="24" rx="2" fill="url(#gold)"/>
-      <rect x="-18" y="-3" width="14" height="6" fill="#0f766e"/>
-      <path d="M-18 0 Q-32 8 -36 16" stroke="#ef4444" stroke-width="3" fill="none"/>
-    </g>
+    <!-- 地面影子 -->
+    <ellipse cx="0" cy="30" rx="20" ry="7.5" fill="#040B14" opacity="0.5" />
+    <!-- 极简修仙火柴人（淡淡亮边防暗底吞色） -->
+    <circle cx="0" cy="-24" r="11" fill="#BAE6FD" opacity="0.34" />
+    <path d="M0,-13.5 L0,10 M0,-7 L-16,4 M0,-7 L18,-2 M0,10 L-14,28 M0,10 L15,28"
+          stroke="#BAE6FD" stroke-width="7.4" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.28" />
+    <circle cx="0" cy="-24" r="9.8" fill="#0F172A" />
+    <!-- 金色小道冠 -->
+    <path d="M-6,-33 L0,-43 L6,-33 Z" fill="url(#goldGrad)" />
+    <path d="M0,-14 L0,10 M0,-7 L-16,4 M0,-7 L18,-2 M0,10 L-14,28 M0,10 L15,28"
+          stroke="#0F172A" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <!-- 手中青锋主剑 -->
+    <line x1="18" y1="-2" x2="40" y2="-20" stroke="#38BDF8" stroke-width="5" stroke-linecap="round" />
+    <line x1="19" y1="-3" x2="39" y2="-19" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+    <!-- 头顶小绿血条 -->
+    <rect x="-25" y="-56" width="50" height="7" rx="3.5" fill="#0F172A" opacity="0.88" />
+    <rect x="-23" y="-54" width="40" height="3.5" rx="1.5" fill="#4ADE80" />
   </g>
 
-  <!-- 全站统一左上角暗底金边标题徽章 -->
+  <!-- 右侧前景：拟 3D 奶黄粘土「青莲奶蛙剑尊」（与一代/噩梦版同源画风） -->
+  <g transform="translate(448, 180)" filter="url(#softShadow)">
+    <!-- 琉璃青莲宝座 -->
+    <ellipse cx="0" cy="96" rx="88" ry="26" fill="#040B14" opacity="0.46" />
+    <g transform="translate(0, 84)">
+      <path d="M-84,0 Q-56,-34 -22,-6 Q-48,22 -84,0 Z" fill="url(#lotusPetal)" stroke="#BAE6FD" stroke-width="1.5" />
+      <path d="M84,0 Q56,-34 22,-6 Q48,22 84,0 Z" fill="url(#lotusPetal)" stroke="#BAE6FD" stroke-width="1.5" />
+      <path d="M-54,8 Q-28,-32 0,-4 Q-22,26 -54,8 Z" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1.5" />
+      <path d="M54,8 Q28,-32 0,-4 Q22,26 54,8 Z" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1.5" />
+      <path d="M-26,12 Q0,-22 26,12 Q0,28 -26,12 Z" fill="#7DD3FC" stroke="#FFFFFF" stroke-width="1.4" />
+    </g>
+
+    <!-- 鸭蹼双脚 -->
+    <ellipse cx="-32" cy="84" rx="20" ry="8" fill="#5A503E" />
+    <ellipse cx="32" cy="84" rx="20" ry="8" fill="#5A503E" />
+    <!-- 胖胖的奶黄粘土梨形身躯 -->
+    <path d="M0,-90 C36,-90 47,-53 57,-27 C91,-3 95,55 64,76 C33,93 -33,93 -64,76 C-95,55 -91,-3 -57,-27 C-47,-53 -36,-90 0,-90 Z"
+          fill="url(#clayBody)" />
+    <!-- 奶油大肚皮 -->
+    <ellipse cx="0" cy="18" rx="50" ry="44" fill="url(#clayBelly)" />
+    <!-- 双臂与深灰手掌（结剑指姿态） -->
+    <path d="M-62,-12 C-84,8 -78,38 -36,38 C-24,38 -20,25 -30,18 C-44,14 -52,5 -52,-8 Z" fill="url(#clayBody)" />
+    <path d="M62,-12 C84,8 78,38 36,38 C24,38 20,25 30,18 C44,14 52,5 52,-8 Z" fill="url(#clayBody)" />
+    <ellipse cx="-28" cy="27" rx="14" ry="9" transform="rotate(10 -28 27)" fill="#5F5542" />
+    <ellipse cx="28" cy="27" rx="14" ry="9" transform="rotate(-10 28 27)" fill="#5F5542" />
+
+    <!-- 金光道冠与剑尊眉心印记 -->
+    <path d="M-20,-84 L-12,-106 L0,-96 L12,-106 L20,-84 Z" fill="url(#goldGrad)" stroke="#78350F" stroke-width="1.6" />
+    <circle cx="0" cy="-91" r="4.5" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1.2" />
+    <path d="M0,-74 L4,-67 L0,-60 L-4,-67 Z" fill="#38BDF8" />
+
+    <!-- 标志性圆绿大眼 + 自信剑尊笑嘴 -->
+    <circle cx="-22" cy="-54" r="10.5" fill="#16A34A" />
+    <circle cx="-22" cy="-54" r="5.2" fill="#0F172A" />
+    <circle cx="-25" cy="-57" r="2.4" fill="#FFFFFF" />
+    <circle cx="22" cy="-54" r="10.5" fill="#16A34A" />
+    <circle cx="22" cy="-54" r="5.2" fill="#0F172A" />
+    <circle cx="19" cy="-57" r="2.4" fill="#FFFFFF" />
+    <path d="M-16,-35 Q0,-24 16,-35" fill="none" stroke="#78350F" stroke-width="4" stroke-linecap="round" />
+  </g>
+
+  <!-- 全站统一左上角暗底金边圆角标题牌 -->
   <g transform="translate(22, 20)">
-    <rect width="268" height="74" rx="15" fill="rgba(10, 18, 32, 0.86)" stroke="#FFD447" stroke-width="2.2"/>
-    <text x="16" y="34" fill="#FFD447" font-size="25" font-weight="900" font-family="PingFang SC, Microsoft YaHei, sans-serif">奶蛙的试炼 2</text>
-    <text x="16" y="58" fill="#BAE6FD" font-size="13.5" font-weight="700" font-family="PingFang SC, Microsoft YaHei, sans-serif">御剑飞升 · 五行秘境 · 奶蛙剑尊</text>
+    <rect width="268" height="62" rx="15" fill="#081524" fill-opacity="0.86" stroke="#FFD447" stroke-opacity="0.82" stroke-width="2.2" />
+    <text x="16" y="34" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="900" fill="#FFE680">奶蛙的试炼 2</text>
+    <text x="16" y="53" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="11.5" font-weight="700" fill="#BAE6FD">御剑飞升 · 五行秘境 · 奶蛙剑尊</text>
   </g>
 </svg>

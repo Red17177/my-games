@@ -230,7 +230,7 @@
       boardTitle: '御剑飞升试炼榜 · TOP 10',
       metricLabel: '试炼积分',
       unit: '分',
-      coverImage: './games/naiwa-trial-2/cover.svg',
+      coverImage: './games/naiwa-trial-2/cover.svg?v=2',
       playPath: './games/naiwa-trial-2/index.html',
       enabled: true,
       description: '记录御剑飞升试炼积分、修仙境界与斩妖数。',

@@ -458,7 +458,7 @@
     if (!activeTab) return;
     var d = LN.Save.data;
     if (activeTab === 'props') {
-      dom.drawerTitle.textContent = '🪶 汤姆猫整蛊道具';
+      dom.drawerTitle.textContent = '🪶 奶蛙整蛊道具';
       dom.drawerSub.textContent = '选中空手/羽毛点击或刷动奶蛙；辣椒/冰块/尖叫鸡/屁垫点按直接整蛊';
       dom.drawerBody.innerHTML = '<div class="props-grid">' + C.PROPS.map(function (p) {
         var cd = Math.ceil(propCooldowns[p.id] || 0);

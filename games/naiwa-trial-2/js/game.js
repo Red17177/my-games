@@ -22,6 +22,7 @@
   var mmCtx = minimapCanvas.getContext('2d');
 
   var dom = {
+    app: document.getElementById('app'),
     damageVignette: document.getElementById('damageVignette'),
     tribulationFlash: document.getElementById('tribulationFlash'),
     hud: document.getElementById('hud'),
@@ -45,6 +46,7 @@
     bossHpPct: document.getElementById('bossHpPct'),
     bossHpFill: document.getElementById('bossHpFill'),
     bossPhaseMark: document.getElementById('bossPhaseMark'),
+    btnLandscape: document.getElementById('btnLandscape'),
     btnMute: document.getElementById('btnMute'),
     btnPause: document.getElementById('btnPause'),
     minimapZoneTag: document.getElementById('minimapZoneTag'),
@@ -54,9 +56,14 @@
     alertSub: document.getElementById('alertSub'),
     btnWanJian: document.getElementById('btnWanJian'),
     wjPct: document.getElementById('wjPct'),
+    joystickZone: document.getElementById('joystickZone'),
     touchJoystick: document.getElementById('touchJoystick'),
+    joystickBase: document.getElementById('joystickBase'),
     joyKnob: document.getElementById('joyKnob'),
     startModal: document.getElementById('startModal'),
+    startBestScore: document.getElementById('startBestScore'),
+    startBestTime: document.getElementById('startBestTime'),
+    startBestKills: document.getElementById('startBestKills'),
     btnStart: document.getElementById('btnStart'),
     btnStartBoard: document.getElementById('btnStartBoard'),
     levelUpModal: document.getElementById('levelUpModal'),
@@ -187,21 +194,176 @@
     };
   }
 
+  // -------------------- 视口尺寸与一键横屏适配 --------------------
+  var virtualLandscape = false;
+  var nativeLandscapeLocked = false;
+
+  function isPhysicalPortrait() {
+    return window.innerHeight > window.innerWidth;
+  }
+
+  function updateOrientationUI() {
+    var portrait = isPhysicalPortrait();
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!portrait && virtualLandscape) {
+      virtualLandscape = false;
+      if (dom.app) dom.app.classList.remove('is-virtual-landscape');
+    }
+    if (!fsEl && nativeLandscapeLocked && portrait) {
+      nativeLandscapeLocked = false;
+    }
+    var active = Boolean(virtualLandscape || nativeLandscapeLocked || (fsEl && !portrait));
+    if (dom.btnLandscape) {
+      var label = active ? '退出横屏' : '一键横屏';
+      dom.btnLandscape.classList.toggle('is-active', active);
+      dom.btnLandscape.setAttribute('aria-pressed', active ? 'true' : 'false');
+      dom.btnLandscape.title = label;
+      dom.btnLandscape.setAttribute('aria-label', label);
+    }
+  }
+
   function resize() {
+    updateOrientationUI();
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = window.innerWidth;
-    viewH = window.innerHeight;
+    var w = (dom.app && dom.app.clientWidth) ? dom.app.clientWidth : window.innerWidth;
+    var h = (dom.app && dom.app.clientHeight) ? dom.app.clientHeight : window.innerHeight;
+    viewW = Math.max(240, Math.round(w));
+    viewH = Math.max(240, Math.round(h));
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
     canvas.style.width = viewW + 'px';
     canvas.style.height = viewH + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state === 'menu') {
+      camX = Math.max(0, CFG.WORLD.centerX - viewW / 2);
+      camY = Math.max(0, CFG.WORLD.centerY - viewH / 2);
+    }
   }
-  window.addEventListener('resize', resize);
+
+  function scheduleResizePass() {
+    resize();
+    setTimeout(resize, 120);
+    setTimeout(resize, 340);
+  }
+
+  function toggleLandscapeMode() {
+    resetJoystick();
+    ensureAudio();
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (virtualLandscape) {
+      virtualLandscape = false;
+      nativeLandscapeLocked = false;
+      if (dom.app) dom.app.classList.remove('is-virtual-landscape');
+      scheduleResizePass();
+      return;
+    }
+    if (nativeLandscapeLocked || fsEl) {
+      nativeLandscapeLocked = false;
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      try { if (fsEl && document.exitFullscreen) document.exitFullscreen().catch(function () {}); } catch (e) {}
+      scheduleResizePass();
+      return;
+    }
+    if (!isPhysicalPortrait()) {
+      try {
+        var req = (dom.app && (dom.app.requestFullscreen || dom.app.webkitRequestFullscreen));
+        if (req) req.call(dom.app).catch(function () {});
+      } catch (e) {}
+      scheduleResizePass();
+      return;
+    }
+    // 手机竖屏：优先尝试原生全屏横屏，不支持则立即切换 90° 虚拟横屏
+    var fallbackToVirtual = function () {
+      if (isPhysicalPortrait()) {
+        virtualLandscape = true;
+        if (dom.app) dom.app.classList.add('is-virtual-landscape');
+        scheduleResizePass();
+      }
+    };
+    try {
+      var reqFs = dom.app && (dom.app.requestFullscreen || dom.app.webkitRequestFullscreen);
+      if (reqFs && screen.orientation && typeof screen.orientation.lock === 'function') {
+        Promise.resolve(reqFs.call(dom.app)).then(function () {
+          return screen.orientation.lock('landscape');
+        }).then(function () {
+          nativeLandscapeLocked = true;
+          scheduleResizePass();
+        }).catch(fallbackToVirtual);
+      } else {
+        fallbackToVirtual();
+      }
+    } catch (e) {
+      fallbackToVirtual();
+    }
+  }
+
+  window.addEventListener('resize', scheduleResizePass);
+  window.addEventListener('orientationchange', function () { resetJoystick(); scheduleResizePass(); });
+  document.addEventListener('fullscreenchange', scheduleResizePass);
+  document.addEventListener('webkitfullscreenchange', scheduleResizePass);
   resize();
 
-  // -------------------- 输入系统 --------------------
+  // -------------------- 输入系统（键盘 + 全屏动态触屏摇杆） --------------------
   var keys = {};
+  var joyActive = false;
+  var joyPointerId = null;
+  var joyOriginX = 0;
+  var joyOriginY = 0;
+  var joyX = 0;
+  var joyY = 0;
+  var JOY_MAX_R = 44;
+
+  function toStageCoords(clientX, clientY) {
+    if (dom.app && dom.app.classList.contains('is-virtual-landscape')) {
+      var rect = dom.app.getBoundingClientRect();
+      var rw = Math.max(1, rect.width);
+      var rh = Math.max(1, rect.height);
+      var lw = dom.app.clientWidth || rh;
+      var lh = dom.app.clientHeight || rw;
+      return {
+        x: ((clientY - rect.top) / rh) * lw,
+        y: (1 - (clientX - rect.left) / rw) * lh
+      };
+    }
+    return { x: clientX, y: clientY };
+  }
+
+  function isInteractiveTarget(el) {
+    if (!el || !el.closest) return false;
+    return !!el.closest('button, a, .modal-backdrop, .icon-btn, .wanjian-btn, .back-hall-pill');
+  }
+
+  function resetJoystick() {
+    joyActive = false;
+    joyPointerId = null;
+    joyX = 0;
+    joyY = 0;
+    if (dom.touchJoystick) dom.touchJoystick.classList.add('hidden');
+    if (dom.joyKnob) dom.joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+  }
+
+  function updateJoyVisual(dx, dy) {
+    if (!dom.touchJoystick || !dom.joystickBase || !dom.joyKnob) return;
+    dom.touchJoystick.classList.remove('hidden');
+    dom.joystickBase.style.left = joyOriginX + 'px';
+    dom.joystickBase.style.top = joyOriginY + 'px';
+    dom.joyKnob.style.transform = 'translate3d(' + dx + 'px, ' + dy + 'px, 0)';
+  }
+
+  function updateJoyFromPoint(clientX, clientY) {
+    var pt = toStageCoords(clientX, clientY);
+    var dx = pt.x - joyOriginX;
+    var dy = pt.y - joyOriginY;
+    var d = Math.hypot(dx, dy);
+    if (d > JOY_MAX_R) {
+      dx = (dx / d) * JOY_MAX_R;
+      dy = (dy / d) * JOY_MAX_R;
+    }
+    joyX = dx / JOY_MAX_R;
+    joyY = dy / JOY_MAX_R;
+    updateJoyVisual(dx, dy);
+  }
+
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase();
     keys[k] = true;
@@ -221,11 +383,7 @@
 
   function clearAllInputs(autoPause) {
     keys = {};
-    joyActive = false;
-    joyTouchId = null;
-    joyX = 0;
-    joyY = 0;
-    if (dom.joyThumb) dom.joyThumb.style.transform = 'translate(-50%, -50%)';
+    resetJoystick();
     if (autoPause && state === 'playing') togglePause();
   }
   window.addEventListener('blur', function () { clearAllInputs(true); });
@@ -238,55 +396,63 @@
     if (state === 'playing') tryWanJian();
   });
 
-  var joyActive = false;
-  var joyTouchId = null;
-  var joyX = 0;
-  var joyY = 0;
-
-  function updateJoy(clientX, clientY) {
-    var rect = dom.touchJoystick.getBoundingClientRect();
-    var cx = rect.left + rect.width / 2;
-    var cy = rect.top + rect.height / 2;
-    var dx = clientX - cx;
-    var dy = clientY - cy;
-    var maxR = rect.width * 0.38;
-    var d = Math.hypot(dx, dy);
-    if (d > maxR) {
-      dx = (dx / d) * maxR;
-      dy = (dy / d) * maxR;
+  // 触屏全屏任意位置按住浮现动态摇杆（Pointer Events 主通道，自动兼容虚拟横屏）
+  canvas.addEventListener('pointerdown', function (e) {
+    if (state !== 'playing') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (isInteractiveTarget(e.target)) return;
+    if (e.pointerType !== 'mouse') e.preventDefault();
+    ensureAudio();
+    if (joyActive) return;
+    var pt = toStageCoords(e.clientX, e.clientY);
+    joyActive = true;
+    joyPointerId = e.pointerId;
+    joyOriginX = pt.x;
+    joyOriginY = pt.y;
+    joyX = 0;
+    joyY = 0;
+    updateJoyVisual(0, 0);
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     }
-    joyX = dx / maxR;
-    joyY = dy / maxR;
-    dom.joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
-  }
+  }, { passive: false });
 
-  if (dom.touchJoystick) {
-    dom.touchJoystick.addEventListener('touchstart', function (e) {
-      e.preventDefault();
-      var t = e.changedTouches[0];
-      joyActive = true;
-      joyTouchId = t.identifier;
-      updateJoy(t.clientX, t.clientY);
-    }, { passive: false });
-    window.addEventListener('touchmove', function (e) {
-      if (!joyActive) return;
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === joyTouchId) {
-          updateJoy(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
-        }
-      }
-    }, { passive: true });
-    window.addEventListener('touchend', function (e) {
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === joyTouchId) {
-          joyActive = false;
-          joyTouchId = null;
-          joyX = 0;
-          joyY = 0;
-          dom.joyKnob.style.transform = 'translate(0px, 0px)';
-        }
-      }
-    });
+  window.addEventListener('pointermove', function (e) {
+    if (!joyActive || e.pointerId !== joyPointerId) return;
+    updateJoyFromPoint(e.clientX, e.clientY);
+  });
+
+  function onPointerRelease(e) {
+    if (!joyActive || e.pointerId !== joyPointerId) return;
+    resetJoystick();
+  }
+  window.addEventListener('pointerup', onPointerRelease);
+  window.addEventListener('pointercancel', onPointerRelease);
+
+  // -------------------- 本地最佳记录 --------------------
+  var BEST_KEY = 'naiwa_trial_2_best_v1';
+  function loadBestRecord() {
+    try {
+      var raw = localStorage.getItem(BEST_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return { score: 0, time: 0, kills: 0 };
+  }
+  function saveBestRecord(score, sec, kills) {
+    var prev = loadBestRecord();
+    var next = {
+      score: Math.max(prev.score || 0, Math.round(score || 0)),
+      time: Math.max(prev.time || 0, Math.round(sec || 0)),
+      kills: Math.max(prev.kills || 0, Math.round(kills || 0))
+    };
+    try { localStorage.setItem(BEST_KEY, JSON.stringify(next)); } catch (e) {}
+    syncStartBestRecord();
+  }
+  function syncStartBestRecord() {
+    var rec = loadBestRecord();
+    if (dom.startBestScore) dom.startBestScore.textContent = rec.score || 0;
+    if (dom.startBestTime) dom.startBestTime.textContent = formatTime(rec.time || 0);
+    if (dom.startBestKills) dom.startBestKills.textContent = rec.kills || 0;
   }
 
   // -------------------- 横幅与震屏反馈 --------------------
@@ -335,6 +501,7 @@
   // -------------------- 升级弹窗 --------------------
   function openLevelUpModal() {
     state = 'levelup';
+    resetJoystick();
     sfxLevelUp();
     if (VFX) VFX.spawnRealmBurst(player.x, player.y, '#38bdf8');
     dom.levelUpBadge.textContent = '境界精进 · ' + CFG.getRealmName(player.level) + ' (Lv.' + player.level + ')';
@@ -374,6 +541,7 @@
   // -------------------- 局内开始 / 暂停 / 结算 --------------------
   function startGame() {
     ensureAudio();
+    resetJoystick();
     resetPlayer();
     if (VFX) VFX.reset();
     World.reset();
@@ -393,6 +561,7 @@
     dom.resultModal.classList.add('hidden');
     dom.levelUpModal.classList.add('hidden');
     dom.hud.classList.remove('hidden');
+    if (dom.joystickZone) dom.joystickZone.classList.remove('hidden');
     state = 'playing';
     lastFrame = performance.now();
     showBanner('五行秘境开启', '御剑飞升 · 奶蛙的试炼 2', '击破秘境灵兽夺上古仙宝，集齐 2 件可解锁隐藏「鸿蒙奶道祖」真结局！');
@@ -401,6 +570,7 @@
   function togglePause() {
     if (state === 'playing') {
       state = 'paused';
+      resetJoystick();
       dom.pauseModal.classList.remove('hidden');
     } else if (state === 'paused') {
       state = 'playing';
@@ -418,8 +588,11 @@
 
   function finishRun(isVictory, isTrueEnding) {
     state = isVictory ? 'victory' : 'gameover';
+    resetJoystick();
+    if (dom.joystickZone) dom.joystickZone.classList.add('hidden');
     var finalScore = Enemies.getScore() + Math.floor(elapsed * 5) + (isVictory ? (isTrueEnding ? 5000 : 2500) : 0);
     var realm = CFG.getRealmName(player.level);
+    saveBestRecord(finalScore, elapsed, Enemies.getKills());
 
     if (isVictory && isTrueEnding) {
       dom.resBadge.textContent = '🌌 鸿蒙弑神 · 真结局通关';
@@ -725,6 +898,12 @@
       renderMinimap();
     }
 
+    if (state === 'menu') {
+      time += dt;
+      camX = Math.max(0, CFG.WORLD.centerX - viewW / 2 + Math.sin(time * 0.25) * 32);
+      camY = Math.max(0, CFG.WORLD.centerY - viewH / 2 + Math.cos(time * 0.2) * 20);
+    }
+
     ctx.save();
     ctx.clearRect(0, 0, viewW, viewH);
     var ox = 0;
@@ -736,7 +915,51 @@
     ctx.translate(-camX + ox, -camY + oy);
 
     World.render(ctx, time, camX, camY, viewW, viewH);
-    if (state !== 'menu') {
+    if (state === 'menu') {
+      // 开始界面全屏实景动态海报：御剑火柴人 + 环绕大宝剑 vs 青莲奶蛙剑尊
+      var sep = Math.min(135, Math.max(76, viewW * 0.21));
+      var demoHero = {
+        x: CFG.WORLD.centerX - sep,
+        y: CFG.WORLD.centerY + 8,
+        facing: 0,
+        isMoving: true,
+        movePhase: time * 4.2,
+        invuln: 0,
+        wanJianTimer: 0
+      };
+      var demoBoss = {
+        id: 999,
+        kind: 'boss_naiwa_immortal',
+        x: CFG.WORLD.centerX + sep,
+        y: CFG.WORLD.centerY - 4 + Math.sin(time * 2.2) * 8,
+        radius: 56,
+        hp: 100,
+        maxHp: 100,
+        phase: 1,
+        hitFlash: 0
+      };
+      ctx.save();
+      ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(demoHero.x, demoHero.y, 72, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      if (Sprites.drawFlyingSword) {
+        for (var si = 0; si < 4; si++) {
+          var ang = time * 2.4 + si * (Math.PI / 2);
+          var sx = demoHero.x + Math.cos(ang) * 72;
+          var sy = demoHero.y + Math.sin(ang) * 72;
+          Sprites.drawFlyingSword(ctx, sx, sy, ang + Math.PI / 2, 1.05, { evolved: false });
+        }
+      }
+      Sprites.drawDaoistStickman(ctx, demoHero, time);
+      if (Sprites.drawEnemy) {
+        Sprites.drawEnemy(ctx, demoBoss, time);
+      }
+    } else {
       Skills.render(ctx, time, player, World);
       Enemies.render(ctx, time, camX, camY, viewW, viewH);
       Sprites.drawDaoistStickman(ctx, player, time);
@@ -750,6 +973,12 @@
   dom.btnPause.addEventListener('click', togglePause);
   dom.btnResume.addEventListener('click', togglePause);
   dom.btnPauseRestart.addEventListener('click', startGame);
+  if (dom.btnLandscape) {
+    dom.btnLandscape.addEventListener('click', function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      toggleLandscapeMode();
+    });
+  }
   dom.btnWanJian.addEventListener('click', function () { if (state === 'playing') tryWanJian(); });
   dom.btnReroll.addEventListener('click', function () {
     if (state === 'levelup' && Skills.consumeReroll()) renderUpgradeCards();
@@ -769,5 +998,6 @@
 
   resetPlayer();
   World.reset();
+  syncStartBestRecord();
   requestAnimationFrame(loop);
 })();
