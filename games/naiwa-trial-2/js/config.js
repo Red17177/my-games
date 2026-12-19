@@ -11,11 +11,11 @@
   'use strict';
 
   var WORLD = {
-    width: 5200,
-    height: 5200,
-    centerX: 2600,
-    centerY: 2600,
-    border: 80
+    width: 7200,
+    height: 7200,
+    centerX: 3600,
+    centerY: 3600,
+    border: 100
   };
 
   // 稳健克制的经验曲线：前期放缓升级节奏，避免开局 90 秒速升十余级
@@ -159,13 +159,13 @@
     relic_monkey:  { id: 'relic_monkey',  name: '定海如意金箍', icon: '🪄', desc: '每 6 秒召唤巨型金箍棒虚影横扫大范围扇形妖群！' }
   };
 
-  // 5 大秘境中立灵兽（固定散落在五行秘境，和平游荡，击破掉落专属上古仙宝）
+  // 5 大秘境中立灵兽（固定散落在 7200×7200 五行秘境，和平游荡，击破掉落专属上古仙宝）
   var NEUTRAL_BEASTS = [
-    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1380, y: 1220, hp: 4000, radius: 36, speed: 74,  dmg: 24, exp: 240, score: 850 },
-    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2150, y: 2050, hp: 3400, radius: 34, speed: 86,  dmg: 22, exp: 220, score: 800 },
-    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 3880, y: 1280, hp: 4600, radius: 38, speed: 78,  dmg: 25, exp: 280, score: 920 },
-    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1320, y: 3840, hp: 5400, radius: 40, speed: 100, dmg: 26, exp: 280, score: 950 },
-    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 3560, y: 3540, hp: 6800, radius: 45, speed: 116, dmg: 30, exp: 340, score: 1150 }
+    { id: 'neutral_bell',    name: '青铜镇妖钟灵', relicId: 'relic_bell',    x: 1860, y: 1640, hp: 4000, radius: 36, speed: 74,  dmg: 24, exp: 240, score: 850 },
+    { id: 'neutral_ginseng', name: '千年人参果仙', relicId: 'relic_ginseng', x: 2880, y: 2740, hp: 3400, radius: 34, speed: 86,  dmg: 22, exp: 220, score: 800 },
+    { id: 'neutral_toad',    name: '聚宝金蟾尊者', relicId: 'relic_toad',    x: 5420, y: 1680, hp: 4600, radius: 38, speed: 78,  dmg: 25, exp: 280, score: 920 },
+    { id: 'neutral_yinyang', name: '太极阴阳双鱼', relicId: 'relic_yinyang', x: 1780, y: 5380, hp: 5400, radius: 40, speed: 100, dmg: 26, exp: 280, score: 950 },
+    { id: 'neutral_monkey',  name: '镇山石猴大圣', relicId: 'relic_monkey',  x: 4920, y: 4860, hp: 6800, radius: 45, speed: 116, dmg: 30, exp: 340, score: 1150 }
   ];
 
   // 8 位概念图宗门妖王小 Boss 时间轴（覆盖 00:45 ~ 06:00，血量与伤害随进度阶梯递增）
@@ -191,10 +191,10 @@
     radius: 62,
     dmgPhase1: 44,
     dmgPhase2: 54,
-    sanctumX: 4320,
-    sanctumY: 4320,
-    sanctumRadius: 520,
-    wakeRadius: 210,
+    sanctumX: 6040,
+    sanctumY: 6040,
+    sanctumRadius: 620,
+    wakeRadius: 240,
     score: 5600
   };
 

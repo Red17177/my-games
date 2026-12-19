@@ -68,6 +68,7 @@
     startBestScore: document.getElementById('startBestScore'),
     startBestTime: document.getElementById('startBestTime'),
     startBestKills: document.getElementById('startBestKills'),
+    starterPicker: document.getElementById('starterPicker'),
     btnStart: document.getElementById('btnStart'),
     btnStartBoard: document.getElementById('btnStartBoard'),
     levelUpModal: document.getElementById('levelUpModal'),
@@ -437,6 +438,41 @@
   window.addEventListener('pointerup', onPointerRelease);
   window.addEventListener('pointercancel', onPointerRelease);
 
+  // -------------------- 初始法宝选择 / 随机 --------------------
+  var STARTER_KEY = 'naiwa_trial_2_starter_v1';
+  var selectedStarter = 'random';
+  try {
+    var savedStarter = localStorage.getItem(STARTER_KEY);
+    if (savedStarter === 'random' || (savedStarter && CFG.WEAPONS[savedStarter])) {
+      selectedStarter = savedStarter;
+    }
+  } catch (e) {}
+
+  function renderStarterPicker() {
+    if (!dom.starterPicker) return;
+    var items = [{ id: 'random', icon: '🎲', label: '随机法宝' }];
+    var wKeys = Object.keys(CFG.WEAPONS);
+    for (var i = 0; i < wKeys.length; i++) {
+      var w = CFG.WEAPONS[wKeys[i]];
+      items.push({ id: w.id, icon: w.icon, label: w.name.slice(0, 4) });
+    }
+    dom.starterPicker.innerHTML = '';
+    for (var j = 0; j < items.length; j++) {
+      (function (it) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'starter-chip' + (selectedStarter === it.id ? ' is-selected' : '');
+        btn.innerHTML = '<span>' + it.icon + '</span><span>' + it.label + '</span>';
+        btn.addEventListener('click', function () {
+          selectedStarter = it.id;
+          try { localStorage.setItem(STARTER_KEY, selectedStarter); } catch (e) {}
+          renderStarterPicker();
+        });
+        dom.starterPicker.appendChild(btn);
+      })(items[j]);
+    }
+  }
+
   // -------------------- 本地最佳记录 --------------------
   var BEST_KEY = 'naiwa_trial_2_best_v1';
   function loadBestRecord() {
@@ -558,7 +594,7 @@
     resetPlayer();
     if (VFX) VFX.reset();
     World.reset();
-    Skills.reset();
+    var actualStarter = Skills.reset(selectedStarter);
     Enemies.reset();
     time = 0;
     elapsed = 0;
@@ -578,7 +614,9 @@
     if (dom.joystickZone) dom.joystickZone.classList.remove('hidden');
     state = 'playing';
     lastFrame = performance.now();
-    showBanner('五行秘境开启', '奶蛙的试炼 修仙版', '击破秘境灵兽夺上古仙宝，集齐 2 件可解锁隐藏「鸿蒙奶道祖」真结局！');
+    var stObj = CFG.WEAPONS[actualStarter] || CFG.WEAPONS.flying_sword;
+    var stTag = selectedStarter === 'random' ? '随机初始法宝' : '初始本命法宝';
+    showBanner(stTag, stObj.icon + ' ' + stObj.name, '击破秘境灵兽夺上古仙宝，集齐 2 件可解锁隐藏「鸿蒙奶道祖」真结局！');
   }
 
   function togglePause() {
@@ -665,8 +703,17 @@
     mmCtx.fillStyle = 'rgba(124, 45, 18, 0.82)'; mmCtx.fillRect(mw / 2, mh / 2, mw / 2, mh / 2);
     mmCtx.fillStyle = 'rgba(20, 83, 45, 0.85)';
     mmCtx.beginPath();
-    mmCtx.arc(mw / 2, mh / 2, 18, 0, Math.PI * 2);
+    mmCtx.arc(mw / 2, mh / 2, Math.max(14, 1120 * sx), 0, Math.PI * 2);
     mmCtx.fill();
+
+    // 东南飞升青莲祭坛标圈
+    if (CFG.FINAL_BOSS) {
+      mmCtx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+      mmCtx.lineWidth = 1.2;
+      mmCtx.beginPath();
+      mmCtx.arc(CFG.FINAL_BOSS.sanctumX * sx, CFG.FINAL_BOSS.sanctumY * sy, Math.max(6, CFG.FINAL_BOSS.sanctumRadius * sx), 0, Math.PI * 2);
+      mmCtx.stroke();
+    }
 
     // 传送阵
     var portals = World.getPortals();
@@ -1061,6 +1108,7 @@
 
   resetPlayer();
   World.reset();
+  renderStarterPicker();
   syncStartBestRecord();
   requestAnimationFrame(loop);
 })();

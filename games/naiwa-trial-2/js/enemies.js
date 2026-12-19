@@ -100,10 +100,10 @@
       });
     }
 
-    // 2. 开局在中央问道台周边刷新 3 个青铜丹匣鼓励探索
-    for (var c = 0; c < 3; c++) {
-      var ca = (c / 3) * Math.PI * 2 + 0.5;
-      spawnChestAt('bronze_box', CFG.WORLD.centerX + Math.cos(ca) * 520, CFG.WORLD.centerY + Math.sin(ca) * 520);
+    // 2. 开局在中央问道台周边刷新 4 个青铜丹匣鼓励探索
+    for (var c = 0; c < 4; c++) {
+      var ca = (c / 4) * Math.PI * 2 + 0.4;
+      spawnChestAt('bronze_box', CFG.WORLD.centerX + Math.cos(ca) * 660, CFG.WORLD.centerY + Math.sin(ca) * 660);
     }
 
     // 3. 预先在东南「飞升青莲祭坛」放置沉睡的青莲奶蛙剑尊
@@ -136,7 +136,7 @@
   }
 
   function spawnChestAt(tierKey, x, y) {
-    if (chests.length >= 6) return;
+    if (chests.length >= 8) return;
     var def = CFG.CHEST_TIERS[tierKey] || CFG.CHEST_TIERS.bronze_box;
     chests.push({
       id: nextId++,
@@ -204,7 +204,7 @@
   }
 
   function spawnGem(x, y, val, color) {
-    if (gems.length > 220) {
+    if (gems.length > 260) {
       var target = gems[Math.floor(Math.random() * gems.length)];
       target.val += val;
       return;
@@ -229,12 +229,30 @@
     }
   }
 
+  function pickSpawnPointAround(player, minDist, spanDist) {
+    var margin = CFG.WORLD.border + 60;
+    var hasMove = (player.vx || player.vy) && (Math.abs(player.vx || 0) + Math.abs(player.vy || 0) > 20);
+    // 跑图时 45% 概率在前进方向扇区刷怪，避免大地图奔跑或传送后前方空旷
+    var ang = (hasMove && Math.random() < 0.45)
+      ? Math.atan2(player.vy || 0, player.vx || 0) + (Math.random() - 0.5) * 1.9
+      : Math.random() * Math.PI * 2;
+    var dist = minDist + Math.random() * spanDist;
+    var x = player.x + Math.cos(ang) * dist;
+    var y = player.y + Math.sin(ang) * dist;
+    // 若落在地图边界外，自动折返到玩家另一侧安全区，避免怪挤在墙角
+    if (x < margin || x > CFG.WORLD.width - margin || y < margin || y > CFG.WORLD.height - margin) {
+      ang += Math.PI;
+      x = Math.max(margin, Math.min(CFG.WORLD.width - margin, player.x + Math.cos(ang) * dist));
+      y = Math.max(margin, Math.min(CFG.WORLD.height - margin, player.y + Math.sin(ang) * dist));
+    }
+    return { x: x, y: y };
+  }
+
   function spawnMobAround(player, elapsed, worldApi) {
-    if (enemies.length >= 112) return;
-    var ang = Math.random() * Math.PI * 2;
-    var dist = 540 + Math.random() * 220;
-    var x = Math.max(120, Math.min(CFG.WORLD.width - 120, player.x + Math.cos(ang) * dist));
-    var y = Math.max(120, Math.min(CFG.WORLD.height - 120, player.y + Math.sin(ang) * dist));
+    if (enemies.length >= 136) return;
+    var pt = pickSpawnPointAround(player, 560, 260);
+    var x = pt.x;
+    var y = pt.y;
 
     var zone = worldApi.getZoneAt(x, y);
     var kind = 'talisman_sprite';
@@ -243,13 +261,19 @@
       kind = r < 0.72 ? 'talisman_sprite' : 'pill_ember';
     } else if (elapsed < 120) {
       if (zone.id === 'sword_tomb') kind = r < 0.55 ? 'sword_wisp' : 'talisman_sprite';
-      else if (zone.id === 'lava_sanctum') kind = r < 0.6 ? 'pill_ember' : 'talisman_sprite';
+      else if (zone.id === 'lava_sanctum') kind = r < 0.62 ? 'pill_ember' : 'talisman_sprite';
+      else if (zone.id === 'ice_lake') kind = r < 0.52 ? 'sword_wisp' : 'talisman_sprite';
+      else if (zone.id === 'thunder_pool') kind = r < 0.35 ? 'thunder_imp' : (r < 0.72 ? 'sword_wisp' : 'talisman_sprite');
       else kind = r < 0.45 ? 'talisman_sprite' : (r < 0.8 ? 'pill_ember' : 'sword_wisp');
     } else if (elapsed < 220) {
-      if (zone.id === 'thunder_pool') kind = r < 0.55 ? 'thunder_imp' : 'sword_wisp';
+      if (zone.id === 'thunder_pool') kind = r < 0.58 ? 'thunder_imp' : 'sword_wisp';
+      else if (zone.id === 'lava_sanctum') kind = r < 0.48 ? 'pill_ember' : (r < 0.82 ? 'thunder_imp' : 'sword_wisp');
+      else if (zone.id === 'ice_lake') kind = r < 0.55 ? 'sword_wisp' : (r < 0.82 ? 'thunder_imp' : 'talisman_sprite');
       else kind = r < 0.28 ? 'talisman_sprite' : (r < 0.56 ? 'pill_ember' : (r < 0.84 ? 'sword_wisp' : 'thunder_imp'));
     } else {
-      kind = r < 0.16 ? 'pill_ember' : (r < 0.50 ? 'sword_wisp' : 'thunder_imp');
+      if (zone.id === 'thunder_pool') kind = r < 0.62 ? 'thunder_imp' : 'sword_wisp';
+      else if (zone.id === 'lava_sanctum') kind = r < 0.34 ? 'pill_ember' : (r < 0.66 ? 'thunder_imp' : 'sword_wisp');
+      else kind = r < 0.16 ? 'pill_ember' : (r < 0.50 ? 'sword_wisp' : 'thunder_imp');
     }
 
     var def = MOB_DEFS[kind];
@@ -277,8 +301,8 @@
 
   function spawnMiniBoss(cfg, player, callbacks) {
     var ang = Math.random() * Math.PI * 2;
-    var x = Math.max(220, Math.min(CFG.WORLD.width - 220, player.x + Math.cos(ang) * 440));
-    var y = Math.max(220, Math.min(CFG.WORLD.height - 220, player.y + Math.sin(ang) * 440));
+    var x = Math.max(240, Math.min(CFG.WORLD.width - 240, player.x + Math.cos(ang) * 480));
+    var y = Math.max(240, Math.min(CFG.WORLD.height - 240, player.y + Math.sin(ang) * 480));
     enemies.push({
       id: nextId++,
       kind: cfg.id,
@@ -303,10 +327,10 @@
     finalBossRef.dormant = false;
     if (byTimer) {
       var d = Math.hypot(finalBossRef.x - player.x, finalBossRef.y - player.y);
-      if (d > 620) {
+      if (d > 720) {
         var a = Math.random() * Math.PI * 2;
-        finalBossRef.x = Math.max(260, Math.min(CFG.WORLD.width - 260, player.x + Math.cos(a) * 420));
-        finalBossRef.y = Math.max(260, Math.min(CFG.WORLD.height - 260, player.y + Math.sin(a) * 420));
+        finalBossRef.x = Math.max(280, Math.min(CFG.WORLD.width - 280, player.x + Math.cos(a) * 460));
+        finalBossRef.y = Math.max(280, Math.min(CFG.WORLD.height - 280, player.y + Math.sin(a) * 460));
       }
     }
     if (vfx()) vfx().spawnRealmBurst(finalBossRef.x, finalBossRef.y, '#38bdf8');
@@ -1102,21 +1126,34 @@
     if (skillsApi) activeSkillsApi = skillsApi;
     if (magnetAllTimer > 0) magnetAllTimer -= dt;
 
-    // 1. 定时刷怪（越打越密集，后期形成真实压迫感）
+    // 1. 定时刷怪（适配 7200×7200 大地图：前期不空场、后期高密度压迫）
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
+      var activeMobs = 0;
+      for (var mi = 0; mi < enemies.length; mi++) {
+        if (!enemies[mi].isBoss && enemies[mi].hp > 0) activeMobs++;
+      }
       var batch = elapsed < 45 ? 2 : (elapsed < 135 ? 3 : (elapsed < 240 ? 4 : (elapsed < 345 ? 5 : 6)));
+      if (elapsed >= 30 && activeMobs < 18) batch += 1;
       for (var b = 0; b < batch; b++) spawnMobAround(player, elapsed, worldApi);
-      spawnTimer = Math.max(0.56, 1.75 - elapsed * 0.0029);
+      spawnTimer = Math.max(0.50, 1.62 - elapsed * 0.0027);
     }
 
-    // 2. 定时在玩家周边刷新 3 档仙侠宝箱
+    // 2. 定时在玩家周边刷新 3 档仙侠宝箱（大地图满上限时自动回收超远未开宝箱）
     chestTimer -= dt;
     if (chestTimer <= 0) {
-      chestTimer = 26;
+      chestTimer = 22;
+      if (chests.length >= 8) {
+        var farIdx = -1, farDist = 2400;
+        for (var fci = 0; fci < chests.length; fci++) {
+          var fcd = Math.hypot(chests[fci].x - player.x, chests[fci].y - player.y);
+          if (fcd > farDist) { farDist = fcd; farIdx = fci; }
+        }
+        if (farIdx >= 0) chests.splice(farIdx, 1);
+      }
       var tier = elapsed < 130 ? 'bronze_box' : (elapsed < 270 ? 'jade_box' : 'gold_box');
       var ca = Math.random() * Math.PI * 2;
-      var cd = 460 + Math.random() * 480;
+      var cd = 480 + Math.random() * 520;
       spawnChestAt(tier, player.x + Math.cos(ca) * cd, player.y + Math.sin(ca) * cd);
     }
 
@@ -1366,9 +1403,17 @@
         var dx = player.x - e.x;
         var dy = player.y - e.y;
         var dist = Math.hypot(dx, dy) || 1;
-        var spd = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0) * (e.shellGuardTimer > 0 ? 0.25 : 1.0);
-        e.x += (dx / dist) * spd * dt;
-        e.y += (dy / dist) * spd * dt;
+        // 大地图防掉队与防占满刷怪池：普通小怪超距(>1450px)自动重定位至玩家视野外围，Boss 超距(>1050px)提速追击
+        if (!e.isBoss && dist > 1450) {
+          var rp = pickSpawnPointAround(player, 580, 240);
+          e.x = rp.x;
+          e.y = rp.y;
+        } else {
+          var catchup = (e.isBoss && !e.isNeutral && dist > 1050) ? 1.45 : 1.0;
+          var spd = e.speed * catchup * (e.slowTimer > 0 ? 0.55 : 1.0) * (e.shellGuardTimer > 0 ? 0.25 : 1.0);
+          e.x += (dx / dist) * spd * dt;
+          e.y += (dy / dist) * spd * dt;
+        }
       }
 
       e.x = Math.max(CFG.WORLD.border + e.radius, Math.min(CFG.WORLD.width - CFG.WORLD.border - e.radius, e.x));

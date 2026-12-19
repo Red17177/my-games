@@ -45,8 +45,16 @@
     return global.Trial2VFX;
   }
 
-  function reset() {
-    weapons = { flying_sword: 1 };
+  function reset(starterWeaponId) {
+    var allIds = Object.keys(CFG.WEAPONS);
+    var chosen = 'flying_sword';
+    if (starterWeaponId === 'random') {
+      chosen = allIds[Math.floor(Math.random() * allIds.length)] || 'flying_sword';
+    } else if (starterWeaponId && CFG.WEAPONS[starterWeaponId]) {
+      chosen = starterWeaponId;
+    }
+    weapons = {};
+    weapons[chosen] = 1;
     passives = {};
     evolved = {};
     relics = {};
@@ -66,6 +74,9 @@
       qiankun_ring: 1.5,
       soul_banner: 1.8
     };
+    if (chosen !== 'flying_sword' && typeof cdTimers[chosen] === 'number') {
+      cdTimers[chosen] = 0.22;
+    }
     relicTimers = {
       bell: 2.5,
       toad: 5.0,
@@ -85,6 +96,7 @@
     wanJianSwords = [];
     dartSwords = [];
     wanJianCastCount = 0;
+    return chosen;
   }
 
   function grantRelic(relicId, player) {
@@ -140,11 +152,16 @@
 
   // -------------------- 主动大招：万剑归宗（四阶成长与动态充能门槛） --------------------
   function getWanJianTierInfo(player) {
-    var lv = weapons.flying_sword || 1;
-    var isEvo = !!evolved.flying_sword;
+    var maxWLv = 1;
+    var anyEvo = false;
+    var wk = Object.keys(weapons);
+    for (var i = 0; i < wk.length; i++) {
+      if ((weapons[wk[i]] || 0) > maxWLv) maxWLv = weapons[wk[i]];
+      if (evolved[wk[i]]) anyEvo = true;
+    }
     var pLv = (player && player.level) ? player.level : 1;
     var castBonus = Math.min(60, wanJianCastCount * 15);
-    if (isEvo || pLv >= 16) {
+    if (anyEvo || pLv >= 16) {
       return {
         tier: 4, name: '诛仙归宗', icon: '🔥',
         intentMax: 300 + castBonus, count: 24, dmgBase: 118, life: 2.25, maxHits: 4, dur: 2.6,
@@ -152,7 +169,7 @@
         splash: 72, shake: 11, badge: '四阶 · 诛仙剑意', sub: '赤金诛仙大阵展开，二十四巨剑荡灭八荒！'
       };
     }
-    if (lv >= 4 || pLv >= 11) {
+    if (maxWLv >= 4 || pLv >= 11) {
       return {
         tier: 3, name: '紫霄天剑', icon: '⚡',
         intentMax: 220 + castBonus, count: 18, dmgBase: 86, life: 2.0, maxHits: 3, dur: 2.3,
@@ -160,7 +177,7 @@
         splash: 58, shake: 9, badge: '三阶 · 紫霄剑意', sub: '紫霄雷剑倾泻，命中引爆范围天雷溅射！'
       };
     }
-    if (lv >= 2 || pLv >= 6) {
+    if (maxWLv >= 2 || pLv >= 6) {
       return {
         tier: 2, name: '碧落剑岚', icon: '🌀',
         intentMax: 150 + castBonus, count: 14, dmgBase: 60, life: 1.8, maxHits: 3, dur: 2.0,
@@ -304,7 +321,8 @@
   }
 
   function getSwordConfigs() {
-    var lv = weapons.flying_sword || 1;
+    var lv = weapons.flying_sword || 0;
+    if (lv <= 0) return { evolved: false, rings: [] };
     var isEvo = !!evolved.flying_sword;
     if (isEvo) {
       return {
@@ -426,9 +444,24 @@
     // 1. 本命青锋剑阵（环绕传统大宝剑 + 可砍爆仙侠宝箱）
     var cfg = getSwordConfigs();
     var boost = (player.wanJianTimer > 0 ? 1.38 : 1.0) * stats.spinMult;
-    orbitAngle += cfg.rings[0].speed * boost * dt;
-    if (cfg.rings.length > 1) {
-      orbitOuterAngle -= cfg.rings[1].speed * boost * dt;
+    if (cfg.rings.length > 0) {
+      orbitAngle += cfg.rings[0].speed * boost * dt;
+      if (cfg.rings.length > 1) {
+        orbitOuterAngle -= cfg.rings[1].speed * boost * dt;
+      }
+    } else if (chests.length > 0) {
+      // 非飞剑开局时，靠近仙侠宝箱自动以护体剑气破箱，保证全法宝都能顺利开箱
+      for (var nci = 0; nci < chests.length; nci++) {
+        var nch = chests[nci];
+        if (nch.hp <= 0) continue;
+        var ncKey = 'nc_' + nch.id;
+        if (swordHitMap[ncKey] && swordHitMap[ncKey] > time) continue;
+        if (Math.hypot(nch.x - player.x, nch.y - player.y) <= 108 + nch.radius) {
+          swordHitMap[ncKey] = time + 0.36;
+          enemiesApi.damageChest(nch, 34 * stats.dmgMult);
+          if (vfx()) vfx().spawnSwordHit(nch.x, nch.y, Math.atan2(nch.y - player.y, nch.x - player.x), { gold: true });
+        }
+      }
     }
 
     for (var rIdx = 0; rIdx < cfg.rings.length; rIdx++) {
