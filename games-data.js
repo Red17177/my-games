@@ -334,6 +334,15 @@
       path: './games/naiwa-pixel-smash/index.html',
       coverImage: './games/naiwa-pixel-smash/cover.svg?v=3',
       coverEmoji: '🧱'
+    },
+    {
+      id: 'qingqing-grassland-3d',
+      title: '青青草原 3D（Qingqing Grassland 3D）',
+      description: '3D 开放漫游复刻经典《喜羊羊与灰太狼 · 青青草原》！横跨羊村大铁门、大肥羊学校、慢羊羊实验室、五位小羊特色羊舍、青青河吊桥与河对岸灰太狼哥特城堡，内置 17 处趣味机关互动、12 大经典地标打卡图鉴、纯 Web Audio 区域音效与纯净拍照模式，支持自由飞翔与双端畅游！',
+      tags: ['3D漫游', '地标打卡', '全端适配'],
+      path: './games/qingqing-grassland-3d/index.html',
+      coverImage: './games/qingqing-grassland-3d/cover.svg?v=1',
+      coverEmoji: '🐑'
     }
   ];
 })();

@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <!-- 晴阴分界天空渐变（左晴蓝 ↔ 右狼堡暗紫） -->
+    <linearGradient id="skySplit" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#48a8f8"/>
+      <stop offset="52%" stop-color="#8ad7ff"/>
+      <stop offset="68%" stop-color="#6a5a8c"/>
+      <stop offset="100%" stop-color="#2c2046"/>
+    </linearGradient>
+    <linearGradient id="sunGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff7c2" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ffd447" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="grassLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7ce063"/>
+      <stop offset="100%" stop-color="#3f9f44"/>
+    </linearGradient>
+    <linearGradient id="wolfGround" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#534668"/>
+      <stop offset="100%" stop-color="#2e253f"/>
+    </linearGradient>
+    <linearGradient id="riverGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6ce0ff"/>
+      <stop offset="100%" stop-color="#2494d4"/>
+    </linearGradient>
+    <linearGradient id="badgeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141e2e" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#1f2c42" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. 天空与太阳/乌云 -->
+  <rect width="640" height="360" fill="url(#skySplit)"/>
+  <circle cx="295" cy="72" r="56" fill="url(#sunGlow)"/>
+  <circle cx="295" cy="72" r="22" fill="#fff9d6"/>
+
+  <!-- 左侧晴空蓬松白云 -->
+  <g fill="#ffffff" opacity="0.92">
+    <ellipse cx="148" cy="116" rx="34" ry="15"/>
+    <circle cx="132" cy="110" r="16"/>
+    <circle cx="155" cy="106" r="20"/>
+    <circle cx="174" cy="114" r="14"/>
+    <ellipse cx="258" cy="128" rx="26" ry="11"/>
+    <circle cx="248" cy="122" r="13"/>
+    <circle cx="266" cy="120" r="15"/>
+  </g>
+  <!-- 右侧狼堡乌云 -->
+  <g fill="#3a2c54" opacity="0.92">
+    <ellipse cx="520" cy="64" rx="68" ry="22"/>
+    <circle cx="485" cy="54" r="24"/>
+    <circle cx="526" cy="48" r="30"/>
+    <circle cx="566" cy="58" r="22"/>
+  </g>
+
+  <!-- 2. 远山轮廓 -->
+  <path d="M0 225 Q95 148 195 205 T365 215 L365 360 L0 360 Z" fill="#52b262"/>
+  <path d="M350 220 Q450 155 545 185 L640 165 L640 360 L350 360 Z" fill="#3c3154"/>
+
+  <!-- 3. 左侧羊村草原与北山坡大风车 -->
+  <path d="M0 242 Q155 210 315 246 L275 360 L0 360 Z" fill="url(#grassLeft)"/>
+
+  <!-- 远景北山坡大风车 -->
+  <g transform="translate(86, 178)">
+    <polygon points="-10,48 10,48 7,12 -7,12" fill="#f7eed8" stroke="#c8b796" stroke-width="1.5"/>
+    <polygon points="-11,13 11,13 0,-4" fill="#d95b38"/>
+    <g transform="translate(0, 18) rotate(22)" stroke="#7c4e28" stroke-width="2.2">
+      <line x1="0" y1="-26" x2="0" y2="26"/>
+      <line x1="-26" y1="0" x2="26" y2="0"/>
+      <rect x="2" y="-24" width="7" height="19" fill="#fff7e2" stroke-width="1"/>
+      <rect x="-9" y="5" width="7" height="19" fill="#fff7e2" stroke-width="1"/>
+      <rect x="5" y="2" width="19" height="7" fill="#fff7e2" stroke-width="1"/>
+      <rect x="-24" y="-9" width="19" height="7" fill="#fff7e2" stroke-width="1"/>
+    </g>
+    <circle cx="0" cy="18" r="3.5" fill="#7c4e28"/>
+  </g>
+
+  <!-- 羊村标志性大铁门与大羊头 -->
+  <g transform="translate(182, 232)">
+    <rect x="-46" y="-26" width="11" height="58" rx="3" fill="#a86d3b"/>
+    <rect x="35" y="-26" width="11" height="58" rx="3" fill="#a86d3b"/>
+    <rect x="-35" y="-12" width="70" height="44" fill="#2c3a48" stroke="#53687e" stroke-width="2"/>
+    <line x1="0" y1="-12" x2="0" y2="32" stroke="#ffd447" stroke-width="2"/>
+    <path d="M-50 -24 Q0 -48 50 -24 L44 -12 Q0 -32 -44 -12 Z" fill="#d89248" stroke="#7c4e28" stroke-width="2"/>
+    <circle cx="0" cy="-32" r="18" fill="#fffaf0" stroke="#c8b796" stroke-width="2"/>
+    <path d="M-15 -38 C-28 -48 -30 -24 -16 -24" fill="none" stroke="#e8b86d" stroke-width="5" stroke-linecap="round"/>
+    <path d="M15 -38 C28 -48 30 -24 16 -24" fill="none" stroke="#e8b86d" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="-6" cy="-32" r="2.2" fill="#222"/>
+    <circle cx="6" cy="-32" r="2.2" fill="#222"/>
+    <path d="M-4 -25 Q0 -21 4 -25" fill="none" stroke="#d95b38" stroke-width="2" stroke-linecap="round"/>
+    <g transform="translate(-88, 28)">
+      <rect x="-24" y="-16" width="48" height="30" rx="4" fill="#fff8e8"/>
+      <polygon points="-28,-16 28,-16 0,-36" fill="#3ea6f5"/>
+      <rect x="-7" y="-2" width="14" height="16" rx="2" fill="#b87a44"/>
+    </g>
+  </g>
+
+  <!-- 4. 中间蜿蜒青青河与木板吊桥 -->
+  <path d="M292 228 Q322 285 268 360 L376 360 Q395 292 346 228 Z" fill="url(#riverGrad)"/>
+  <path d="M306 268 Q332 272 350 268" stroke="#c4f4ff" stroke-width="2.5" fill="none" opacity="0.75"/>
+  <path d="M292 316 Q326 322 354 314" stroke="#c4f4ff" stroke-width="2.5" fill="none" opacity="0.75"/>
+
+  <g transform="translate(328, 254)">
+    <path d="M-56 12 Q0 -10 56 12 L56 22 Q0 0 -56 22 Z" fill="#b87a44" stroke="#7c4e28" stroke-width="1.8"/>
+    <path d="M-52 8 Q0 -18 52 8" fill="none" stroke="#ecd095" stroke-width="2.2"/>
+    <rect x="-56" y="-6" width="5" height="28" fill="#7c4e28"/>
+    <rect x="51" y="-6" width="5" height="28" fill="#7c4e28"/>
+  </g>
+
+  <!-- 5. 右侧暗紫荒地与灰太狼城堡 -->
+  <path d="M352 246 Q490 218 640 238 L640 360 L374 360 Z" fill="url(#wolfGround)"/>
+
+  <g transform="translate(505, 224)">
+    <g fill="#2b213b" opacity="0.78">
+      <circle cx="58" cy="-86" r="10"/>
+      <circle cx="68" cy="-102" r="13"/>
+      <circle cx="82" cy="-118" r="16"/>
+    </g>
+    <rect x="46" y="-76" width="14" height="44" fill="#443a58"/>
+
+    <rect x="-64" y="-62" width="26" height="94" fill="#594d72"/>
+    <polygon points="-70,-62 -32,-62 -51,-118" fill="#9e3866"/>
+    <rect x="34" y="-50" width="24" height="82" fill="#52466a"/>
+    <polygon points="28,-50 64,-50 46,-98" fill="#8c2e5a"/>
+
+    <rect x="-42" y="-44" width="84" height="84" fill="#63567d" stroke="#3c3152" stroke-width="2"/>
+    <polygon points="-32,-44 32,-44 0,-128" fill="#b03e70"/>
+
+    <polygon points="-28,6 -36,-22 -14,-10 0,-18 14,-10 36,-22 28,6 0,24" fill="#463b5c" stroke="#281f38" stroke-width="2"/>
+    <polygon points="-16,-4 -6,-1 -14,3" fill="#ff4d6d"/>
+    <polygon points="16,-4 6,-1 14,3" fill="#ff4d6d"/>
+    <line x1="8" y1="-10" x2="18" y2="6" stroke="#ff9ebb" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M-15 40 L-15 16 Q0 6 15 16 L15 40 Z" fill="#ff8a3d"/>
+    <path d="M-11 40 L-11 20 Q0 12 11 20 L11 40 Z" fill="#ffd166"/>
+  </g>
+
+  <g>
+    <circle cx="48" cy="318" r="4.5" fill="#ff6b8b"/>
+    <circle cx="66" cy="332" r="4" fill="#ffd447"/>
+    <circle cx="112" cy="326" r="4.5" fill="#ffffff"/>
+    <circle cx="145" cy="340" r="4" fill="#ff8a4c"/>
+    <circle cx="215" cy="334" r="4.5" fill="#ffd447"/>
+  </g>
+
+  <!-- 6. 统一站点品牌左上角深色金边标题角标（translate(22, 20) / rx="15"） -->
+  <g transform="translate(22, 20)">
+    <rect x="0" y="0" width="252" height="72" rx="15" fill="url(#badgeBg)" stroke="#FFD447" stroke-width="2.4"/>
+    <text x="16" y="34" fill="#FFD447" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="22" font-weight="800" letter-spacing="1">青青草原 3D</text>
+    <text x="16" y="57" fill="#E6F2FF" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="12.5" font-weight="600">羊村 · 狼堡 · 17 处趣味互动漫游</text>
+  </g>
+
+  <g transform="translate(514, 314)">
+    <rect x="0" y="0" width="106" height="28" rx="14" fill="rgba(20,30,46,0.82)" stroke="#FFD447" stroke-width="1.5"/>
+    <text x="53" y="18.5" text-anchor="middle" fill="#FFE784" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="700">3D 开放漫游</text>
+  </g>
+</svg>

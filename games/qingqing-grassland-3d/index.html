@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>喜羊羊与灰太狼 · 青青草原 3D</title>
+  <link rel="stylesheet" href="./style.css?v=1.5.5" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas" aria-label="青青草原 3D 世界"></canvas>
+
+    <!-- 启动与依赖错误提示浮层 -->
+    <div id="boot-overlay" class="overlay hidden" role="alert">
+      <div class="overlay-card">
+        <h2 id="boot-title">正在进入青青草原...</h2>
+        <p id="boot-msg">请稍候，正在加载地形与建筑场景。</p>
+      </div>
+    </div>
+
+    <!-- 左上角：小地图 + 当前区域徽章 -->
+    <div id="hud-top-left" class="hud-panel">
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="156" height="156"></canvas>
+        <span class="compass-n" aria-hidden="true">N</span>
+      </div>
+      <div class="zone-badge">
+        <span id="zone-dot" class="zone-dot"></span>
+        <div class="zone-text">
+          <div id="zone-name" class="zone-name">羊村大门与哨塔</div>
+          <div id="zone-coords" class="zone-coords">X: -18 · Z: 0 · 步行</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右上角：功能工具条 -->
+    <div id="hud-top-right" class="hud-toolbar">
+      <button id="btn-teleport" class="hud-btn primary" type="button" title="地标快捷传送 (T)">
+        <span class="btn-icon">🗺️</span><span class="btn-label">传送</span>
+      </button>
+      <button id="btn-codex" class="hud-btn" type="button" title="青青草原打卡图鉴 (C)">
+        <span class="btn-icon">📖</span><span class="btn-label">图鉴</span>
+        <span id="codex-badge" class="codex-badge">0/12</span>
+      </button>
+      <button id="btn-fly" class="hud-btn" type="button" title="切换步行/自由飞翔 (F)">
+        <span class="btn-icon">🕊️</span><span class="btn-label">飞翔</span>
+      </button>
+      <button id="btn-weather" class="hud-btn" type="button" title="切换氛围天气：大雪 / 雪夜 / 暴雪 / 晴天 (V)">
+        <span id="weather-icon" class="btn-icon">❄️</span><span id="weather-label" class="btn-label">大雪</span>
+      </button>
+      <button id="btn-photo" class="hud-btn" type="button" title="隐藏 UI 纯净拍照模式 (H)">
+        <span class="btn-icon">📷</span><span class="btn-label">拍照</span>
+      </button>
+      <button id="btn-audio" class="hud-btn" type="button" title="开启/静音环境与交互音效 (M)">
+        <span id="audio-icon" class="btn-icon">🔊</span><span class="btn-label">音效</span>
+      </button>
+      <button id="btn-fps" class="hud-btn" type="button" title="显示/隐藏性能监视器">
+        <span class="btn-icon">📊</span><span class="btn-label">FPS</span>
+      </button>
+      <a class="hud-btn link-btn" href="../../index.html" title="返回小游戏大厅">
+        <span class="btn-icon">🏠</span><span class="btn-label">大厅</span>
+      </a>
+    </div>
+
+    <!-- FPS 与 DrawCall 监视器 -->
+    <div id="fps-panel" class="fps-panel hidden" aria-live="polite">
+      <div>FPS: <strong id="stat-fps">60</strong></div>
+      <div>DrawCall: <strong id="stat-calls">0</strong></div>
+      <div>Tris: <strong id="stat-tris">0</strong></div>
+      <div>DPR: <strong id="stat-dpr">1.0</strong></div>
+    </div>
+
+    <!-- 地标传送抽屉 -->
+    <aside id="teleport-drawer" class="teleport-drawer hidden" aria-label="青青草原地标传送">
+      <div class="drawer-header">
+        <div>
+          <h3>青青草原 · 地标传送</h3>
+          <p>全图 16 处经典机位一键直达</p>
+        </div>
+        <button id="btn-close-teleport" class="close-btn" type="button" aria-label="关闭传送面板">✕</button>
+      </div>
+      <div id="teleport-list" class="teleport-list"></div>
+    </aside>
+
+    <!-- 打卡收集图鉴抽屉 -->
+    <aside id="codex-drawer" class="teleport-drawer hidden" aria-label="青青草原地标打卡图鉴">
+      <div class="drawer-header">
+        <div>
+          <h3>青青草原 · 探索打卡图鉴</h3>
+          <p id="codex-stats">已打卡 0/12 · 趣味互动 0 次</p>
+        </div>
+        <button id="btn-close-codex" class="close-btn" type="button" aria-label="关闭图鉴面板">✕</button>
+      </div>
+      <div id="codex-list" class="teleport-list"></div>
+    </aside>
+
+    <!-- 新地标打卡解锁纪念卡片 -->
+    <div id="checkin-card" class="checkin-card hidden" role="status" aria-live="polite">
+      <div id="checkin-zone" class="checkin-zone">✨ 新地标打卡</div>
+      <div id="checkin-title" class="checkin-title">羊村大铁门</div>
+      <div id="checkin-story" class="checkin-story"></div>
+      <div id="checkin-progress" class="checkin-progress">探索进度：1 / 12</div>
+    </div>
+
+    <!-- 趣味互动反馈气泡 -->
+    <div id="action-toast" class="action-toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- 中心准星（仅指针锁定模式显示） -->
+    <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
+
+    <!-- 近距离交互按钮（全图 17 处互动点统一触发，PC/手机端通用） -->
+    <button id="interact-prompt" class="interact-prompt hidden" type="button">
+      <span class="interact-key">E</span>
+      <span id="interact-text">按 E 键或点击 互动</span>
+    </button>
+
+    <!-- 纯净拍照模式迷你控制条 -->
+    <div id="photo-mode-bar" class="photo-mode-bar hidden">
+      <button id="btn-photo-snap" class="hud-btn primary" type="button">📸 截屏留念</button>
+      <button id="btn-photo-exit" class="hud-btn" type="button">✕ 退出拍照 (H)</button>
+    </div>
+
+    <!-- 底部操作提示条 -->
+    <div id="controls-hint" class="controls-hint">
+      <span>WASD 移动</span>
+      <span>拖拽/双击锁定视角</span>
+      <span>E 趣味互动</span>
+      <span>V 雪夜/天气</span>
+      <span>C 图鉴</span>
+      <span>H 拍照</span>
+      <span>M 静音</span>
+      <span>F 飞翔</span>
+      <span>T 传送</span>
+    </div>
+
+    <!-- 移动端触控层（左虚拟摇杆 + 右快捷按键） -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="移动端虚拟控制">
+      <div id="joystick-zone" class="joystick-zone">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-down" class="touch-btn small hidden" type="button">下降</button>
+        <button id="touch-jump" class="touch-btn main" type="button">跳跃</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 复用仓库内置 Three.js（零构建、纯相对路径） -->
+  <script src="../naiwa-run-3d/vendor/three.min.js?v=1.5.5"></script>
+
+  <!-- 青青草原 3D 核心与世界模块（顺序加载，统一挂载 window.QQG） -->
+  <script src="./js/config.js?v=1.5.5"></script>
+  <script src="./js/core/materials.js?v=1.5.5"></script>
+  <script src="./js/core/collision.js?v=1.5.5"></script>
+  <script src="./js/core/scene-setup.js?v=1.5.5"></script>
+  <script src="./js/world/terrain-river.js?v=1.5.5"></script>
+  <script src="./js/world/sheep-gate-school.js?v=1.5.5"></script>
+  <script src="./js/world/sheep-village-core.js?v=1.5.5"></script>
+  <script src="./js/world/wolf-castle.js?v=1.5.5"></script>
+  <script src="./js/world/grassland-ecology.js?v=1.5.5"></script>
+  <script src="./js/systems/audio.js?v=1.5.5"></script>
+  <script src="./js/systems/player-controls.js?v=1.5.5"></script>
+  <script src="./js/systems/minimap-hud.js?v=1.5.5"></script>
+  <script src="./js/systems/interactions.js?v=1.5.5"></script>
+  <script src="./js/main.js?v=1.5.5"></script>
+</body>
+</html>
