@@ -1046,9 +1046,11 @@
       this.dom.naigaiBanner.classList.add('hidden');
       this.dom.naigaiBanner.classList.remove('is-muted');
 
-      if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (submitFn) {
         try {
-          const res = window.PlayroomStore.recordScore(GAME_ID, this.score, {
+          const res = submitFn.call(store, GAME_ID, this.score, {
             stage: this.stage,
             bricks: this.bricksBroken,
             maxCombo: this.maxCombo

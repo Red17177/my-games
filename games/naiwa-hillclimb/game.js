@@ -581,9 +581,11 @@
       this.dom.resCoins.textContent = '+' + this.runCoins;
 
       this.dom.naigaiBanner.classList.add('hidden');
-      if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (submitFn) {
         try {
-          const res = window.PlayroomStore.recordScore(GAME_ID, totalScore, {
+          const res = submitFn.call(store, GAME_ID, totalScore, {
             distance: this.distMeters,
             flips: this.flips,
             stageLabel: STAGES[this.stageId].label
@@ -908,10 +910,29 @@
       ctx.fill();
       ctx.restore();
 
-      // 越野吉普车身
-      ctx.fillStyle = '#ef4444';
+      // 防滚架（增强越野机械质感）
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-44, -4);
+      ctx.lineTo(-28, -32);
+      ctx.lineTo(14, -32);
+      ctx.lineTo(28, -6);
+      ctx.stroke();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 越野吉普车身（软陶立体红渐变）
+      const bodyGrad = ctx.createLinearGradient(0, -28, 0, 18);
+      bodyGrad.addColorStop(0, '#f87171');
+      bodyGrad.addColorStop(0.35, '#ef4444');
+      bodyGrad.addColorStop(1, '#b91c1c');
+      ctx.fillStyle = bodyGrad;
       ctx.strokeStyle = '#7f1d1d';
       ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(-64, -4);
       ctx.lineTo(-28, -4);
@@ -925,6 +946,28 @@
       ctx.fill();
       ctx.stroke();
 
+      // 顶部柔光高光带
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      roundRectPath(ctx, -18, -25, 38, 6, 3);
+      ctx.fill();
+
+      // 前车灯与保险杠
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 1.6;
+      roundRectPath(ctx, 59, 0, 10, 11, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      roundRectPath(ctx, 63, 12, 9, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+      roundRectPath(ctx, -72, 11, 9, 8, 2);
+      ctx.fill();
+      ctx.stroke();
+
       // 黄色火焰侧条纹与前挡风玻璃
       ctx.strokeStyle = '#ffd43b';
       ctx.lineWidth = 4;
@@ -933,7 +976,11 @@
       ctx.lineTo(54, 7);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(212, 241, 255, 0.72)';
+      const glassGrad = ctx.createLinearGradient(-14, -23, 28, -6);
+      glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+      glassGrad.addColorStop(0.55, 'rgba(186, 230, 253, 0.72)');
+      glassGrad.addColorStop(1, 'rgba(56, 189, 248, 0.45)');
+      ctx.fillStyle = glassGrad;
       ctx.strokeStyle = '#7f1d1d';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -945,17 +992,30 @@
       ctx.fill();
       ctx.stroke();
 
-      // 双弹簧避震连杆
+      // 双螺旋弹簧避震连杆
       const rWheelY = 34 - car.rearComp * 0.65;
       const fWheelY = 34 - car.frontComp * 0.65;
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(-48, 14);
-      ctx.lineTo(-48, rWheelY);
-      ctx.moveTo(48, 14);
-      ctx.lineTo(48, fWheelY);
-      ctx.stroke();
+      const drawCoilSpring = (sx, yTop, yBot) => {
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, yTop);
+        ctx.lineTo(sx, yBot);
+        ctx.stroke();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        const segs = 4;
+        for (let k = 0; k <= segs; k++) {
+          const yy = yTop + ((yBot - yTop) * k) / segs;
+          const xx = sx + (k === 0 || k === segs ? 0 : (k % 2 === 0 ? -5.5 : 5.5));
+          if (k === 0) ctx.moveTo(xx, yy);
+          else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+      };
+      drawCoilSpring(-48, 14, rWheelY);
+      drawCoilSpring(48, 14, fWheelY);
 
       // 前后大越野轮胎
       const drawWheel = (wx, wy) => {
@@ -1030,11 +1090,35 @@
         ctx.beginPath();
         ctx.arc(this.viewW * 0.82 - 8, this.viewH * 0.22 - 4, 14, 0, Math.PI * 2);
         ctx.fill();
-      } else {
-        ctx.fillStyle = 'rgba(255, 248, 196, 0.88)';
+        // 太阳柔光晕 + 云朵
+        const sunX = this.viewW * 0.82;
+        const sunY = this.viewH * 0.18;
+        const sunHalo = ctx.createRadialGradient(sunX, sunY, 18, sunX, sunY, 96);
+        sunHalo.addColorStop(0, 'rgba(255, 251, 214, 0.92)');
+        sunHalo.addColorStop(0.45, 'rgba(255, 241, 168, 0.34)');
+        sunHalo.addColorStop(1, 'rgba(255, 241, 168, 0)');
+        ctx.fillStyle = sunHalo;
         ctx.beginPath();
-        ctx.arc(this.viewW * 0.82, this.viewH * 0.18, 38, 0, Math.PI * 2);
+        ctx.arc(sunX, sunY, 96, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = '#fff9c4';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 视差蓬松云朵
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        for (let ci = 0; ci < 5; ci++) {
+          const span = this.viewW + 280;
+          const cx = ((ci * 270 - this.camX * 0.08) % span + span) % span - 140;
+          const cy = 66 + (ci % 3) * 44;
+          const cs = 0.78 + (ci % 2) * 0.28;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 24 * cs, 0, Math.PI * 2);
+          ctx.arc(cx + 22 * cs, cy - 8 * cs, 28 * cs, 0, Math.PI * 2);
+          ctx.arc(cx + 46 * cs, cy, 22 * cs, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // 远景视差山脉
@@ -1097,6 +1181,28 @@
       ctx.strokeStyle = st.grassTop;
       ctx.lineWidth = 8;
       ctx.stroke();
+
+      // 地层阴影纹理与碎石点缀
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let wx = startWorldX; wx <= endWorldX; wx += 32) {
+        const wy = this.terrainY(wx) + 34 + Math.sin(wx * 0.05) * 6;
+        if (wx === startWorldX) ctx.moveTo(wx, wy);
+        else ctx.lineTo(wx, wy);
+      }
+      ctx.stroke();
+
+      const firstPeb = Math.floor(startWorldX / 110) * 110;
+      for (let px = firstPeb; px <= endWorldX; px += 110) {
+        const seed = Math.abs(Math.sin(px * 12.9898) * 43758.5453) % 1;
+        const pwx = px + seed * 60;
+        const pwy = this.terrainY(pwx) + 28 + (seed * 68);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(pwx, pwy, 7 + seed * 7, 4 + seed * 4, seed * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // 每 100m 里程碑木牌
       const firstMark = Math.max(100, Math.floor((this.camX - 140) / 1400) * 100);

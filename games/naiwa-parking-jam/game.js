@@ -1181,9 +1181,11 @@
     submitScoreToStore() {
       const totalScore = this.getTotalScore();
       if (totalScore <= 0) return 0;
-      if (!window.PlayroomStore || typeof window.PlayroomStore.recordScore !== 'function') return 0;
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (!submitFn) return 0;
       try {
-        const res = window.PlayroomStore.recordScore(GAME_ID, totalScore, {
+        const res = submitFn.call(store, GAME_ID, totalScore, {
           cleared: this.getClearedCount(),
           stars: this.getTotalStars(),
           carsOut: this.getTotalCarsOut()

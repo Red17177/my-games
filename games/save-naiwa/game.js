@@ -1536,9 +1536,11 @@
     submitScoreToStore() {
       const totalScore = this.getTotalScore();
       if (totalScore <= 0) return 0;
-      if (!window.PlayroomStore || typeof window.PlayroomStore.recordScore !== 'function') return 0;
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (!submitFn) return 0;
       try {
-        const res = window.PlayroomStore.recordScore(GAME_ID, totalScore, {
+        const res = submitFn.call(store, GAME_ID, totalScore, {
           cleared: this.getClearedCount(),
           stars: this.getTotalStars()
         });
@@ -1864,13 +1866,42 @@
         ctx.closePath();
 
         if (plat.style === 'grass') {
-          ctx.fillStyle = '#9a6b46';
+          let minY = pts[0].y, maxY = pts[0].y, minX = pts[0].x, maxX = pts[0].x;
+          for (let i = 1; i < pts.length; i++) {
+            if (pts[i].y < minY) minY = pts[i].y;
+            if (pts[i].y > maxY) maxY = pts[i].y;
+            if (pts[i].x < minX) minX = pts[i].x;
+            if (pts[i].x > maxX) maxX = pts[i].x;
+          }
+          const eg = ctx.createLinearGradient(0, minY, 0, maxY);
+          eg.addColorStop(0, '#b57e50');
+          eg.addColorStop(0.55, '#8f5d38');
+          eg.addColorStop(1, '#5e391f');
+          ctx.fillStyle = eg;
           ctx.fill();
+
+          // 泥土卵石肌理（裁剪在平台内）
+          ctx.save();
+          ctx.clip();
+          for (let px = minX + 34; px < maxX - 24; px += 76) {
+            const py = minY + 34 + ((Math.round(px) * 13) % Math.max(18, Math.floor((maxY - minY) * 0.45)));
+            ctx.fillStyle = 'rgba(255, 224, 185, 0.14)';
+            ctx.beginPath();
+            ctx.ellipse(px, py, 12, 7, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(42, 22, 10, 0.22)';
+            ctx.beginPath();
+            ctx.ellipse(px + 28, py + 12, 8, 5, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
           ctx.lineWidth = 4;
-          ctx.strokeStyle = '#5c3a21';
+          ctx.strokeStyle = '#4e2e16';
+          ctx.lineJoin = 'round';
           ctx.stroke();
 
-          // 顶部鲜翠草皮条
+          // 顶部鲜翠草皮条（带柔软高光）
           const topA = pts[0];
           const topB = pts[1];
           ctx.beginPath();
@@ -1879,10 +1910,14 @@
           ctx.lineTo(topB.x + 2, topB.y + 18);
           ctx.lineTo(topA.x - 2, topA.y + 18);
           ctx.closePath();
-          ctx.fillStyle = '#84cc16';
+          const gg = ctx.createLinearGradient(0, topA.y, 0, topA.y + 18);
+          gg.addColorStop(0, '#a3e635');
+          gg.addColorStop(0.6, '#65a30d');
+          gg.addColorStop(1, '#4d7c0f');
+          ctx.fillStyle = gg;
           ctx.fill();
           ctx.lineWidth = 3;
-          ctx.strokeStyle = '#3f6212';
+          ctx.strokeStyle = '#365314';
           ctx.stroke();
 
           // 草叶与小白花装饰
@@ -1927,11 +1962,51 @@
           ctx.strokeStyle = '#94a3b8';
           ctx.stroke();
         } else {
-          // cliff
-          ctx.fillStyle = '#8b5e3c';
+          // cliff（岩壁分层渐变 + 岩石纹路 + 顶部柔光苔边）
+          let cMinY = pts[0].y, cMaxY = pts[0].y, cMinX = pts[0].x, cMaxX = pts[0].x;
+          for (let i = 1; i < pts.length; i++) {
+            if (pts[i].y < cMinY) cMinY = pts[i].y;
+            if (pts[i].y > cMaxY) cMaxY = pts[i].y;
+            if (pts[i].x < cMinX) cMinX = pts[i].x;
+            if (pts[i].x > cMaxX) cMaxX = pts[i].x;
+          }
+          const cg = ctx.createLinearGradient(cMinX, cMinY, cMaxX, cMaxY);
+          cg.addColorStop(0, '#9d7250');
+          cg.addColorStop(0.5, '#7a5234');
+          cg.addColorStop(1, '#4f331f');
+          ctx.fillStyle = cg;
           ctx.fill();
+
+          ctx.save();
+          ctx.clip();
+          // 横向岩层带
+          for (let ly = cMinY + 38; ly < cMaxY - 12; ly += 46) {
+            ctx.fillStyle = 'rgba(255, 224, 185, 0.1)';
+            ctx.fillRect(cMinX - 8, ly, cMaxX - cMinX + 16, 12);
+            ctx.fillStyle = 'rgba(30, 16, 8, 0.18)';
+            ctx.fillRect(cMinX - 8, ly + 12, cMaxX - cMinX + 16, 6);
+          }
+          // 边缘圆石点缀
+          for (let px = cMinX + 26; px < cMaxX - 18; px += 62) {
+            ctx.fillStyle = 'rgba(42, 24, 12, 0.2)';
+            ctx.beginPath();
+            ctx.ellipse(px, cMinY + 26 + ((Math.round(px) * 7) % 34), 10, 6, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
           ctx.lineWidth = 4;
-          ctx.strokeStyle = '#4a2c16';
+          ctx.strokeStyle = '#3f2513';
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          // 顶部受光石沿 / 苔藓薄边
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x + 2, pts[0].y + 2);
+          ctx.lineTo(pts[1].x - 2, pts[1].y + 2);
+          ctx.lineWidth = 7;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = 'rgba(132, 204, 22, 0.65)';
           ctx.stroke();
         }
         ctx.restore();
@@ -2006,11 +2081,18 @@
 
     drawLava(ctx, lavaY) {
       ctx.save();
+      // 岩浆上方暖红热浪微光
+      const heat = ctx.createLinearGradient(0, lavaY - 46, 0, lavaY + 8);
+      heat.addColorStop(0, 'rgba(251, 146, 60, 0)');
+      heat.addColorStop(1, 'rgba(251, 146, 60, 0.28)');
+      ctx.fillStyle = heat;
+      ctx.fillRect(0, lavaY - 46, LOGICAL_W, 54);
+
       const g = ctx.createLinearGradient(0, lavaY, 0, LOGICAL_H);
       g.addColorStop(0, '#fde047');
       g.addColorStop(0.22, '#fb923c');
       g.addColorStop(0.65, '#ea580c');
-      g.addColorStop(1, '#b91c1c');
+      g.addColorStop(1, '#9a3412');
       ctx.fillStyle = g;
 
       ctx.beginPath();
@@ -2031,9 +2113,22 @@
         if (x === 0) ctx.moveTo(x, lavaY + wave);
         else ctx.lineTo(x, lavaY + wave);
       }
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#fef9c3';
       ctx.stroke();
+
+      // 上升火星微粒
+      for (let ei = 0; ei < 8; ei++) {
+        const ex = (ei * 165 + Math.sin(this.animTime * 1.4 + ei) * 28) % LOGICAL_W;
+        const p = (this.animTime * 0.55 + ei * 0.37) % 1;
+        const ey = lavaY - p * 44;
+        ctx.globalAlpha = (1 - p) * 0.72;
+        ctx.fillStyle = p < 0.5 ? '#fef08a' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2.2 + (1 - p) * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
 
       // 岩浆冒泡
       for (const b of this.lavaBubbles) {

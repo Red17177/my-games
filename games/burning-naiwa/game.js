@@ -10,6 +10,24 @@
   'use strict';
 
   var GAME_ID = 'burning-naiwa';
+
+  function safeRoundRect(c, x, y, w, h, r) {
+    if (typeof c.roundRect === 'function') {
+      c.roundRect(x, y, w, h, r);
+      return;
+    }
+    var rad = Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    c.moveTo(x + rad, y);
+    c.lineTo(x + w - rad, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rad);
+    c.lineTo(x + w, y + h - rad);
+    c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    c.lineTo(x + rad, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rad);
+    c.lineTo(x, y + rad);
+    c.quadraticCurveTo(x, y, x + rad, y);
+    c.closePath();
+  }
   var W = 540;
   var H = 960;
   var FENCE_Y = 716;
@@ -679,9 +697,14 @@
     dom.resBurn.textContent = burningShots + ' 次';
     dom.naigaiBanner.classList.add('hidden');
 
-    if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
+    var storeSubmit = window.PlayroomStore && (
+      typeof window.PlayroomStore.submitScore === 'function'
+        ? window.PlayroomStore.submitScore
+        : (typeof window.PlayroomStore.recordScore === 'function' ? window.PlayroomStore.recordScore : null)
+    );
+    if (storeSubmit) {
       try {
-        var res = window.PlayroomStore.recordScore(GAME_ID, score, {
+        var res = storeSubmit.call(window.PlayroomStore, GAME_ID, score, {
           wave: wave,
           kills: kills,
           burningShots: burningShots,
@@ -1219,7 +1242,7 @@
       ctx.strokeStyle = '#57534e';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(-12, -2, 24, 24, 8);
+      safeRoundRect(ctx, -12, -2, 24, 24, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#9333ea';
@@ -1289,7 +1312,7 @@
       ctx.strokeStyle = '#e0f2fe';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(-e.r * 1.1, -e.r * 1.1, e.r * 2.2, e.r * 2.2, 8);
+      safeRoundRect(ctx, -e.r * 1.1, -e.r * 1.1, e.r * 2.2, e.r * 2.2, 8);
       ctx.fill();
       ctx.stroke();
     }
@@ -1474,9 +1497,9 @@
       var bx = pouchX - barW * 0.5;
       var by = pouchY + 32;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-      ctx.beginPath(); ctx.roundRect(bx, by, barW, 10, 5); ctx.fill();
+      ctx.beginPath(); safeRoundRect(ctx, bx, by, barW, 10, 5); ctx.fill();
       ctx.fillStyle = chargeRatio >= 1 ? '#f97316' : '#facc15';
-      ctx.beginPath(); ctx.roundRect(bx + 1.5, by + 1.5, (barW - 3) * chargeRatio, 7, 4); ctx.fill();
+      ctx.beginPath(); safeRoundRect(ctx, bx + 1.5, by + 1.5, (barW - 3) * chargeRatio, 7, 4); ctx.fill();
       if (chargeRatio >= 1) {
         ctx.fillStyle = '#fef08a';
         ctx.font = 'bold 12px "PingFang SC", sans-serif';

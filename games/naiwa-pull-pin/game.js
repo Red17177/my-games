@@ -799,9 +799,11 @@
   function submitScoreIfNeeded() {
     const total = getTotalScore();
     if (total <= 0 || total <= game.lastSubmittedScore) return null;
-    if (!window.PlayroomStore || typeof window.PlayroomStore.recordScore !== 'function') return null;
+    const store = window.PlayroomStore;
+    const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+    if (!submitFn) return null;
     game.lastSubmittedScore = total;
-    return window.PlayroomStore.recordScore(GAME_ID, total, {
+    return submitFn.call(store, GAME_ID, total, {
       cleared: getClearedCount(),
       stars: getTotalStars(),
       goldSaved: game.collectedGold

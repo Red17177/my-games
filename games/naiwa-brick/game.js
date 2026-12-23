@@ -833,9 +833,11 @@
       this.dom.resCombo.textContent = String(this.maxCombo);
       this.dom.naigaiBanner.classList.add('hidden');
 
-      if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (submitFn) {
         try {
-          const res = window.PlayroomStore.recordScore(GAME_ID, this.score, {
+          const res = submitFn.call(store, GAME_ID, this.score, {
             wave: this.wave,
             balls: this.ballCount,
             maxCombo: this.maxCombo
@@ -1171,21 +1173,57 @@
         ctx.lineTo(verts[1][0], verts[1][1]);
         ctx.lineTo(verts[2][0], verts[2][1]);
         ctx.closePath();
+        const tGrad = ctx.createLinearGradient(br.x, br.y, br.x + br.w, br.y + br.h);
+        tGrad.addColorStop(0, br.hitFlash > 0 ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.16)');
+        tGrad.addColorStop(0.45, fillCol);
+        tGrad.addColorStop(1, 'rgba(15,23,42,0.28)');
+        ctx.fill();
+        ctx.fillStyle = tGrad;
         ctx.fill();
         ctx.stroke();
 
+        // 三角形内描边高光
+        const cxT = (verts[0][0] + verts[1][0] + verts[2][0]) / 3;
+        const cyT = (verts[0][1] + verts[1][1] + verts[2][1]) / 3;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cxT + (verts[0][0] - cxT) * 0.8, cyT + (verts[0][1] - cyT) * 0.8);
+        ctx.lineTo(cxT + (verts[1][0] - cxT) * 0.8, cyT + (verts[1][1] - cyT) * 0.8);
+        ctx.lineTo(cxT + (verts[2][0] - cxT) * 0.8, cyT + (verts[2][1] - cyT) * 0.8);
+        ctx.closePath();
+        ctx.stroke();
+
         // 文字放在三角形重心偏直角处
-        const tx = (verts[0][0] + verts[1][0] + verts[2][0]) / 3;
-        const ty = (verts[0][1] + verts[1][1] + verts[2][1]) / 3;
         ctx.fillStyle = pal.text;
         ctx.font = '900 13px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(br.hp), tx, ty + 1);
+        ctx.fillText(String(br.hp), cxT, cyT + 1);
       } else {
+        // 底部柔和投影层（增强立体悬浮感）
+        ctx.fillStyle = 'rgba(5, 8, 22, 0.42)';
+        roundRectPath(ctx, br.x + 1, br.y + 3, br.w, br.h, 8);
+        ctx.fill();
+
+        // 主体底色 + 霓虹渐变光泽
+        ctx.fillStyle = fillCol;
         roundRectPath(ctx, br.x, br.y, br.w, br.h, 8);
         ctx.fill();
+        const bGrad = ctx.createLinearGradient(br.x, br.y, br.x, br.y + br.h);
+        bGrad.addColorStop(0, br.hitFlash > 0 ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.22)');
+        bGrad.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+        bGrad.addColorStop(1, 'rgba(10,14,32,0.34)');
+        ctx.fillStyle = bGrad;
+        ctx.fill();
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = br.kind === 'armor' ? 3.2 : 2.3;
         ctx.stroke();
+
+        // 顶部细高光条
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        roundRectPath(ctx, br.x + 5, br.y + 3, br.w - 10, 4, 2);
+        ctx.fill();
 
         // 护甲砖未破盾时绘制内层铆钉虚线框
         if (br.kind === 'armor' && br.hp > br.maxHp * 0.5) {
@@ -1233,20 +1271,44 @@
       ctx.scale(sx, sy);
 
       const bg = ctx.createLinearGradient(0, 0, 0, ARENA_H);
-      bg.addColorStop(0, '#0e1230');
-      bg.addColorStop(1, '#181842');
+      bg.addColorStop(0, '#0a0f29');
+      bg.addColorStop(0.55, '#13163b');
+      bg.addColorStop(1, '#1b1644');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, ARENA_W, ARENA_H);
 
-      // 轻微网格底纹
-      ctx.strokeStyle = 'rgba(99, 102, 241, 0.08)';
+      // 柔和霓虹星云光晕
+      const neb1 = ctx.createRadialGradient(ARENA_W * 0.22, ARENA_H * 0.24, 10, ARENA_W * 0.22, ARENA_H * 0.24, 220);
+      neb1.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+      neb1.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = neb1;
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+
+      const neb2 = ctx.createRadialGradient(ARENA_W * 0.8, ARENA_H * 0.56, 10, ARENA_W * 0.8, ARENA_H * 0.56, 210);
+      neb2.addColorStop(0, 'rgba(192, 132, 252, 0.14)');
+      neb2.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.fillStyle = neb2;
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+
+      // 轻微棋盘网格底纹
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let c = 0; c <= COLS; c++) {
         const gx = PAD_X + c * CELL_W;
         ctx.moveTo(gx, TOP_Y); ctx.lineTo(gx, DANGER_Y);
       }
+      for (let ry = TOP_Y; ry <= DANGER_Y; ry += 54) {
+        ctx.moveTo(PAD_X, ry); ctx.lineTo(ARENA_W - PAD_X, ry);
+      }
       ctx.stroke();
+
+      // 底部发射台光带
+      const floorGrad = ctx.createLinearGradient(0, DANGER_Y, 0, ARENA_H);
+      floorGrad.addColorStop(0, 'rgba(30, 41, 82, 0.28)');
+      floorGrad.addColorStop(1, 'rgba(15, 23, 52, 0.72)');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, DANGER_Y, ARENA_W, ARENA_H - DANGER_Y);
 
       // 危险警戒线（若冻结生效则变冰蓝）
       ctx.strokeStyle = this.skipNextDrop ? 'rgba(125, 211, 252, 0.7)' : 'rgba(239, 68, 68, 0.45)';
@@ -1286,19 +1348,32 @@
         this.drawBrick(ctx, this.bricks[i]);
       }
 
-      // +1 球道具
+      // +1 球道具（双重呼吸光环 + 立体高光球）
       const pulse = Math.sin(this.elapsed * 8) * 2.5;
       for (let i = 0; i < this.pickups.length; i++) {
         const pk = this.pickups[i];
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 2.5;
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.14)';
         ctx.beginPath();
-        ctx.arc(pk.x, pk.y, pk.r + pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#4ade80';
-        ctx.beginPath();
-        ctx.arc(pk.x, pk.y, 6, 0, Math.PI * 2);
+        ctx.arc(pk.x, pk.y, pk.r + pulse + 5, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(pk.x, pk.y, pk.r + pulse * 0.65, 0, Math.PI * 2);
+        ctx.stroke();
+        const pg = ctx.createRadialGradient(pk.x - 3, pk.y - 3, 1, pk.x, pk.y, 10);
+        pg.addColorStop(0, '#dcfce7');
+        pg.addColorStop(0.55, '#4ade80');
+        pg.addColorStop(1, '#15803d');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.arc(pk.x, pk.y, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#052e16';
+        ctx.font = '900 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('+1', pk.x, pk.y + 0.5);
       }
 
       // 激光清屏光束

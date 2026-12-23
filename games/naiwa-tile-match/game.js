@@ -1546,9 +1546,11 @@
       maxLevel: Math.max(1, Math.floor(safeNum(state.maxLevel, 1)))
     };
 
-    if (global.PlayroomStore && typeof global.PlayroomStore.recordScore === 'function') {
+    var store = global.PlayroomStore;
+    var submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+    if (submitFn) {
       try {
-        var res = global.PlayroomStore.recordScore(GAME_ID, cleanScore, meta);
+        var res = submitFn.call(store, GAME_ID, cleanScore, meta);
         var coinsObj = res && res.coins ? res.coins : null;
         var earned = coinsObj ? Math.max(0, Math.floor(safeNum(coinsObj.earned, 0))) : 0;
         if (earned > 0) {

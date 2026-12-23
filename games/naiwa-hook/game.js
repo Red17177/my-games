@@ -595,9 +595,11 @@
       this.dom.resCoins.textContent = String(this.coins);
       this.dom.naigaiBanner.classList.add('hidden');
 
-      if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (submitFn) {
         try {
-          const res = window.PlayroomStore.recordScore(GAME_ID, this.score, {
+          const res = submitFn.call(store, GAME_ID, this.score, {
             distance: this.distance,
             bestCombo: this.bestCombo,
             coins: this.coins
@@ -939,14 +941,22 @@
       }
       ctx.globalAlpha = 1;
 
-      // 底部视差云海
-      ctx.fillStyle = biome.cloud;
-      for (let i = 0; i < 9; i++) {
-        const cx = ((i * 220 - this.camX * 0.18) % (this.viewW + 300) + (this.viewW + 300)) % (this.viewW + 300) - 150;
-        ctx.beginPath();
-        ctx.arc(cx, this.viewH - 10, 96, 0, Math.PI * 2);
-        ctx.fill();
+      // 底部双层柔和视差云海
+      for (let layer = 0; layer < 2; layer++) {
+        ctx.globalAlpha = layer === 0 ? 0.55 : 0.9;
+        ctx.fillStyle = biome.cloud;
+        const speed = layer === 0 ? 0.11 : 0.2;
+        const baseOff = layer === 0 ? 44 : 10;
+        const step = layer === 0 ? 250 : 210;
+        for (let i = 0; i < 9; i++) {
+          const cx = ((i * step - this.camX * speed) % (this.viewW + 340) + (this.viewW + 340)) % (this.viewW + 340) - 170;
+          const r = (layer === 0 ? 94 : 84) + (i % 3) * 16;
+          ctx.beginPath();
+          ctx.arc(cx, this.viewH - baseOff, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
+      ctx.globalAlpha = 1;
 
       let sx = 0, sy = 0;
       if (this.shakeTime > 0) {
@@ -957,21 +967,73 @@
       ctx.save();
       ctx.translate(-this.camX + sx, -this.camY + sy);
 
-      // 浮空岛
+      // 浮空岛（分层软陶岩体 + 苔藓草皮 + 垂藤 + 底部阴影）
       for (let i = 0; i < this.islands.length; i++) {
         const isl = this.islands[i];
-        ctx.fillStyle = '#7c5c50';
+        const hw = isl.w * 0.5;
+        const depth = isl.h * 1.48;
+        ctx.save();
+        // 岩体主体渐变
+        const rockGrad = ctx.createLinearGradient(isl.x, isl.y, isl.x, isl.y + depth);
+        rockGrad.addColorStop(0, '#9c715e');
+        rockGrad.addColorStop(0.55, '#765245');
+        rockGrad.addColorStop(1, '#4b312a');
+        ctx.fillStyle = rockGrad;
+        ctx.strokeStyle = '#3b241e';
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(isl.x - isl.w * 0.5, isl.y);
-        ctx.lineTo(isl.x + isl.w * 0.5, isl.y);
-        ctx.lineTo(isl.x + isl.w * 0.25, isl.y + isl.h * 1.4);
-        ctx.lineTo(isl.x - isl.w * 0.25, isl.y + isl.h * 1.3);
+        ctx.moveTo(isl.x - hw, isl.y + 4);
+        ctx.lineTo(isl.x + hw, isl.y + 4);
+        ctx.lineTo(isl.x + hw * 0.72, isl.y + depth * 0.62);
+        ctx.lineTo(isl.x + hw * 0.24, isl.y + depth);
+        ctx.lineTo(isl.x - hw * 0.08, isl.y + depth * 0.86);
+        ctx.lineTo(isl.x - hw * 0.42, isl.y + depth * 0.96);
+        ctx.lineTo(isl.x - hw * 0.78, isl.y + depth * 0.58);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = biome.grass;
+        ctx.stroke();
+
+        // 右侧亮面岩块折面
+        ctx.fillStyle = 'rgba(255, 224, 194, 0.14)';
         ctx.beginPath();
-        ctx.ellipse(isl.x, isl.y, isl.w * 0.52, 13, 0, 0, Math.PI * 2);
+        ctx.moveTo(isl.x, isl.y + 8);
+        ctx.lineTo(isl.x + hw * 0.9, isl.y + 8);
+        ctx.lineTo(isl.x + hw * 0.64, isl.y + depth * 0.58);
+        ctx.lineTo(isl.x + hw * 0.2, isl.y + depth * 0.88);
+        ctx.closePath();
         ctx.fill();
+
+        // 垂挂小藤蔓
+        ctx.strokeStyle = biome.grass;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(isl.x - hw * 0.62, isl.y + 8);
+        ctx.quadraticCurveTo(isl.x - hw * 0.66, isl.y + 24, isl.x - hw * 0.58, isl.y + 36);
+        ctx.moveTo(isl.x + hw * 0.55, isl.y + 8);
+        ctx.quadraticCurveTo(isl.x + hw * 0.59, isl.y + 20, isl.x + hw * 0.51, isl.y + 31);
+        ctx.stroke();
+
+        // 顶部厚实草皮垫层与高光
+        ctx.fillStyle = biome.grass;
+        ctx.strokeStyle = 'rgba(20, 40, 26, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(isl.x, isl.y + 1, hw * 1.04, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(isl.x - hw * 0.14, isl.y - 4, hw * 0.64, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 草坪上的小圆石头
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.ellipse(isl.x + hw * 0.42, isl.y - 2, 7, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
       // 无尽里程碑加速门（250m / 500m / 750m...）
@@ -1087,26 +1149,34 @@
         ctx.stroke();
       }
 
-      // 金色锚环
+      // 金色锚环（发光晕 + 金属倒角圈 + 中心星核）
+      const ringPulse = Math.sin(now * 3.5) * 3;
       for (let i = 0; i < this.anchors.length; i++) {
         const a = this.anchors[i];
         const isHooked = this.player.hookedAnchor === a;
         ctx.save();
         ctx.translate(a.x, a.y);
-        if (isHooked) {
-          ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
-          ctx.beginPath();
-          ctx.arc(0, 0, 32, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.strokeStyle = isHooked ? '#ffffff' : (a.used ? '#67e8f9' : '#fde047');
-        ctx.lineWidth = 5;
+        ctx.fillStyle = isHooked ? 'rgba(253, 224, 71, 0.34)' : (a.used ? 'rgba(103, 232, 249, 0.16)' : 'rgba(253, 224, 71, 0.16)');
+        ctx.beginPath();
+        ctx.arc(0, 0, (isHooked ? 30 : 21) + ringPulse * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isHooked ? '#ffffff' : (a.used ? '#22d3ee' : '#f59e0b');
+        ctx.lineWidth = 7.5;
         ctx.beginPath();
         ctx.arc(0, 0, 14, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.strokeStyle = isHooked ? '#fef08a' : (a.used ? '#a5f3fc' : '#fef08a');
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, -Math.PI * 0.85, Math.PI * 0.15);
+        ctx.stroke();
         ctx.fillStyle = '#0f172a';
         ctx.beginPath();
-        ctx.arc(0, 0, 6, 0, Math.PI * 2);
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isHooked ? '#fef08a' : (a.used ? '#67e8f9' : '#fde047');
+        ctx.beginPath();
+        ctx.arc(-1.5, -1.5, 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }

@@ -44,12 +44,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   background: var(--panel);
   border: 1.5px solid var(--panel-border);
   border-radius: 16px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 
@@ -58,8 +59,61 @@ html, body {
 .hud-stats {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.hud-bar .hud-btn,
+.hud-bar .title-pill,
+.hud-bar .stat-chip {
+  white-space: nowrap;
+}
+
+@media (max-width: 980px) {
+  .hud-bar {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+  .hud-left,
+  .hud-right,
+  .hud-stats {
+    gap: 4px;
+  }
+  .hud-bar .hud-btn {
+    padding: 4px 6px;
+    font-size: 11.5px;
+  }
+  .hud-bar .hud-btn.icon-btn {
+    padding: 4px 6px;
+  }
+  .hud-bar .title-pill {
+    padding: 4px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .hud-bar .stat-chip {
+    padding: 3px 6px;
+    gap: 3px;
+  }
+  .hud-bar .stat-label {
+    font-size: 10px;
+  }
+  .hud-bar .stat-chip strong {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-bar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .hud-left,
+  .hud-right,
+  .hud-stats {
+    flex-wrap: wrap;
+  }
 }
 
 .title-pill {

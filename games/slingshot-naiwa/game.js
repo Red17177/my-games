@@ -405,11 +405,13 @@
       if (cleanScore <= 0 || cleanScore <= this.lastSubmittedScore) {
         return { submitted: false, earned: 0, res: null };
       }
-      if (!window.PlayroomStore || typeof window.PlayroomStore.recordScore !== 'function') {
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
+      if (!submitFn) {
         return { submitted: false, earned: 0, res: null };
       }
       try {
-        const res = window.PlayroomStore.recordScore(GAME_ID, cleanScore, {
+        const res = submitFn.call(store, GAME_ID, cleanScore, {
           cleared: this.clearedLevels,
           stars: this.totalStars
         });
@@ -1990,15 +1992,40 @@
       ctx.translate(this.offsetX + sx, this.offsetY + sy);
       ctx.scale(this.viewScale, this.viewScale);
 
-      // 远景云朵与青翠山丘
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      [[180, 120, 42], [220, 114, 34], [560, 96, 48], [610, 98, 36], [1020, 116, 52], [1420, 108, 46]].forEach(([x, y, r]) => {
+      // 远景太阳柔光晕 + 云朵
+      const sunHalo = ctx.createRadialGradient(1320, 118, 12, 1320, 118, 110);
+      sunHalo.addColorStop(0, 'rgba(255, 252, 219, 0.92)');
+      sunHalo.addColorStop(0.5, 'rgba(255, 244, 178, 0.3)');
+      sunHalo.addColorStop(1, 'rgba(255, 244, 178, 0)');
+      ctx.fillStyle = sunHalo;
+      ctx.beginPath();
+      ctx.arc(1320, 118, 110, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      [[180, 120, 42], [220, 114, 34], [254, 122, 28], [560, 96, 48], [610, 98, 36], [520, 108, 30], [1020, 116, 52], [1072, 122, 36], [1420, 108, 46]].forEach(([x, y, r]) => {
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      ctx.fillStyle = '#86efac';
+      // 更远的青黛山脉层
+      ctx.fillStyle = '#a7f3d0';
+      ctx.beginPath();
+      ctx.moveTo(-260, GROUND_Y);
+      ctx.quadraticCurveTo(160, 400, 620, GROUND_Y);
+      ctx.quadraticCurveTo(1060, 390, 1480, GROUND_Y);
+      ctx.quadraticCurveTo(1760, 430, WORLD_W + 260, GROUND_Y);
+      ctx.lineTo(WORLD_W + 260, WORLD_H + 100);
+      ctx.lineTo(-260, WORLD_H + 100);
+      ctx.closePath();
+      ctx.fill();
+
+      // 近景青翠山丘
+      const hillGrad = ctx.createLinearGradient(0, 450, 0, GROUND_Y);
+      hillGrad.addColorStop(0, '#86efac');
+      hillGrad.addColorStop(1, '#4ade80');
+      ctx.fillStyle = hillGrad;
       ctx.beginPath();
       ctx.moveTo(-200, GROUND_Y);
       ctx.quadraticCurveTo(280, 470, 760, GROUND_Y);
@@ -2008,11 +2035,37 @@
       ctx.closePath();
       ctx.fill();
 
-      // 草地主地面
-      ctx.fillStyle = '#4d7c0f';
+      // 草地主地面（多层草土渐变 + 小草簇 + 灌木）
+      const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 260);
+      groundGrad.addColorStop(0, '#65a30d');
+      groundGrad.addColorStop(0.12, '#4d7c0f');
+      groundGrad.addColorStop(0.55, '#3f6212');
+      groundGrad.addColorStop(1, '#29420a');
+      ctx.fillStyle = groundGrad;
       ctx.fillRect(-300, GROUND_Y, WORLD_W + 600, 260);
-      ctx.fillStyle = '#65a30d';
+      const turfGrad = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 20);
+      turfGrad.addColorStop(0, '#a3e635');
+      turfGrad.addColorStop(1, '#65a30d');
+      ctx.fillStyle = turfGrad;
       ctx.fillRect(-300, GROUND_Y, WORLD_W + 600, 18);
+
+      // 灌木与草芽点缀
+      ctx.fillStyle = '#365314';
+      for (let gx = -120; gx < WORLD_W + 180; gx += 130) {
+        ctx.beginPath();
+        ctx.arc(gx, GROUND_Y + 2, 16, Math.PI, 0);
+        ctx.arc(gx + 16, GROUND_Y + 2, 11, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(gx + 62, GROUND_Y + 2);
+        ctx.lineTo(gx + 58, GROUND_Y - 8);
+        ctx.moveTo(gx + 62, GROUND_Y + 2);
+        ctx.lineTo(gx + 67, GROUND_Y - 7);
+        ctx.stroke();
+      }
 
       // 弹弓后叉
       ctx.strokeStyle = '#5d4037';
@@ -2105,23 +2158,88 @@
       ctx.lineTo(SLING_X - 20, SLING_Y - 12);
       ctx.stroke();
 
-      // 建筑方块
+      // 建筑方块（软陶材质质感升级：木纹铆钉 / 冰面反光 / 石块倒角 / TNT 绑带）
       for (let i = 0; i < this.blocks.length; i++) {
         const b = this.blocks[i];
         if (b.dead) continue;
         const m = MATS[b.mat];
+        const hw = b.w * 0.5;
+        const hh = b.h * 0.5;
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(b.angle);
-        ctx.fillStyle = m.fill;
+
+        const matGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+        if (b.mat === 'wood') {
+          matGrad.addColorStop(0, '#eab308');
+          matGrad.addColorStop(0.18, '#c27b32');
+          matGrad.addColorStop(1, '#854d0e');
+        } else if (b.mat === 'ice') {
+          matGrad.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+          matGrad.addColorStop(0.45, 'rgba(125, 211, 252, 0.84)');
+          matGrad.addColorStop(1, 'rgba(56, 189, 248, 0.78)');
+        } else if (b.mat === 'stone') {
+          matGrad.addColorStop(0, '#cbd5e1');
+          matGrad.addColorStop(0.4, '#94a3b8');
+          matGrad.addColorStop(1, '#475569');
+        } else if (b.mat === 'tnt') {
+          matGrad.addColorStop(0, '#f87171');
+          matGrad.addColorStop(0.45, '#dc2626');
+          matGrad.addColorStop(1, '#991b1b');
+        } else {
+          matGrad.addColorStop(0, m.fill);
+          matGrad.addColorStop(1, m.fill);
+        }
+
+        ctx.fillStyle = matGrad;
         ctx.strokeStyle = m.stroke;
         ctx.lineWidth = 2.5;
-        roundRectPath(ctx, -b.w * 0.5, -b.h * 0.5, b.w, b.h, 4);
+        roundRectPath(ctx, -hw, -hh, b.w, b.h, 4);
         ctx.fill();
         ctx.stroke();
 
+        // 顶部柔和内高光
+        ctx.fillStyle = b.mat === 'ice' ? 'rgba(255,255,255,0.52)' : 'rgba(255,255,255,0.2)';
+        roundRectPath(ctx, -hw + 2.5, -hh + 2, b.w - 5, Math.min(5, b.h * 0.28), 2);
+        ctx.fill();
+
+        if (b.mat === 'wood') {
+          // 木纹细线 + 铁铆钉
+          ctx.strokeStyle = 'rgba(69, 26, 3, 0.28)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          if (b.w >= b.h) {
+            ctx.moveTo(-hw + 8, -hh * 0.25); ctx.lineTo(hw - 8, -hh * 0.25);
+            ctx.moveTo(-hw + 12, hh * 0.35); ctx.lineTo(hw - 10, hh * 0.35);
+          } else {
+            ctx.moveTo(-hw * 0.25, -hh + 8); ctx.lineTo(-hw * 0.25, hh - 8);
+            ctx.moveTo(hw * 0.35, -hh + 12); ctx.lineTo(hw * 0.35, hh - 10);
+          }
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+          const rx = Math.max(2, hw - 6), ry = Math.max(2, hh - 6);
+          [[-rx, -ry], [rx, -ry], [-rx, ry], [rx, ry]].forEach(([nx, ny]) => {
+            ctx.beginPath(); ctx.arc(nx, ny, 1.8, 0, Math.PI * 2); ctx.fill();
+          });
+        } else if (b.mat === 'ice') {
+          // 冰块斜向反光带
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.44)';
+          ctx.beginPath();
+          ctx.moveTo(-hw + 4, hh - 4);
+          ctx.lineTo(hw * 0.22, -hh + 4);
+          ctx.lineTo(hw * 0.54, -hh + 4);
+          ctx.lineTo(-hw + Math.min(b.w - 4, 18), hh - 4);
+          ctx.closePath();
+          ctx.fill();
+        } else if (b.mat === 'tnt') {
+          // TNT 木箍绑带
+          ctx.fillStyle = 'rgba(69, 26, 3, 0.72)';
+          ctx.fillRect(-hw + 1.5, -hh + 1.5, b.w - 3, 6);
+          ctx.fillRect(-hw + 1.5, hh - 7.5, b.w - 3, 6);
+        }
+
         if (b.mat === 'tnt') {
-          ctx.fillStyle = '#fde047';
+          ctx.fillStyle = '#fef08a';
           ctx.font = '900 15px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -2130,8 +2248,6 @@
           // 材质受损分级裂纹（轻伤 1 级 / 重伤 2 级交叉分叉）
           const hpRatio = b.hp / b.maxHp;
           if (hpRatio < 0.72) {
-            const hw = b.w * 0.5;
-            const hh = b.h * 0.5;
             ctx.strokeStyle = b.mat === 'ice' ? 'rgba(255,255,255,0.85)' : 'rgba(15,23,42,0.58)';
             ctx.lineCap = 'round';
             ctx.lineWidth = b.mat === 'stone' ? 2.2 : 1.7;

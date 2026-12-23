@@ -1816,16 +1816,17 @@
       this.dom.naigaiBanner.classList.add('hidden');
 
       // 终局（全通或失败且有分）调用 PlayroomStore.recordScore 并展示奶盖币横幅
+      const store = window.PlayroomStore;
+      const submitFn = store && (typeof store.submitScore === 'function' ? store.submitScore : (typeof store.recordScore === 'function' ? store.recordScore : null));
       if (
         finalScore > 0 &&
         (!won || isAllCleared) &&
         finalScore !== this.lastSubmittedScore &&
-        window.PlayroomStore &&
-        typeof window.PlayroomStore.recordScore === 'function'
+        submitFn
       ) {
         try {
           this.lastSubmittedScore = finalScore;
-          const res = window.PlayroomStore.recordScore(GAME_ID, finalScore, {
+          const res = submitFn.call(store, GAME_ID, finalScore, {
             cleared: this.clearedLevels,
             maxPower: this.maxPower
           });
