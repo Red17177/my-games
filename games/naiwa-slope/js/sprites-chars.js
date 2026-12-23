@@ -3,7 +3,7 @@
    文件：games/naiwa-slope/js/sprites-chars.js
    规范：
    - 纯原生 Canvas 2D，挂载 window.SlopeCharSprites，严禁 ES Module
-   - 全程零 ctx.shadowBlur，使用多层径向/线性渐变、柔光高光与局部 AO 营造软粘土 3D 体积感
+   - 全程零画布阴影模糊，使用多层径向/线性渐变、柔光高光与局部 AO 营造软粘土 3D 体积感
    - 坐标约定：
      * 角色默认朝右 (+X)，支持 opts.facing (-1/1) 与 opts.scale (默认 1)
      * drawPlayer / drawMount 以躯干几何中心 (x, y) 为旋转轴，适配空中翻滚与斜坡倾角
@@ -89,8 +89,23 @@
     return 0;
   }
 
+  function roundRectPath(ctx, x, y, w, h, r) {
+    var rad = Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
   /* ========================================================================
-     二、通用高精度软粘土着色原语（零 shadowBlur）
+     二、通用高精度软粘土着色原语（零画布阴影模糊）
      ======================================================================== */
 
   function makeClayGrad(ctx, cx, cy, r, pal, lx, ly) {
@@ -538,7 +553,7 @@
     ctx.restore();
   }
 
-  // 加速分级流光（零 shadowBlur：径向渐变 + 破风弧 + 火花）
+  // 加速分级流光（零画布阴影模糊：径向渐变 + 破风弧 + 火花）
   function drawBoostAura(ctx, tier, time) {
     if (!tier || tier <= 0) return;
     var t = time || 0;
@@ -822,7 +837,7 @@
 
     if (boost > 0) drawBoostAura(ctx, boost, t);
 
-    // 旋转残影速度环（纯柔和渐变描边，无 shadowBlur）
+    // 旋转残影速度环（纯柔和渐变描边，无画布阴影模糊）
     ctx.save();
     ctx.lineCap = 'round';
     for (var ri = 0; ri < 2; ri++) {
@@ -1681,7 +1696,7 @@
 
     ctx.save();
 
-    // 1) 排气管喷射多层动画火焰（在车尾下方，无 shadowBlur）
+    // 1) 排气管喷射多层动画火焰（在车尾下方，无画布阴影模糊）
     ctx.save();
     ctx.translate(-46, 7 + bounce * 0.5);
     var flameLen = 22 + boost * 10 + Math.sin(flameT) * 6 + Math.cos(flameT * 1.9) * 3;
@@ -1725,7 +1740,7 @@
     }
     ctx.restore();
 
-    // 2) 黄色大灯前照柔光锥（纯线性渐变，无 shadowBlur）
+    // 2) 黄色大灯前照柔光锥（纯线性渐变，无画布阴影模糊）
     ctx.save();
     var beamG = ctx.createLinearGradient(44, -8, 124, 10);
     beamG.addColorStop(0, 'rgba(255, 245, 155, 0.44)');
@@ -1839,8 +1854,7 @@
 
     // 侧散热格栅与软胶脚踏板
     ctx.fillStyle = '#3B342B';
-    ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(-10, -4, 22, 9, 4) : ctx.rect(-10, -4, 22, 9);
+    roundRectPath(ctx, -10, -4, 22, 9, 4);
     ctx.fill();
     ctx.strokeStyle = '#6B5E4E';
     ctx.lineWidth = 1.4;

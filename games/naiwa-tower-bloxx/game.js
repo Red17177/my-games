@@ -17,6 +17,9 @@
   const SAFE_THRESHOLD = 0.42;      // ≤ 42% 宽站稳，> 42% 滑落倾覆
   const MAX_HEARTS = 3;
   const MAX_DT = 0.05;
+  const MAX_PARTICLES = 200;
+  const MAX_FLOATING_TEXTS = 32;
+  const MAX_SHOOTING_STARS = 12;
 
   // 4 大高度区域定义（每 10 层切换）
   const ZONES = [
@@ -266,7 +269,8 @@
       this.resize();
       this.bindEvents();
 
-      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+      this.rafId = 0;
+      this.startLoop();
     }
 
     loadBestScore() {
@@ -413,9 +417,11 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           triggerPauseGuard();
+          this.stopLoop();
         } else {
           this.lastTime = 0;
           this.inputGuardUntil = performance.now() + 280;
+          this.startLoop();
         }
       });
 
@@ -693,6 +699,8 @@
     // ==================== 粒子与高空访客 ====================
     spawnPerfectBurst(wx, wy, combo) {
       const count = Math.min(44, 24 + combo * 4);
+      const overflow = this.particles.length + count - MAX_PARTICLES;
+      if (overflow > 0) this.particles.splice(0, overflow);
       const colors = ['#FFF9C4', '#FFE066', '#FFD43B', '#FFA94D', '#FFFFFF'];
       for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
@@ -712,7 +720,10 @@
     }
 
     spawnDustBurst(wx, wy) {
-      for (let i = 0; i < 12; i++) {
+      const count = 12;
+      const overflow = this.particles.length + count - MAX_PARTICLES;
+      if (overflow > 0) this.particles.splice(0, overflow);
+      for (let i = 0; i < count; i++) {
         const side = i < 6 ? -1 : 1;
         this.particles.push({
           x: wx + side * (25 + Math.random() * 26),
@@ -729,6 +740,9 @@
     }
 
     spawnFloatingText(wx, wy, text, color, big) {
+      if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
+        this.floatingTexts.splice(0, this.floatingTexts.length - MAX_FLOATING_TEXTS + 1);
+      }
       this.floatingTexts.push({ x: wx, y: wy, text, color, big, life: 1.05, maxLife: 1.05 });
     }
 
@@ -831,15 +845,36 @@
       }
     }
 
-    // ==================== 主循环（严格 dt <= 0.05） ====================
+    // ==================== 主循环（严格 dt <= 0.05，后台停帧） ====================
+    startLoop() {
+      if (this.rafId || document.hidden) return;
+      this.lastTime = 0;
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+      this.lastTime = 0;
+    }
+
     loop(ts) {
+      this.rafId = 0;
+      if (document.hidden) {
+        this.lastTime = 0;
+        return;
+      }
       if (!this.lastTime) this.lastTime = ts;
       const dt = Math.min(MAX_DT, Math.max(0, (ts - this.lastTime) / 1000));
       this.lastTime = ts;
 
       this.update(dt);
       this.render();
-      this.rafId = requestAnimationFrame((nextTs) => this.loop(nextTs));
+      if (!document.hidden) {
+        this.rafId = requestAnimationFrame((nextTs) => this.loop(nextTs));
+      }
     }
 
     update(dt) {
@@ -896,7 +931,7 @@
         if (Math.abs(v.x) > halfSpan + 60) this.skyVisitors.splice(i, 1);
       }
 
-      if (this.cameraY > 1700 && Math.random() < dt * 0.45) {
+      if (this.cameraY > 1700 && this.shootingStars.length < MAX_SHOOTING_STARS && Math.random() < dt * 0.45) {
         this.shootingStars.push({ x: Math.random() * this.viewW, y: Math.random() * this.viewH * 0.42, vx: -280 - Math.random() * 180, vy: 120 + Math.random() * 90, life: 0.65 });
       }
       for (let i = this.shootingStars.length - 1; i >= 0; i--) {
@@ -1266,14 +1301,15 @@
       const r = h * 0.19;
 
       if (spec.goldenGlow > 0 || isCheering) {
-        const ga = Math.max(spec.goldenGlow || 0, isCheering ? this.cheerTimer * 0.75 : 0);
-        ctx.save();
-        ctx.shadowColor = 'rgba(255, 224, 72, ' + ga.toFixed(2) + ')';
-        ctx.shadowBlur = 18 * this.scale;
-        ctx.fillStyle = 'rgba(255, 232, 102, ' + (ga * 0.35).toFixed(2) + ')';
-        drawRoundedRect(ctx, x - 3, y - 3, w + 6, h + 6, r + 2);
+        const ga = clamp(Math.max(spec.goldenGlow || 0, isCheering ? this.cheerTimer * 0.75 : 0), 0, 1);
+        const padOuter = 7 * this.scale;
+        const padInner = 3.5 * this.scale;
+        ctx.fillStyle = 'rgba(255, 224, 72, ' + (ga * 0.18).toFixed(2) + ')';
+        drawRoundedRect(ctx, x - padOuter, y - padOuter, w + padOuter * 2, h + padOuter * 2, r + padOuter * 0.55);
         ctx.fill();
-        ctx.restore();
+        ctx.fillStyle = 'rgba(255, 236, 128, ' + (ga * 0.36).toFixed(2) + ')';
+        drawRoundedRect(ctx, x - padInner, y - padInner, w + padInner * 2, h + padInner * 2, r + padInner * 0.5);
+        ctx.fill();
       }
 
       this.drawBalcony(ctx, x, y, w, h, spec.balcony);

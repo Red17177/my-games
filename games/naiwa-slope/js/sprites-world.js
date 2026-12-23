@@ -39,11 +39,6 @@
   }
 
   function drawRoundRectPath(ctx, x, y, w, h, r) {
-    if (ctx.roundRect) {
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r);
-      return;
-    }
     var rad = Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
     ctx.beginPath();
     ctx.moveTo(x + rad, y);

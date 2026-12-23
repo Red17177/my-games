@@ -102,6 +102,7 @@ html, body {
 }
 .hud-icon-btn:hover { background: #FFF; }
 .hud-icon-btn:active { transform: scale(0.94); }
+.hud-icon-btn:disabled { opacity: 0.48; cursor: not-allowed; }
 
 .hud-center {
   position: absolute;
@@ -430,6 +431,26 @@ html, body {
 .final-label { display: block; font-size: 12px; color: #7E562A; font-weight: 600; }
 .final-num { font-size: 40px; font-weight: 900; color: #5C320E; line-height: 1.1; }
 
+.coin-banner {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+}
+.coin-banner.is-earned {
+  background: linear-gradient(135deg, #FFF3CC 0%, #FFE09E 100%);
+  color: #6B3B0A;
+  border: 1px solid rgba(201, 122, 62, 0.28);
+}
+.coin-banner.is-muted {
+  background: #F4EFE6;
+  color: var(--muted);
+  border: 1px solid rgba(46, 39, 33, 0.08);
+}
+
 .metrics-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .metric-item {
   display: flex;
@@ -468,8 +489,34 @@ html, body {
   color: var(--ink);
   border: 1px solid var(--border);
 }
-.btn-primary:hover { filter: brightness(1.04); }
-.btn-primary:active, .btn-secondary:active { transform: scale(0.97); }
+.btn-danger {
+  flex: 1;
+  height: 46px;
+  border-radius: 15px;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #E3645B 0%, #C8403A 100%);
+  color: #FFFDF8;
+  box-shadow: 0 8px 20px rgba(200, 64, 58, 0.28);
+  transition: transform 0.12s, filter 0.15s;
+}
+.btn-primary:hover, .btn-danger:hover { filter: brightness(1.04); }
+.btn-primary:active, .btn-secondary:active, .btn-danger:active { transform: scale(0.97); }
+.overlay-top { z-index: 50; }
+.pause-card { width: min(370px, 100%); }
+.confirm-card { width: min(350px, 100%); }
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pause-actions > .btn-primary { width: 100%; flex: none; }
 .modal-foot { margin-top: 12px; }
 .btn-ghost { font-size: 13px; color: var(--muted); text-decoration: none; font-weight: 600; }
 

@@ -516,6 +516,52 @@ kbd {
   color: var(--neon-cyan);
 }
 
+/* Match coin & cooldown reward banner */
+.match-coin-banner {
+  margin: 12px 0 4px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid rgba(140, 160, 194, 0.28);
+  background: rgba(16, 26, 46, 0.88);
+  color: #dbeafe;
+}
+
+.match-coin-banner.is-earned {
+  border-color: rgba(255, 196, 46, 0.65);
+  background: linear-gradient(135deg, rgba(255, 184, 0, 0.16), rgba(18, 29, 52, 0.92));
+  color: #fef3c7;
+}
+
+.match-coin-banner.is-capped {
+  border-color: rgba(251, 146, 60, 0.55);
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.14), rgba(18, 29, 52, 0.92));
+  color: #ffedd5;
+}
+
+.match-coin-banner.is-info {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(15, 25, 44, 0.9);
+  color: #cbd5e1;
+}
+
+.match-coin-main {
+  font-weight: 700;
+}
+
+.match-coin-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  opacity: 0.9;
+}
+
 /* ==================== Lobby ==================== */
 .lobby-header {
   display: flex;

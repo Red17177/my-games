@@ -3,8 +3,9 @@
   'use strict';
   var SR = global.SR = global.SR || {};
 
-  var SWIPE_DIST = 24;
-  var BUFFER_TTL = 0.75;
+  var SWIPE_DIST = 26;
+  var BUFFER_TTL = 0.22;
+  var HORIZ_COOLDOWN_MS = 85;
 
   var queue = [];
   var active = false;
@@ -20,7 +21,8 @@
     id: null,
     x0: 0,
     y0: 0,
-    fired: false
+    vertFired: false,
+    lastHorizMs: 0
   };
 
   function push(act) {
@@ -44,6 +46,13 @@
 
   function clear() {
     queue.length = 0;
+  }
+
+  function resetPointer() {
+    pointer.down = false;
+    pointer.id = null;
+    pointer.vertFired = false;
+    pointer.lastHorizMs = 0;
   }
 
   function onKeyDown(e) {
@@ -88,33 +97,51 @@
     pointer.id = id;
     pointer.x0 = x;
     pointer.y0 = y;
-    pointer.fired = false;
+    pointer.vertFired = false;
+    pointer.lastHorizMs = 0;
   }
 
   function moveSwipe(x, y, id) {
-    if (!pointer.down || pointer.id !== id || !active || pointer.fired) return;
+    if (!pointer.down || pointer.id !== id || !active) return;
     var dx = x - pointer.x0;
     var dy = y - pointer.y0;
     if (Math.abs(dx) < SWIPE_DIST && Math.abs(dy) < SWIPE_DIST) return;
     if (Math.abs(dx) >= Math.abs(dy)) {
+      var nowMs = performance.now();
+      if (nowMs - pointer.lastHorizMs < HORIZ_COOLDOWN_MS) return;
       push(dx < 0 ? 'left' : 'right');
-    } else {
+      // 不抬手连滑：重置基准点并加 85ms 微冷却防单帧抖动连切
+      pointer.x0 = x;
+      pointer.y0 = y;
+      pointer.lastHorizMs = nowMs;
+    } else if (!pointer.vertFired) {
       push(dy < 0 ? 'jump' : 'slide');
+      // 本次按压不再重复触发上下，但重置基准点允许顺手左右微调
+      pointer.vertFired = true;
+      pointer.x0 = x;
+      pointer.y0 = y;
     }
-    // 单次滑动只触发一次变道/动作，避免拇指一滑连切多道撞墙
-    pointer.fired = true;
   }
 
   function endSwipe(id) {
     if (pointer.id === id) {
-      pointer.down = false;
-      pointer.id = null;
+      resetPointer();
     }
   }
 
   function attach(canvas, opts) {
     callbacks = Object.assign(callbacks, opts || {});
     global.addEventListener('keydown', onKeyDown, { passive: false });
+    global.addEventListener('blur', function () {
+      resetPointer();
+      clear();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        resetPointer();
+        clear();
+      }
+    });
 
     var el = canvas || document;
     if (global.PointerEvent) {

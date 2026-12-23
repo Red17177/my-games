@@ -235,6 +235,12 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #fff;
 }
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
 
 @media (max-width: 560px) {
   .perk-choices { grid-template-columns: 1fr; }

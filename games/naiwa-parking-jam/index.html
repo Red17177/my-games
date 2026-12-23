@@ -48,6 +48,7 @@
         <button id="btnRetryLv" class="hud-btn warn" type="button" title="快捷键 R（回滚本关分数）">↻ 重试本关</button>
         <button id="btnSettle" class="hud-btn accent" type="button" title="主动结算当前总分并领奶盖币">🪙 主动结算</button>
         <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnPause" class="hud-btn icon-only" type="button" title="暂停 / 继续（快捷键 P / Esc）">⏸</button>
         <button id="btnMute" class="hud-btn icon-only" type="button" title="快捷键 M">🔊</button>
       </div>
     </header>
@@ -112,9 +113,22 @@
         </div>
       </div>
     </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge">PAUSED · 交警奶奶已暂停巡逻</div>
+        <h2>⏸ 游戏已暂停</h2>
+        <p class="modal-desc small">按 Esc / P 或点击下方按钮继续挪车，后台切屏或失焦时也会自动暂停并停帧。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">▶ 继续游戏</button>
+          <button id="btnPauseRetry" class="btn-secondary" type="button">↻ 重试本关</button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="./game.js"></script>
 </body>
 </html>

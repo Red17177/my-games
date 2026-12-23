@@ -1,6 +1,21 @@
 (function () {
   'use strict';
 
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
   const GAME_ID = 'slingshot-naiwa';
   const WORLD_W = 1680;
   const WORLD_H = 760;
@@ -23,10 +38,10 @@
 
   // 方块材质参数
   const MATS = {
-    wood:  { hp: 62,  fill: '#d49b6a', stroke: '#784421', score: 120, colorDebris: '#c68b59' },
-    ice:   { hp: 36,  fill: '#a5f3fc', stroke: '#0284c7', score: 100, colorDebris: '#67e8f9' },
-    stone: { hp: 115, fill: '#94a3b8', stroke: '#334155', score: 180, colorDebris: '#64748b' },
-    tnt:   { hp: 22,  fill: '#ef4444', stroke: '#7f1d1d', score: 250, colorDebris: '#fde047' }
+    wood:  { hp: 62,  density: 1.0,  fill: '#d49b6a', stroke: '#784421', score: 120, colorDebris: '#c68b59' },
+    ice:   { hp: 36,  density: 0.72, fill: '#a5f3fc', stroke: '#0284c7', score: 100, colorDebris: '#67e8f9' },
+    stone: { hp: 115, density: 1.85, fill: '#94a3b8', stroke: '#334155', score: 180, colorDebris: '#64748b' },
+    tnt:   { hp: 22,  density: 0.95, fill: '#ef4444', stroke: '#7f1d1d', score: 250, colorDebris: '#fde047' }
   };
 
   // 8 个精选循序渐进关卡
@@ -255,15 +270,22 @@
       this.ctx = this.canvas.getContext('2d');
       this.sfx = new SoundFX();
 
-      this.state = 'menu'; // menu | playing | levelEnd
+      this.state = 'menu'; // menu | playing | levelEnd | settled
+      this.paused = false;
+      this.rafId = 0;
       this.levelIdx = 0;
       this.clearedLevels = 0;
+      this.levelScores = new Array(LEVELS.length).fill(0);
+      this.levelStars = new Array(LEVELS.length).fill(0);
+      this.lastSubmittedScore = 0;
       this.totalScore = 0;
       this.levelScore = 0;
       this.totalStars = 0;
       this.levelStartScore = 0;
       this.levelStartStars = 0;
       this.lastLevelWon = false;
+      this.isManualSettle = false;
+      this.prevStateBeforeSettle = 'playing';
       this.spawnGraceTimer = 0;
 
       this.queue = [];
@@ -281,6 +303,7 @@
       this.settleTimer = 0;
       this.shakeTime = 0;
       this.shakeMag = 0;
+      this.hitstopTimer = 0;
       this.animTime = 0;
 
       this.viewScale = 1;
@@ -293,12 +316,18 @@
         hudScore: document.getElementById('hudScore'),
         hudTargets: document.getElementById('hudTargets'),
         tipBar: document.getElementById('tipBar'),
+        btnSettle: document.getElementById('btnSettle'),
+        btnPause: document.getElementById('btnPause'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
         btnMute: document.getElementById('btnMute'),
         btnRetryLv: document.getElementById('btnRetryLv'),
         startModal: document.getElementById('startModal'),
         btnStart: document.getElementById('btnStart'),
         btnStartBoard: document.getElementById('btnStartBoard'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseSettle: document.getElementById('btnPauseSettle'),
+        btnPauseRetry: document.getElementById('btnPauseRetry'),
         resultModal: document.getElementById('resultModal'),
         resBadge: document.getElementById('resBadge'),
         resTitle: document.getElementById('resTitle'),
@@ -306,6 +335,7 @@
         resScore: document.getElementById('resScore'),
         resCleared: document.getElementById('resCleared'),
         naigaiBanner: document.getElementById('naigaiBanner'),
+        btnContinueLv: document.getElementById('btnContinueLv'),
         btnNext: document.getElementById('btnNext'),
         btnReplayAll: document.getElementById('btnReplayAll'),
         btnOverBoard: document.getElementById('btnOverBoard')
@@ -317,7 +347,163 @@
 
       this.lastTime = performance.now();
       this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      this.startLoop();
+    }
+
+    startLoop() {
+      if (document.hidden || this.rafId) return;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    stopLoop() {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = 0;
+      }
+    }
+
+    resetPull() {
+      this.dragging = false;
+      this.dragPtrId = null;
+      this.pullX = SLING_X;
+      this.pullY = SLING_Y;
+    }
+
+    resetRunState() {
+      this.levelScores = new Array(LEVELS.length).fill(0);
+      this.levelStars = new Array(LEVELS.length).fill(0);
+      this.lastSubmittedScore = 0;
+      this.totalScore = 0;
+      this.levelScore = 0;
+      this.clearedLevels = 0;
+      this.totalStars = 0;
+      this.paused = false;
+      this.isManualSettle = false;
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+    }
+
+    recalcTotalScore() {
+      let scoreSum = 0;
+      let starSum = 0;
+      let cleared = 0;
+      for (let i = 0; i < this.levelScores.length; i++) {
+        scoreSum += this.levelScores[i];
+        if (this.levelStars[i] > 0) {
+          starSum += this.levelStars[i];
+          cleared = Math.max(cleared, i + 1);
+        }
+      }
+      this.totalScore = scoreSum;
+      this.totalStars = starSum;
+      this.clearedLevels = cleared;
+    }
+
+    submitScoreIfIncreased(score) {
+      const cleanScore = Math.max(0, Math.round(score || 0));
+      if (cleanScore <= 0 || cleanScore <= this.lastSubmittedScore) {
+        return { submitted: false, earned: 0, res: null };
+      }
+      if (!window.PlayroomStore || typeof window.PlayroomStore.recordScore !== 'function') {
+        return { submitted: false, earned: 0, res: null };
+      }
+      try {
+        const res = window.PlayroomStore.recordScore(GAME_ID, cleanScore, {
+          cleared: this.clearedLevels,
+          stars: this.totalStars
+        });
+        this.lastSubmittedScore = cleanScore;
+        const earned = res && res.coins && res.coins.earned ? res.coins.earned : 0;
+        return { submitted: true, earned, res };
+      } catch (_) {
+        return { submitted: false, earned: 0, res: null };
+      }
+    }
+
+    formatCoinNotice(sub) {
+      if (!sub) return '';
+      const coins = sub.res && sub.res.coins ? sub.res.coins : null;
+      if (sub.earned > 0) {
+        return '🪙 本次获得 +' + sub.earned + ' 奶盖币';
+      }
+      if (coins && coins.reason === 'cooldown') {
+        return '⏳ 结算冷却中，稍后再领奶盖币（成绩已同步）';
+      }
+      if (coins && coins.reason === 'daily_cap') {
+        return '🎯 今日奶盖币已达总上限（成绩已同步）';
+      }
+      if (coins && coins.reason === 'game_daily_cap') {
+        return '🎯 本游戏今日奶盖币已达上限（成绩已同步）';
+      }
+      if (coins && coins.reason === 'below_min_score') {
+        return '💪 再多击飞几只奶蛙即可领取奶盖币';
+      }
+      if (sub.submitted) {
+        return '已同步最新最高累计总分';
+      }
+      return '当前分数已上报（重玩不重复叠加）';
+    }
+
+    setPaused(flag) {
+      if (this.state !== 'playing') return;
+      const next = !!flag;
+      if (this.paused === next) return;
+      this.paused = next;
+      if (next) {
+        this.resetPull();
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '▶';
+      } else {
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+        this.lastTime = performance.now();
+        this.startLoop();
+      }
+    }
+
+    openManualSettle() {
+      if (this.state === 'menu') return;
+      if (this.paused) {
+        this.paused = false;
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+      }
+      this.resetPull();
+      this.recalcTotalScore();
+      const projectedLevelBest = Math.max(this.levelScores[this.levelIdx] || 0, this.levelScore);
+      const submitScore = (this.totalScore - (this.levelScores[this.levelIdx] || 0)) + projectedLevelBest;
+
+      this.isManualSettle = true;
+      this.prevStateBeforeSettle = this.state;
+      this.state = 'settled';
+
+      this.dom.resBadge.textContent = '主动结算';
+      this.dom.resTitle.textContent = '第 ' + (this.levelIdx + 1) + ' 关 · 当前累计总分';
+      const starDisplay = this.levelStars[this.levelIdx] > 0
+        ? '⭐'.repeat(this.levelStars[this.levelIdx]) + '☆'.repeat(3 - this.levelStars[this.levelIdx])
+        : '✨';
+      this.dom.resStars.textContent = starDisplay;
+      this.dom.resScore.textContent = submitScore.toLocaleString();
+      this.dom.resCleared.textContent = this.clearedLevels + ' / ' + LEVELS.length;
+      this.dom.naigaiBanner.classList.add('hidden');
+
+      if (this.dom.btnContinueLv) this.dom.btnContinueLv.classList.remove('hidden');
+      this.dom.btnNext.style.display = 'none';
+
+      if (submitScore > 0) {
+        const sub = this.submitScoreIfIncreased(submitScore);
+        const notice = this.formatCoinNotice(sub);
+        if (notice) {
+          this.dom.naigaiBanner.textContent = notice;
+          this.dom.naigaiBanner.classList.remove('hidden');
+        }
+      } else {
+        this.dom.naigaiBanner.textContent = '当前暂无得分，先击飞几只奶蛙吧！';
+        this.dom.naigaiBanner.classList.remove('hidden');
+      }
+
+      this.dom.resultModal.classList.remove('hidden');
     }
 
     clientToWorld(clientX, clientY) {
@@ -340,26 +526,38 @@
     loadLevel(idx, keepStatePlaying) {
       this.levelIdx = idx;
       const lv = LEVELS[idx];
+      this.recalcTotalScore();
       this.levelScore = 0;
       this.levelStartScore = this.totalScore;
       this.levelStartStars = this.totalStars;
-      this.spawnGraceTimer = 0.45;
+      this.paused = false;
+      this.isManualSettle = false;
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+      if (this.dom.btnContinueLv) this.dom.btnContinueLv.classList.add('hidden');
+      this.dom.btnNext.style.display = '';
+      this.spawnGraceTimer = 0.55;
       this.queue = lv.ammo.slice();
       this.activeProj = [];
       this.particles = [];
       this.popups = [];
       this.trailDots = [];
-      this.dragging = false;
-      this.pullX = SLING_X;
-      this.pullY = SLING_Y;
+      this.resetPull();
       this.settleTimer = 0;
 
-      this.blocks = lv.blocks.map((b) => ({
-        x: b.x + LEVEL_SHIFT_X, y: b.y + LEVEL_SHIFT_Y, w: b.w, h: b.h,
-        vx: 0, vy: 0, angle: 0, angVel: 0,
-        mat: b.mat, hp: MATS[b.mat].hp, maxHp: MATS[b.mat].hp,
-        dead: false
-      }));
+      this.blocks = lv.blocks.map((b) => {
+        const mSpec = MATS[b.mat];
+        const mass = Math.max(0.75, (b.w * b.h / 2400) * mSpec.density);
+        const inertia = Math.max(40, mass * (b.w * b.w + b.h * b.h) / 12);
+        return {
+          x: b.x + LEVEL_SHIFT_X, y: b.y + LEVEL_SHIFT_Y, w: b.w, h: b.h,
+          vx: 0, vy: 0, angle: 0, omega: 0,
+          mass, inertia,
+          supported: false, supportMinX: Infinity, supportMaxX: -Infinity,
+          mat: b.mat, hp: mSpec.hp, maxHp: mSpec.hp,
+          dead: false
+        };
+      });
 
       this.targets = lv.targets.map((t, i) => ({
         x: t.x + LEVEL_SHIFT_X, y: t.y + LEVEL_SHIFT_Y, r: t.r,
@@ -377,7 +575,9 @@
 
     updateHud() {
       this.dom.hudLevel.textContent = (this.levelIdx + 1) + ' / ' + LEVELS.length;
-      this.dom.hudScore.textContent = String(this.totalScore + this.levelScore);
+      const prevLvScore = this.levelScores[this.levelIdx] || 0;
+      const displayTotal = this.totalScore - prevLvScore + Math.max(prevLvScore, this.levelScore);
+      this.dom.hudScore.textContent = String(displayTotal);
       const alive = this.targets.filter((t) => !t.dead).length;
       this.dom.hudTargets.textContent = String(alive);
       const curType = this.queue[0];
@@ -399,6 +599,47 @@
       this.dom.btnStartBoard.addEventListener('click', openLb);
       this.dom.btnOverBoard.addEventListener('click', openLb);
 
+      if (this.dom.btnSettle) {
+        this.dom.btnSettle.addEventListener('click', () => {
+          this.sfx.unlock();
+          this.openManualSettle();
+        });
+      }
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => {
+          this.setPaused(!this.paused);
+        });
+      }
+      if (this.dom.btnResume) {
+        this.dom.btnResume.addEventListener('click', () => {
+          this.setPaused(false);
+        });
+      }
+      if (this.dom.btnPauseSettle) {
+        this.dom.btnPauseSettle.addEventListener('click', () => {
+          this.sfx.unlock();
+          this.openManualSettle();
+        });
+      }
+      if (this.dom.btnPauseRetry) {
+        this.dom.btnPauseRetry.addEventListener('click', () => {
+          this.dom.resultModal.classList.add('hidden');
+          this.recalcTotalScore();
+          this.loadLevel(this.levelIdx, true);
+        });
+      }
+      if (this.dom.btnContinueLv) {
+        this.dom.btnContinueLv.addEventListener('click', () => {
+          this.dom.resultModal.classList.add('hidden');
+          this.dom.btnContinueLv.classList.add('hidden');
+          this.dom.btnNext.style.display = '';
+          this.isManualSettle = false;
+          this.state = this.prevStateBeforeSettle === 'levelEnd' ? 'levelEnd' : 'playing';
+          this.lastTime = performance.now();
+          this.startLoop();
+        });
+      }
+
       this.dom.btnMute.addEventListener('click', () => {
         this.sfx.muted = !this.sfx.muted;
         this.dom.btnMute.textContent = this.sfx.muted ? '🔇' : '🔊';
@@ -406,15 +647,12 @@
       this.dom.btnRetryLv.addEventListener('click', () => {
         if (this.state === 'menu') return;
         this.dom.resultModal.classList.add('hidden');
-        this.totalScore = this.levelStartScore;
-        this.totalStars = this.levelStartStars;
+        this.recalcTotalScore();
         this.loadLevel(this.levelIdx, true);
       });
       this.dom.btnStart.addEventListener('click', () => {
         this.sfx.unlock();
-        this.totalScore = 0;
-        this.clearedLevels = 0;
-        this.totalStars = 0;
+        this.resetRunState();
         this.dom.startModal.classList.add('hidden');
         this.loadLevel(0, true);
       });
@@ -422,29 +660,24 @@
         this.sfx.unlock();
         this.dom.resultModal.classList.add('hidden');
         if (!this.lastLevelWon) {
-          this.totalScore = this.levelStartScore;
-          this.totalStars = this.levelStartStars;
+          this.recalcTotalScore();
           this.loadLevel(this.levelIdx, true);
         } else if (this.levelIdx + 1 < LEVELS.length) {
           this.loadLevel(this.levelIdx + 1, true);
         } else {
-          this.totalScore = 0;
-          this.clearedLevels = 0;
-          this.totalStars = 0;
+          this.resetRunState();
           this.loadLevel(0, true);
         }
       });
       this.dom.btnReplayAll.addEventListener('click', () => {
         this.sfx.unlock();
         this.dom.resultModal.classList.add('hidden');
-        this.totalScore = 0;
-        this.clearedLevels = 0;
-        this.totalStars = 0;
+        this.resetRunState();
         this.loadLevel(0, true);
       });
 
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (this.state !== 'playing') return;
+        if (this.state !== 'playing' || this.paused) return;
         this.sfx.unlock();
         const pt = this.clientToWorld(e.clientX, e.clientY);
 
@@ -507,13 +740,42 @@
         this.pullY = SLING_Y;
       };
       window.addEventListener('pointerup', releasePull);
-      window.addEventListener('pointercancel', () => {
-        this.dragging = false;
-        this.dragPtrId = null;
-        this.pullX = SLING_X;
-        this.pullY = SLING_Y;
-      });
+      window.addEventListener('pointercancel', () => this.resetPull());
       window.addEventListener('resize', () => this.resize());
+
+      window.addEventListener('keydown', (e) => {
+        const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          if (this.state === 'playing') {
+            e.preventDefault();
+            this.setPaused(!this.paused);
+          } else if (this.state === 'settled' && e.key === 'Escape' && this.dom.btnContinueLv) {
+            e.preventDefault();
+            this.dom.btnContinueLv.click();
+          }
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        this.resetPull();
+        if (this.state === 'playing' && !this.paused) {
+          this.setPaused(true);
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.resetPull();
+          if (this.state === 'playing' && !this.paused) {
+            this.setPaused(true);
+          }
+          this.stopLoop();
+        } else {
+          this.lastTime = performance.now();
+          this.startLoop();
+        }
+      });
     }
 
     updatePull(wx, wy) {
@@ -561,6 +823,7 @@
       this.sfx.boom();
       this.shakeTime = 0.34;
       this.shakeMag = 12;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.042);
       this.spawnBurst(cx, cy, '#ff7a2f', 26);
       this.spawnBurst(cx, cy, '#fde047', 16);
       this.spawnPopup(cx, cy - 30, '💥 BOOM!', '#fde047');
@@ -575,9 +838,15 @@
           const ratio = 1 - d / radius;
           const nx = d > 1 ? dx / d : 0;
           const ny = d > 1 ? dy / d : -1;
-          b.vx += nx * 520 * ratio;
-          b.vy += (ny * 480 - 160) * ratio;
-          b.angVel += (Math.random() - 0.5) * 8 * ratio;
+          const invM = Math.min(1.4, 1.15 / b.mass);
+          const jx = nx * 520 * ratio * invM;
+          const jy = (ny * 480 - 160) * ratio * invM;
+          b.vx += jx;
+          b.vy += jy;
+          // 爆炸偏心冲击力矩：近地/偏侧爆炸让柱体与横梁自然掀翻
+          const torqueDir = nx !== 0 ? Math.sign(nx) : (Math.random() < 0.5 ? -1 : 1);
+          const spin = torqueDir * (2.6 + 4.4 * ratio) * invM;
+          b.omega = Math.max(-10, Math.min(10, b.omega + spin));
           this.damageBlock(b, power * (0.45 + 0.85 * ratio));
         }
       }
@@ -610,6 +879,9 @@
           this.sfx.hitIce();
         } else {
           this.sfx.hitWood();
+          if (b.mat === 'stone' || dmg >= 48) {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+          }
         }
       }
     }
@@ -621,6 +893,7 @@
       if (t.hp <= 0) {
         t.dead = true;
         this.levelScore += 600;
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.036);
         this.sfx.frogPop();
         this.spawnBurst(t.x, t.y, '#ffd43b', 18);
         this.spawnPopup(t.x, t.y - 24, '🐸 奶蛙击飞 +600', '#ffd43b');
@@ -629,7 +902,11 @@
     }
 
     spawnBurst(x, y, color, count) {
+      const MAX_PARTICLES = 220;
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= MAX_PARTICLES) {
+          this.particles.shift();
+        }
         const a = Math.random() * Math.PI * 2;
         const spd = 80 + Math.random() * 280;
         this.particles.push({
@@ -645,6 +922,10 @@
     }
 
     spawnPopup(x, y, text, color) {
+      const MAX_POPUPS = 36;
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.shift();
+      }
       this.popups.push({ x, y, text, color: color || '#fff', life: 1.0, maxLife: 1.0 });
     }
 
@@ -652,14 +933,22 @@
       if (this.state !== 'playing') return;
       this.state = 'levelEnd';
       this.lastLevelWon = won;
+      this.isManualSettle = false;
+      this.resetPull();
+      if (this.dom.btnContinueLv) this.dom.btnContinueLv.classList.add('hidden');
 
       if (won) {
         const spareBonus = this.queue.length * 800;
         this.levelScore += spareBonus;
-        this.totalScore += this.levelScore;
-        this.clearedLevels = Math.max(this.clearedLevels, this.levelIdx + 1);
         const stars = this.queue.length >= 2 ? 3 : (this.queue.length >= 1 ? 2 : 1);
-        this.totalStars += stars;
+        // 防刷分回滚：每关只记录最佳单关成绩，重玩绝不叠加旧分
+        if (this.levelScore > (this.levelScores[this.levelIdx] || 0)) {
+          this.levelScores[this.levelIdx] = this.levelScore;
+        }
+        if (stars > (this.levelStars[this.levelIdx] || 0)) {
+          this.levelStars[this.levelIdx] = stars;
+        }
+        this.recalcTotalScore();
         this.sfx.win();
 
         this.dom.resBadge.textContent = this.levelIdx + 1 >= LEVELS.length ? '🏆 全部 8 关通关！' : '关卡通过！';
@@ -668,6 +957,7 @@
         this.dom.btnNext.textContent = this.levelIdx + 1 >= LEVELS.length ? '↻ 再刷一轮' : '▶ 下一关';
         this.dom.btnNext.style.display = '';
       } else {
+        this.recalcTotalScore();
         this.dom.resBadge.textContent = '差一点点！';
         this.dom.resTitle.textContent = '小怪用完啦，还有奶蛙在偷笑';
         this.dom.resStars.textContent = '☆☆☆';
@@ -675,32 +965,35 @@
         this.dom.btnNext.style.display = '';
       }
 
-      const submitScore = this.totalScore + (won ? 0 : this.levelScore);
+      const prevLvScore = this.levelScores[this.levelIdx] || 0;
+      const submitScore = won
+        ? this.totalScore
+        : (this.totalScore - prevLvScore + Math.max(prevLvScore, this.levelScore));
       this.dom.resScore.textContent = submitScore.toLocaleString();
       this.dom.resCleared.textContent = this.clearedLevels + ' / ' + LEVELS.length;
       this.dom.naigaiBanner.classList.add('hidden');
 
-      // 每次通关或失败且有得分时上报成绩并结算奶盖币（仅在终局或通关全部/失败时结算，避免每关重复弹窗刷屏，或每关累计上报）
-      if (submitScore > 0 && (!won || this.levelIdx + 1 >= LEVELS.length) && window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
-        try {
-          const res = window.PlayroomStore.recordScore(GAME_ID, submitScore, {
-            cleared: this.clearedLevels,
-            stars: this.totalStars
-          });
-          const earned = res && res.coins && res.coins.earned ? res.coins.earned : 0;
-          if (earned > 0) {
-            this.dom.naigaiBanner.textContent = '🪙 本轮获得 +' + earned + ' 奶盖币';
-            this.dom.naigaiBanner.classList.remove('hidden');
-          }
-        } catch (_) {}
+      // 严格单调递增上报：仅当分数高于 lastSubmittedScore 时调用 recordScore
+      if (submitScore > 0 && (!won || this.levelIdx + 1 >= LEVELS.length)) {
+        const sub = this.submitScoreIfIncreased(submitScore);
+        const notice = this.formatCoinNotice(sub);
+        if (notice) {
+          this.dom.naigaiBanner.textContent = notice;
+          this.dom.naigaiBanner.classList.remove('hidden');
+        }
       }
 
       this.dom.resultModal.classList.remove('hidden');
     }
 
     update(dt) {
+      if (this.paused) return;
       this.animTime += dt;
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+        return;
+      }
 
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const pt = this.particles[i];
@@ -756,33 +1049,60 @@
           }
         }
 
-        // 与方块碰撞
+        // 与方块碰撞（旋转 OBB 精确碰撞 + 偏心倾覆力矩）
         for (let j = 0; j < this.blocks.length; j++) {
           const b = this.blocks[j];
           if (b.dead) continue;
           const halfW = b.w * 0.5;
           const halfH = b.h * 0.5;
-          const closestX = Math.max(b.x - halfW, Math.min(p.x, b.x + halfW));
-          const closestY = Math.max(b.y - halfH, Math.min(p.y, b.y + halfH));
-          const dx = p.x - closestX;
-          const dy = p.y - closestY;
-          const d = Math.hypot(dx, dy);
+          const cosA = Math.cos(-b.angle);
+          const sinA = Math.sin(-b.angle);
+          const relPx = p.x - b.x;
+          const relPy = p.y - b.y;
+          const localX = relPx * cosA - relPy * sinA;
+          const localY = relPx * sinA + relPy * cosA;
+          const clx = Math.max(-halfW, Math.min(localX, halfW));
+          const cly = Math.max(-halfH, Math.min(localY, halfH));
+          const ldx = localX - clx;
+          const ldy = localY - cly;
+          const d = Math.hypot(ldx, ldy);
           if (d < p.r) {
-            const relSpd = Math.hypot(p.vx - b.vx, p.vy - b.vy);
+            const cosW = Math.cos(b.angle);
+            const sinW = Math.sin(b.angle);
+            const contactX = b.x + clx * cosW - cly * sinW;
+            const contactY = b.y + clx * sinW + cly * cosW;
+            const rx = contactX - b.x;
+            const ry = contactY - b.y;
+            const bVxAtPt = b.vx - b.omega * ry;
+            const bVyAtPt = b.vy + b.omega * rx;
+            const relSpd = Math.hypot(p.vx - bVxAtPt, p.vy - bVyAtPt);
             const matMult = (p.type === 'ice' && b.mat === 'ice') ? 2.4 : (p.type === 'dash' && b.mat === 'wood' ? 1.8 : 1.0);
             const dmg = relSpd * 0.14 * p.mass * matMult;
-            const nx = d > 0.01 ? dx / d : 0;
-            const ny = d > 0.01 ? dy / d : -1;
+            let nx, ny;
+            if (d > 0.01) {
+              nx = (ldx * cosW - ldy * sinW) / d;
+              ny = (ldx * sinW + ldy * cosW) / d;
+            } else {
+              nx = p.vx >= 0 ? -1 : 1;
+              ny = -0.2;
+            }
             const overlap = p.r - d;
             p.x += nx * overlap * 0.7;
             p.y += ny * overlap * 0.7;
 
-            b.vx += p.vx * 0.42 * p.mass;
-            b.vy += p.vy * 0.32 * p.mass;
-            b.angVel += (Math.random() - 0.5) * 4;
+            const massRatio = Math.min(1.55, p.mass / Math.max(0.65, b.mass));
+            const impX = p.vx * 0.44 * massRatio;
+            const impY = p.vy * 0.34 * massRatio;
+            b.vx += impX;
+            b.vy += impY;
+            // 偏心叉积力矩 τ = r × J，决定顺/逆时针倾覆角速度
+            const torque = rx * impY - ry * impX;
+            const dOmega = Math.max(-8.5, Math.min(8.5, (torque / (b.inertia * 0.32 + 95))));
+            b.omega = Math.max(-10, Math.min(10, b.omega + dOmega));
 
-            p.vx = (p.vx - 1.2 * (p.vx * nx + p.vy * ny) * nx) * 0.62;
-            p.vy = (p.vy - 1.2 * (p.vx * nx + p.vy * ny) * ny) * 0.62;
+            const vn = p.vx * nx + p.vy * ny;
+            p.vx = (p.vx - 1.2 * vn * nx) * 0.62;
+            p.vy = (p.vy - 1.2 * vn * ny) * 0.62;
             p.landed = true;
 
             this.damageBlock(b, dmg);
@@ -824,59 +1144,241 @@
         this.updateHud();
       }
 
-      // 2. 建筑方块物理与重力堆叠
+      // 2. 建筑方块倾覆与连锁倒塌物理
+      const inGrace = this.spawnGraceTimer > 0;
+      const HALF_PI = Math.PI * 0.5;
       for (let i = 0; i < this.blocks.length; i++) {
         const b = this.blocks[i];
         if (b.dead) continue;
         b.vy += GRAVITY * dt;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
-        b.angle += b.angVel * dt;
-        b.vx *= Math.pow(0.92, dt * 60 / 10);
-        b.angVel *= Math.pow(0.88, dt * 60 / 10);
+        b.angle += b.omega * dt;
+        // 规范化角度至 [-PI, PI]
+        if (b.angle > Math.PI) b.angle -= Math.PI * 2;
+        else if (b.angle < -Math.PI) b.angle += Math.PI * 2;
 
-        const halfH = b.h * 0.5;
-        if (b.y + halfH > GROUND_Y) {
-          if (this.spawnGraceTimer <= 0 && b.vy > 210) this.damageBlock(b, (b.vy - 180) * 0.16);
-          b.y = GROUND_Y - halfH;
-          b.vy = 0;
-          b.vx *= 0.72;
-          b.angle *= 0.82;
-        }
-        if (Math.hypot(b.vx, b.vy) > 22) anyMoving = true;
-      }
+        const linDamp = inGrace ? 0.45 : 0.94;
+        const angDamp = inGrace ? 0.35 : 0.91;
+        b.vx *= Math.pow(linDamp, dt * 60 / 10);
+        b.omega *= Math.pow(angDamp, dt * 60 / 10);
 
-      // 方块间简易 AABB 支撑与撞击传递
-      for (let i = 0; i < this.blocks.length; i++) {
-        const a = this.blocks[i];
-        if (a.dead) continue;
-        for (let j = i + 1; j < this.blocks.length; j++) {
-          const b = this.blocks[j];
-          if (b.dead) continue;
-          const ox = (a.w + b.w) * 0.5 - Math.abs(a.x - b.x);
-          const oy = (a.h + b.h) * 0.5 - Math.abs(a.y - b.y);
-          if (ox > 0 && oy > 0) {
-            if (oy < ox) {
-              const top = a.y < b.y ? a : b;
-              const bot = a.y < b.y ? b : a;
-              top.y -= oy;
-              const impact = top.vy - bot.vy;
-              if (this.spawnGraceTimer <= 0 && impact > 210) {
-                this.damageBlock(top, (impact - 180) * 0.12);
-                this.damageBlock(bot, (impact - 180) * 0.12);
+        const absC = Math.abs(Math.cos(b.angle));
+        const absS = Math.abs(Math.sin(b.angle));
+        const effHW = (b.w * absC + b.h * absS) * 0.5;
+        const effHH = (b.w * absS + b.h * absC) * 0.5;
+        b.supported = false;
+        b.supportMinX = Infinity;
+        b.supportMaxX = -Infinity;
+        b.onGround = false;
+
+        if (b.y + effHH >= GROUND_Y) {
+          if (!inGrace && b.vy > 190) {
+            this.damageBlock(b, (b.vy - 165) * 0.16);
+          }
+          b.y = GROUND_Y - effHH;
+          if (b.vy > 0) b.vy = 0;
+          b.vx *= Math.pow(0.16, dt * 6);
+          b.onGround = true;
+          b.supported = true;
+          b.supportMinX = b.x - effHW;
+          b.supportMaxX = b.x + effHW;
+
+          if (inGrace) {
+            b.angle *= 0.5;
+            b.omega *= 0.3;
+          } else {
+            // 几何自稳临界角：超过临界角后重力产生持续倾覆力矩直至平躺，未超过则回正阻尼
+            const critUpright = Math.atan2(b.w, b.h);
+            const absAng = Math.abs(b.angle);
+            const signAng = b.angle >= 0 ? 1 : -1;
+            if (absAng < critUpright * 0.9) {
+              b.omega -= b.angle * 16 * dt;
+              b.omega *= Math.pow(0.35, dt * 6);
+              if (absAng < 0.025 && Math.abs(b.omega) < 0.15) { b.angle = 0; b.omega = 0; }
+            } else if (absAng < HALF_PI) {
+              const toppleRatio = Math.sin(absAng);
+              b.omega += signAng * (7.5 + 9.0 * toppleRatio) * dt;
+              b.vx += signAng * 85 * toppleRatio * dt;
+              if (HALF_PI - absAng < 0.08 && Math.abs(b.omega) < 1.2) {
+                b.angle = signAng * HALF_PI;
+                b.omega *= 0.25;
               }
-              if (top.vy > bot.vy) top.vy = bot.vy;
-              top.vx *= 0.86;
-            } else {
-              const dir = a.x < b.x ? -1 : 1;
-              a.x += dir * ox * 0.5;
-              b.x -= dir * ox * 0.5;
-              const avgVx = (a.vx + b.vx) * 0.5;
-              a.vx = avgVx * 0.8;
-              b.vx = avgVx * 0.8;
+            } else if (absAng > HALF_PI) {
+              const distToFlat = absAng - HALF_PI;
+              const critSide = Math.atan2(b.h, b.w);
+              if (distToFlat < critSide * 0.85) {
+                b.omega -= signAng * distToFlat * 16 * dt;
+                b.omega *= Math.pow(0.35, dt * 6);
+                if (distToFlat < 0.03 && Math.abs(b.omega) < 0.15) { b.angle = signAng * HALF_PI; b.omega = 0; }
+              } else {
+                const distToPi = Math.PI - absAng;
+                b.omega += signAng * (7.5 + 8.0 * Math.sin(distToPi)) * dt;
+                if (distToPi < 0.05 && Math.abs(b.omega) < 1.0) { b.angle = signAng * Math.PI; b.omega = 0; }
+              }
             }
           }
         }
+      }
+
+      // 方块间旋转包围盒支撑、多米诺冲量传导与碾压判定（2 轮迭代保证堆叠稳固与连锁传导）
+      for (let iter = 0; iter < 2; iter++) {
+        for (let i = 0; i < this.blocks.length; i++) {
+          const a = this.blocks[i];
+          if (a.dead) continue;
+          const aC = Math.abs(Math.cos(a.angle)), aS = Math.abs(Math.sin(a.angle));
+          const aHW = (a.w * aC + a.h * aS) * 0.5;
+          const aHH = (a.w * aS + a.h * aC) * 0.5;
+          for (let j = i + 1; j < this.blocks.length; j++) {
+            const b = this.blocks[j];
+            if (b.dead) continue;
+            const bC = Math.abs(Math.cos(b.angle)), bS = Math.abs(Math.sin(b.angle));
+            const bHW = (b.w * bC + b.h * bS) * 0.5;
+            const bHH = (b.w * bS + b.h * bC) * 0.5;
+
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const ox = (aHW + bHW) - Math.abs(dx);
+            const oy = (aHH + bHH) - Math.abs(dy);
+            if (ox <= 0 || oy <= 0) continue;
+
+            // 同层共面横梁接缝防弹起（保障第 6/7/8 关相邻横梁开局静止不互相顶飞）
+            if (Math.abs(dy) < 6 && a.w > a.h * 2 && b.w > b.h * 2 && Math.abs(a.angle) < 0.14 && Math.abs(b.angle) < 0.14 && Math.abs(a.vx - b.vx) < 22 && Math.abs(a.vy - b.vy) < 22) {
+              continue;
+            }
+
+            if (oy < ox) {
+              const top = a.y < b.y ? a : b;
+              const bot = a.y < b.y ? b : a;
+              const topHW = top === a ? aHW : bHW;
+              const botHW = bot === a ? aHW : bHW;
+              top.y -= oy;
+
+              // 记录下方实际支撑区间，供后续偏心失衡倾覆力矩判定
+              const ovL = Math.max(top.x - topHW, bot.x - botHW);
+              const ovR = Math.min(top.x + topHW, bot.x + botHW);
+              if (ovR > ovL) {
+                top.supported = true;
+                if (ovL < top.supportMinX) top.supportMinX = ovL;
+                if (ovR > top.supportMaxX) top.supportMaxX = ovR;
+              }
+
+              const impact = (top.vy - bot.vy) + (Math.abs(top.omega) * topHW + Math.abs(bot.omega) * botHW) * 0.25;
+              if (iter === 0 && !inGrace && impact > 165) {
+                const totalM = top.mass + bot.mass;
+                this.damageBlock(top, (impact - 140) * 0.13 * (0.65 + bot.mass / totalM));
+                this.damageBlock(bot, (impact - 140) * 0.15 * (0.65 + top.mass / totalM));
+              }
+              if (top.vy > bot.vy) {
+                if (!bot.onGround) {
+                  const transfer = (top.vy - bot.vy) * (top.mass / (top.mass + bot.mass)) * 0.35;
+                  bot.vy += transfer;
+                }
+                top.vy = bot.vy;
+              }
+              // 顶底摩擦耦合与斜坡滑落
+              if (iter === 0) {
+                const relVx = top.vx - bot.vx;
+                top.vx -= relVx * (inGrace ? 0.55 : 0.24);
+                bot.vx += relVx * (inGrace ? 0.05 : 0.09) * Math.min(1.6, top.mass / bot.mass);
+                if (!inGrace && Math.abs(bot.angle) > 0.09) {
+                  top.vx += Math.sin(bot.angle) * 280 * dt;
+                  top.omega += Math.sin(bot.angle) * 2.4 * dt;
+                }
+              }
+            } else {
+              // 侧向碰撞与多米诺冲量/角动量连锁传导
+              const dir = a.x < b.x ? -1 : 1;
+              const totalM = a.mass + b.mass;
+              const aShare = b.mass / totalM;
+              const bShare = a.mass / totalM;
+              a.x += dir * ox * aShare;
+              b.x -= dir * ox * bShare;
+
+              if (iter === 0 && !inGrace) {
+                const contactY = (a.y + b.y) * 0.5;
+                const rAy = Math.max(-aHH * 0.85, Math.min(aHH * 0.85, contactY - a.y));
+                const rBy = Math.max(-bHH * 0.85, Math.min(bHH * 0.85, contactY - b.y));
+                const vAx = a.vx - a.omega * rAy;
+                const vBx = b.vx - b.omega * rBy;
+                const relApproach = (vAx - vBx) * (-dir);
+                if (relApproach > 2) {
+                  const jImp = 1.24 * relApproach / (1 / a.mass + 1 / b.mass);
+                  a.vx += dir * (jImp / a.mass);
+                  b.vx -= dir * (jImp / b.mass);
+                  // 偏心侧撞与高柱多米诺推倒力矩
+                  const leverA = rAy - aHH * 0.22;
+                  const leverB = rBy - bHH * 0.22;
+                  const dOmA = Math.max(-5.5, Math.min(5.5, (-dir * jImp * leverA) / (a.inertia * 0.42 + 100)));
+                  const dOmB = Math.max(-5.5, Math.min(5.5, (dir * jImp * leverB) / (b.inertia * 0.42 + 100)));
+                  a.omega = Math.max(-10, Math.min(10, a.omega + dOmA));
+                  b.omega = Math.max(-10, Math.min(10, b.omega + dOmB));
+                  if (b.h > b.w * 1.5 && relApproach > 55) {
+                    b.omega = Math.max(-10, Math.min(10, b.omega - dir * Math.min(3.4, relApproach * 0.013)));
+                  }
+                  if (a.h > a.w * 1.5 && relApproach > 55) {
+                    a.omega = Math.max(-10, Math.min(10, a.omega + dir * Math.min(3.4, relApproach * 0.013)));
+                  }
+                  if (relApproach > 120) {
+                    this.damageBlock(a, (relApproach - 98) * 0.13 * (0.55 + aShare));
+                    this.damageBlock(b, (relApproach - 98) * 0.13 * (0.55 + bShare));
+                  }
+                } else {
+                  const avgVx = (a.vx * a.mass + b.vx * b.mass) / totalM;
+                  a.vx = avgVx * 0.85;
+                  b.vx = avgVx * 0.85;
+                }
+              } else if (inGrace) {
+                a.vx *= 0.4;
+                b.vx *= 0.4;
+              }
+            }
+          }
+        }
+      }
+
+      // 悬空/偏心失衡倾覆力矩与侧向滑落（承重柱被击飞后上层积木自然倾倒滑落）
+      for (let i = 0; i < this.blocks.length; i++) {
+        const b = this.blocks[i];
+        if (b.dead) continue;
+        if (inGrace) {
+          b.vx *= 0.5;
+          b.omega *= 0.3;
+          b.angle *= 0.5;
+          continue;
+        }
+        if (b.supported && !b.onGround) {
+          const margin = 4;
+          if (b.x < b.supportMinX - margin) {
+            const overhang = b.supportMinX - b.x;
+            const leverRatio = Math.min(1.6, overhang / Math.max(18, b.w * 0.45));
+            b.omega = Math.max(-10, b.omega - (5.2 + 7.2 * leverRatio) * dt);
+            b.vx -= (115 + 195 * leverRatio) * dt;
+          } else if (b.x > b.supportMaxX + margin) {
+            const overhang = b.x - b.supportMaxX;
+            const leverRatio = Math.min(1.6, overhang / Math.max(18, b.w * 0.45));
+            b.omega = Math.min(10, b.omega + (5.2 + 7.2 * leverRatio) * dt);
+            b.vx += (115 + 195 * leverRatio) * dt;
+          } else {
+            // 质心位于支撑区间内：小倾角回正，超出自稳临界角则继续倾覆
+            const critAng = Math.atan2(b.w, b.h);
+            const absAng = Math.abs(b.angle);
+            if (absAng < critAng * 0.9) {
+              b.omega -= b.angle * 14 * dt;
+              b.omega *= Math.pow(0.4, dt * 6);
+              if (absAng < 0.025 && Math.abs(b.omega) < 0.14) { b.angle = 0; b.omega = 0; }
+            } else if (absAng < HALF_PI) {
+              const signAng = b.angle >= 0 ? 1 : -1;
+              b.omega += signAng * (6.8 + 8.0 * Math.sin(absAng)) * dt;
+              b.vx += signAng * 95 * Math.sin(absAng) * dt;
+            }
+          }
+        }
+        if (b.x > WORLD_W + 180 || b.x < -180) {
+          b.dead = true;
+          continue;
+        }
+        if (Math.hypot(b.vx, b.vy) > 22 || Math.abs(b.omega) > 0.35) anyMoving = true;
       }
 
       // 3. 经典奶蛙目标物理与被砸判定
@@ -887,10 +1389,10 @@
         t.vy += GRAVITY * dt;
         t.x += t.vx * dt;
         t.y += t.vy * dt;
-        t.vx *= Math.pow(0.90, dt * 60 / 10);
+        t.vx *= Math.pow(inGrace ? 0.45 : 0.90, dt * 60 / 10);
 
         if (t.y + t.r > GROUND_Y) {
-          if (this.spawnGraceTimer <= 0 && t.vy > 190) this.damageTarget(t, (t.vy - 160) * 0.22);
+          if (!inGrace && t.vy > 185) this.damageTarget(t, (t.vy - 155) * 0.22);
           t.y = GROUND_Y - t.r;
           t.vy = 0;
           t.vx *= 0.72;
@@ -900,30 +1402,57 @@
           continue;
         }
 
-        // 方块砸到/支撑奶蛙
+        // 旋转方块砸到/碾压/支撑奶蛙
         for (let j = 0; j < this.blocks.length; j++) {
           const b = this.blocks[j];
           if (b.dead) continue;
           const halfW = b.w * 0.5;
           const halfH = b.h * 0.5;
-          const cx = Math.max(b.x - halfW, Math.min(t.x, b.x + halfW));
-          const cy = Math.max(b.y - halfH, Math.min(t.y, b.y + halfH));
-          const dx = t.x - cx;
-          const dy = t.y - cy;
-          const d = Math.hypot(dx, dy);
+          const cosA = Math.cos(-b.angle);
+          const sinA = Math.sin(-b.angle);
+          const relTx = t.x - b.x;
+          const relTy = t.y - b.y;
+          const localX = relTx * cosA - relTy * sinA;
+          const localY = relTx * sinA + relTy * cosA;
+          const clx = Math.max(-halfW, Math.min(localX, halfW));
+          const cly = Math.max(-halfH, Math.min(localY, halfH));
+          const ldx = localX - clx;
+          const ldy = localY - cly;
+          const d = Math.hypot(ldx, ldy);
           if (d < t.r) {
-            const rel = Math.hypot(b.vx - t.vx, b.vy - t.vy);
-            if (this.spawnGraceTimer <= 0 && rel > 95) {
-              this.damageTarget(t, rel * 0.22);
+            const cosW = Math.cos(b.angle);
+            const sinW = Math.sin(b.angle);
+            const cx = b.x + clx * cosW - cly * sinW;
+            const cy = b.y + clx * sinW + cly * cosW;
+            const rx = cx - b.x;
+            const ry = cy - b.y;
+            const bVxAtPt = b.vx - b.omega * ry;
+            const bVyAtPt = b.vy + b.omega * rx;
+            const rel = Math.hypot(bVxAtPt - t.vx, bVyAtPt - t.vy);
+            if (!inGrace && rel > 78) {
+              const massFactor = 0.72 + Math.min(1.15, b.mass * 0.45);
+              this.damageTarget(t, rel * 0.24 * massFactor);
             }
-            if (t.y < b.y) {
-              t.y = b.y - halfH - t.r;
-              if (t.vy > b.vy) t.vy = b.vy;
+            let nx, ny;
+            if (d > 0.01) {
+              nx = (ldx * cosW - ldy * sinW) / d;
+              ny = (ldx * sinW + ldy * cosW) / d;
             } else {
-              const nx = d > 0.01 ? dx / d : 0;
-              const ny = d > 0.01 ? dy / d : 1;
-              t.x += nx * (t.r - d) * 0.7;
-              t.y += ny * (t.r - d) * 0.7;
+              nx = t.x >= b.x ? 1 : -1;
+              ny = t.y < b.y ? -1 : 1;
+            }
+            const overlap = t.r - d;
+            if (ny < -0.55 && Math.abs(b.angle) < 0.22) {
+              t.y -= overlap;
+              if (t.vy > b.vy) t.vy = b.vy;
+              t.vx += (b.vx - t.vx) * 0.18;
+            } else {
+              t.x += nx * overlap * 0.78;
+              t.y += ny * overlap * 0.78;
+              if (!inGrace && rel > 40) {
+                t.vx += bVxAtPt * 0.42;
+                t.vy += Math.min(180, bVyAtPt * 0.32);
+              }
             }
           }
         }
@@ -943,7 +1472,9 @@
           this.settleTimer = 0;
         }
       }
-      this.dom.hudScore.textContent = String(this.totalScore + this.levelScore);
+      const prevLvScore = this.levelScores[this.levelIdx] || 0;
+      const displayTotal = this.totalScore - prevLvScore + Math.max(prevLvScore, this.levelScore);
+      this.dom.hudScore.textContent = String(displayTotal);
     }
 
     // 精致呆萌软陶风 4 种小怪弹药（圆润Q弹轮廓、腮红、大眼高光、精致软陶质感与专属小配饰）
@@ -1132,8 +1663,7 @@
         ctx.fillStyle = '#64748b';
         ctx.strokeStyle = '#1e293b';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(-r * 0.28, -r * 1.12, r * 0.56, r * 0.26, 6);
+        roundRectPath(ctx, -r * 0.28, -r * 1.12, r * 0.56, r * 0.26, 6);
         ctx.fill();
         ctx.stroke();
 
@@ -1507,18 +2037,28 @@
         ctx.stroke();
       }
 
-      // 抛物线虚线预览
+      // 抛物线虚线预览（动态呼吸与蓄力张力反馈）
       if (this.dragging && hasReady) {
-        const vx = (SLING_X - this.pullX) * LAUNCH_MULT;
-        const vy = (SLING_Y - this.pullY) * LAUNCH_MULT;
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        const pullDx = SLING_X - this.pullX;
+        const pullDy = SLING_Y - this.pullY;
+        const pullRatio = Math.min(1, Math.hypot(pullDx, pullDy) / MAX_PULL);
+        const vx = pullDx * LAUNCH_MULT;
+        const vy = pullDy * LAUNCH_MULT;
+        const phaseOffset = (this.animTime * 0.14) % 0.06;
         for (let k = 1; k <= 22; k++) {
-          const t = k * 0.06;
+          const t = k * 0.06 + phaseOffset;
           const px = this.pullX + vx * t;
           const py = this.pullY + vy * t + 0.5 * GRAVITY * t * t;
           if (py > GROUND_Y) break;
+          const wave = Math.sin(this.animTime * 7.5 - k * 0.48);
+          const dotAlpha = Math.max(0.28, Math.min(0.98, 0.72 + 0.22 * wave - k * 0.018));
+          const baseR = Math.max(2.3, (6.0 + pullRatio * 1.1) - k * 0.16);
+          const dotR = baseR * (0.9 + 0.14 * wave);
+          ctx.fillStyle = pullRatio > 0.85
+            ? 'rgba(254, 240, 138, ' + dotAlpha.toFixed(2) + ')'
+            : 'rgba(255, 255, 255, ' + dotAlpha.toFixed(2) + ')';
           ctx.beginPath();
-          ctx.arc(px, py, Math.max(2.5, 6.2 - k * 0.17), 0, Math.PI * 2);
+          ctx.arc(px, py, dotR, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1576,8 +2116,7 @@
         ctx.fillStyle = m.fill;
         ctx.strokeStyle = m.stroke;
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(-b.w * 0.5, -b.h * 0.5, b.w, b.h, 4);
+        roundRectPath(ctx, -b.w * 0.5, -b.h * 0.5, b.w, b.h, 4);
         ctx.fill();
         ctx.stroke();
 
@@ -1587,15 +2126,34 @@
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('TNT', 0, 1);
-        } else if (b.hp < b.maxHp * 0.65) {
-          // 裂纹提示
-          ctx.strokeStyle = 'rgba(15,23,42,0.55)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(-b.w * 0.25, -b.h * 0.2);
-          ctx.lineTo(0, 0);
-          ctx.lineTo(b.w * 0.2, b.h * 0.25);
-          ctx.stroke();
+        } else {
+          // 材质受损分级裂纹（轻伤 1 级 / 重伤 2 级交叉分叉）
+          const hpRatio = b.hp / b.maxHp;
+          if (hpRatio < 0.72) {
+            const hw = b.w * 0.5;
+            const hh = b.h * 0.5;
+            ctx.strokeStyle = b.mat === 'ice' ? 'rgba(255,255,255,0.85)' : 'rgba(15,23,42,0.58)';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = b.mat === 'stone' ? 2.2 : 1.7;
+            ctx.beginPath();
+            ctx.moveTo(-hw * 0.55, -hh * 0.42);
+            ctx.lineTo(-hw * 0.08, -hh * 0.04);
+            ctx.lineTo(hw * 0.42, hh * 0.36);
+            ctx.stroke();
+
+            if (hpRatio < 0.45) {
+              ctx.strokeStyle = b.mat === 'ice' ? 'rgba(224,242,254,0.95)' : 'rgba(15,23,42,0.78)';
+              ctx.lineWidth = b.mat === 'stone' ? 2.6 : 2.1;
+              ctx.beginPath();
+              ctx.moveTo(-hw * 0.08, -hh * 0.04);
+              ctx.lineTo(hw * 0.52, -hh * 0.38);
+              ctx.moveTo(-hw * 0.08, -hh * 0.04);
+              ctx.lineTo(-hw * 0.46, hh * 0.48);
+              ctx.moveTo(hw * 0.18, hh * 0.16);
+              ctx.lineTo(hw * 0.04, hh * 0.62);
+              ctx.stroke();
+            }
+          }
         }
         ctx.restore();
       }
@@ -1639,11 +2197,15 @@
     }
 
     loop(now) {
+      if (document.hidden) {
+        this.rafId = 0;
+        return;
+      }
       const dt = Math.min(0.035, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      this.rafId = requestAnimationFrame(this.loop);
     }
   }
 

@@ -343,6 +343,15 @@
       path: './games/qingqing-grassland-3d/index.html',
       coverImage: './games/qingqing-grassland-3d/cover.svg?v=1',
       coverEmoji: '🐑'
+    },
+    {
+      id: 'football-allstars',
+      title: '足球全明星（Football All-Stars）',
+      description: '4v4 跨界全明星 2.5D 足球对决！9 大足坛巨星迎战奶蛙、臭企鹅、哈基米、做题王、大肥鱼，每位球星自带专属大招，支持 1P/2P 双人对战、三档 AI 与触屏畅玩！',
+      tags: ['体育竞技', '4v4对战', '全明星'],
+      path: './games/football-allstars/index.html',
+      coverImage: './games/football-allstars/cover.svg?v=1',
+      coverEmoji: '⚽'
     }
   ];
 })();

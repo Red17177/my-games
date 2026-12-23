@@ -41,6 +41,7 @@
         </div>
 
         <div class="hud-right">
+          <button type="button" id="btnPause" class="hud-btn hud-icon hidden" title="暂停 (Esc/P)" aria-label="暂停游戏" aria-pressed="false">⏸️</button>
           <button type="button" id="btnHudBoard" class="hud-btn hud-icon" title="排行榜" aria-label="排行榜">🏆</button>
           <button type="button" id="btnMute" class="hud-btn hud-icon" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">🔊</button>
         </div>
@@ -134,10 +135,25 @@
           </div>
         </div>
       </section>
+      <!-- 暂停弹窗 -->
+      <section id="pauseModal" class="overlay-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card pause-card">
+          <div class="modal-eyebrow">游戏已暂停 · 倒计时已冻结</div>
+          <h2 id="pauseTitle" class="modal-title">休息一下</h2>
+          <p class="modal-desc">当前 90 秒倒计时与 AI 黑洞已冻结，点击继续或按 <strong>Esc / P</strong> 恢复。</p>
+          <div class="modal-actions">
+            <button type="button" id="btnResume" class="btn-primary">继续游戏</button>
+            <button type="button" id="btnPauseRestart" class="btn-secondary">重新开始</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="game.js"></script>
 </body>
 </html>

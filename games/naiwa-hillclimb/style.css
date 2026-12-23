@@ -362,6 +362,17 @@ html, body {
   color: #fff;
 }
 
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.pause-card {
+  width: min(440px, 100%);
+}
+
 @media (max-width: 560px) {
   .upgrade-grid { grid-template-columns: repeat(2, 1fr); }
   .pedal-sub { display: none; }

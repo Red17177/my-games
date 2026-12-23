@@ -26,8 +26,9 @@
   var laughFallbackEl = null;
   var laughStopTimer = null;
 
-  // 滑铲持续犁雪声
+  // 滑铲持续犁雪声与高空滑索钢缆声
   var slideLoop = null;
+  var ziplineLoop = null;
 
   // BGM 调度器
   var bgmPlaying = false;
@@ -382,6 +383,187 @@
     }
   }
 
+  // 高空滑索：金属滑轮高速刮钢缆循环声（bandpass 3200Hz 噪声 + 柔和高频三角波泛音起伏）
+  function playZiplineLoop(active) {
+    if (!active || muted) {
+      if (ziplineLoop) {
+        try {
+          var now = ctx ? ctx.currentTime : 0;
+          ziplineLoop.gain.gain.setTargetAtTime(0.0001, now, 0.04);
+          var ref = ziplineLoop;
+          global.setTimeout(function () {
+            try { ref.src.stop(); } catch (e) {}
+            try { ref.osc.stop(); } catch (e) {}
+            try { ref.lfo.stop(); } catch (e) {}
+          }, 120);
+        } catch (e) {}
+        ziplineLoop = null;
+      }
+      return;
+    }
+    if (!ensureContext() || !noiseBuf) return;
+    if (!ziplineLoop) {
+      try {
+        var now2 = ctx.currentTime;
+        var src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        var flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(3200, now2);
+        flt.Q.value = 3.0;
+        var noiseG = ctx.createGain();
+        noiseG.gain.setValueAtTime(0.18, now2);
+
+        var osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1480, now2);
+        var lfo = ctx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(6.5, now2);
+        var lfoGain = ctx.createGain();
+        lfoGain.gain.setValueAtTime(55, now2);
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        var oscG = ctx.createGain();
+        oscG.gain.setValueAtTime(0.055, now2);
+
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, now2);
+        g.gain.linearRampToValueAtTime(1.0, now2 + 0.06);
+
+        src.connect(flt);
+        flt.connect(noiseG);
+        noiseG.connect(g);
+        osc.connect(oscG);
+        oscG.connect(g);
+        g.connect(sfxGain);
+
+        src.start(now2);
+        osc.start(now2);
+        lfo.start(now2);
+        ziplineLoop = { src: src, flt: flt, osc: osc, lfo: lfo, gain: g };
+      } catch (e) {}
+    }
+  }
+
+  // 走钢丝脚步声：金属弦微震颤清脆短音（triangle 520→460Hz + 极短高通金属擦音，支持立体声 pan）
+  function playTightropeStep(side) {
+    if (muted || !ensureContext()) return;
+    var pan = clamp((side || 0) * 0.28, -0.8, 0.8);
+    var now = ctx.currentTime;
+    try {
+      var osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      var f0 = 520 + (Math.random() - 0.5) * 20;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(460, now + 0.075);
+
+      var shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(f0 * 2.0, now);
+      shimmer.frequency.exponentialRampToValueAtTime(920, now + 0.055);
+      var shG = ctx.createGain();
+      shG.gain.setValueAtTime(0.05, now);
+
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+
+      osc.connect(g);
+      shimmer.connect(shG);
+      shG.connect(g);
+      if (ctx.createStereoPanner) {
+        var pNode = ctx.createStereoPanner();
+        pNode.pan.value = pan;
+        g.connect(pNode);
+        pNode.connect(sfxGain);
+      } else {
+        g.connect(sfxGain);
+      }
+      osc.start(now);
+      shimmer.start(now);
+      osc.stop(now + 0.095);
+      shimmer.stop(now + 0.075);
+    } catch (e) {}
+    playNoiseBurst(0.032, 'highpass', 4200 + Math.random() * 500, 1.8, 0.11, pan, false);
+  }
+
+  // 东北老式林场运木蒸汽雪车鸣笛预警（双音和弦 240Hz+300Hz 低通滤波，约 0.45s 带微微下滑）
+  function playTrainHorn() {
+    if (muted || !ensureContext()) return;
+    var now = ctx.currentTime;
+    var dur = 0.45;
+    try {
+      var osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(240, now);
+      osc1.frequency.exponentialRampToValueAtTime(226, now + dur);
+
+      var osc2 = ctx.createOscillator();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(300, now);
+      osc2.frequency.exponentialRampToValueAtTime(284, now + dur);
+
+      var g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.55, now);
+      var g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.7, now);
+
+      var flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(760, now);
+      flt.Q.value = 1.1;
+
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.28, now + 0.04);
+      g.gain.setValueAtTime(0.26, now + 0.31);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      osc1.connect(g1);
+      osc2.connect(g2);
+      g1.connect(flt);
+      g2.connect(flt);
+      flt.connect(g);
+      g.connect(sfxGain);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + dur + 0.03);
+      osc2.stop(now + dur + 0.03);
+    } catch (e) {}
+  }
+
+  // 踩空坠谷风声（bandpass 噪声 1200Hz→260Hz 快速滑落 + 低频 sine 下滑，约 0.38s）
+  function playChasmFall() {
+    if (muted || !ensureContext()) return;
+    var now = ctx.currentTime;
+    var dur = 0.38;
+    if (noiseBuf) {
+      try {
+        var src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        var flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.Q.value = 1.6;
+        flt.frequency.setValueAtTime(1200, now);
+        flt.frequency.exponentialRampToValueAtTime(260, now + dur);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.3, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        src.connect(flt);
+        flt.connect(g);
+        g.connect(sfxGain);
+        src.start(now, Math.random() * 0.8);
+        src.stop(now + dur + 0.03);
+      } catch (e) {}
+    }
+    playTone('sine', 240, 68, dur, 0.22, 0);
+  }
+
   function playJump(boots) {
     if (muted || !ensureContext()) return;
     playTone('sine', boots ? 260 : 220, boots ? 740 : 520, 0.16, 0.22, 0);
@@ -435,6 +617,7 @@
   function playCrash() {
     if (muted || !ensureContext()) return;
     playSlideLoop(false);
+    playZiplineLoop(false);
     stopRageLaugh();
     playTone('sawtooth', 165, 38, 0.42, 0.35, 0);
     playNoiseBurst(0.45, 'lowpass', 600, 0.7, 0.4, 0, true);
@@ -538,7 +721,7 @@
     unlock: unlock,
     setMuted: function (m) {
       muted = !!m;
-      if (muted) { stopRageLaugh(); playSlideLoop(false); }
+      if (muted) { stopRageLaugh(); playSlideLoop(false); playZiplineLoop(false); }
       applyVolumes();
     },
     isMuted: function () { return muted; },
@@ -552,6 +735,10 @@
     playChuckle: playChuckle,
     playStep: playStep,
     playSlideLoop: playSlideLoop,
+    playZiplineLoop: playZiplineLoop,
+    playTightropeStep: playTightropeStep,
+    playTrainHorn: playTrainHorn,
+    playChasmFall: playChasmFall,
     playJump: playJump,
     playLand: playLand,
     playCoin: playCoin,

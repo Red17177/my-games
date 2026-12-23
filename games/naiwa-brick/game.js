@@ -13,6 +13,11 @@
   const LAUNCH_Y = ARENA_H - 36;
   const BALL_R = 7.5;
   const BALL_SPEED = 760;
+  const MAX_PARTICLES = 180;
+  const MAX_POPUPS = 32;
+  const MAX_BOLTS = 24;
+  const MAX_LASERS = 12;
+  const MAX_RINGS = 16;
 
   const NEON_COLORS = [
     { stroke: '#38bdf8', fill: 'rgba(14,165,233,0.24)', text: '#e0f2fe' },
@@ -41,6 +46,18 @@
     { id: 'damage',    ico: '💎', name: '能量增幅',  desc: '所有弹球基础伤害永久 +1' },
     { id: 'frost',     ico: '❄️', name: '冰霜护盾',  desc: '立即冻结所有砖块本回合不下移且扣 25% 血' }
   ];
+
+  // -------------------- 兼容辅助：圆角矩形路径 --------------------
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
 
   // -------------------- 几何辅助：圆与直角三角形碰撞 --------------------
   function getTriangleVerts(br) {
@@ -193,6 +210,8 @@
       this.popups = [];
 
       this.dpr = 1;
+      this.paused = false;
+      this.rafId = null;
 
       this.dom = {
         hudWave: document.getElementById('hudWave'),
@@ -201,6 +220,7 @@
         btnSpeed: document.getElementById('btnSpeed'),
         btnRecall: document.getElementById('btnRecall'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
+        btnPause: document.getElementById('btnPause'),
         btnMute: document.getElementById('btnMute'),
         perkStrip: document.getElementById('perkStrip'),
         startModal: document.getElementById('startModal'),
@@ -209,6 +229,9 @@
         perkModal: document.getElementById('perkModal'),
         perkTitle: document.getElementById('perkTitle'),
         perkChoices: document.getElementById('perkChoices'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
         overModal: document.getElementById('overModal'),
         resScore: document.getElementById('resScore'),
         resWave: document.getElementById('resWave'),
@@ -219,11 +242,62 @@
         btnOverBoard: document.getElementById('btnOverBoard')
       };
 
+      this.loop = this.loop.bind(this);
       this.bindUI();
       this.resize();
       this.lastTime = performance.now();
-      this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      this.startLoop();
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    startLoop() {
+      if (this.rafId !== null || this.paused || document.hidden) return;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    canPause() {
+      return this.state === 'aiming' || this.state === 'firing';
+    }
+
+    cancelAim() {
+      this.aiming = false;
+      this.aimValid = false;
+      this.aimPtrId = null;
+    }
+
+    updatePauseBtn() {
+      if (!this.dom.btnPause) return;
+      this.dom.btnPause.textContent = this.paused ? '▶ 继续' : '⏸ 暂停';
+      this.dom.btnPause.classList.toggle('active', this.paused);
+    }
+
+    pauseGame() {
+      this.cancelAim();
+      if (!this.canPause() || this.paused) return;
+      this.paused = true;
+      this.stopLoop();
+      this.updatePauseBtn();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+    }
+
+    resumeGame() {
+      if (!this.paused) return;
+      this.paused = false;
+      this.updatePauseBtn();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      this.startLoop();
+    }
+
+    togglePause() {
+      if (this.paused) this.resumeGame();
+      else if (this.canPause()) this.pauseGame();
     }
 
     resize() {
@@ -257,6 +331,16 @@
       this.dom.btnStartBoard.addEventListener('click', openLb);
       this.dom.btnOverBoard.addEventListener('click', openLb);
 
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => this.togglePause());
+      }
+      if (this.dom.btnResume) {
+        this.dom.btnResume.addEventListener('click', () => this.resumeGame());
+      }
+      if (this.dom.btnPauseRestart) {
+        this.dom.btnPauseRestart.addEventListener('click', () => this.startNewRun());
+      }
+
       this.dom.btnMute.addEventListener('click', () => {
         this.sfx.muted = !this.sfx.muted;
         this.dom.btnMute.textContent = this.sfx.muted ? '🔇' : '🔊';
@@ -267,7 +351,7 @@
         this.dom.btnSpeed.classList.toggle('active', this.speedMult === 2);
       });
       this.dom.btnRecall.addEventListener('click', () => {
-        if (this.state !== 'firing') return;
+        if (this.paused || this.state !== 'firing') return;
         this.ballsToFire = 0;
         for (let i = this.balls.length - 1; i >= 0; i--) {
           if (this.balls[i].isTemp) this.balls.splice(i, 1);
@@ -295,14 +379,10 @@
         ang = Math.max(-(Math.PI - 0.18), Math.min(-0.18, ang));
         this.aimAngle = ang;
       };
-      const cancelAim = () => {
-        this.aiming = false;
-        this.aimValid = false;
-        this.aimPtrId = null;
-      };
+      const cancelAim = () => this.cancelAim();
 
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (this.state !== 'aiming') return;
+        if (this.paused || this.state !== 'aiming') return;
         e.preventDefault();
         this.sfx.unlock();
         this.aiming = true;
@@ -312,19 +392,42 @@
         updateAimFromClient(e.clientX, e.clientY);
       });
       this.canvas.addEventListener('pointermove', (e) => {
-        if (!this.aiming || e.pointerId !== this.aimPtrId) return;
+        if (this.paused || !this.aiming || e.pointerId !== this.aimPtrId) return;
         updateAimFromClient(e.clientX, e.clientY);
       });
       const finishAim = (e) => {
         if (!this.aiming || (e && e.pointerId !== this.aimPtrId)) return;
-        const canFire = this.aimValid;
+        const canFire = !this.paused && this.aimValid;
         cancelAim();
         if (canFire) this.fireVolley();
       };
       this.canvas.addEventListener('pointerup', finishAim);
       this.canvas.addEventListener('pointercancel', cancelAim);
-      window.addEventListener('blur', cancelAim);
-      document.addEventListener('visibilitychange', () => { if (document.hidden) cancelAim(); });
+
+      const handleBackground = () => {
+        cancelAim();
+        if (this.canPause()) this.pauseGame();
+        else this.stopLoop();
+      };
+      window.addEventListener('blur', handleBackground);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          handleBackground();
+        } else if (!this.paused) {
+          this.startLoop();
+        }
+      });
+      window.addEventListener('focus', () => {
+        if (!document.hidden && !this.paused) this.startLoop();
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          if (this.paused || this.canPause()) {
+            e.preventDefault();
+            this.togglePause();
+          }
+        }
+      });
       window.addEventListener('resize', () => this.resize());
     }
 
@@ -349,13 +452,18 @@
       this.rings = [];
       this.popups = [];
 
+      this.cancelAim();
+      this.paused = false;
+      this.updatePauseBtn();
       this.spawnWaveRow(1);
       this.state = 'aiming';
       this.dom.startModal.classList.add('hidden');
       this.dom.perkModal.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
       this.dom.overModal.classList.add('hidden');
       this.dom.naigaiBanner.classList.add('hidden');
       this.updateHud();
+      this.startLoop();
     }
 
     getWaveBaseHp(waveNum) {
@@ -552,6 +660,9 @@
 
     spawnBurst(x, y, color, count) {
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= MAX_PARTICLES) {
+          this.particles.shift();
+        }
         const a = Math.random() * Math.PI * 2;
         const spd = 60 + Math.random() * 210;
         this.particles.push({
@@ -562,10 +673,12 @@
     }
 
     spawnRing(x, y, maxR, color) {
+      if (this.rings.length >= MAX_RINGS) this.rings.shift();
       this.rings.push({ x, y, r: 10, maxR, color, life: 0.28, maxLife: 0.28 });
     }
 
     spawnPopup(x, y, text, color) {
+      if (this.popups.length >= MAX_POPUPS) this.popups.shift();
       this.popups.push({ x, y, text, color: color || '#fde047', life: 0.85, maxLife: 0.85 });
     }
 
@@ -579,9 +692,11 @@
       const fireV = dir === 'v' || dir === 'x';
 
       if (fireH) {
+        if (this.laserBeams.length >= MAX_LASERS) this.laserBeams.shift();
         this.laserBeams.push({ x1: PAD_X, y1: bcy, x2: ARENA_W - PAD_X, y2: bcy, color: dir === 'x' ? '#f472b6' : '#22d3ee', life: 0.22, maxLife: 0.22 });
       }
       if (fireV) {
+        if (this.laserBeams.length >= MAX_LASERS) this.laserBeams.shift();
         this.laserBeams.push({ x1: bcx, y1: TOP_Y, x2: bcx, y2: DANGER_Y, color: dir === 'x' ? '#f472b6' : '#22d3ee', life: 0.22, maxLife: 0.22 });
       }
 
@@ -644,6 +759,7 @@
             if (ob === brick || ob.hp <= 0) continue;
             const ox = ob.x + ob.w * 0.5, oy = ob.y + ob.h * 0.5;
             if (Math.hypot(ox - bcx, oy - bcy) < 165) {
+              if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
               this.bolts.push({ x1: bcx, y1: bcy, x2: ox, y2: oy, life: 0.16 });
               this.damageBrick(ob, chainDmg, false);
               hits++;
@@ -1067,8 +1183,7 @@
         ctx.textBaseline = 'middle';
         ctx.fillText(String(br.hp), tx, ty + 1);
       } else {
-        ctx.beginPath();
-        ctx.roundRect(br.x, br.y, br.w, br.h, 8);
+        roundRectPath(ctx, br.x, br.y, br.w, br.h, 8);
         ctx.fill();
         ctx.stroke();
 
@@ -1077,8 +1192,7 @@
           ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
           ctx.lineWidth = 1.4;
           ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          ctx.roundRect(br.x + 4, br.y + 4, br.w - 8, br.h - 8, 5);
+          roundRectPath(ctx, br.x + 4, br.y + 4, br.w - 8, br.h - 8, 5);
           ctx.stroke();
           ctx.setLineDash([]);
         }
@@ -1173,7 +1287,7 @@
       }
 
       // +1 球道具
-      const pulse = Math.sin(performance.now() * 0.008) * 2.5;
+      const pulse = Math.sin(this.elapsed * 8) * 2.5;
       for (let i = 0; i < this.pickups.length; i++) {
         const pk = this.pickups[i];
         ctx.strokeStyle = '#4ade80';
@@ -1268,11 +1382,15 @@
     }
 
     loop(now) {
+      if (this.paused || document.hidden) {
+        this.rafId = null;
+        return;
+      }
       const dt = Math.min(0.035, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      this.rafId = requestAnimationFrame(this.loop);
     }
   }
 

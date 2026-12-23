@@ -6,6 +6,24 @@
   const WORLD_FLOOR_Y = 760;
   const PX_PER_METER = 14;
   const MILESTONE_STEP_M = 250;
+  const MAX_PARTICLES = 160;
+  const MAX_FLOATING_TEXTS = 28;
+  const MAX_TRAIL = 24;
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
 
   // 5 大无尽天穹秘境配色（每 300m 平滑切换）
   const BIOMES = [
@@ -68,7 +86,9 @@
       this.ctx = this.canvas.getContext('2d');
       this.sfx = new SoundFX();
 
-      this.state = 'menu'; // menu | playing | over
+      this.state = 'menu'; // menu | playing | paused | over
+      this.rafId = null;
+      this.elapsedTime = 0;
       this.distance = 0;
       this.bestDistance = 0;
       this.distScore = 0;
@@ -123,12 +143,16 @@
         hudCombo: document.getElementById('hudCombo'),
         progressFill: document.getElementById('progressFill'),
         tipBar: document.getElementById('tipBar'),
+        btnPause: document.getElementById('btnPause'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
         btnMute: document.getElementById('btnMute'),
         btnRestart: document.getElementById('btnRestart'),
         startModal: document.getElementById('startModal'),
         btnStart: document.getElementById('btnStart'),
         btnStartBoard: document.getElementById('btnStartBoard'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
         overModal: document.getElementById('overModal'),
         overBadge: document.getElementById('overBadge'),
         resScore: document.getElementById('resScore'),
@@ -143,13 +167,17 @@
       this.resetWorld();
       this.bindUI();
       this.resize();
+      this.updatePauseBtn();
 
       this.lastTime = performance.now();
       this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      if (!document.hidden) {
+        this.startLoop();
+      }
     }
 
     resetWorld() {
+      this.elapsedTime = 0;
       this.distance = 0;
       this.distScore = 0;
       this.bonusScore = 0;
@@ -311,18 +339,59 @@
       }
     }
 
+    startLoop() {
+      if (this.rafId !== null) return;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    updatePauseBtn() {
+      if (!this.dom.btnPause) return;
+      this.dom.btnPause.textContent = this.state === 'paused' ? '▶' : '⏸';
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this.holding = false;
+      this.stopLoop();
+      this.render();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+      this.updatePauseBtn();
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      this.sfx.unlock();
+      this.state = 'playing';
+      this.holding = false;
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      this.updatePauseBtn();
+      this.startLoop();
+    }
+
     bindUI() {
       const startHold = () => {
         if (this.state !== 'playing') return;
         this.sfx.unlock();
         if (!this.holding) {
           this.holding = true;
-          this.tryAttachHook();
+          if (!this.player.hookedAnchor) {
+            this.tryAttachHook();
+          }
         }
       };
       const endHold = () => {
         if (!this.holding) return;
         this.holding = false;
+        if (this.state !== 'playing') return;
         this.releaseHook();
       };
 
@@ -336,9 +405,21 @@
       this.canvas.addEventListener('lostpointercapture', endHold);
 
       window.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (this.state === 'playing') {
+            e.preventDefault();
+            this.pauseGame();
+          } else if (this.state === 'paused') {
+            e.preventDefault();
+            this.resumeGame();
+          }
+          return;
+        }
         if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-          e.preventDefault();
-          startHold();
+          if (this.state === 'playing') {
+            e.preventDefault();
+            startHold();
+          }
         } else if (e.code === 'KeyR' && this.state !== 'menu') {
           this.startNewRun();
         }
@@ -348,14 +429,44 @@
           endHold();
         }
       });
-      window.addEventListener('blur', endHold);
-      document.addEventListener('visibilitychange', () => { if (document.hidden) endHold(); });
+      window.addEventListener('blur', () => {
+        if (this.state === 'playing') {
+          this.pauseGame();
+        } else {
+          this.holding = false;
+        }
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (this.state === 'playing') {
+            this.pauseGame();
+          } else {
+            this.holding = false;
+            this.stopLoop();
+          }
+        } else if (this.state === 'menu' || this.state === 'over') {
+          this.startLoop();
+        }
+      });
 
       const openLb = () => {
+        if (this.state === 'playing') this.pauseGame();
         if (window.PlayroomStore && typeof window.PlayroomStore.openModal === 'function') {
           window.PlayroomStore.openModal(GAME_ID);
         }
       };
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => {
+          if (this.state === 'playing') this.pauseGame();
+          else if (this.state === 'paused') this.resumeGame();
+        });
+      }
+      if (this.dom.btnResume) {
+        this.dom.btnResume.addEventListener('click', () => this.resumeGame());
+      }
+      if (this.dom.btnPauseRestart) {
+        this.dom.btnPauseRestart.addEventListener('click', () => this.startNewRun());
+      }
       this.dom.btnLeaderboard.addEventListener('click', openLb);
       this.dom.btnStartBoard.addEventListener('click', openLb);
       this.dom.btnOverBoard.addEventListener('click', openLb);
@@ -377,6 +488,7 @@
       this.viewH = Math.max(240, rect.height);
       this.canvas.width = Math.round(this.viewW * this.dpr);
       this.canvas.height = Math.round(this.viewH * this.dpr);
+      if (this.state === 'paused') this.render();
     }
 
     startNewRun() {
@@ -384,8 +496,11 @@
       this.resetWorld();
       this.state = 'playing';
       this.dom.startModal.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
       this.dom.overModal.classList.add('hidden');
       this.dom.naigaiBanner.classList.add('hidden');
+      this.updatePauseBtn();
+      this.startLoop();
     }
 
     tryAttachHook() {
@@ -448,10 +563,16 @@
           maxLife: 0.75
         });
       }
+      if (this.particles.length > MAX_PARTICLES) {
+        this.particles.splice(0, this.particles.length - MAX_PARTICLES);
+      }
     }
 
     spawnPopup(x, y, text, color) {
       this.popups.push({ x, y, text, color: color || '#fde047', life: 1.0, maxLife: 1.0 });
+      if (this.popups.length > MAX_FLOATING_TEXTS) {
+        this.popups.splice(0, this.popups.length - MAX_FLOATING_TEXTS);
+      }
     }
 
     endRun(reason) {
@@ -492,6 +613,7 @@
     }
 
     update(dt) {
+      this.elapsedTime += dt;
       const p = this.player;
       p.scarfWave += dt * 11;
       if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
@@ -575,7 +697,9 @@
       }
 
       this.trail.push({ x: p.x, y: p.y });
-      if (this.trail.length > 24) this.trail.shift();
+      if (this.trail.length > MAX_TRAIL) {
+        this.trail.splice(0, this.trail.length - MAX_TRAIL);
+      }
 
       // 起点浮空岛安全弹射垫
       const startIsl = this.islands[0];
@@ -636,7 +760,7 @@
       }
 
       // 漂浮棘刺障碍更新与碰撞
-      const nowSec = performance.now() * 0.001;
+      const nowSec = this.elapsedTime;
       for (let i = 0; i < this.hazards.length; i++) {
         const h = this.hazards[i];
         h.rot += dt * 1.9;
@@ -757,8 +881,7 @@
       ctx.fillStyle = '#22d3ee';
       ctx.strokeStyle = '#0e7490';
       ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.66, -r * 0.28, r * 1.32, 7.5, 4);
+      drawRoundedRectPath(ctx, -r * 0.66, -r * 0.28, r * 1.32, 7.5, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -805,7 +928,7 @@
       ctx.fillRect(0, 0, this.viewW, this.viewH);
 
       // 闪烁星点
-      const now = performance.now() * 0.002;
+      const now = this.elapsedTime * 2;
       ctx.fillStyle = '#fff9db';
       for (let i = 0; i < this.bgStars.length; i++) {
         const s = this.bgStars[i];
@@ -867,8 +990,7 @@
         ctx.fillStyle = ms.passed ? 'rgba(15, 23, 42, 0.5)' : 'rgba(15, 23, 42, 0.85)';
         ctx.strokeStyle = '#4ade80';
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(ms.x - 46, 52, 92, 32, 10);
+        drawRoundedRectPath(ctx, ms.x - 46, 52, 92, 32, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#4ade80';
@@ -893,8 +1015,7 @@
         ctx.fillStyle = '#ef4444';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(tr.x - tr.w * 0.5, tr.y - 7 + sq, tr.w, 14, 7);
+        drawRoundedRectPath(ctx, tr.x - tr.w * 0.5, tr.y - 7 + sq, tr.w, 14, 7);
         ctx.fill();
         ctx.stroke();
       }
@@ -1048,11 +1169,15 @@
     }
 
     loop(now) {
+      this.rafId = null;
+      if (this.state === 'paused' || document.hidden) return;
       const dt = Math.min(0.035, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      if (this.state !== 'paused' && !document.hidden) {
+        this.rafId = requestAnimationFrame(this.loop);
+      }
     }
   }
 

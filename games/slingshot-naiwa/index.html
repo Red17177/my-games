@@ -18,6 +18,8 @@
         <div class="stat-pill"><span>剩余奶蛙</span><strong id="hudTargets">0</strong></div>
       </div>
       <div class="hud-right">
+        <button id="btnSettle" class="hud-btn hud-btn-gold" type="button">🪙 结算</button>
+        <button id="btnPause" class="hud-btn" type="button" title="暂停 (Esc / P)">⏸</button>
         <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
         <button id="btnMute" class="hud-btn" type="button">🔊</button>
         <button id="btnRetryLv" class="hud-btn" type="button">↻ 重试本关</button>
@@ -44,6 +46,19 @@
       </div>
     </div>
 
+    <div id="pauseModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge">PAUSED · 游戏已暂停</div>
+        <h2>⏸ 休息一下</h2>
+        <p class="modal-desc">随时按 <strong>Esc</strong> 或 <strong>P</strong> 继续，也可以先结算当前累计总分或重试本关。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">▶ 继续游戏</button>
+          <button id="btnPauseSettle" class="btn-secondary" type="button">🪙 结算总分</button>
+          <button id="btnPauseRetry" class="btn-secondary" type="button">↻ 重试本关</button>
+        </div>
+      </div>
+    </div>
+
     <div id="resultModal" class="modal-mask hidden">
       <div class="modal-card">
         <div id="resBadge" class="modal-badge">关卡通过！</div>
@@ -55,6 +70,7 @@
         </div>
         <div id="naigaiBanner" class="naigai-banner hidden"></div>
         <div class="modal-actions">
+          <button id="btnContinueLv" class="btn-primary hidden" type="button">▶ 继续当前关卡</button>
           <button id="btnNext" class="btn-primary" type="button">▶ 下一关</button>
           <button id="btnReplayAll" class="btn-secondary" type="button">↻ 从头挑战</button>
           <button id="btnOverBoard" class="btn-secondary" type="button">🏆 排行榜</button>
@@ -63,7 +79,7 @@
     </div>
   </div>
 
-  <script src="../../player-store.js?v=202612v7"></script>
-  <script src="./game.js?v=202612v2"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
+  <script src="./game.js?v=202612v3"></script>
 </body>
 </html>

@@ -136,9 +136,11 @@ html, body {
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
-.icon-btn:hover {
+.icon-btn:hover,
+.icon-btn.is-active {
   border-color: var(--cyan);
-  background: rgba(0, 240, 255, 0.16);
+  background: rgba(0, 240, 255, 0.18);
+  color: #67e8f9;
 }
 
 .stage-wrap {
@@ -161,6 +163,7 @@ html, body {
   max-width: 100%;
   border-radius: 16px;
   overflow: hidden;
+  touch-action: none;
   border: 1.5px solid rgba(0, 240, 255, 0.42);
   box-shadow: 0 0 34px rgba(0, 240, 255, 0.18), 0 18px 46px rgba(0, 0, 0, 0.72);
   background: #08051e;
@@ -349,10 +352,34 @@ html, body {
   font-weight: 800;
 }
 
+.naigai-banner.is-muted {
+  background: rgba(149, 164, 200, 0.12);
+  border-color: rgba(149, 164, 200, 0.38);
+  color: #cbd5e1;
+  font-size: 12.5px;
+}
+
 .modal-actions {
   display: flex;
   gap: 10px;
   justify-content: center;
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pause-sub-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pause-sub-actions .ghost-btn {
+  padding: 10px 8px;
+  font-size: 13px;
 }
 
 .primary-btn {
@@ -383,6 +410,10 @@ html, body {
   font-size: 14px;
   font-weight: 800;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 .ghost-btn:hover {

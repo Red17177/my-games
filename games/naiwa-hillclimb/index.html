@@ -24,6 +24,7 @@
       </div>
       <div class="hud-right">
         <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnPause" class="hud-btn" type="button" title="暂停 (Esc / P)" aria-label="暂停">⏸</button>
         <button id="btnMute" class="hud-btn" type="button">🔊</button>
         <button id="btnRestart" class="hud-btn" type="button">↻</button>
       </div>
@@ -73,6 +74,20 @@
       </div>
     </div>
 
+    <!-- 暂停弹窗 -->
+    <div id="pauseModal" class="modal-mask hidden">
+      <div class="modal-card pause-card">
+        <div class="modal-badge">PAUSED · 已暂停</div>
+        <h2>⏸ 游戏已暂停</h2>
+        <p class="modal-desc">物理推进与燃油消耗已暂停，按 Esc / P 或点击下方按钮继续越野。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">▶ 继续游戏</button>
+          <button id="btnPauseRestart" class="btn-secondary" type="button">↻ 重新开始</button>
+          <a id="btnPauseLobby" class="btn-secondary btn-link" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
     <!-- 结算弹窗 -->
     <div id="overModal" class="modal-mask hidden">
       <div class="modal-card">
@@ -94,7 +109,7 @@
     </div>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="./game.js"></script>
 </body>
 </html>

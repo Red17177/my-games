@@ -209,6 +209,10 @@ html, body {
   font-size: 15px;
   font-weight: 800;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 .btn-primary {
   background: linear-gradient(135deg, #22d3ee, #3b82f6);

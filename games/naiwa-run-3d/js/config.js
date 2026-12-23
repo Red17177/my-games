@@ -44,6 +44,7 @@
     // ---------------- 狂笑暴走 ----------------
     RAGE_TIME: 7,
     RAGE_MILESTONES: [1000, 3000, 6000, 10000, 15000, 21000, 28000, 36000, 45000, 55000, 66000, 78000, 91000, 105000],
+    RAGE_MILESTONE_STEP: 15000,    // 超出数组后每 +15000 分无限续接暴走里程碑
 
     // ---------------- 积分 ----------------
     SCORE_PER_M: 1.6,
@@ -119,16 +120,40 @@
         cracked_ice: 460,            // 460m+：裂纹薄冰陷阱（跳跃或变道）
         sliding_log: 620             // 620m+：横移雪原滚木（滑槽预警）
       },
+      CHASM_TYPES: ['ice_chasm_vine', 'zipline_cliff', 'tightrope_bridge'],
       CHASM_FIRST_MIN: 350,          // 首处「抓藤蔓跳冰窟」出现区间（米）
       CHASM_FIRST_MAX: 410,
-      CHASM_GAP_MIN: 350,            // 后续每隔 350 ~ 500m 刷出一处冰窟奇观
+      CHASM_GAP_MIN: 350,            // 后续每隔 350 ~ 500m 刷出一处深渊奇观
       CHASM_GAP_MAX: 500,
       CHASM_LEN_MIN: 22,             // 冰窟跨度（22 ~ 26m）
       CHASM_LEN_MAX: 26,
-      CHASM_CLEAR_BUFFER: 25,        // 冰窟前后各 25m 清空杂乱障碍与斜坡
-      SNOWBALL_AFTER_CHASM_PAD: 55,  // 冰窟对岸 55m 内不刷滚落雪球，防止滚入落地区
+      ZIPLINE_UNLOCK_DIST: 520,      // 520m+ 解锁高空雪谷滑索
+      ZIPLINE_LEN_MIN: 28,
+      ZIPLINE_LEN_MAX: 34,
+      TIGHTROPE_UNLOCK_DIST: 720,    // 720m+ 解锁冰谷独木/走钢丝桥
+      TIGHTROPE_LEN_MIN: 22,
+      TIGHTROPE_LEN_MAX: 28,
+      CHASM_CLEAR_BUFFER: 25,        // 深渊前后各 25m 清空杂乱障碍与斜坡
+      SNOWBALL_AFTER_CHASM_PAD: 55,  // 深渊对岸 55m 内不刷滚落雪球，防止滚入落地区
       SETPIECE_ROW_MIN_GAP: 14,      // 两个新立体障碍之间的最小间距（米）
-      VINE_EARLY_JUMP_BUFFER: 0.32   // 提前 0.3s 跳跃宽容抓取窗口（秒）
+      VINE_EARLY_JUMP_BUFFER: 0.32,  // 提前 0.3s 跳跃宽容抓取窗口（秒）
+      TRAIN: {
+        UNLOCK_DIST: 400,
+        GAP_MIN: 180,
+        GAP_MAX: 260,
+        ROOF_Y: 1.55,
+        RAMP_LEN: 5.5,
+        MOVING_SPEED: 7.5
+      },
+      HILLS: {
+        START_DIST: 120,
+        MAX_AMP: 1.35,
+        FLAT_PAD: 18
+      }
     }
   };
+
+  // 顶层快捷别名（兼容 C.TRAIN / C.HILLS 与 C.SETPIECES.TRAIN / C.SETPIECES.HILLS 两种读取方式）
+  SR.CONFIG.TRAIN = SR.CONFIG.SETPIECES.TRAIN;
+  SR.CONFIG.HILLS = SR.CONFIG.SETPIECES.HILLS;
 })(window);

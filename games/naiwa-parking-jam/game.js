@@ -3,6 +3,8 @@
 
   const GAME_ID = 'naiwa-parking-jam';
   const MAX_HEARTS = 3;
+  const MAX_PARTICLES = 180;
+  const MAX_POPUPS = 32;
 
   // =========================================================
   // 10 个经 A* 数学验证 100% 可解的关卡配置
@@ -589,7 +591,12 @@
         btnRetryLv: document.getElementById('btnRetryLv'),
         btnSettle: document.getElementById('btnSettle'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
+        btnPause: document.getElementById('btnPause'),
         btnMute: document.getElementById('btnMute'),
+
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRetry: document.getElementById('btnPauseRetry'),
 
         startModal: document.getElementById('startModal'),
         btnStart: document.getElementById('btnStart'),
@@ -637,6 +644,8 @@
       this.particles = [];
       this.popups = [];
       this.time = 0;
+      this.paused = false;
+      this.rafId = null;
 
       // 拖拽与触控状态
       this.drag = null;
@@ -653,12 +662,60 @@
         roadPad: 56
       };
 
+      this.loop = this.loop.bind(this);
       this.bindEvents();
       this.resize();
       this.loadLevel(0, false);
       this.lastFrame = performance.now();
-      this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      this.startLoop();
+    }
+
+    startLoop() {
+      if (this.rafId !== null || document.hidden || this.paused) return;
+      this.lastFrame = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    canPause() {
+      return (
+        this.phase === 'playing' &&
+        this.dom.startModal.classList.contains('hidden') &&
+        this.dom.resultModal.classList.contains('hidden') &&
+        this.dom.levelModal.classList.contains('hidden')
+      );
+    }
+
+    setPaused(flag) {
+      const next = !!flag;
+      if (next && !this.canPause()) return;
+      if (this.paused === next) {
+        if (next) this.stopLoop();
+        return;
+      }
+      this.paused = next;
+      if (this.paused) {
+        this.clearDragState();
+        this.stopLoop();
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '▶';
+        this.render();
+      } else {
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+        this.lastFrame = performance.now();
+        this.startLoop();
+      }
+    }
+
+    togglePause() {
+      this.setPaused(!this.paused);
     }
 
     getCurrentLevel() {
@@ -750,14 +807,17 @@
     }
 
     retryCurrentLevel() {
+      this.setPaused(false);
       this.closeResultModal();
       this.dom.levelModal.classList.add('hidden');
       this.phase = 'playing';
       this.loadLevel(this.levelIdx, true);
       this.addPopup(this.viewW * 0.5, this.layout.boardY - 22, '本关已重置（旧分已回滚）', '#FDE68A');
+      this.startLoop();
     }
 
     restartAllLevels() {
+      this.setPaused(false);
       this.levelScores.fill(0);
       this.levelStars.fill(0);
       this.levelCarsOut.fill(0);
@@ -767,6 +827,7 @@
       this.closeResultModal();
       this.phase = 'playing';
       this.loadLevel(0, true);
+      this.startLoop();
     }
 
     // =========================================================
@@ -779,6 +840,9 @@
       this.canvas.width = Math.round(this.viewW * this.dpr);
       this.canvas.height = Math.round(this.viewH * this.dpr);
       this.computeLayout();
+      if (this.paused || this.rafId === null) {
+        this.render();
+      }
     }
 
     computeLayout() {
@@ -1271,6 +1335,7 @@
     }
 
     openLevelSelect() {
+      this.setPaused(false);
       this.clearDragState();
       this.dom.levelGrid.innerHTML = '';
       LEVELS.forEach((lv, i) => {
@@ -1333,7 +1398,7 @@
     }
 
     onPointerDown(e) {
-      if (this.phase !== 'playing') return;
+      if (this.phase !== 'playing' || this.paused) return;
       if (!this.dom.resultModal.classList.contains('hidden')) return;
       if (!this.dom.levelModal.classList.contains('hidden')) return;
 
@@ -1504,10 +1569,24 @@
     bindEvents() {
       window.addEventListener('resize', () => this.resize());
 
-      // 必补避坑：窗口失焦或切后台时立即清空拖拽与触控状态
-      window.addEventListener('blur', () => this.clearDragState());
+      // 窗口失焦或切后台时：清空拖拽、冻结外圈交警奶奶并停止后台 rAF 空转
+      window.addEventListener('blur', () => {
+        this.clearDragState();
+        if (this.canPause()) this.setPaused(true);
+      });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) this.clearDragState();
+        if (document.hidden) {
+          this.clearDragState();
+          if (this.canPause()) this.setPaused(true);
+          this.stopLoop();
+        } else {
+          this.lastFrame = performance.now();
+          if (!this.paused) {
+            this.startLoop();
+          } else {
+            this.render();
+          }
+        }
       });
 
       this.canvas.addEventListener('pointerdown', e => this.onPointerDown(e));
@@ -1516,7 +1595,16 @@
       this.canvas.addEventListener('pointercancel', () => this.clearDragState());
 
       window.addEventListener('keydown', e => {
-        if (e.key === 'r' || e.key === 'R') {
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          if (e.key === 'Escape' && !this.dom.levelModal.classList.contains('hidden')) {
+            this.dom.levelModal.classList.add('hidden');
+            return;
+          }
+          if (this.paused || this.canPause()) {
+            e.preventDefault();
+            this.togglePause();
+          }
+        } else if (e.key === 'r' || e.key === 'R') {
           if (this.phase !== 'start') this.retryCurrentLevel();
         } else if (e.key === 'm' || e.key === 'M') {
           const muted = this.sfx.toggleMute();
@@ -1528,6 +1616,8 @@
         this.sfx.ensure();
         this.dom.startModal.classList.add('hidden');
         this.phase = 'playing';
+        this.setPaused(false);
+        this.startLoop();
       });
 
       const openBoard = () => {
@@ -1538,6 +1628,18 @@
       this.dom.btnStartBoard.addEventListener('click', openBoard);
       this.dom.btnLeaderboard.addEventListener('click', openBoard);
       this.dom.btnOverBoard.addEventListener('click', openBoard);
+
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => {
+          if (this.paused || this.canPause()) this.togglePause();
+        });
+      }
+      if (this.dom.btnResume) {
+        this.dom.btnResume.addEventListener('click', () => this.setPaused(false));
+      }
+      if (this.dom.btnPauseRetry) {
+        this.dom.btnPauseRetry.addEventListener('click', () => this.retryCurrentLevel());
+      }
 
       this.dom.btnMute.addEventListener('click', () => {
         const muted = this.sfx.toggleMute();
@@ -1583,8 +1685,13 @@
     // 特效粒子 & 飘字
     // =========================================================
     spawnBurst(x, y, color, count) {
-      for (let i = 0; i < count; i++) {
-        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const n = Math.min(count, MAX_PARTICLES);
+      const overflow = this.particles.length + n - MAX_PARTICLES;
+      if (overflow > 0) {
+        this.particles.splice(0, Math.min(overflow, this.particles.length));
+      }
+      for (let i = 0; i < n; i++) {
+        const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.5;
         const spd = 65 + Math.random() * 140;
         this.particles.push({
           x, y,
@@ -1599,6 +1706,9 @@
     }
 
     addPopup(x, y, text, color) {
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.splice(0, this.popups.length - MAX_POPUPS + 1);
+      }
       this.popups.push({
         x, y, text,
         color: color || '#FFE680',
@@ -1611,6 +1721,7 @@
     // 帧更新
     // =========================================================
     update(dt) {
+      if (this.paused) return;
       this.time += dt;
 
       // 更新交警老奶奶奶蛙外圈巡逻
@@ -1945,17 +2056,19 @@
             ctx.translate(cx, cy);
             ctx.rotate(rot);
             ctx.translate(shift, 0);
-            ctx.strokeStyle = '#4ADE80';
-            ctx.lineWidth = Math.max(3.5, cell * 0.08);
+            const baseW = Math.max(3.5, cell * 0.08);
+            const sz = cell * 0.16;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            ctx.shadowColor = 'rgba(74, 222, 128, 0.75)';
-            ctx.shadowBlur = 8;
-            const sz = cell * 0.16;
             ctx.beginPath();
             ctx.moveTo(-sz, -sz);
             ctx.lineTo(sz * 0.6, 0);
             ctx.lineTo(-sz, sz);
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.36)';
+            ctx.lineWidth = baseW * 2.2;
+            ctx.stroke();
+            ctx.strokeStyle = '#4ADE80';
+            ctx.lineWidth = baseW;
             ctx.stroke();
             ctx.restore();
           }
@@ -2464,11 +2577,15 @@
     }
 
     loop(now) {
-      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+      this.rafId = null;
+      if (document.hidden || this.paused) return;
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastFrame) / 1000));
       this.lastFrame = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      if (!document.hidden && !this.paused) {
+        this.rafId = requestAnimationFrame(this.loop);
+      }
     }
   }
 

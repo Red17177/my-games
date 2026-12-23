@@ -37,6 +37,7 @@
         <button class="hud-btn icon-btn" id="btnThemeCycle" type="button" title="切换配色主题">🎨 经典</button>
         <button class="hud-btn icon-btn" id="btnMute" type="button" title="开关钢琴音效">🔊</button>
         <button class="hud-btn icon-btn" id="btnBoard" type="button" title="排行榜">🏆</button>
+        <button class="hud-btn icon-btn" id="btnPause" type="button" title="暂停 / 继续 (Esc / P)" aria-label="暂停游戏">⏸</button>
         <button class="hud-btn icon-btn" id="btnRestart" type="button" title="重新开始">↻</button>
       </div>
     </header>
@@ -166,6 +167,20 @@
               </div>
             </div>
           </div>
+
+          <!-- Pause Modal -->
+          <div class="modal-overlay hidden" id="pauseModal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+            <div class="modal-card pause-card">
+              <div class="modal-eyebrow">PAUSED</div>
+              <h2 class="modal-title" id="pauseTitle">游戏已暂停</h2>
+              <p class="modal-subtitle">琴块与计时已冻结，按 <b>Esc / P</b> 或点击下方按钮继续演奏</p>
+              <div class="pause-actions">
+                <button type="button" class="primary-cta" id="btnResume">继续游戏</button>
+                <button type="button" class="secondary-cta" id="btnPauseRestart">重新开始</button>
+                <a class="secondary-cta pause-link-btn" id="btnPauseLobby" href="../../index.html">返回大厅</a>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Non-overlapping Bottom Key Legend / Quick Tap Hints -->
@@ -179,7 +194,7 @@
     </main>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="game.js"></script>
 </body>
 </html>

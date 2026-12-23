@@ -8,6 +8,8 @@
   const SUBSTEPS = 4;
   const GRAVITY = 560;
   const PIN_HALF_T = 10;
+  const MAX_EFFECT_PARTICLES = 180;
+  const MAX_EFFECT_TEXTS = 30;
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
@@ -22,8 +24,15 @@
 
   const startOverlay = document.getElementById('startOverlay');
   const levelOverlay = document.getElementById('levelOverlay');
+  const pauseModal = document.getElementById('pauseModal');
   const resultOverlay = document.getElementById('resultOverlay');
   const levelGrid = document.getElementById('levelGrid');
+
+  const btnPause = document.getElementById('btnPause');
+  const pauseResumeBtn = document.getElementById('pauseResumeBtn');
+  const pauseRetryBtn = document.getElementById('pauseRetryBtn');
+  const pauseLevelBtn = document.getElementById('pauseLevelBtn');
+  const pauseSettleBtn = document.getElementById('pauseSettleBtn');
 
   const resultIcon = document.getElementById('resultIcon');
   const resultTitle = document.getElementById('resultTitle');
@@ -93,10 +102,61 @@
     }
   };
 
-  // ---------- Helper geometry ----------
+  // ---------- Helper geometry & offscreen sprites ----------
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
+
+  function drawRoundedRect(c, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + rad, y);
+    c.lineTo(x + w - rad, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rad);
+    c.lineTo(x + w, y + h - rad);
+    c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    c.lineTo(x + rad, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rad);
+    c.lineTo(x, y + rad);
+    c.quadraticCurveTo(x, y, x + rad, y);
+    c.closePath();
+  }
+
+  function createLavaGlowSprite() {
+    const size = 64;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+
+    // Outer semi-transparent fiery aura (replaces expensive blur)
+    const aura = octx.createRadialGradient(cx, cy, size * 0.12, cx, cy, size * 0.5);
+    aura.addColorStop(0, 'rgba(255, 130, 32, 0.72)');
+    aura.addColorStop(0.55, 'rgba(255, 92, 18, 0.34)');
+    aura.addColorStop(1, 'rgba(255, 68, 12, 0)');
+    octx.fillStyle = aura;
+    octx.beginPath();
+    octx.arc(cx, cy, size * 0.5, 0, Math.PI * 2);
+    octx.fill();
+
+    // Inner bright molten core
+    const coreR = size * 0.29;
+    const core = octx.createRadialGradient(cx - 3.5, cy - 3.5, 1.5, cx, cy, coreR);
+    core.addColorStop(0, '#fff59d');
+    core.addColorStop(0.45, '#ff7a1f');
+    core.addColorStop(0.85, '#dc2626');
+    core.addColorStop(1, '#991b1b');
+    octx.fillStyle = core;
+    octx.beginPath();
+    octx.arc(cx, cy, coreR, 0, Math.PI * 2);
+    octx.fill();
+
+    return off;
+  }
+
+  const lavaGlowSprite = createLavaGlowSprite();
 
   function distToSegment(px, py, x1, y1, x2, y2) {
     const dx = x2 - x1;
@@ -495,9 +555,11 @@
   // ---------- Game State ----------
   const game = {
     started: false,
+    paused: false,
     levelIdx: 0,
     phase: 'playing', // 'playing' | 'won' | 'lost'
     resultModalMode: 'won', // 'won' | 'lost' | 'settle'
+    uiTime: 0,
     levelScores: new Array(LEVELS.length).fill(0),
     levelStars: new Array(LEVELS.length).fill(0),
     lastSubmittedScore: -1,
@@ -557,6 +619,7 @@
     }
 
     game.phase = 'playing';
+    game.paused = false;
     game.pullsUsed = 0;
     game.collectedGold = 0;
     game.ruinedGold = 0;
@@ -568,6 +631,7 @@
     game.dragStart = null;
     game.hoverPin = null;
     game.effects = [];
+    updatePauseButton();
 
     // Clone walls (convert rect to rect, angled to seg)
     game.walls = def.walls.map((w) => ({ ...w }));
@@ -647,14 +711,64 @@
     loadLevel(game.levelIdx, true);
   }
 
-  // ---------- Overlays & Leaderboard ----------
+  // ---------- Overlays, Pause & Leaderboard ----------
+  function updatePauseButton() {
+    if (!btnPause) return;
+    btnPause.textContent = game.paused ? '▶' : '⏸';
+    btnPause.title = game.paused ? '继续解谜 (P / Esc)' : '暂停游戏 (P / Esc)';
+  }
+
   function hideOverlays() {
     startOverlay.classList.add('hidden');
     levelOverlay.classList.add('hidden');
+    pauseModal.classList.add('hidden');
     resultOverlay.classList.add('hidden');
   }
 
+  function canPause() {
+    return game.started && game.phase === 'playing';
+  }
+
+  function pauseGame(showModal = true) {
+    if (!canPause()) return;
+    game.paused = true;
+    clearPointer();
+    game.hoverPin = null;
+    updatePauseButton();
+    if (
+      showModal &&
+      startOverlay.classList.contains('hidden') &&
+      levelOverlay.classList.contains('hidden') &&
+      resultOverlay.classList.contains('hidden')
+    ) {
+      pauseModal.classList.remove('hidden');
+    }
+  }
+
+  function resumeGame() {
+    game.paused = false;
+    pauseModal.classList.add('hidden');
+    updatePauseButton();
+    lastTime = performance.now();
+    startLoop();
+  }
+
+  function togglePause() {
+    if (!canPause()) return;
+    if (game.paused || !pauseModal.classList.contains('hidden')) {
+      resumeGame();
+    } else if (
+      startOverlay.classList.contains('hidden') &&
+      levelOverlay.classList.contains('hidden') &&
+      resultOverlay.classList.contains('hidden')
+    ) {
+      pauseGame(true);
+    }
+  }
+
   function openLevelSelect() {
+    clearPointer();
+    game.hoverPin = null;
     levelGrid.innerHTML = '';
     LEVELS.forEach((lvl, i) => {
       const btn = document.createElement('button');
@@ -677,6 +791,7 @@
       levelGrid.appendChild(btn);
     });
     startOverlay.classList.add('hidden');
+    pauseModal.classList.add('hidden');
     resultOverlay.classList.add('hidden');
     levelOverlay.classList.remove('hidden');
   }
@@ -742,6 +857,9 @@
     if (game.phase === 'playing' && game.pins.some((p) => p.removing)) {
       return; // wait until active pin pull finishes cleanly
     }
+    clearPointer();
+    game.hoverPin = null;
+    pauseModal.classList.add('hidden');
     game.resultModalMode = 'settle';
     const res = submitScoreIfNeeded();
     resultIcon.textContent = '🪙';
@@ -759,12 +877,30 @@
     resultOverlay.classList.remove('hidden');
   }
 
-  // ---------- Effects ----------
+  // ---------- Effects (Capped to prevent unbounded array growth) ----------
+  function enforceEffectCap(kind, maxCount) {
+    let count = 0;
+    for (let i = 0; i < game.effects.length; i++) {
+      if ((game.effects[i].kind || 'particle') === kind) count++;
+    }
+    let excess = count - maxCount;
+    if (excess <= 0) return;
+    for (let i = 0; i < game.effects.length && excess > 0; ) {
+      if ((game.effects[i].kind || 'particle') === kind) {
+        game.effects.splice(i, 1);
+        excess--;
+      } else {
+        i++;
+      }
+    }
+  }
+
   function spawnBurst(x, y, color, count, speed = 120, size = 5) {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = (0.35 + Math.random() * 0.65) * speed;
       game.effects.push({
+        kind: 'particle',
         x,
         y,
         vx: Math.cos(a) * sp,
@@ -775,6 +911,23 @@
         color
       });
     }
+    enforceEffectCap('particle', MAX_EFFECT_PARTICLES);
+  }
+
+  function spawnFloatText(x, y, text, color = '#ffe88a') {
+    game.effects.push({
+      kind: 'text',
+      x,
+      y,
+      vx: 0,
+      vy: -42,
+      life: 0.85,
+      maxLife: 0.85,
+      size: 16,
+      color,
+      text
+    });
+    enforceEffectCap('text', MAX_EFFECT_TEXTS);
   }
 
   // ---------- Physics ----------
@@ -1098,11 +1251,13 @@
       }
     }
 
-    // Update burst effects
+    // Update burst & floating text effects
     for (let i = game.effects.length - 1; i >= 0; i--) {
       const e = game.effects[i];
       e.life -= dt;
-      e.vy += 180 * dt;
+      if (e.kind !== 'text') {
+        e.vy += 180 * dt;
+      }
       e.x += e.vx * dt;
       e.y += e.vy * dt;
       if (e.life <= 0) game.effects.splice(i, 1);
@@ -1227,11 +1382,18 @@
     game.dragStart = null;
   }
 
+  function hasBlockingOverlay() {
+    return (
+      !startOverlay.classList.contains('hidden') ||
+      !levelOverlay.classList.contains('hidden') ||
+      !pauseModal.classList.contains('hidden') ||
+      !resultOverlay.classList.contains('hidden')
+    );
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
-    if (!game.started || game.phase !== 'playing') return;
-    if (!startOverlay.classList.contains('hidden') || !levelOverlay.classList.contains('hidden') || !resultOverlay.classList.contains('hidden')) {
-      return;
-    }
+    if (!game.started || game.phase !== 'playing' || game.paused) return;
+    if (hasBlockingOverlay()) return;
     const pt = toLogicalPos(e);
     const pin = findPinAt(pt);
     if (pin) {
@@ -1242,6 +1404,10 @@
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (!game.started || game.phase !== 'playing' || game.paused || hasBlockingOverlay()) {
+      game.hoverPin = null;
+      return;
+    }
     const pt = toLogicalPos(e);
     game.hoverPin = findPinAt(pt);
     if (game.activePin && game.dragStart) {
@@ -1256,7 +1422,7 @@
   });
 
   canvas.addEventListener('pointerup', () => {
-    if (game.activePin) {
+    if (game.activePin && !game.paused && !hasBlockingOverlay()) {
       // Single click/tap also pulls the pin cleanly!
       pullPin(game.activePin);
     }
@@ -1264,14 +1430,51 @@
   });
 
   canvas.addEventListener('pointercancel', clearPointer);
-  window.addEventListener('blur', clearPointer);
+  window.addEventListener('blur', () => {
+    clearPointer();
+    game.hoverPin = null;
+    if (canPause()) {
+      pauseGame(true);
+    }
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) clearPointer();
+    if (document.hidden) {
+      clearPointer();
+      game.hoverPin = null;
+      if (canPause()) {
+        pauseGame(true);
+      }
+      stopLoop();
+    } else {
+      lastTime = performance.now();
+      startLoop();
+    }
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+      if (e.key === 'Escape' && !levelOverlay.classList.contains('hidden')) {
+        levelOverlay.classList.add('hidden');
+        if (!game.started) {
+          startOverlay.classList.remove('hidden');
+        } else if (game.paused) {
+          resumeGame();
+        }
+        return;
+      }
+      if (e.key === 'Escape' && !resultOverlay.classList.contains('hidden') && game.resultModalMode === 'settle') {
+        resultOverlay.classList.add('hidden');
+        if (game.paused) resumeGame();
+        return;
+      }
+      if (canPause()) {
+        e.preventDefault();
+        togglePause();
+      }
+      return;
+    }
     if (e.key === 'r' || e.key === 'R') {
-      if (game.started && levelOverlay.classList.contains('hidden')) {
+      if (game.started && levelOverlay.classList.contains('hidden') && pauseModal.classList.contains('hidden')) {
         retryCurrentLevel();
       }
     }
@@ -1288,8 +1491,20 @@
   document.getElementById('levelSelectBtn').addEventListener('click', openLevelSelect);
   document.getElementById('closeLevelBtn').addEventListener('click', () => {
     levelOverlay.classList.add('hidden');
-    if (!game.started) startOverlay.classList.remove('hidden');
+    if (!game.started) {
+      startOverlay.classList.remove('hidden');
+    } else if (game.paused) {
+      resumeGame();
+    }
   });
+  btnPause.addEventListener('click', () => {
+    if (!canPause()) return;
+    togglePause();
+  });
+  pauseResumeBtn.addEventListener('click', resumeGame);
+  pauseRetryBtn.addEventListener('click', retryCurrentLevel);
+  pauseLevelBtn.addEventListener('click', openLevelSelect);
+  pauseSettleBtn.addEventListener('click', showSettleModal);
   document.getElementById('retryBtn').addEventListener('click', () => {
     if (!game.started) return;
     retryCurrentLevel();
@@ -1312,6 +1527,7 @@
   resultPrimaryBtn.addEventListener('click', () => {
     if (game.resultModalMode === 'settle') {
       resultOverlay.classList.add('hidden');
+      if (game.paused) resumeGame();
       return;
     }
     if (game.resultModalMode === 'lost') {
@@ -1346,8 +1562,7 @@
     for (let y = 30; y < LOGICAL_H; y += 72) {
       const off = (y / 72) % 2 === 0 ? 0 : 64;
       for (let x = -32 + off; x < LOGICAL_W; x += 132) {
-        ctx.beginPath();
-        ctx.roundRect(x, y, 118, 56, 8);
+        drawRoundedRect(ctx, x, y, 118, 56, 8);
         ctx.fill();
       }
     }
@@ -1370,8 +1585,7 @@
         ctx.fillStyle = g;
         ctx.strokeStyle = '#1b130d';
         ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.roundRect(w.x, w.y, w.w, w.h, 6);
+        drawRoundedRect(ctx, w.x, w.y, w.w, w.h, 6);
         ctx.fill();
         ctx.stroke();
 
@@ -1413,8 +1627,7 @@
     ctx.fillStyle = '#7c471c';
     ctx.strokeStyle = '#2d1607';
     ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(-26, -12, 52, 32, 5);
+    drawRoundedRect(ctx, -26, -12, 52, 32, 5);
     ctx.fill();
     ctx.stroke();
 
@@ -1428,8 +1641,7 @@
 
     ctx.fillStyle = '#facc15';
     ctx.fillRect(-25, -13, 50, 5);
-    ctx.beginPath();
-    ctx.roundRect(-6, -10, 12, 12, 2);
+    drawRoundedRect(ctx, -6, -10, 12, 12, 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -1633,16 +1845,9 @@
         ctx.arc(pt.x, pt.y, pt.r + 1.2, 0, Math.PI * 2);
         ctx.fill();
       } else if (pt.type === 'lava') {
-        ctx.shadowColor = 'rgba(255, 100, 20, 0.75)';
-        ctx.shadowBlur = 10;
-        const g = ctx.createRadialGradient(pt.x - 2, pt.y - 2, 1, pt.x, pt.y, pt.r);
-        g.addColorStop(0, '#fff07c');
-        g.addColorStop(0.5, '#ff6d1f');
-        g.addColorStop(1, '#b91c1c');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.r + 1.2, 0, Math.PI * 2);
-        ctx.fill();
+        // Pre-baked offscreen radial lava glow sprite
+        const drawHalf = (pt.r + 1.2) / 0.58;
+        ctx.drawImage(lavaGlowSprite, pt.x - drawHalf, pt.y - drawHalf, drawHalf * 2, drawHalf * 2);
       } else if (pt.type === 'gold') {
         const g = ctx.createRadialGradient(pt.x - 3, pt.y - 3, 1, pt.x, pt.y, pt.r);
         g.addColorStop(0, '#fff9c4');
@@ -1690,16 +1895,30 @@
       const rx = p.ringEnd === 1 ? x1 : x2;
       const ry = p.ringEnd === 1 ? y1 : y2;
       const isHover = game.hoverPin === p || game.activePin === p;
+      const pulse = isHover && !p.removing ? 1 + Math.sin(game.uiTime * 8) * 0.05 : 1;
 
       ctx.save();
       ctx.globalAlpha = p.alpha;
+      ctx.lineCap = 'round';
+
+      // Dual-layer outer semi-transparent highlight frame on hover/drag
       if (isHover && !p.removing) {
-        ctx.shadowColor = 'rgba(255, 224, 102, 0.9)';
-        ctx.shadowBlur = 16;
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.22)';
+        ctx.lineWidth = (PIN_HALF_T * 2 + 16) * pulse;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 240, 150, 0.38)';
+        ctx.lineWidth = (PIN_HALF_T * 2 + 10) * pulse;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
       }
 
       // Pin shaft outline
-      ctx.lineCap = 'round';
       ctx.strokeStyle = '#6b4104';
       ctx.lineWidth = PIN_HALF_T * 2 + 4;
       ctx.beginPath();
@@ -1719,15 +1938,31 @@
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
-      // Pull ring
+      // Dual-layer outer highlight rings on hover/drag
+      if (isHover && !p.removing) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 29 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.24)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(rx, ry, 25 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 242, 160, 0.48)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+
+      // Pull ring (subtle pulse scale on hover)
+      const ringR = 20 * pulse;
       ctx.beginPath();
-      ctx.arc(rx, ry, 20, 0, Math.PI * 2);
+      ctx.arc(rx, ry, ringR, 0, Math.PI * 2);
       ctx.strokeStyle = '#6b4104';
       ctx.lineWidth = 10;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(rx, ry, 20, 0, Math.PI * 2);
+      ctx.arc(rx, ry, ringR, 0, Math.PI * 2);
       ctx.strokeStyle = isHover ? '#fff2a0' : '#ffd245';
       ctx.lineWidth = 6.5;
       ctx.stroke();
@@ -1748,10 +1983,21 @@
       const a = clamp(e.life / e.maxLife, 0, 1);
       ctx.save();
       ctx.globalAlpha = a;
-      ctx.fillStyle = e.color;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (e.kind === 'text') {
+        ctx.font = `800 ${e.size || 16}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(20, 12, 6, 0.85)';
+        ctx.strokeText(e.text || '', e.x, e.y);
+        ctx.fillStyle = e.color;
+        ctx.fillText(e.text || '', e.x, e.y);
+      } else {
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
@@ -1773,25 +2019,53 @@
     drawEffects();
   }
 
-  // ---------- Main Loop ----------
+  // ---------- Main Loop (RAF freezes when hidden) ----------
   let lastTime = performance.now();
+  let rafId = null;
+
+  function startLoop() {
+    if (rafId !== null || document.hidden) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function loop(now) {
+    rafId = null;
+    if (document.hidden) return;
     const dt = clamp((now - lastTime) / 1000, 0, FIXED_DT_MAX);
     lastTime = now;
 
-    if (game.started && game.phase === 'playing') {
+    const physicsActive =
+      game.started &&
+      game.phase === 'playing' &&
+      !game.paused &&
+      levelOverlay.classList.contains('hidden') &&
+      resultOverlay.classList.contains('hidden');
+
+    if (physicsActive) {
       game.elapsed += dt;
+      game.uiTime += dt;
       game.hero.bobPhase += dt;
       stepPhysics(dt);
-    } else if (game.hero) {
+    } else if (!game.paused && game.hero) {
+      game.uiTime += dt;
       game.hero.bobPhase += dt;
     }
 
     render();
-    requestAnimationFrame(loop);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(loop);
+    }
   }
 
   // Initial preview load
   loadLevel(0, false);
-  requestAnimationFrame(loop);
+  startLoop();
 })();

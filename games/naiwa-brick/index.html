@@ -19,6 +19,7 @@
         <button id="btnSpeed" class="hud-btn" type="button">⏩ 1x</button>
         <button id="btnRecall" class="hud-btn" type="button">⬇ 收球</button>
         <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
+        <button id="btnPause" class="hud-btn" type="button" title="暂停 (Esc / P)">⏸ 暂停</button>
         <button id="btnMute" class="hud-btn" type="button">🔊</button>
       </div>
     </header>
@@ -66,9 +67,22 @@
         </div>
       </div>
     </div>
+
+    <div id="pauseModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge">PAUSED · 已暂停</div>
+        <h2>游戏已暂停</h2>
+        <p class="modal-desc">按 <strong>Esc</strong> 或 <strong>P</strong> 可快速继续，当前波次与弹球进度已冻结。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">▶ 继续游戏</button>
+          <button id="btnPauseRestart" class="btn-secondary" type="button">↻ 重新开始</button>
+          <a class="btn-secondary btn-link" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="./game.js"></script>
 </body>
 </html>

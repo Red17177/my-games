@@ -10,6 +10,8 @@
   const PLAY_MAX_SPEED = 1120;
   const SUBSTEPS = 6;
   const FIXED_DT = 1 / 60;
+  const MAX_PARTICLES = 220;
+  const MAX_FLOAT_TEXTS = 36;
 
   // -------------------- 肉鸽遗物库 --------------------
   const RELIC_POOL = [
@@ -159,6 +161,44 @@
     return { x: ax + dx * t, y: ay + dy * t, t: t };
   }
 
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
+  function createGlowSprite(color, size) {
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const gctx = off.getContext('2d');
+    const half = size * 0.5;
+    const grad = gctx.createRadialGradient(half, half, size * 0.08, half, half, half);
+    grad.addColorStop(0, hexToRgba(color, 0.72));
+    grad.addColorStop(0.38, hexToRgba(color, 0.32));
+    grad.addColorStop(0.72, hexToRgba(color, 0.1));
+    grad.addColorStop(1, hexToRgba(color, 0));
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+    return off;
+  }
+
   // -------------------- 主游戏引擎 --------------------
   class NeonPinballGame {
     constructor() {
@@ -166,12 +206,22 @@
       this.ctx = this.canvas.getContext('2d');
       this.audio = new SynthAudio();
 
+      this.dpr = 1;
+      this._setupCanvasDpr();
+
+      // 预烘焙离屏径向发光贴图（零高斯模糊开销）
+      this.glowSprites = {};
+      ['#00f0ff', '#ffd43b', '#ff2e93', '#ff7a2f', '#b469ff', '#39ff7a', '#ff6ec7'].forEach((c) => {
+        this.glowSprites[c] = createGlowSprite(c, 128);
+      });
+
       this.dom = {
         hudScore: document.getElementById('hudScore'),
         hudWave: document.getElementById('hudWave'),
         hudBalls: document.getElementById('hudBalls'),
         hudCombo: document.getElementById('hudCombo'),
         relicBar: document.getElementById('relicBar'),
+        btnPause: document.getElementById('btnPause'),
         btnAudio: document.getElementById('btnAudio'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
         btnRestart: document.getElementById('btnRestart'),
@@ -181,6 +231,10 @@
         startOverlay: document.getElementById('startOverlay'),
         btnStartGame: document.getElementById('btnStartGame'),
         btnStartLeaderboard: document.getElementById('btnStartLeaderboard'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResumeGame: document.getElementById('btnResumeGame'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
+        btnPauseLeaderboard: document.getElementById('btnPauseLeaderboard'),
         relicOverlay: document.getElementById('relicOverlay'),
         relicModalTitle: document.getElementById('relicModalTitle'),
         relicChoices: document.getElementById('relicChoices'),
@@ -188,13 +242,16 @@
         finalScore: document.getElementById('finalScore'),
         finalWave: document.getElementById('finalWave'),
         finalCombo: document.getElementById('finalCombo'),
+        finalCoinsBanner: document.getElementById('finalCoinsBanner'),
         finalSummary: document.getElementById('finalSummary'),
         btnPlayAgain: document.getElementById('btnPlayAgain'),
         btnOverLeaderboard: document.getElementById('btnOverLeaderboard')
       };
 
-      this.state = 'start'; // start | playing | relicPick | gameover
+      this.state = 'start'; // start | playing | paused | relicPick | gameover
       this.input = { left: false, right: false, launch: false };
+      this.activeCanvasPointers = new Map();
+      this.rafId = null;
 
       // 静态墙体与斜坡线段
       this.walls = this._buildTableWalls();
@@ -224,7 +281,78 @@
       this.lastTime = performance.now();
       this.acc = 0;
       this._loop = this._loop.bind(this);
-      requestAnimationFrame(this._loop);
+      if (!document.hidden) {
+        this._startLoop();
+      }
+    }
+
+    _setupCanvasDpr() {
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(W * nextDpr);
+      const targetH = Math.round(H * nextDpr);
+      if (this.dpr !== nextDpr || this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.dpr = nextDpr;
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
+    }
+
+    _getGlowSprite(color) {
+      if (!this.glowSprites[color]) {
+        this.glowSprites[color] = createGlowSprite(color, 128);
+      }
+      return this.glowSprites[color];
+    }
+
+    _startLoop() {
+      if (document.hidden || this.rafId !== null) return;
+      this.lastTime = performance.now();
+      this.acc = 0;
+      this.rafId = requestAnimationFrame(this._loop);
+    }
+
+    _stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    _releaseAllInputs() {
+      this.input.left = false;
+      this.input.right = false;
+      this.input.launch = false;
+      this.charge = 0;
+      this.wasCharging = false;
+      if (this.activeCanvasPointers) this.activeCanvasPointers.clear();
+      if (this.dom.btnLeftFlip) this.dom.btnLeftFlip.classList.remove('active');
+      if (this.dom.btnRightFlip) this.dom.btnRightFlip.classList.remove('active');
+      if (this.dom.btnLaunch) this.dom.btnLaunch.classList.remove('active');
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this._releaseAllInputs();
+      this.acc = 0;
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      this.state = 'playing';
+      this.lastTime = performance.now();
+      this.acc = 0;
+      if (!document.hidden) this._startLoop();
+    }
+
+    togglePause() {
+      if (this.state === 'playing') {
+        this.pauseGame();
+      } else if (this.state === 'paused') {
+        this.resumeGame();
+      }
     }
 
     _buildTableWalls() {
@@ -371,6 +499,26 @@
       this.dom.btnLeaderboard.addEventListener('click', openBoard);
       this.dom.btnStartLeaderboard.addEventListener('click', openBoard);
       this.dom.btnOverLeaderboard.addEventListener('click', openBoard);
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => {
+          this.togglePause();
+        });
+      }
+      if (this.dom.btnResumeGame) {
+        this.dom.btnResumeGame.addEventListener('click', () => {
+          this.audio.unlock();
+          this.resumeGame();
+        });
+      }
+      if (this.dom.btnPauseRestart) {
+        this.dom.btnPauseRestart.addEventListener('click', () => {
+          this.audio.unlock();
+          this.startNewRun();
+        });
+      }
+      if (this.dom.btnPauseLeaderboard) {
+        this.dom.btnPauseLeaderboard.addEventListener('click', openBoard);
+      }
 
       this.dom.btnAudio.addEventListener('click', () => {
         this.audio.muted = !this.audio.muted;
@@ -383,22 +531,35 @@
         if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Space'].includes(e.code)) {
           e.preventDefault();
         }
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (this.state === 'playing' || this.state === 'paused') {
+            e.preventDefault();
+            this.togglePause();
+          }
+          return;
+        }
+        if (e.code === 'KeyM') {
+          this.dom.btnAudio.click();
+          return;
+        }
+        if (e.code === 'KeyR' && this.state !== 'start') {
+          this.audio.unlock();
+          this.startNewRun();
+          return;
+        }
+        if (this.state !== 'playing') return;
         this.audio.unlock();
         if (e.code === 'KeyA' || e.code === 'ArrowLeft' || e.code === 'KeyZ') {
-          if (!this.input.left && this.state === 'playing') this.audio.playFlip();
+          if (!this.input.left) this.audio.playFlip();
           this.input.left = true;
           this.dom.btnLeftFlip.classList.add('active');
         } else if (e.code === 'KeyD' || e.code === 'ArrowRight' || e.code === 'Slash') {
-          if (!this.input.right && this.state === 'playing') this.audio.playFlip();
+          if (!this.input.right) this.audio.playFlip();
           this.input.right = true;
           this.dom.btnRightFlip.classList.add('active');
         } else if (e.code === 'Space' || e.code === 'ArrowDown' || e.code === 'KeyS') {
           this.input.launch = true;
           this.dom.btnLaunch.classList.add('active');
-        } else if (e.code === 'KeyR' && this.state !== 'start') {
-          this.startNewRun();
-        } else if (e.code === 'KeyM') {
-          this.dom.btnAudio.click();
         }
       });
 
@@ -416,21 +577,38 @@
       });
 
       window.addEventListener('blur', () => {
-        this.input.left = false;
-        this.input.right = false;
-        this.input.launch = false;
-        this.dom.btnLeftFlip.classList.remove('active');
-        this.dom.btnRightFlip.classList.remove('active');
-        this.dom.btnLaunch.classList.remove('active');
+        this._releaseAllInputs();
+        if (this.state === 'playing') {
+          this.pauseGame();
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this._releaseAllInputs();
+          if (this.state === 'playing') {
+            this.pauseGame();
+          }
+          this._stopLoop();
+        } else {
+          this.lastTime = performance.now();
+          this.acc = 0;
+          this._startLoop();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        this._setupCanvasDpr();
       });
 
       // 底部按钮触控/鼠标支持
       const bindHold = (el, key, onDownSound) => {
         const down = (ev) => {
           ev.preventDefault();
+          if (this.state !== 'playing') return;
           try { if (el.setPointerCapture && ev.pointerId !== undefined) el.setPointerCapture(ev.pointerId); } catch (_) {}
           this.audio.unlock();
-          if (!this.input[key] && onDownSound && this.state === 'playing') this.audio.playFlip();
+          if (!this.input[key] && onDownSound) this.audio.playFlip();
           this.input[key] = true;
           el.classList.add('active');
         };
@@ -454,33 +632,33 @@
       bindHold(this.dom.btnLaunch, 'launch', false);
 
       // 画布左右半区快捷触控
-      const activeCanvasPointers = new Map();
       this.canvas.addEventListener('pointerdown', (e) => {
         if (this.state !== 'playing') return;
+        e.preventDefault();
         this.audio.unlock();
         const rect = this.canvas.getBoundingClientRect();
         const rx = (e.clientX - rect.left) / rect.width;
         const laneBall = this.balls.some((b) => b.inLane);
         if (laneBall && rx > 0.82) {
-          activeCanvasPointers.set(e.pointerId, 'launch');
+          this.activeCanvasPointers.set(e.pointerId, 'launch');
           this.input.launch = true;
         } else if (rx < 0.5) {
-          activeCanvasPointers.set(e.pointerId, 'left');
+          this.activeCanvasPointers.set(e.pointerId, 'left');
           if (!this.input.left) this.audio.playFlip();
           this.input.left = true;
         } else {
-          activeCanvasPointers.set(e.pointerId, 'right');
+          this.activeCanvasPointers.set(e.pointerId, 'right');
           if (!this.input.right) this.audio.playFlip();
           this.input.right = true;
         }
       });
 
       const releaseCanvasPtr = (e) => {
-        const k = activeCanvasPointers.get(e.pointerId);
+        const k = this.activeCanvasPointers.get(e.pointerId);
         if (!k) return;
-        activeCanvasPointers.delete(e.pointerId);
+        this.activeCanvasPointers.delete(e.pointerId);
         let stillHeld = false;
-        activeCanvasPointers.forEach((v) => {
+        this.activeCanvasPointers.forEach((v) => {
           if (v === k) stillHeld = true;
         });
         if (!stillHeld) this.input[k] = false;
@@ -490,15 +668,26 @@
     }
 
     startNewRun() {
+      this._releaseAllInputs();
       this.resetRunState();
       this.state = 'playing';
       this.dom.startOverlay.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
       this.dom.relicOverlay.classList.add('hidden');
       this.dom.gameOverOverlay.classList.add('hidden');
+      if (this.dom.finalCoinsBanner) {
+        this.dom.finalCoinsBanner.classList.add('hidden');
+        this.dom.finalCoinsBanner.classList.remove('muted');
+        this.dom.finalCoinsBanner.textContent = '';
+      }
+      this.lastTime = performance.now();
+      this.acc = 0;
+      if (!document.hidden) this._startLoop();
     }
 
     _openRelicPicker() {
       this.state = 'relicPick';
+      this._releaseAllInputs();
       this.audio.playWaveClear();
       this.dom.relicModalTitle.textContent = '第 ' + this.wave + ' 波清空！挑选 1 项肉鸽遗物';
 
@@ -581,6 +770,9 @@
       this.comboTimer = 2.6;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
+      if (this.floatTexts.length >= MAX_FLOAT_TEXTS) {
+        this.floatTexts.shift();
+      }
       this.floatTexts.push({
         x: x,
         y: y,
@@ -592,7 +784,12 @@
     }
 
     _spawnSparks(x, y, color, count) {
-      for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) {
+        const evict = Math.min(count, this.particles.length);
+        this.particles.splice(0, evict);
+      }
+      const allowed = Math.min(count, MAX_PARTICLES - this.particles.length);
+      for (let i = 0; i < allowed; i++) {
         const a = Math.random() * Math.PI * 2;
         const spd = 60 + Math.random() * 210;
         this.particles.push({
@@ -1029,20 +1226,73 @@
 
     _finishRun() {
       this.state = 'gameover';
+      this._releaseAllInputs();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
       this.dom.finalScore.textContent = this.score.toLocaleString();
       this.dom.finalWave.textContent = String(this.wave);
       this.dom.finalCombo.textContent = String(this.maxCombo);
       const relicCount = Object.keys(this.relics).length;
       this.dom.finalSummary.textContent =
         '本次共解锁 ' + relicCount + ' 种肉鸽强化，最高连击 x' + this.maxCombo + '！';
-      this.dom.gameOverOverlay.classList.remove('hidden');
 
-      if (window.PlayroomStore && typeof window.PlayroomStore.submitScore === 'function') {
-        window.PlayroomStore.submitScore('neon-pinball', this.score, {
-          wave: this.wave,
-          maxCombo: this.maxCombo,
-          relics: relicCount
-        });
+      let submitRes = null;
+      if (window.PlayroomStore) {
+        const submitFn = typeof window.PlayroomStore.submitScore === 'function'
+          ? window.PlayroomStore.submitScore
+          : (typeof window.PlayroomStore.recordScore === 'function' ? window.PlayroomStore.recordScore : null);
+        if (submitFn) {
+          submitRes = submitFn.call(window.PlayroomStore, 'neon-pinball', this.score, {
+            wave: this.wave,
+            maxCombo: this.maxCombo,
+            relics: relicCount
+          });
+        }
+      }
+      this._renderCoinsBanner(submitRes && submitRes.coins ? submitRes.coins : null);
+      this.dom.gameOverOverlay.classList.remove('hidden');
+    }
+
+    _renderCoinsBanner(coins) {
+      const el = this.dom.finalCoinsBanner;
+      if (!el) return;
+      if (!coins) {
+        el.classList.add('hidden');
+        el.classList.remove('muted');
+        el.textContent = '';
+        return;
+      }
+      const earned = Math.max(0, Math.floor(Number(coins.earned) || 0));
+      if (earned > 0) {
+        let msg = '🪙 本局获得 +' + earned + ' 奶盖币';
+        if (coins.pbBonus && coins.pbBonus > 0) {
+          msg += '（含新纪录奖励 +' + coins.pbBonus + '）';
+        }
+        if (coins.reason === 'capped_ok') {
+          msg += ' · 已达今日上限';
+        }
+        el.textContent = msg;
+        el.classList.remove('muted');
+        el.classList.remove('hidden');
+      } else {
+        let hint = '';
+        if (coins.reason === 'daily_cap') {
+          hint = '🪙 今日全站奶盖币已达上限';
+        } else if (coins.reason === 'game_daily_cap') {
+          hint = '🪙 本游戏今日奶盖币已达上限';
+        } else if (coins.reason === 'cooldown') {
+          hint = '🪙 奶盖币发放冷却中，稍后再试';
+        } else if (coins.reason === 'below_min_score') {
+          hint = '🪙 得分达标后即可获得奶盖币奖励';
+        }
+        if (hint) {
+          el.textContent = hint;
+          el.classList.add('muted');
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('muted');
+          el.textContent = '';
+        }
       }
     }
 
@@ -1061,6 +1311,7 @@
 
     _render() {
       const ctx = this.ctx;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.save();
       ctx.clearRect(0, 0, W, H);
 
@@ -1090,21 +1341,23 @@
       }
       ctx.stroke();
 
-      // 2. 霓虹台面墙体
+      // 2. 霓虹台面墙体（双层霓虹管绘法，零阴影开销）
       ctx.save();
-      ctx.strokeStyle = '#6c5ce7';
-      ctx.shadowColor = 'rgba(0, 240, 255, 0.55)';
-      ctx.shadowBlur = 10;
-      ctx.lineWidth = 5;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       for (let i = 0; i < this.walls.length; i++) {
         const s = this.walls[i];
         ctx.moveTo(s.ax, s.ay);
         ctx.lineTo(s.bx, s.by);
       }
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+      ctx.lineWidth = 11;
       ctx.stroke();
-      ctx.strokeStyle = '#9be8ff';
+      ctx.strokeStyle = '#6c5ce7';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = '#b4f0ff';
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.restore();
@@ -1131,23 +1384,37 @@
       }
       ctx.restore();
 
-      // 4. 顶部 TNT / 霓虹砖阵
+      // 4. 顶部 TNT / 霓虹砖阵（深色玻璃内核 + 高饱和亮边框 + 顶部高光条 + TNT 脉冲内框）
+      const tntPulse = 0.45 + 0.45 * Math.sin(this.elapsed * 7.5);
       for (let i = 0; i < this.bricks.length; i++) {
         const br = this.bricks[i];
         ctx.save();
         const stroke = br.isTNT ? '#ff7a2f' : (br.hp >= 3 ? '#ff2e93' : br.hp === 2 ? '#b469ff' : '#00f0ff');
-        const fill = br.hitFlash > 0.2 ? '#ffffff' : (br.isTNT ? '#4a1812' : '#18143b');
+        const fill = br.hitFlash > 0.2 ? '#ffffff' : (br.isTNT ? '#3a1210' : '#141033');
+
+        // 深色玻璃内核 + 亮边框
+        drawRoundedRect(ctx, br.x, br.y, br.w, br.h, 5);
         ctx.fillStyle = fill;
+        ctx.fill();
         ctx.strokeStyle = stroke;
         ctx.lineWidth = 2;
-        ctx.shadowColor = stroke;
-        ctx.shadowBlur = br.isTNT ? 10 : 6;
-        ctx.beginPath();
-        ctx.roundRect(br.x, br.y, br.w, br.h, 5);
-        ctx.fill();
         ctx.stroke();
 
-        ctx.shadowBlur = 0;
+        // 顶部玻璃高光条
+        if (br.hitFlash <= 0.2) {
+          drawRoundedRect(ctx, br.x + 3, br.y + 2.5, br.w - 6, 4.5, 2);
+          ctx.fillStyle = br.isTNT ? 'rgba(255, 214, 102, 0.28)' : 'rgba(255, 255, 255, 0.22)';
+          ctx.fill();
+        }
+
+        // TNT 脉冲橙红内框
+        if (br.isTNT && br.hitFlash <= 0.2) {
+          drawRoundedRect(ctx, br.x + 3.5, br.y + 3.5, br.w - 7, br.h - 7, 3);
+          ctx.strokeStyle = 'rgba(255, 92, 36, ' + tntPulse.toFixed(2) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
         ctx.font = '800 11px Consolas, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1184,13 +1451,17 @@
       ctx.fillText(this.multTimer > 0 ? '×3 ON' : '×3', this.portal.x, this.portal.y);
       ctx.restore();
 
-      // 6. 圆形发光弹柱
+      // 6. 圆形发光弹柱（离屏径向发光贴图 + 脉冲缩放）
       for (let i = 0; i < this.bumpers.length; i++) {
         const bmp = this.bumpers[i];
         const r = bmp.r + bmp.pulse * 5;
+        const haloR = r * (1.75 + bmp.pulse * 0.45);
+        const sprite = this._getGlowSprite(bmp.color);
         ctx.save();
-        ctx.shadowColor = bmp.color;
-        ctx.shadowBlur = 14 + bmp.pulse * 12;
+        ctx.globalAlpha = 0.72 + bmp.pulse * 0.28;
+        ctx.drawImage(sprite, bmp.x - haloR, bmp.y - haloR, haloR * 2, haloR * 2);
+
+        ctx.globalAlpha = 1;
         ctx.fillStyle = '#181438';
         ctx.strokeStyle = bmp.color;
         ctx.lineWidth = 3.5;
@@ -1206,7 +1477,6 @@
         ctx.fill();
 
         ctx.globalAlpha = 1;
-        ctx.shadowBlur = 0;
         ctx.font = '800 11px Consolas, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1215,53 +1485,61 @@
         ctx.restore();
       }
 
-      // 7. 左右弹力斜边
+      // 7. 左右弹力斜边（双层霓虹管绘法）
       for (let i = 0; i < this.slingshots.length; i++) {
         const sl = this.slingshots[i];
         ctx.save();
-        ctx.strokeStyle = sl.color;
-        ctx.shadowColor = sl.color;
-        ctx.shadowBlur = 10 + sl.pulse * 10;
-        ctx.lineWidth = 5 + sl.pulse * 2;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(sl.ax, sl.ay);
         ctx.lineTo(sl.bx, sl.by);
+        ctx.strokeStyle = hexToRgba(sl.color, 0.24 + sl.pulse * 0.22);
+        ctx.lineWidth = 12 + sl.pulse * 6;
+        ctx.stroke();
+        ctx.strokeStyle = sl.color;
+        ctx.lineWidth = 5 + sl.pulse * 2;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6 + sl.pulse * 0.8;
         ctx.stroke();
         ctx.restore();
       }
 
-      // 8. 底洞护盾能量条
+      // 8. 底洞护盾能量条（双层霓虹管绘法）
       if (this.shieldCharges > 0) {
         ctx.save();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(148, 716);
         ctx.lineTo(296, 716);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#e0f7ff';
+        ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.restore();
       }
 
-      // 9. 左右霓虹弹簧挡板
+      // 9. 左右霓虹弹簧挡板（双层霓虹管绘法）
       ['left', 'right'].forEach((side) => {
         const f = this.flippers[side];
         const tx = f.px + Math.cos(f.angle) * f.len;
         const ty = f.py + Math.sin(f.angle) * f.len;
         ctx.save();
-        ctx.strokeStyle = f.color;
-        ctx.shadowColor = f.color;
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = 14;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(f.px, f.py);
         ctx.lineTo(tx, ty);
+        ctx.strokeStyle = hexToRgba(f.color, 0.24);
+        ctx.lineWidth = 22;
         ctx.stroke();
-
-        ctx.shadowBlur = 0;
+        ctx.strokeStyle = f.color;
+        ctx.lineWidth = 14;
+        ctx.stroke();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 4;
         ctx.stroke();
@@ -1273,22 +1551,28 @@
         ctx.restore();
       });
 
-      // 10. 激光光束
+      // 10. 激光光束（双层霓虹管绘法）
       for (let i = 0; i < this.lasers.length; i++) {
         const ls = this.lasers[i];
+        const ratio = Math.max(0.1, ls.life / 0.22);
         ctx.save();
-        ctx.strokeStyle = ls.color;
-        ctx.shadowColor = ls.color;
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = 4 * (ls.life / 0.22);
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(ls.x1, ls.y1);
         ctx.lineTo(ls.x2, ls.y2);
+        ctx.strokeStyle = hexToRgba(ls.color, 0.28);
+        ctx.lineWidth = 12 * ratio;
+        ctx.stroke();
+        ctx.strokeStyle = ls.color;
+        ctx.lineWidth = 4.5 * ratio;
+        ctx.stroke();
+        ctx.strokeStyle = '#eafff0';
+        ctx.lineWidth = 1.6 * ratio;
         ctx.stroke();
         ctx.restore();
       }
 
-      // 11. 弹珠与彗星拖尾
+      // 11. 弹珠与彗星拖尾（离屏径向发光贴图 + 高光内核）
       for (let i = 0; i < this.balls.length; i++) {
         const b = this.balls[i];
         const bColor =
@@ -1310,8 +1594,10 @@
         ctx.globalAlpha = 1;
 
         ctx.save();
-        ctx.shadowColor = bColor;
-        ctx.shadowBlur = 14;
+        const ballHaloR = BALL_R * 2.4;
+        const sprite = this._getGlowSprite(bColor);
+        ctx.drawImage(sprite, b.x - ballHaloR, b.y - ballHaloR, ballHaloR * 2, ballHaloR * 2);
+
         const grad = ctx.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, BALL_R);
         grad.addColorStop(0, '#ffffff');
         grad.addColorStop(0.45, bColor);
@@ -1349,6 +1635,10 @@
     }
 
     _loop(now) {
+      if (document.hidden) {
+        this.rafId = null;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
       this.lastTime = now;
 
@@ -1366,7 +1656,7 @@
         }
       }
       this._render();
-      requestAnimationFrame(this._loop);
+      this.rafId = requestAnimationFrame(this._loop);
     }
   }
 

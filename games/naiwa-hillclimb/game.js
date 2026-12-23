@@ -3,6 +3,23 @@
 
   const GAME_ID = 'naiwa-hillclimb';
   const SAVE_KEY = 'naiwa_hillclimb_save_v1';
+  const MAX_PARTICLES = 160;
+  const MAX_POPUPS = 28;
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r || 0, Math.min(w, h) / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
 
   const STAGES = {
     alpine: {
@@ -135,8 +152,9 @@
       this.save = loadSave();
 
       this.stageId = 'alpine';
-      this.state = 'menu'; // menu | playing | over
+      this.state = 'menu'; // menu | playing | paused | over
       this.input = { gas: false, brake: false };
+      this.rafId = null;
 
       this.viewW = 1280;
       this.viewH = 720;
@@ -164,6 +182,7 @@
         hudSpeed: document.getElementById('hudSpeed'),
         btnBrake: document.getElementById('btnBrake'),
         btnGas: document.getElementById('btnGas'),
+        btnPause: document.getElementById('btnPause'),
         btnMute: document.getElementById('btnMute'),
         btnRestart: document.getElementById('btnRestart'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
@@ -173,6 +192,9 @@
         upgradeGrid: document.getElementById('upgradeGrid'),
         btnStart: document.getElementById('btnStart'),
         btnStartBoard: document.getElementById('btnStartBoard'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
         overModal: document.getElementById('overModal'),
         overReason: document.getElementById('overReason'),
         resScore: document.getElementById('resScore'),
@@ -192,7 +214,7 @@
 
       this.lastTime = performance.now();
       this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      this.startLoop();
     }
 
     terrainY(x) {
@@ -315,10 +337,57 @@
       });
     }
 
+    resetInput() {
+      this.input.gas = false;
+      this.input.brake = false;
+      this.dom.btnGas.classList.remove('active');
+      this.dom.btnBrake.classList.remove('active');
+    }
+
+    startLoop() {
+      if (this.rafId !== null) return;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this.resetInput();
+      this.sfx.updateEngine(false, 0, false);
+      this.stopLoop();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.textContent = '▶';
+      this.render();
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      this.state = 'playing';
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
+      this.sfx.unlock();
+      this.lastTime = performance.now();
+      this.startLoop();
+    }
+
+    togglePause() {
+      if (this.state === 'playing') this.pauseGame();
+      else if (this.state === 'paused') this.resumeGame();
+    }
+
     bindUI() {
       const bindPedal = (el, key) => {
         const on = (e) => {
           e.preventDefault();
+          if (this.state !== 'playing') return;
           this.sfx.unlock();
           try { if (el.setPointerCapture && e.pointerId !== undefined) el.setPointerCapture(e.pointerId); } catch (_) {}
           this.input[key] = true;
@@ -341,20 +410,22 @@
       bindPedal(this.dom.btnGas, 'gas');
       bindPedal(this.dom.btnBrake, 'brake');
 
-      const resetInput = () => {
-        this.input.gas = false;
-        this.input.brake = false;
-        this.dom.btnGas.classList.remove('active');
-        this.dom.btnBrake.classList.remove('active');
-      };
-
       window.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (this.state === 'playing' || this.state === 'paused') {
+            e.preventDefault();
+            this.togglePause();
+          }
+          return;
+        }
         if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          if (this.state !== 'playing') return;
           e.preventDefault();
           this.sfx.unlock();
           this.input.gas = true;
           this.dom.btnGas.classList.add('active');
         } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          if (this.state !== 'playing') return;
           e.preventDefault();
           this.sfx.unlock();
           this.input.brake = true;
@@ -372,11 +443,24 @@
           this.dom.btnBrake.classList.remove('active');
         }
       });
-      window.addEventListener('blur', resetInput);
+      window.addEventListener('blur', () => {
+        this.resetInput();
+        this.sfx.updateEngine(false, 0, false);
+        if (this.state === 'playing') {
+          this.pauseGame();
+        }
+      });
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-          resetInput();
+          this.resetInput();
           this.sfx.updateEngine(false, 0, false);
+          if (this.state === 'playing') {
+            this.pauseGame();
+          } else {
+            this.stopLoop();
+          }
+        } else if (this.state !== 'paused') {
+          this.startLoop();
         }
       });
 
@@ -397,6 +481,16 @@
       this.dom.btnStartBoard.addEventListener('click', openLb);
       this.dom.btnOverBoard.addEventListener('click', openLb);
 
+      if (this.dom.btnPause) {
+        this.dom.btnPause.addEventListener('click', () => this.togglePause());
+      }
+      if (this.dom.btnResume) {
+        this.dom.btnResume.addEventListener('click', () => this.resumeGame());
+      }
+      if (this.dom.btnPauseRestart) {
+        this.dom.btnPauseRestart.addEventListener('click', () => this.startRun());
+      }
+
       this.dom.btnMute.addEventListener('click', () => {
         this.sfx.muted = !this.sfx.muted;
         this.dom.btnMute.textContent = this.sfx.muted ? '🔇' : '🔊';
@@ -407,9 +501,13 @@
       this.dom.btnAgain.addEventListener('click', () => this.startRun());
       this.dom.btnBackGarage.addEventListener('click', () => {
         this.state = 'menu';
+        this.resetInput();
         this.dom.overModal.classList.add('hidden');
+        if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+        if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
         this.dom.startModal.classList.remove('hidden');
         this.renderGarage();
+        this.startLoop();
       });
 
       window.addEventListener('resize', () => this.resize());
@@ -422,23 +520,35 @@
       this.viewH = Math.max(240, rect.height);
       this.canvas.width = Math.round(this.viewW * this.dpr);
       this.canvas.height = Math.round(this.viewH * this.dpr);
+      if (this.state === 'paused') this.render();
     }
 
     startRun() {
       this.sfx.unlock();
+      this.resetInput();
       this.resetVehicle();
       this.state = 'playing';
       this.dom.startModal.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.textContent = '⏸';
       this.dom.overModal.classList.add('hidden');
       this.dom.naigaiBanner.classList.add('hidden');
+      this.lastTime = performance.now();
+      this.startLoop();
     }
 
     spawnPopup(x, y, text, color) {
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.splice(0, this.popups.length - MAX_POPUPS + 1);
+      }
       this.popups.push({ x, y, text, color: color || '#ffd43b', life: 1.05, maxLife: 1.05 });
     }
 
     spawnDust(x, y, vx, vy, color, count) {
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= MAX_PARTICLES) {
+          this.particles.shift();
+        }
         this.particles.push({
           x: x + (Math.random() - 0.5) * 14,
           y: y + (Math.random() - 0.5) * 8,
@@ -788,8 +898,7 @@
       ctx.fillStyle = '#90e0ef';
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-2, -14, 18, 9, 4);
+      roundRectPath(ctx, -2, -14, 18, 9, 4);
       ctx.fill();
       ctx.stroke();
       // 开心大笑嘴
@@ -1000,8 +1109,7 @@
         ctx.fillStyle = '#fef3c7';
         ctx.strokeStyle = '#92400e';
         ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(mx - 28, my - 64, 56, 22, 6);
+        roundRectPath(ctx, mx - 28, my - 64, 56, 22, 6);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#78350f';
@@ -1037,8 +1145,7 @@
           ctx.fillStyle = '#ef4444';
           ctx.strokeStyle = '#7f1d1d';
           ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.roundRect(-16, -20, 32, 38, 6);
+          roundRectPath(ctx, -16, -20, 32, 38, 6);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#fca5a5';
@@ -1083,11 +1190,19 @@
     }
 
     loop(now) {
+      if (this.state === 'paused') {
+        this.rafId = null;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      if (this.state !== 'paused') {
+        this.rafId = requestAnimationFrame(this.loop);
+      } else {
+        this.rafId = null;
+      }
     }
   }
 

@@ -351,6 +351,30 @@ html, body {
 .final-label { display: block; font-size: 12px; color: #2F5E50; font-weight: 600; }
 .final-num { font-size: 40px; font-weight: 900; color: #1E4237; line-height: 1.1; }
 
+.coin-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+.coin-banner.is-earned {
+  background: linear-gradient(135deg, #FFF4D6 0%, #FFE6A8 100%);
+  color: #6B3C0C;
+  border: 1px solid rgba(212, 174, 90, 0.55);
+}
+.coin-banner.is-notice {
+  background: #F4F1EA;
+  color: #5E5966;
+  border: 1px solid var(--border);
+}
+
 .metrics-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .metric-item {
   display: flex;

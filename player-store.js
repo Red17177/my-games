@@ -1,16 +1,25 @@
 (function (global) {
   'use strict';
 
+  // 环境检测：仅 red17177.github.io/my-games/ 视为正式版，其余（测试站/本地预览）自动隔离本地存储并禁止写入正式云端榜
+  var IS_PROD_ENV = (function () {
+    if (typeof location === 'undefined') return true;
+    var host = String(location.hostname || '').toLowerCase();
+    var path = String(location.pathname || '').toLowerCase();
+    return host === 'red17177.github.io' && (path === '/my-games' || path.indexOf('/my-games/') === 0);
+  })();
+  var STORAGE_PREFIX = IS_PROD_ENV ? '' : 'test_';
+
   var CURRENT_SYNC_EPOCH = '202612_v5';
-  var UID_STORAGE_KEY = 'playroom_player_uid_v1';
-  var UID_COOKIE_KEY = 'playroom_uid_v1';
-  var NICK_STORAGE_KEY = 'playroom_player_nick_v1';
+  var UID_STORAGE_KEY = STORAGE_PREFIX + 'playroom_player_uid_v1';
+  var UID_COOKIE_KEY = STORAGE_PREFIX + 'playroom_uid_v1';
+  var NICK_STORAGE_KEY = STORAGE_PREFIX + 'playroom_player_nick_v1';
   // 升级为 v2 新赛季存储键：自动隔离旧版低难度本地高分，仅记录新赛季成绩（玩家 UID 与昵称保留）
-  var BOARD_STORAGE_KEY = 'playroom_leaderboards_v2';
+  var BOARD_STORAGE_KEY = STORAGE_PREFIX + 'playroom_leaderboards_v2';
   var TOP_LIMIT = 10;
 
   // -------------------- 【奶盖】全站统一货币配置 --------------------
-  var WALLET_STORAGE_KEY = 'playroom_wallet_v1';
+  var WALLET_STORAGE_KEY = STORAGE_PREFIX + 'playroom_wallet_v1';
   var COIN_BOARD_ID = 'naiwa-coins';
   var DAILY_COIN_CAP = 1500;
   var DAILY_BONUS_CAP = 80;
@@ -32,10 +41,10 @@
   var SUPABASE_REST_URL = 'https://gippgiqmwrhoeizcloow.supabase.co/rest/v1/leaderboard';
   var SUPABASE_KEY = 'sb_publishable_gmZq4XOMTVtM2QhmC54wDQ_jq0rZjDs';
   var CLOUD_TIMEOUT_MS = 4500;
-  var CLOUD_BOARDS_STORAGE_KEY = 'playroom_cloud_boards_v2';
-  var CLOUD_MY_IDS_STORAGE_KEY = 'playroom_cloud_my_ids_v2';
-  var CLOUD_SYNCED_RUNS_KEY = 'playroom_cloud_synced_runs_v2';
-  var PENDING_UPLOADS_KEY = 'playroom_pending_uploads_v2';
+  var CLOUD_BOARDS_STORAGE_KEY = STORAGE_PREFIX + 'playroom_cloud_boards_v2';
+  var CLOUD_MY_IDS_STORAGE_KEY = STORAGE_PREFIX + 'playroom_cloud_my_ids_v2';
+  var CLOUD_SYNCED_RUNS_KEY = STORAGE_PREFIX + 'playroom_cloud_synced_runs_v2';
+  var PENDING_UPLOADS_KEY = STORAGE_PREFIX + 'playroom_pending_uploads_v2';
 
   var cloudStatus = {
     online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
@@ -1709,6 +1718,7 @@
   }
 
   function enqueuePendingUpload(item) {
+    if (!IS_PROD_ENV) return;
     var queue = readCurrentPendingUploads();
     queue.push(item);
     if (queue.length > 30) queue = queue.slice(-30);
@@ -1716,6 +1726,7 @@
   }
 
   function uploadPayloadToSupabase(item) {
+    if (!IS_PROD_ENV) return Promise.resolve(false);
     if (!isCurrentUpload(item)) return Promise.resolve(false);
     var gameId = item.body.game_id;
 
@@ -1750,6 +1761,7 @@
   }
 
   function flushPendingUploads() {
+    if (!IS_PROD_ENV) return Promise.resolve();
     var queue = readCurrentPendingUploads();
     if (isFlushingQueue || queue.length === 0) return Promise.resolve();
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
@@ -3504,7 +3516,26 @@
     flushPendingUploads();
   }, 400);
 
+  if (!IS_PROD_ENV && typeof document !== 'undefined') {
+    var mountTestBadge = function () {
+      if (!document.body || document.getElementById('playroomTestEnvBadge')) return;
+      var badge = document.createElement('div');
+      badge.id = 'playroomTestEnvBadge';
+      badge.textContent = '测试版 · 成绩不入正式榜（点击隐藏）';
+      badge.title = '当前为测试环境，本地存档与正式站隔离，成绩不会上传至正式排行榜';
+      badge.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:2147483647;background:rgba(245,158,11,0.92);color:#1f2937;font:600 12px/1.4 system-ui,-apple-system,sans-serif;padding:4px 10px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,0.25);cursor:pointer;user-select:none;';
+      badge.addEventListener('click', function () { badge.remove(); });
+      document.body.appendChild(badge);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', mountTestBadge);
+    } else {
+      mountTestBadge();
+    }
+  }
+
   global.PlayroomStore = {
+    IS_PROD_ENV: IS_PROD_ENV,
     TOP_LIMIT: TOP_LIMIT,
     COIN_BOARD_ID: COIN_BOARD_ID,
     getUid: getUid,

@@ -14,10 +14,14 @@
       this._boundDown = this._onKeyDown.bind(this);
       this._boundUp = this._onKeyUp.bind(this);
       this._boundBlur = this._onBlur.bind(this);
+      this._boundVisibility = this._onVisibilityChange.bind(this);
 
       global.addEventListener('keydown', this._boundDown);
       global.addEventListener('keyup', this._boundUp);
       global.addEventListener('blur', this._boundBlur);
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', this._boundVisibility);
+      }
     }
 
     _isTypingTarget(target) {
@@ -46,8 +50,18 @@
       this.down[e.code] = false;
     }
 
-    _onBlur() {
+    reset() {
       this.down = Object.create(null);
+    }
+
+    _onBlur() {
+      this.reset();
+    }
+
+    _onVisibilityChange() {
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.reset();
+      }
     }
 
     isDown(code) {
@@ -421,6 +435,10 @@
       if (tick != null) this.lastTick = tick;
     }
 
+    reset() {
+      this.latest = emptyCommand();
+    }
+
     sample() {
       return {
         throttle: this.latest.throttle,
@@ -437,6 +455,10 @@
     emptyCommand: emptyCommand,
     tracker: sharedTracker,
     touch: sharedTouch,
+    clearAll: function () {
+      sharedTracker.reset();
+      sharedTouch.resetAll();
+    },
     createKeyboardSource: function (schemeName) {
       return new KeyboardInputSource(sharedTracker, sharedTouch, schemeName);
     },

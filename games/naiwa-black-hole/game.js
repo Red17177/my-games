@@ -6,6 +6,8 @@
   const WORLD_SIZE = 3200;
   const BLOCK_STEP = 560;
   const ROAD_W = 136;
+  const MAX_PARTICLES = 180;
+  const MAX_POPUPS = 32;
 
   // 8 级黑洞进化曲线（Lv.1 → Lv.8）
   const LEVELS = [
@@ -243,13 +245,17 @@
         naigaiBanner: document.getElementById('naigaiBanner'),
         btnStart: document.getElementById('btnStart'),
         btnRestart: document.getElementById('btnRestart'),
+        btnPause: document.getElementById('btnPause'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
         btnMute: document.getElementById('btnMute'),
         btnHudBoard: document.getElementById('btnHudBoard'),
         btnStartBoard: document.getElementById('btnStartBoard'),
         btnOverBoard: document.getElementById('btnOverBoard')
       };
 
-      this.state = 'menu'; // menu | playing | over
+      this.state = 'menu'; // menu | playing | paused | over
       this.timeLeft = MATCH_DURATION;
       this.lastTickSec = 11;
       this.elapsed = 0;
@@ -597,15 +603,90 @@
       this.sfx.ensure();
       this.dom.startOverlay.classList.add('hidden');
       this.dom.overOverlay.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.classList.remove('hidden');
+        this.dom.btnPause.textContent = '⏸️';
+        this.dom.btnPause.setAttribute('aria-pressed', 'false');
+      }
+      this.clearInputs();
       this.resetWorld(false);
       this.state = 'playing';
+      this.startLoop();
       this.showToast('🌀 90秒大吞噬开始！先吃小奶蛙和路障锥！');
+    }
+
+    clearInputs() {
+      this.keys = {};
+      this.pointer.active = false;
+      this.joy.active = false;
+      this.joy.id = null;
+      this.joy.mag = 0;
+    }
+
+    startLoop() {
+      if (this.raf != null) return;
+      this.lastFrame = performance.now();
+      this.raf = requestAnimationFrame((t) => this.loop(t));
+    }
+
+    stopLoop() {
+      if (this.raf != null) {
+        cancelAnimationFrame(this.raf);
+        this.raf = null;
+      }
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.clearInputs();
+      this.state = 'paused';
+      this.stopLoop();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '▶️';
+        this.dom.btnPause.setAttribute('aria-pressed', 'true');
+      }
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      this.clearInputs();
+      this.state = 'playing';
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '⏸️';
+        this.dom.btnPause.setAttribute('aria-pressed', 'false');
+      }
+      this.startLoop();
+    }
+
+    togglePause() {
+      if (this.state === 'playing') this.pauseGame();
+      else if (this.state === 'paused') this.resumeGame();
+    }
+
+    pushParticle(p) {
+      if (this.particles.length >= MAX_PARTICLES) {
+        this.particles.shift();
+      }
+      this.particles.push(p);
+    }
+
+    pushPopup(pp) {
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.shift();
+      }
+      this.popups.push(pp);
     }
 
     finishGame() {
       if (this.state === 'over') return;
       this.state = 'over';
-      this.joy.active = false;
+      this.clearInputs();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) this.dom.btnPause.classList.add('hidden');
+      this.startLoop();
 
       const sorted = this.getRankedHoles();
       const rank = sorted.findIndex((h) => h.isPlayer) + 1;
@@ -667,6 +748,9 @@
 
       this.dom.btnStart.addEventListener('click', () => this.startGame());
       this.dom.btnRestart.addEventListener('click', () => this.startGame());
+      if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', () => this.togglePause());
+      if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', () => this.resumeGame());
+      if (this.dom.btnPauseRestart) this.dom.btnPauseRestart.addEventListener('click', () => this.startGame());
       this.dom.btnHudBoard.addEventListener('click', () => this.openLeaderboard());
       this.dom.btnStartBoard.addEventListener('click', () => this.openLeaderboard());
       this.dom.btnOverBoard.addEventListener('click', () => this.openLeaderboard());
@@ -677,15 +761,23 @@
         this.dom.btnMute.setAttribute('aria-pressed', String(this.sfx.muted));
       });
 
-      // 键盘控制（WASD / 方向键）
+      // 键盘控制（WASD / 方向键 / Esc & P 暂停）
       global.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
+        if (k === 'escape' || k === 'p') {
+          if (this.state === 'playing' || this.state === 'paused') {
+            e.preventDefault();
+            this.togglePause();
+          }
+          return;
+        }
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+          if (this.state === 'paused') return;
           this.keys[k] = true;
           this.controlMode = 'key';
         } else if (k === 'm') {
           this.dom.btnMute.click();
-        } else if ((k === 'enter' || k === ' ') && this.state !== 'playing') {
+        } else if ((k === 'enter' || k === ' ') && this.state !== 'playing' && this.state !== 'paused') {
           if (!this.dom.startOverlay.classList.contains('hidden') || !this.dom.overOverlay.classList.contains('hidden')) {
             e.preventDefault();
             this.startGame();
@@ -697,15 +789,16 @@
         this.keys[e.key.toLowerCase()] = false;
       });
 
-      const clearInputs = () => {
-        this.keys = {};
-        this.pointer.active = false;
-        this.joy.active = false;
-        this.joy.id = null;
-        this.joy.mag = 0;
+      const handleInactive = () => {
+        this.clearInputs();
+        if (this.state === 'playing') {
+          this.pauseGame();
+        }
       };
-      global.addEventListener('blur', clearInputs);
-      document.addEventListener('visibilitychange', () => { if (document.hidden) clearInputs(); });
+      global.addEventListener('blur', handleInactive);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) handleInactive();
+      });
 
       // 鼠标指针控制
       this.canvas.addEventListener('mousemove', (e) => {
@@ -795,13 +888,17 @@
 
     // ---------------- 主循环 ----------------
     loop(ts) {
+      this.raf = null;
+      if (this.state === 'paused') return;
       const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastFrame) / 1000));
       this.lastFrame = ts;
 
       this.update(dt);
       this.render();
 
-      this.raf = requestAnimationFrame((t) => this.loop(t));
+      if (this.state !== 'paused') {
+        this.raf = requestAnimationFrame((t) => this.loop(t));
+      }
     }
 
     update(dt) {
@@ -990,7 +1087,7 @@
       // Combo 加速尾迹粒子
       if (h.isPlayer && h.combo >= 3 && Math.random() < 0.45) {
         const a = Math.random() * Math.PI * 2;
-        this.particles.push({
+        this.pushParticle({
           x: h.x + Math.cos(a) * h.radius * 0.9,
           y: h.y + Math.sin(a) * h.radius * 0.55,
           vx: -h.vx * 0.25 + rand(-20, 20),
@@ -1119,7 +1216,7 @@
       if (hole.isPlayer) {
         this.sfx.swallow(tier, hole.combo);
         if (tier >= 5) this.cam.shake = Math.min(12, 4 + tier);
-        this.popups.push({
+        this.pushPopup({
           x: fx,
           y: fy - 14,
           text: customLabel ? customLabel : ('+' + pts),
@@ -1148,7 +1245,7 @@
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
         const spd = rand(40, tier >= 5 ? 190 : 110);
-        this.particles.push({
+        this.pushParticle({
           x: fx,
           y: fy,
           vx: Math.cos(a) * spd,
@@ -1405,17 +1502,17 @@
 
         // 人行道外框（带微立体路沿阴影）
         ctx.fillStyle = '#474f5e';
-        this.roundRect(ctx, b.x - 16, b.y - 12, b.w + 32, b.h + 32, 22);
+        this.drawRoundRect(ctx, b.x - 16, b.y - 12, b.w + 32, b.h + 32, 22);
         ctx.fill();
 
         ctx.fillStyle = '#dfd8c8';
-        this.roundRect(ctx, b.x - 16, b.y - 16, b.w + 32, b.h + 32, 20);
+        this.drawRoundRect(ctx, b.x - 16, b.y - 16, b.w + 32, b.h + 32, 20);
         ctx.fill();
 
         // 街区内部地面
         if (b.kind === 'park') {
           ctx.fillStyle = '#8ad173';
-          this.roundRect(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, 16);
+          this.drawRoundRect(ctx, b.x + 8, b.y + 8, b.w - 16, b.h - 16, 16);
           ctx.fill();
           // 公园十字小径与中心小喷泉
           ctx.fillStyle = '#efe5cf';
@@ -1430,7 +1527,7 @@
           ctx.stroke();
         } else if (b.kind === 'plaza') {
           ctx.fillStyle = '#efe6d2';
-          this.roundRect(ctx, b.x + 4, b.y + 4, b.w - 8, b.h - 8, 16);
+          this.drawRoundRect(ctx, b.x + 4, b.y + 4, b.w - 8, b.h - 8, 16);
           ctx.fill();
           // 中央奶蛙广场金色圆环地标
           ctx.beginPath();
@@ -1442,7 +1539,7 @@
           ctx.stroke();
         } else {
           ctx.fillStyle = b.kind === 'downtown' ? '#d4d0c5' : '#d7e2c8';
-          this.roundRect(ctx, b.x + 6, b.y + 6, b.w - 12, b.h - 12, 14);
+          this.drawRoundRect(ctx, b.x + 6, b.y + 6, b.w - 12, b.h - 12, 14);
           ctx.fill();
         }
 
@@ -1672,7 +1769,7 @@
       const pillH = fontSize * 1.42;
 
       ctx.fillStyle = h.isPlayer ? 'rgba(58, 22, 108, 0.88)' : 'rgba(20, 14, 34, 0.72)';
-      this.roundRect(ctx, -tw / 2 - padX, tagY - pillH / 2, tw + padX * 2, pillH, pillH / 2);
+      this.drawRoundRect(ctx, -tw / 2 - padX, tagY - pillH / 2, tw + padX * 2, pillH, pillH / 2);
       ctx.fill();
       ctx.strokeStyle = h.ring;
       ctx.lineWidth = 1.6;
@@ -1781,7 +1878,7 @@
       ctx.fillStyle = '#ea580c';
       ctx.strokeStyle = '#7c2d12';
       ctx.lineWidth = 1.8;
-      this.roundRect(ctx, -12, 3, 24, 7, 3);
+      this.drawRoundRect(ctx, -12, 3, 24, 7, 3);
       ctx.fill(); ctx.stroke();
       // 圆锥体
       ctx.beginPath();
@@ -1804,10 +1901,10 @@
       ctx.fillStyle = '#3b82f6';
       ctx.strokeStyle = '#1e3a8a';
       ctx.lineWidth = 1.8;
-      this.roundRect(ctx, -10, -14, 20, 22, 6);
+      this.drawRoundRect(ctx, -10, -14, 20, 22, 6);
       ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffd43b';
-      this.roundRect(ctx, -7, -9, 14, 11, 4);
+      this.drawRoundRect(ctx, -7, -9, 14, 11, 4);
       ctx.fill();
       this.drawMiniFace(ctx, 0, -3.5, 9);
     }
@@ -1820,14 +1917,14 @@
       ctx.fillStyle = '#d97706';
       ctx.strokeStyle = '#78350f';
       ctx.lineWidth = 2;
-      this.roundRect(ctx, -18, 2, 36, 9, 4); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -18, 2, 36, 9, 4); ctx.fill(); ctx.stroke();
       // 肉饼与芝士生菜
       ctx.fillStyle = '#7c2d12';
-      this.roundRect(ctx, -19, -4, 38, 7, 3); ctx.fill();
+      this.drawRoundRect(ctx, -19, -4, 38, 7, 3); ctx.fill();
       ctx.fillStyle = '#facc15';
       ctx.beginPath(); ctx.moveTo(-18, -4); ctx.lineTo(-7, 3); ctx.lineTo(0, -4); ctx.lineTo(9, 3); ctx.lineTo(18, -4); ctx.fill();
       ctx.fillStyle = '#4ade80';
-      this.roundRect(ctx, -20, -8, 40, 5, 2.5); ctx.fill();
+      this.drawRoundRect(ctx, -20, -8, 40, 5, 2.5); ctx.fill();
       // 上层芝麻面包（奶蛙表情）
       ctx.beginPath();
       ctx.arc(0, -7, 19, Math.PI, 0);
@@ -1842,16 +1939,16 @@
       ctx.fillStyle = '#dc2626';
       ctx.strokeStyle = '#7f1d1d';
       ctx.lineWidth = 2;
-      this.roundRect(ctx, -17, -8, 34, 8, 3); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -17, -8, 34, 8, 3); ctx.fill(); ctx.stroke();
       // 主柱体
       ctx.fillStyle = '#ef4444';
-      this.roundRect(ctx, -11, -14, 22, 26, 6); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -11, -14, 22, 26, 6); ctx.fill(); ctx.stroke();
       // 圆顶帽
       ctx.beginPath(); ctx.arc(0, -14, 12, Math.PI, 0); ctx.closePath();
       ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.stroke();
       // 暖黄奶蛙脸牌
       ctx.fillStyle = '#ffd43b';
-      this.roundRect(ctx, -8.5, -9, 17, 15, 5); ctx.fill();
+      this.drawRoundRect(ctx, -8.5, -9, 17, 15, 5); ctx.fill();
       this.drawMiniFace(ctx, 0, -2, 11);
     }
 
@@ -1860,20 +1957,20 @@
       ctx.rotate(o.angle);
       // 车轮
       ctx.fillStyle = '#1e293b';
-      this.roundRect(ctx, -20, -16, 12, 6, 2); ctx.fill();
-      this.roundRect(ctx, 8, -16, 12, 6, 2); ctx.fill();
-      this.roundRect(ctx, -20, 10, 12, 6, 2); ctx.fill();
-      this.roundRect(ctx, 8, 10, 12, 6, 2); ctx.fill();
+      this.drawRoundRect(ctx, -20, -16, 12, 6, 2); ctx.fill();
+      this.drawRoundRect(ctx, 8, -16, 12, 6, 2); ctx.fill();
+      this.drawRoundRect(ctx, -20, 10, 12, 6, 2); ctx.fill();
+      this.drawRoundRect(ctx, 8, 10, 12, 6, 2); ctx.fill();
       // 车身
       ctx.fillStyle = o.color;
       ctx.strokeStyle = '#7a4608';
       ctx.lineWidth = 2.2;
-      this.roundRect(ctx, -26, -14, 52, 28, 10); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -26, -14, 52, 28, 10); ctx.fill(); ctx.stroke();
       // 车顶与前挡风奶蛙脸
       ctx.fillStyle = '#fff6dc';
-      this.roundRect(ctx, -14, -10, 26, 20, 7); ctx.fill();
+      this.drawRoundRect(ctx, -14, -10, 26, 20, 7); ctx.fill();
       ctx.fillStyle = '#bae6fd';
-      this.roundRect(ctx, 6, -9, 10, 18, 3); ctx.fill();
+      this.drawRoundRect(ctx, 6, -9, 10, 18, 3); ctx.fill();
       // 车头奶蛙眼
       ctx.save();
       ctx.translate(18, 0);
@@ -1889,13 +1986,13 @@
       ctx.fillStyle = '#ffd43b';
       ctx.strokeStyle = '#7a4608';
       ctx.lineWidth = 2.4;
-      this.roundRect(ctx, -36, -16, 72, 32, 9); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -36, -16, 72, 32, 9); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff6dc';
-      this.roundRect(ctx, -28, -11, 48, 22, 5); ctx.fill();
+      this.drawRoundRect(ctx, -28, -11, 48, 22, 5); ctx.fill();
       ctx.fillStyle = '#7dd3fc';
       for (let w = -22; w <= 12; w += 14) {
-        this.roundRect(ctx, w, -14, 10, 4, 1.5); ctx.fill();
-        this.roundRect(ctx, w, 10, 10, 4, 1.5); ctx.fill();
+        this.drawRoundRect(ctx, w, -14, 10, 4, 1.5); ctx.fill();
+        this.drawRoundRect(ctx, w, 10, 10, 4, 1.5); ctx.fill();
       }
       ctx.save();
       ctx.translate(26, 0);
@@ -1910,7 +2007,7 @@
       ctx.fillStyle = '#8d5a36';
       ctx.strokeStyle = '#5c371d';
       ctx.lineWidth = 2;
-      this.roundRect(ctx, -7, -6, 14, 18, 4); ctx.fill(); ctx.stroke();
+      this.drawRoundRect(ctx, -7, -6, 14, 18, 4); ctx.fill(); ctx.stroke();
       // 蓬松绿树冠（微立体偏移）
       ctx.save();
       ctx.translate(ox, oy);
@@ -1937,7 +2034,7 @@
 
       // 底层底座
       ctx.fillStyle = '#64748b';
-      this.roundRect(ctx, -hw, -hd, w, d, 8);
+      this.drawRoundRect(ctx, -hw, -hd, w, d, 8);
       ctx.fill();
 
       // 微立体外墙（正面 + 顶面）
@@ -1968,7 +2065,7 @@
 
       // 屋顶面
       ctx.fillStyle = '#fff6dc';
-      this.roundRect(ctx, topX - hw, topY - hd, w, d, 8);
+      this.drawRoundRect(ctx, topX - hw, topY - hd, w, d, 8);
       ctx.fill(); ctx.stroke();
 
       // 屋顶奶蛙招牌徽章
@@ -1994,7 +2091,7 @@
       ctx.fillStyle = '#cbd5e1';
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = 2.4;
-      this.roundRect(ctx, -hw - 4, -hd - 4, w + 8, d + 8, 8);
+      this.drawRoundRect(ctx, -hw - 4, -hd - 4, w + 8, d + 8, 8);
       ctx.fill(); ctx.stroke();
 
       // 高耸金色塔身墙面
@@ -2027,7 +2124,7 @@
 
       // 塔顶平台
       ctx.fillStyle = '#fff6dc';
-      this.roundRect(ctx, tx - hw, ty - hd, w, d, 10);
+      this.drawRoundRect(ctx, tx - hw, ty - hd, w, d, 10);
       ctx.fill(); ctx.stroke();
 
       // 标志性摩天楼顶巨型暖黄梨形奶蛙圆顶头！
@@ -2110,7 +2207,7 @@
       ctx.restore();
     }
 
-    roundRect(ctx, x, y, w, h, r) {
+    drawRoundRect(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
       ctx.moveTo(x + rr, y);

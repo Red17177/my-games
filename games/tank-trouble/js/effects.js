@@ -14,6 +14,9 @@
       this.shakeTime = 0;
       this.maxTracks = 420;
       this.maxParticles = 450;
+      this.maxShockwaves = 40;
+      this.maxBeams = 24;
+      this.maxFloatingTexts = 32;
     }
 
     reset() {
@@ -73,6 +76,27 @@
         this.particles.shift();
       }
       this.particles.push(p);
+    }
+
+    _pushShockwave(sw) {
+      if (this.shockwaves.length >= this.maxShockwaves) {
+        this.shockwaves.shift();
+      }
+      this.shockwaves.push(sw);
+    }
+
+    _pushBeam(b) {
+      if (this.beams.length >= this.maxBeams) {
+        this.beams.shift();
+      }
+      this.beams.push(b);
+    }
+
+    _pushFloatingText(ft) {
+      if (this.floatingTexts.length >= this.maxFloatingTexts) {
+        this.floatingTexts.shift();
+      }
+      this.floatingTexts.push(ft);
     }
 
     spawnMuzzleFlash(x, y, angle, color) {
@@ -152,7 +176,7 @@
 
     spawnFragBurst(x, y, color) {
       const c = color || '#ff9f1c';
-      this.shockwaves.push({
+      this._pushShockwave({
         x: x,
         y: y,
         radius: 6,
@@ -187,7 +211,7 @@
       const secondary = (palette && palette.secondary) || '#1e293b';
 
       // 双层冲击波
-      this.shockwaves.push({
+      this._pushShockwave({
         x: x,
         y: y,
         radius: 8,
@@ -197,7 +221,7 @@
         maxLife: 0.45,
         lineWidth: 4.5
       });
-      this.shockwaves.push({
+      this._pushShockwave({
         x: x,
         y: y,
         radius: 4,
@@ -271,7 +295,7 @@
 
     spawnLaserBeam(points, color) {
       const duration = TT.Config.WEAPONS.laser.beamDuration;
-      this.beams.push({
+      this._pushBeam({
         points: points.slice(),
         color: color || '#ff2e63',
         life: duration,
@@ -281,7 +305,7 @@
     }
 
     spawnPickupEffect(x, y, color, text) {
-      this.shockwaves.push({
+      this._pushShockwave({
         x: x,
         y: y,
         radius: 6,
@@ -293,7 +317,7 @@
       });
 
       if (text) {
-        this.floatingTexts.push({
+        this._pushFloatingText({
           x: x,
           y: y - 10,
           vy: -36,

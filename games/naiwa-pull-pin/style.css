@@ -225,6 +225,10 @@ html, body {
   color: var(--gold-bright);
 }
 
+.pause-card h2 {
+  margin-bottom: 10px;
+}
+
 .modal-head {
   display: flex;
   align-items: center;

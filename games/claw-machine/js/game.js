@@ -26,6 +26,7 @@
     shelfCount: document.getElementById('shelfCount'),
     btnLeaderboardHud: document.getElementById('btnLeaderboardHud'),
     btnMute: document.getElementById('btnMute'),
+    btnPause: document.getElementById('btnPause'),
     btnDropClaw: document.getElementById('btnDropClaw'),
     toast: document.getElementById('gameToast'),
     toastIcon: document.getElementById('gameToastIcon'),
@@ -33,6 +34,9 @@
     shelfModal: document.getElementById('shelfModal'),
     shelfGrid: document.getElementById('shelfGrid'),
     btnCloseShelf: document.getElementById('btnCloseShelf'),
+    pauseModal: document.getElementById('pauseModal'),
+    btnResume: document.getElementById('btnResume'),
+    btnPauseRestart: document.getElementById('btnPauseRestart'),
     startOverlay: document.getElementById('startOverlay'),
     startBestVal: document.getElementById('startBestVal'),
     btnStart: document.getElementById('btnStart'),
@@ -40,6 +44,9 @@
     gameOverModal: document.getElementById('gameOverModal'),
     newRecordBadge: document.getElementById('newRecordBadge'),
     finalScore: document.getElementById('finalScore'),
+    coinRewardBanner: document.getElementById('coinRewardBanner'),
+    coinRewardIcon: document.getElementById('coinRewardIcon'),
+    coinRewardText: document.getElementById('coinRewardText'),
     finalRarest: document.getElementById('finalRarest'),
     finalCatchStreak: document.getElementById('finalCatchStreak'),
     finalBest: document.getElementById('finalBest'),
@@ -47,11 +54,22 @@
     btnOverLeaderboard: document.getElementById('btnOverLeaderboard')
   };
 
+  // 移动端 WebGL 降载判定（关闭 antialias、阴影降为 512x512、DPR 封顶 1.5）
+  var isMobile = (
+    (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) ||
+    /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    (global.innerWidth || 0) <= 768
+  );
+
   // Three.js 场景 + 电影级 ACES 色调映射（彻底消除过曝发白）
   var scene = new THREE.Scene();
   var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 2));
+  var renderer = new THREE.WebGLRenderer({
+    antialias: !isMobile,
+    alpha: true,
+    powerPreference: isMobile ? 'low-power' : 'high-performance'
+  });
+  renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, isMobile ? 1.5 : 2));
   if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
   if (THREE.ACESFilmicToneMapping !== undefined) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -67,7 +85,8 @@
   var keyLight = new THREE.DirectionalLight(0xfff1da, 0.92);
   keyLight.position.set(4.5, 10.5, 6.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  var shadowMapDim = isMobile ? 512 : 1024;
+  keyLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
   keyLight.shadow.bias = -0.0006;
   keyLight.shadow.camera.near = 2;
   keyLight.shadow.camera.far = 24;
@@ -129,6 +148,9 @@
   var slipTriggered = false;
   var inputDir = { up: false, down: false, left: false, right: false };
   var toastTimer = null;
+  var paused = false;
+  var rafId = 0;
+  var disposed = false;
 
   function readBest() {
     var v = 0;
@@ -258,7 +280,7 @@
       saveBest(bestScore);
     }
     dom.startBestVal.textContent = bestScore + ' 分';
-    dom.btnDropClaw.disabled = state !== 'aiming' || tokensLeft <= 0;
+    dom.btnDropClaw.disabled = paused || state !== 'aiming' || tokensLeft <= 0;
 
     if (streak >= 2) {
       var mult = Math.min(2.0, 1 + (streak - 1) * 0.25);
@@ -290,17 +312,27 @@
     clawSwayVelX = 0;
     clawSwayVelZ = 0;
     state = 'aiming';
+    paused = false;
+    resetAllInputDirs();
 
     populateToys();
     MODELS.setClawPosition(claw, clawX, clawZ, clawDepth, 0, 0);
     MODELS.setClawOpen(claw, clawOpen);
     dom.startOverlay.classList.add('hidden');
+    dom.pauseModal.classList.add('hidden');
     dom.gameOverModal.classList.add('hidden');
+    if (dom.coinRewardBanner) dom.coinRewardBanner.classList.add('hidden');
+    if (dom.btnPause) {
+      dom.btnPause.textContent = '⏸';
+      dom.btnPause.setAttribute('aria-pressed', 'false');
+      dom.btnPause.title = '暂停游戏 (P / Esc)';
+    }
     updateHud();
+    startRenderLoop();
   }
 
   function startDrop() {
-    if (state !== 'aiming' || tokensLeft <= 0) return;
+    if (paused || state !== 'aiming' || tokensLeft <= 0) return;
     tokensLeft--;
     state = 'dropping';
     phaseTime = 0;
@@ -311,8 +343,51 @@
     updateHud();
   }
 
+  function renderCoinBanner(coins) {
+    if (!dom.coinRewardBanner || !dom.coinRewardIcon || !dom.coinRewardText) return;
+    dom.coinRewardBanner.classList.remove('is-earned', 'is-notice');
+    if (!coins) {
+      dom.coinRewardBanner.classList.add('hidden');
+      return;
+    }
+    var earned = Math.max(0, Math.floor(Number(coins.earned) || 0));
+    var balText = (typeof coins.balance === 'number') ? (' · 余额 ' + coins.balance) : '';
+    if (earned > 0) {
+      var pbText = (coins.pbBonus && coins.pbBonus > 0) ? ('（含新纪录 +' + coins.pbBonus + '）') : '';
+      dom.coinRewardIcon.textContent = '🧋';
+      dom.coinRewardText.textContent = '本局到账 +' + earned + ' 奶盖币' + pbText + balText;
+      dom.coinRewardBanner.classList.add('is-earned');
+      dom.coinRewardBanner.classList.remove('hidden');
+      return;
+    }
+    var reason = coins.reason || '';
+    var msg = '本局未触发奶盖币发放';
+    var icon = 'ℹ️';
+    if (reason === 'cooldown') {
+      icon = '⏳';
+      msg = '冷却中：短时间重复结算暂不重复发放奶盖币';
+    } else if (reason === 'daily_cap') {
+      msg = '今日全站奶盖币已达每日上限，明天再来赚取';
+    } else if (reason === 'game_daily_cap') {
+      msg = '本游戏今日奶盖币已达上限，换个游戏可继续赚取';
+    } else if (reason === 'below_min_score') {
+      msg = '本局分数未达奶盖币发放门槛，再多抓几只吧';
+    }
+    dom.coinRewardIcon.textContent = icon;
+    dom.coinRewardText.textContent = msg + balText;
+    dom.coinRewardBanner.classList.add('is-notice');
+    dom.coinRewardBanner.classList.remove('hidden');
+  }
+
   function finishRun() {
     state = 'gameover';
+    paused = false;
+    resetAllInputDirs();
+    dom.pauseModal.classList.add('hidden');
+    if (dom.btnPause) {
+      dom.btnPause.textContent = '⏸';
+      dom.btnPause.setAttribute('aria-pressed', 'false');
+    }
     AUDIO.playFinish();
     dom.finalScore.textContent = String(score);
     dom.finalRarest.textContent = rarestCaught ? (rarestCaught.rarity + ' · ' + rarestCaught.name) : '差一点就抓到啦';
@@ -321,9 +396,10 @@
     dom.newRecordBadge.classList.toggle('hidden', !isNewRecord || score <= 0);
     dom.gameOverModal.classList.remove('hidden');
 
+    var submitRes = null;
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function' && score > 0) {
       try {
-        global.PlayroomStore.submitScore(GAME_ID, score, {
+        submitRes = global.PlayroomStore.submitScore(GAME_ID, score, {
           caught: caughtCount,
           caughtCount: caughtCount,
           rarestName: rarestCaught ? rarestCaught.shortName : '扭蛋',
@@ -331,6 +407,7 @@
         });
       } catch (e) {}
     }
+    renderCoinBanner(submitRes && submitRes.coins ? submitRes.coins : null);
   }
 
   function awardToy(toy) {
@@ -565,6 +642,93 @@
     document.querySelectorAll('.dpad-btn.pressed').forEach(function (b) {
       b.classList.remove('pressed');
     });
+    if (dom.btnDropClaw) {
+      dom.btnDropClaw.classList.remove('pressed');
+      if (document.activeElement === dom.btnDropClaw) {
+        try { dom.btnDropClaw.blur(); } catch (_) {}
+      }
+    }
+  }
+
+  function canPauseState() {
+    return state !== 'idle' && state !== 'gameover';
+  }
+
+  function pauseGame(silent) {
+    resetAllInputDirs();
+    if (!canPauseState() || paused) return;
+    paused = true;
+    if (dom.btnPause) {
+      dom.btnPause.textContent = '▶';
+      dom.btnPause.setAttribute('aria-pressed', 'true');
+      dom.btnPause.title = '继续游戏 (P / Esc)';
+    }
+    if (dom.pauseModal) dom.pauseModal.classList.remove('hidden');
+    dom.btnDropClaw.disabled = true;
+    if (!silent) AUDIO.playUiClick();
+  }
+
+  function resumeGame(silent) {
+    if (!paused) return;
+    paused = false;
+    if (dom.btnPause) {
+      dom.btnPause.textContent = '⏸';
+      dom.btnPause.setAttribute('aria-pressed', 'false');
+      dom.btnPause.title = '暂停游戏 (P / Esc)';
+    }
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    last = performance.now();
+    updateHud();
+    startRenderLoop();
+    if (!silent) AUDIO.playUiClick();
+  }
+
+  function togglePause() {
+    if (paused) {
+      resumeGame(false);
+    } else if (canPauseState()) {
+      pauseGame(false);
+    }
+  }
+
+  function stopRenderLoop() {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function startRenderLoop() {
+    if (disposed || document.hidden || rafId) return;
+    last = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function disposeWebGLResources() {
+    if (disposed) return;
+    disposed = true;
+    stopRenderLoop();
+    try {
+      scene.traverse(function (obj) {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+          obj.geometry.dispose();
+        }
+        if (obj.material) {
+          var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (var i = 0; i < mats.length; i++) {
+            var mat = mats[i];
+            if (!mat) continue;
+            for (var key in mat) {
+              if (mat[key] && mat[key].isTexture && typeof mat[key].dispose === 'function') {
+                mat[key].dispose();
+              }
+            }
+            if (typeof mat.dispose === 'function') mat.dispose();
+          }
+        }
+      });
+      renderer.dispose();
+    } catch (e) {}
   }
 
   // 绑定方向按钮 & 键盘
@@ -572,6 +736,7 @@
     var dir = btn.getAttribute('data-dir');
     var on = function (e) {
       e.preventDefault();
+      if (paused) return;
       try { if (btn.setPointerCapture && e.pointerId !== undefined) btn.setPointerCapture(e.pointerId); } catch (_) {}
       inputDir[dir] = true;
       btn.classList.add('pressed');
@@ -588,6 +753,20 @@
   });
 
   window.addEventListener('keydown', function (e) {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (e.code === 'Escape' && dom.shelfModal && !dom.shelfModal.classList.contains('hidden')) {
+        e.preventDefault();
+        dom.shelfModal.classList.add('hidden');
+        return;
+      }
+      if (canPauseState()) {
+        e.preventDefault();
+        togglePause();
+        return;
+      }
+    }
+    if (e.code === 'KeyM') { toggleMute(); return; }
+    if (paused) return;
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       e.preventDefault();
     }
@@ -597,7 +776,6 @@
     if (e.code === 'ArrowDown' || e.code === 'KeyS') inputDir.down = true;
     if (e.code === 'Space' && state === 'aiming') { e.preventDefault(); startDrop(); }
     if (e.code === 'KeyC') toggleCam();
-    if (e.code === 'KeyM') toggleMute();
   });
   window.addEventListener('keyup', function (e) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') inputDir.left = false;
@@ -605,10 +783,20 @@
     if (e.code === 'ArrowUp' || e.code === 'KeyW') inputDir.up = false;
     if (e.code === 'ArrowDown' || e.code === 'KeyS') inputDir.down = false;
   });
-  window.addEventListener('blur', resetAllInputDirs);
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) resetAllInputDirs();
+  window.addEventListener('blur', function () {
+    resetAllInputDirs();
+    if (canPauseState() && !paused) pauseGame(true);
   });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      resetAllInputDirs();
+      if (canPauseState() && !paused) pauseGame(true);
+      stopRenderLoop();
+    } else if (!disposed) {
+      startRenderLoop();
+    }
+  });
+  window.addEventListener('pagehide', disposeWebGLResources);
 
   function toggleCam() {
     AUDIO.playUiClick();
@@ -635,6 +823,9 @@
   dom.btnDropClaw.onclick = startDrop;
   dom.btnCamToggle.onclick = toggleCam;
   dom.btnMute.onclick = toggleMute;
+  if (dom.btnPause) dom.btnPause.onclick = togglePause;
+  if (dom.btnResume) dom.btnResume.onclick = function () { resumeGame(false); };
+  if (dom.btnPauseRestart) dom.btnPauseRestart.onclick = function () { AUDIO.playUiClick(); startNewRun(); };
   dom.btnLeaderboardHud.onclick = openLeaderboard;
   dom.btnStartLeaderboard.onclick = openLeaderboard;
   dom.btnOverLeaderboard.onclick = openLeaderboard;
@@ -676,9 +867,15 @@
 
   var last = performance.now();
   function tick(now) {
-    requestAnimationFrame(tick);
-    var dt = Math.min(0.035, (now - last) / 1000);
+    rafId = 0;
+    if (disposed || document.hidden) return;
+    rafId = requestAnimationFrame(tick);
+    var dt = Math.min(0.035, Math.max(0, (now - last) / 1000));
     last = now;
+    if (paused) {
+      renderer.render(scene, camera);
+      return;
+    }
 
     clawPrevX = clawX;
     clawPrevZ = clawZ;
@@ -876,5 +1073,5 @@
 
     renderer.render(scene, camera);
   }
-  requestAnimationFrame(tick);
+  startRenderLoop();
 })(window);

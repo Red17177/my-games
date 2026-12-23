@@ -25,6 +25,7 @@
     nextDot: document.getElementById('nextDot'),
     nextName: document.getElementById('nextName'),
     btnMute: document.getElementById('btnMute'),
+    btnPause: document.getElementById('btnPause'),
     btnRestart: document.getElementById('btnRestart'),
     btnLeaderboardHud: document.getElementById('btnLeaderboardHud'),
     dangerBanner: document.getElementById('dangerBanner'),
@@ -42,12 +43,27 @@
     gameOverModal: document.getElementById('gameOverModal'),
     newRecordBadge: document.getElementById('newRecordBadge'),
     finalScore: document.getElementById('finalScore'),
+    coinRewardBanner: document.getElementById('coinRewardBanner'),
     finalMaxTier: document.getElementById('finalMaxTier'),
     finalMergesCombo: document.getElementById('finalMergesCombo'),
     finalBest: document.getElementById('finalBest'),
     btnPlayAgain: document.getElementById('btnPlayAgain'),
-    btnOverLeaderboard: document.getElementById('btnOverLeaderboard')
+    btnOverLeaderboard: document.getElementById('btnOverLeaderboard'),
+    pauseModal: document.getElementById('pauseModal'),
+    btnResume: document.getElementById('btnResume'),
+    btnPauseRestart: document.getElementById('btnPauseRestart'),
+    btnPauseLeaderboard: document.getElementById('btnPauseLeaderboard'),
+    confirmRestartModal: document.getElementById('confirmRestartModal'),
+    btnConfirmRestartYes: document.getElementById('btnConfirmRestartYes'),
+    btnConfirmRestartNo: document.getElementById('btnConfirmRestartNo')
   };
+
+  // 移动端检测与渲染降载参数
+  var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+    (global.matchMedia && global.matchMedia('(pointer: coarse)').matches) ||
+    (global.innerWidth || 0) <= 768;
+  var MAX_DPR = isMobile ? 1.5 : 2;
+  var SHADOW_MAP_SIZE = isMobile ? 512 : 1024;
 
   // Three.js 场景初始化
   var scene = new THREE.Scene();
@@ -55,8 +71,8 @@
   camera.position.set(0, 0.55, 14.6);
   camera.lookAt(0, -0.3, 0);
 
-  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 2));
+  var renderer = new THREE.WebGLRenderer({ antialias: !isMobile, alpha: true });
+  renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, MAX_DPR));
   if (THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -67,7 +83,7 @@
   var sun = new THREE.DirectionalLight(0xfff6e8, 0.96);
   sun.position.set(4.5, 9.5, 8.5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   sun.shadow.camera.left = -6;
   sun.shadow.camera.right = 6;
   sun.shadow.camera.top = 6;
@@ -99,14 +115,27 @@
   guideLine.computeLineDistances();
   worldGroup.add(guideLine);
 
-  // 粒子碎屑组
+  // 粒子碎屑组（共享几何体 + 静态材质缓存池 + 数量硬上限）
+  var MAX_PARTICLES = 120;
   var particles = [];
   var particleGeo = new THREE.SphereGeometry(0.08, 6, 6);
+  var particleMatCache = {};
+
+  function getParticleMaterial(colorHex) {
+    var key = String(colorHex);
+    if (!particleMatCache[key]) {
+      particleMatCache[key] = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 });
+    }
+    return particleMatCache[key];
+  }
 
   // 游戏状态
   var bodies = [];
   var nextBodyId = 1;
-  var state = 'idle'; // idle | playing | gameover
+  var state = 'idle'; // idle | playing | paused | gameover
+  var confirmRestartOpen = false;
+  var restartPrevState = 'playing';
+  var rafId = null;
   var score = 0;
   var bestScore = readBestScore();
   var isNewRecord = false;
@@ -210,10 +239,15 @@
   }
 
   function spawnParticles(x, y, colorHex, count) {
-    var mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45 });
-    for (var i = 0; i < count; i++) {
+    var mat = getParticleMaterial(colorHex);
+    var spawnCount = Math.min(count, MAX_PARTICLES);
+    while (particles.length + spawnCount > MAX_PARTICLES && particles.length > 0) {
+      var oldest = particles.shift();
+      worldGroup.remove(oldest.mesh);
+    }
+    for (var i = 0; i < spawnCount; i++) {
       var m = new THREE.Mesh(particleGeo, mat);
-      var ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      var ang = (i / spawnCount) * Math.PI * 2 + Math.random() * 0.4;
       var spd = 2.2 + Math.random() * 3.4;
       m.position.set(x, y, (Math.random() - 0.5) * 0.5);
       worldGroup.add(m);
@@ -251,6 +285,89 @@
     dom.shakeCharge.textContent = Math.min(shakeCharge, SHAKE_COST) + '/' + SHAKE_COST;
   }
 
+  function clearInputState() {
+    keys.left = false;
+    keys.right = false;
+    pointerActive = false;
+  }
+
+  function syncPauseButton() {
+    if (!dom.btnPause) return;
+    var isPaused = state === 'paused';
+    dom.btnPause.textContent = isPaused ? '▶' : '⏸';
+    dom.btnPause.setAttribute('aria-pressed', String(isPaused));
+    dom.btnPause.disabled = state === 'idle' || state === 'gameover';
+  }
+
+  function pauseGame(silent) {
+    if (state !== 'playing') return;
+    state = 'paused';
+    clearInputState();
+    if (dom.pauseModal) dom.pauseModal.classList.remove('hidden');
+    updateShakeUI();
+    syncPauseButton();
+    if (!silent) AUDIO.playUiClick();
+  }
+
+  function resumeGame() {
+    if (state !== 'paused') return;
+    closeRestartConfirm();
+    state = 'playing';
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
+    lastTime = performance.now();
+    updateShakeUI();
+    syncPauseButton();
+    AUDIO.playUiClick();
+    startLoop();
+  }
+
+  function togglePause() {
+    if (confirmRestartOpen) {
+      cancelRestartConfirm();
+      return;
+    }
+    if (state === 'playing') pauseGame(false);
+    else if (state === 'paused') resumeGame();
+  }
+
+  function hasActiveProgress() {
+    return (state === 'playing' || state === 'paused') && (score > 0 || bodies.length > 0 || totalMerges > 0);
+  }
+
+  function closeRestartConfirm() {
+    confirmRestartOpen = false;
+    if (dom.confirmRestartModal) dom.confirmRestartModal.classList.add('hidden');
+  }
+
+  function cancelRestartConfirm() {
+    if (!confirmRestartOpen) return;
+    closeRestartConfirm();
+    if (restartPrevState === 'playing' && state === 'paused') {
+      state = 'playing';
+      lastTime = performance.now();
+      updateShakeUI();
+      syncPauseButton();
+      startLoop();
+    }
+  }
+
+  function requestRestart() {
+    AUDIO.playUiClick();
+    if (hasActiveProgress()) {
+      restartPrevState = state;
+      if (state === 'playing') {
+        state = 'paused';
+        clearInputState();
+        updateShakeUI();
+        syncPauseButton();
+      }
+      confirmRestartOpen = true;
+      if (dom.confirmRestartModal) dom.confirmRestartModal.classList.remove('hidden');
+      return;
+    }
+    resetGame();
+  }
+
   function resetGame() {
     bodies.forEach(function (b) { worldGroup.remove(b.mesh); });
     bodies = [];
@@ -272,16 +389,23 @@
     currentTier = 0;
     nextTier = 1;
     state = 'playing';
+    clearInputState();
+    closeRestartConfirm();
 
     dom.startOverlay.classList.add('hidden');
     dom.gameOverModal.classList.add('hidden');
+    if (dom.coinRewardBanner) dom.coinRewardBanner.classList.add('hidden');
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
     dom.dangerBanner.classList.add('hidden');
     dom.hudCombo.classList.add('hidden');
 
     buildEvoStrip();
     updateScoreUI(false);
     updateShakeUI();
+    syncPauseButton();
     refreshPreviewMesh();
+    lastTime = performance.now();
+    startLoop();
   }
 
   function dropCurrent() {
@@ -406,6 +530,9 @@
   function triggerGameOver() {
     if (state === 'gameover') return;
     state = 'gameover';
+    clearInputState();
+    closeRestartConfirm();
+    if (dom.pauseModal) dom.pauseModal.classList.add('hidden');
     if (previewMesh) {
       worldGroup.remove(previewMesh);
       previewMesh = null;
@@ -413,6 +540,7 @@
     AUDIO.playGameOver();
     dom.dangerBanner.classList.add('hidden');
     updateShakeUI();
+    syncPauseButton();
 
     var topDef = TIERS[maxTierReached] || TIERS[0];
     dom.finalScore.textContent = String(score);
@@ -420,19 +548,46 @@
     dom.finalMergesCombo.textContent = totalMerges + ' 合 · ' + maxCombo + ' 连';
     dom.finalBest.textContent = String(bestScore);
     dom.newRecordBadge.classList.toggle('hidden', !isNewRecord || score <= 0);
+    if (dom.coinRewardBanner) dom.coinRewardBanner.classList.add('hidden');
     dom.gameOverModal.classList.remove('hidden');
 
     // 上报全服排行榜并自动触发统一奶盖货币结算
     if (global.PlayroomStore && typeof global.PlayroomStore.submitScore === 'function' && score > 0) {
       try {
-        global.PlayroomStore.submitScore(GAME_ID, score, {
+        var submitRes = global.PlayroomStore.submitScore(GAME_ID, score, {
           maxTier: maxTierReached + 1,
           maxTierName: topDef.shortName,
           merges: totalMerges,
           maxCombo: maxCombo
         });
+        renderCoinBanner(submitRes && submitRes.coins);
       } catch (e) {}
     }
+  }
+
+  function renderCoinBanner(coins) {
+    if (!dom.coinRewardBanner || !coins) return;
+    var earned = Number(coins.earned) || 0;
+    var msg = '';
+    var earnedStyle = false;
+    if (earned > 0) {
+      earnedStyle = true;
+      msg = '🪙 本局获得 +' + earned + ' 奶盖币';
+      if (Number(coins.pbBonus) > 0) msg += '（含新纪录 +' + Number(coins.pbBonus) + '）';
+      if (typeof coins.balance === 'number') msg += ' · 余额 ' + coins.balance;
+    } else if (coins.reason === 'cooldown') {
+      msg = '⏳ 奶盖币结算冷却中，稍后再来一局即可领取';
+    } else if (coins.reason === 'daily_cap') {
+      msg = '🌙 今日全站奶盖币已达上限，明天再来赚币吧';
+    } else if (coins.reason === 'game_daily_cap') {
+      msg = '🧁 本游戏今日奶盖币已领满，去大厅换款游戏继续赚币吧';
+    } else if (coins.reason === 'below_min_score') {
+      msg = '💡 暂未达到奶盖币起领门槛，再多合成几阶试试！';
+    } else {
+      return;
+    }
+    dom.coinRewardBanner.textContent = msg;
+    dom.coinRewardBanner.className = 'coin-banner ' + (earnedStyle ? 'is-earned' : 'is-muted');
   }
 
   function stepPhysics(dt) {
@@ -579,6 +734,7 @@
   window.addEventListener('pointerup', function (e) {
     if (!pointerActive) return;
     pointerActive = false;
+    if (state !== 'playing') return;
     dropX = clientXToWorldX(e.clientX);
     dropCurrent();
   });
@@ -587,30 +743,49 @@
   });
 
   window.addEventListener('keydown', function (e) {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (confirmRestartOpen || state === 'playing' || state === 'paused') {
+        e.preventDefault();
+        togglePause();
+      }
+      return;
+    }
+    if (confirmRestartOpen) return;
     if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.preventDefault();
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
-    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
-    if ((e.code === 'Space' || e.code === 'Enter') && state === 'playing') {
-      e.preventDefault();
-      dropCurrent();
+    if (state === 'playing') {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        dropCurrent();
+      }
     }
     if (e.code === 'KeyM') toggleMute();
-    if (e.code === 'KeyR' && state !== 'idle') resetGame();
+    if (e.code === 'KeyR' && state !== 'idle') {
+      if (state === 'gameover') {
+        AUDIO.playUiClick();
+        resetGame();
+      } else {
+        requestRestart();
+      }
+    }
   });
   window.addEventListener('keyup', function (e) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
     if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
   });
   window.addEventListener('blur', function () {
-    keys.left = false;
-    keys.right = false;
-    pointerActive = false;
+    clearInputState();
+    if (state === 'playing') pauseGame(true);
   });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
-      keys.left = false;
-      keys.right = false;
-      pointerActive = false;
+      clearInputState();
+      if (state === 'playing') pauseGame(true);
+      stopLoop();
+    } else {
+      lastTime = performance.now();
+      startLoop();
     }
   });
 
@@ -631,7 +806,13 @@
 
   dom.btnStart.onclick = function () { AUDIO.playUiClick(); resetGame(); };
   dom.btnPlayAgain.onclick = function () { AUDIO.playUiClick(); resetGame(); };
-  dom.btnRestart.onclick = function () { AUDIO.playUiClick(); resetGame(); };
+  dom.btnRestart.onclick = requestRestart;
+  if (dom.btnPause) dom.btnPause.onclick = togglePause;
+  if (dom.btnResume) dom.btnResume.onclick = resumeGame;
+  if (dom.btnPauseRestart) dom.btnPauseRestart.onclick = requestRestart;
+  if (dom.btnPauseLeaderboard) dom.btnPauseLeaderboard.onclick = openLeaderboard;
+  if (dom.btnConfirmRestartYes) dom.btnConfirmRestartYes.onclick = function () { AUDIO.playUiClick(); closeRestartConfirm(); resetGame(); };
+  if (dom.btnConfirmRestartNo) dom.btnConfirmRestartNo.onclick = function () { AUDIO.playUiClick(); cancelRestartConfirm(); };
   dom.btnShake.onclick = triggerShakeJar;
   dom.btnMute.onclick = toggleMute;
   dom.btnLeaderboardHud.onclick = openLeaderboard;
@@ -674,8 +855,22 @@
   });
 
   var lastTime = performance.now();
+  function startLoop() {
+    if (rafId !== null || document.hidden || webglDisposed) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(loop);
+  }
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
   function loop(now) {
-    requestAnimationFrame(loop);
+    rafId = null;
+    if (document.hidden || webglDisposed) return;
+    rafId = requestAnimationFrame(loop);
     var dt = Math.min(0.033, (now - lastTime) / 1000);
     lastTime = now;
 
@@ -701,36 +896,89 @@
       }
 
       stepPhysics(dt);
-    } else {
+    } else if (state !== 'paused') {
       guideLine.visible = false;
     }
 
-    // 摇罐画面微震反馈
-    if (shakeVisual > 0) {
-      shakeVisual = Math.max(0, shakeVisual - dt);
-      worldGroup.position.x = Math.sin(shakeVisual * 46) * shakeVisual * 0.35;
-      worldGroup.rotation.z = Math.sin(shakeVisual * 38) * shakeVisual * 0.04;
-    } else {
-      worldGroup.position.x = 0;
-      worldGroup.rotation.z = 0;
-    }
+    if (state !== 'paused') {
+      // 摇罐画面微震反馈
+      if (shakeVisual > 0) {
+        shakeVisual = Math.max(0, shakeVisual - dt);
+        worldGroup.position.x = Math.sin(shakeVisual * 46) * shakeVisual * 0.35;
+        worldGroup.rotation.z = Math.sin(shakeVisual * 38) * shakeVisual * 0.04;
+      } else {
+        worldGroup.position.x = 0;
+        worldGroup.rotation.z = 0;
+      }
 
-    // 更新合成碎屑粒子
-    for (var p = particles.length - 1; p >= 0; p--) {
-      var pt = particles[p];
-      pt.life -= dt;
-      pt.vy += GRAVITY * 0.45 * dt;
-      pt.mesh.position.x += pt.vx * dt;
-      pt.mesh.position.y += pt.vy * dt;
-      pt.mesh.position.z += pt.vz * dt;
-      pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.8));
-      if (pt.life <= 0) {
-        worldGroup.remove(pt.mesh);
-        particles.splice(p, 1);
+      // 更新合成碎屑粒子
+      for (var p = particles.length - 1; p >= 0; p--) {
+        var pt = particles[p];
+        pt.life -= dt;
+        pt.vy += GRAVITY * 0.45 * dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.8));
+        if (pt.life <= 0) {
+          worldGroup.remove(pt.mesh);
+          particles.splice(p, 1);
+        }
       }
     }
 
     renderer.render(scene, camera);
   }
-  requestAnimationFrame(loop);
+
+  // 页面卸载时完整释放 Three.js 几何体、材质与渲染器显存
+  var webglDisposed = false;
+  syncPauseButton();
+  startLoop();
+  function disposeWebGLResources() {
+    if (webglDisposed) return;
+    webglDisposed = true;
+    stopLoop();
+
+    var disposedGeos = [];
+    var disposedMats = [];
+    function disposeGeo(geo) {
+      if (!geo || typeof geo.dispose !== 'function') return;
+      if (disposedGeos.indexOf(geo) !== -1) return;
+      disposedGeos.push(geo);
+      geo.dispose();
+    }
+    function disposeMat(mat) {
+      if (!mat) return;
+      if (Array.isArray(mat)) {
+        for (var i = 0; i < mat.length; i++) disposeMat(mat[i]);
+        return;
+      }
+      if (disposedMats.indexOf(mat) !== -1) return;
+      disposedMats.push(mat);
+      var texKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'aoMap'];
+      for (var t = 0; t < texKeys.length; t++) {
+        var tex = mat[texKeys[t]];
+        if (tex && typeof tex.dispose === 'function') tex.dispose();
+      }
+      if (typeof mat.dispose === 'function') mat.dispose();
+    }
+
+    scene.traverse(function (obj) {
+      if (obj.geometry) disposeGeo(obj.geometry);
+      if (obj.material) disposeMat(obj.material);
+    });
+    disposeGeo(particleGeo);
+    disposeGeo(guideGeo);
+    disposeMat(guideMat);
+    for (var key in particleMatCache) {
+      if (Object.prototype.hasOwnProperty.call(particleMatCache, key)) {
+        disposeMat(particleMatCache[key]);
+      }
+    }
+    if (global.MochiModels && typeof global.MochiModels.disposeCaches === 'function') {
+      global.MochiModels.disposeCaches();
+    }
+    renderer.dispose();
+  }
+  window.addEventListener('pagehide', disposeWebGLResources);
 })(window);

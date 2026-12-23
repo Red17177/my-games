@@ -21,7 +21,11 @@
   const BALL_R = 6.2;
   const BASE_BALL_SPEED = 515;
   const MAX_BALLS = 36;
+  const MAX_BALL_SPEED = BASE_BALL_SPEED * 1.45;
   const SUBSTEPS = 4;
+  const MAX_PARTICLES = 260;
+  const MAX_POPUPS = 36;
+  const MAX_RINGS = 24;
 
   // 砖块类型编码：0空 1普通 2强化(2血) 3TNT爆破 9不可摧毁钢墙
   const B_EMPTY = 0;
@@ -486,14 +490,54 @@
     return { grid, title, sub };
   }
 
+  // -------------------- 兼容圆角矩形与离屏光晕贴图 --------------------
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function createBallGlowSprite(rgbStr) {
+    const size = 32;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+    const half = size * 0.5;
+    const grad = octx.createRadialGradient(half, half, 2, half, half, half);
+    grad.addColorStop(0, 'rgba(' + rgbStr + ', 0.95)');
+    grad.addColorStop(0.38, 'rgba(' + rgbStr + ', 0.55)');
+    grad.addColorStop(0.72, 'rgba(' + rgbStr + ', 0.16)');
+    grad.addColorStop(1, 'rgba(' + rgbStr + ', 0)');
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, size, size);
+    return off;
+  }
+
   // -------------------- 主游戏引擎 --------------------
   class PixelSmashGame {
     constructor() {
       this.canvas = document.getElementById('gameCanvas');
       this.ctx = this.canvas.getContext('2d');
       this.sfx = new SoundFX();
+      this.dpr = 1;
+      this.rafId = null;
+      this.resumeGuardUntil = 0;
+      this.activePointerId = null;
 
-      this.state = 'menu'; // menu | playing | over
+      this.ballGlowCyan = createBallGlowSprite('0, 240, 255');
+      this.ballGlowFire = createBallGlowSprite('255, 122, 47');
+
+      this.state = 'menu'; // menu | playing | paused | over
       this.stage = 1;
       this.score = 0;
       this.lives = 3;
@@ -523,6 +567,16 @@
       this.popups = [];
 
       this.keys = { left: false, right: false };
+      this._hudCache = {
+        stage: '',
+        score: '',
+        left: '',
+        lives: '',
+        comboText: '',
+        comboVisible: false,
+        buffHtml: '',
+        buffVisible: false
+      };
 
       this.dom = {
         hudStage: document.getElementById('hudStage'),
@@ -531,11 +585,16 @@
         hudLives: document.getElementById('hudLives'),
         buffBar: document.getElementById('buffBar'),
         comboBadge: document.getElementById('comboBadge'),
+        btnPause: document.getElementById('btnPause'),
         btnLeaderboard: document.getElementById('btnLeaderboard'),
         btnMute: document.getElementById('btnMute'),
         startModal: document.getElementById('startModal'),
         btnStart: document.getElementById('btnStart'),
         btnStartBoard: document.getElementById('btnStartBoard'),
+        pauseModal: document.getElementById('pauseModal'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
+        btnPauseBoard: document.getElementById('btnPauseBoard'),
         stageBanner: document.getElementById('stageBanner'),
         stageBannerTitle: document.getElementById('stageBannerTitle'),
         stageBannerSub: document.getElementById('stageBannerSub'),
@@ -549,11 +608,73 @@
         btnOverBoard: document.getElementById('btnOverBoard')
       };
 
+      this.setupCanvasDpr();
       this.bindUI();
       this.loadStage(1, false);
+      this.syncHud();
       this.lastTime = performance.now();
       this.loop = this.loop.bind(this);
-      requestAnimationFrame(this.loop);
+      if (!document.hidden) this.startLoop();
+    }
+
+    setupCanvasDpr() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.dpr = dpr;
+      const targetW = Math.round(W * dpr);
+      const targetH = Math.round(H * dpr);
+      if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+        this.canvas.width = targetW;
+        this.canvas.height = targetH;
+      }
+    }
+
+    startLoop() {
+      if (this.rafId !== null || document.hidden) return;
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+    }
+
+    clearInputState() {
+      this.keys.left = false;
+      this.keys.right = false;
+      this.activePointerId = null;
+    }
+
+    pauseGame() {
+      if (this.state !== 'playing') return;
+      this.state = 'paused';
+      this.clearInputState();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.remove('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '▶';
+        this.dom.btnPause.classList.add('is-active');
+      }
+    }
+
+    resumeGame() {
+      if (this.state !== 'paused') return;
+      this.state = 'playing';
+      this.clearInputState();
+      this.resumeGuardUntil = performance.now() + 250;
+      this.lastTime = performance.now();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '⏸';
+        this.dom.btnPause.classList.remove('is-active');
+      }
+      if (!document.hidden) this.startLoop();
+    }
+
+    togglePause() {
+      if (this.state === 'playing') this.pauseGame();
+      else if (this.state === 'paused') this.resumeGame();
     }
 
     bindUI() {
@@ -565,6 +686,11 @@
       this.dom.btnLeaderboard.addEventListener('click', openLb);
       this.dom.btnStartBoard.addEventListener('click', openLb);
       this.dom.btnOverBoard.addEventListener('click', openLb);
+      if (this.dom.btnPauseBoard) this.dom.btnPauseBoard.addEventListener('click', openLb);
+
+      if (this.dom.btnPause) this.dom.btnPause.addEventListener('click', () => this.togglePause());
+      if (this.dom.btnResume) this.dom.btnResume.addEventListener('click', () => this.resumeGame());
+      if (this.dom.btnPauseRestart) this.dom.btnPauseRestart.addEventListener('click', () => this.startNewRun());
 
       this.dom.btnMute.addEventListener('click', () => {
         this.sfx.muted = !this.sfx.muted;
@@ -583,19 +709,36 @@
       this.canvas.addEventListener('pointerdown', (e) => {
         this.sfx.unlock();
         if (this.state !== 'playing') return;
+        this.activePointerId = e.pointerId;
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
         moveToClientX(e.clientX);
-        this.releaseStuckBalls();
+        if (performance.now() >= this.resumeGuardUntil) {
+          this.releaseStuckBalls();
+        }
       });
       this.canvas.addEventListener('pointermove', (e) => {
         if (this.state !== 'playing') return;
+        if (e.pointerType !== 'mouse' && this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
         moveToClientX(e.clientX);
       });
+      const clearPointer = (e) => {
+        if (this.activePointerId === e.pointerId) this.activePointerId = null;
+      };
+      this.canvas.addEventListener('pointerup', clearPointer);
+      this.canvas.addEventListener('pointercancel', clearPointer);
 
       window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+          if (this.state === 'playing' || this.state === 'paused') {
+            e.preventDefault();
+            this.togglePause();
+          }
+          return;
+        }
         if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = true;
         if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = true;
         if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-          if (this.state === 'playing') {
+          if (this.state === 'playing' && performance.now() >= this.resumeGuardUntil) {
             e.preventDefault();
             this.sfx.unlock();
             this.releaseStuckBalls();
@@ -606,10 +749,29 @@
         if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') this.keys.left = false;
         if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') this.keys.right = false;
       });
+
+      window.addEventListener('resize', () => this.setupCanvasDpr());
+
+      window.addEventListener('blur', () => {
+        this.clearInputState();
+        if (this.state === 'playing') this.pauseGame();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this.clearInputState();
+          if (this.state === 'playing') this.pauseGame();
+          this.stopLoop();
+        } else {
+          this.lastTime = performance.now();
+          this.startLoop();
+        }
+      });
     }
 
     startNewRun() {
       this.sfx.unlock();
+      this.clearInputState();
       this.stage = 1;
       this.score = 0;
       this.lives = 3;
@@ -626,13 +788,21 @@
       this.particles = [];
       this.rings = [];
       this.popups = [];
+      this.resumeGuardUntil = performance.now() + 180;
 
       this.dom.startModal.classList.add('hidden');
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
       this.dom.overModal.classList.add('hidden');
       this.dom.naigaiBanner.classList.add('hidden');
+      this.dom.naigaiBanner.classList.remove('is-muted');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '⏸';
+        this.dom.btnPause.classList.remove('is-active');
+      }
       this.state = 'playing';
       this.loadStage(1, true);
       this.syncHud();
+      if (!document.hidden) this.startLoop();
     }
 
     loadStage(stageNum, showBanner) {
@@ -666,6 +836,7 @@
         speed: spd,
         stuck: true,
         stuckOffset: offsetX || 0,
+        noBrickHits: 0,
         trail: []
       });
     }
@@ -676,6 +847,7 @@
         const b = this.balls[i];
         if (!b.stuck) continue;
         b.stuck = false;
+        b.noBrickHits = 0;
         const ratio = Math.max(-0.85, Math.min(0.85, b.stuckOffset / (this.paddleW * 0.5)));
         const angle = -Math.PI * 0.5 + ratio * 0.62 + (Math.random() - 0.5) * 0.1;
         b.vx = Math.cos(angle) * b.speed;
@@ -685,9 +857,21 @@
       if (released) this.sfx.paddle();
     }
 
+    nudgeStuckBall(b) {
+      b.noBrickHits = 0;
+      b.speed = Math.min(MAX_BALL_SPEED, b.speed * 1.08);
+      const ang = Math.atan2(b.vy, b.vx);
+      const delta = (Math.random() < 0.5 ? -1 : 1) * (0.14 + Math.random() * 0.1);
+      const nextAng = ang + delta;
+      b.vx = Math.cos(nextAng) * b.speed;
+      b.vy = Math.sin(nextAng) * b.speed;
+    }
+
     spawnParticles(x, y, color, count) {
-      if (this.particles.length > 260) return;
-      for (let i = 0; i < count; i++) {
+      const room = MAX_PARTICLES - this.particles.length;
+      if (room <= 0) return;
+      const n = Math.min(count, room);
+      for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
         const sp = 55 + Math.random() * 190;
         this.particles.push({
@@ -702,7 +886,13 @@
       }
     }
 
+    spawnRing(x, y, maxR, color) {
+      while (this.rings.length >= MAX_RINGS) this.rings.shift();
+      this.rings.push({ x, y, r: 8, maxR, color, life: 0.28, maxLife: 0.28 });
+    }
+
     spawnPopup(x, y, text, color) {
+      while (this.popups.length >= MAX_POPUPS) this.popups.shift();
       this.popups.push({ x, y, text, color: color || '#fde047', life: 0.85, maxLife: 0.85 });
     }
 
@@ -742,6 +932,7 @@
               speed: src.speed,
               stuck: false,
               stuckOffset: 0,
+              noBrickHits: 0,
               trail: []
             });
           });
@@ -798,7 +989,7 @@
         if (br.type === B_TNT) {
           this.sfx.boom();
           this.shake = Math.min(10, this.shake + 6);
-          this.rings.push({ x: bx, y: by, r: 8, maxR: CELL * 3.4, color: '#ff922b', life: 0.28, maxLife: 0.28 });
+          this.spawnRing(bx, by, CELL * 3.4, '#ff922b');
           this.spawnPopup(bx, by, '💥 爆破!', '#fde047');
           for (let dr = -2; dr <= 2; dr++) {
             for (let dc = -2; dc <= 2; dc++) {
@@ -840,6 +1031,12 @@
     endRun() {
       if (this.state === 'over') return;
       this.state = 'over';
+      this.clearInputState();
+      if (this.dom.pauseModal) this.dom.pauseModal.classList.add('hidden');
+      if (this.dom.btnPause) {
+        this.dom.btnPause.textContent = '⏸';
+        this.dom.btnPause.classList.remove('is-active');
+      }
       this.sfx.loseLife();
 
       this.dom.resScore.textContent = this.score.toLocaleString();
@@ -847,6 +1044,7 @@
       this.dom.resBricks.textContent = this.bricksBroken.toLocaleString();
       this.dom.resCombo.textContent = String(this.maxCombo);
       this.dom.naigaiBanner.classList.add('hidden');
+      this.dom.naigaiBanner.classList.remove('is-muted');
 
       if (window.PlayroomStore && typeof window.PlayroomStore.recordScore === 'function') {
         try {
@@ -855,10 +1053,25 @@
             bricks: this.bricksBroken,
             maxCombo: this.maxCombo
           });
-          const earned = res && res.coins && res.coins.earned ? res.coins.earned : 0;
+          const coinInfo = res && res.coins ? res.coins : null;
+          const earned = coinInfo && coinInfo.earned ? coinInfo.earned : 0;
           if (earned > 0) {
-            this.dom.naigaiBanner.textContent = '🪙 本局获得 +' + earned + ' 奶盖币';
+            const pbNote = coinInfo.pbBonus > 0 ? '（含破纪录奖励）' : '';
+            this.dom.naigaiBanner.textContent = '🪙 本局获得 +' + earned + ' 奶盖币' + pbNote;
             this.dom.naigaiBanner.classList.remove('hidden');
+          } else if (coinInfo && coinInfo.reason) {
+            const reasonMap = {
+              cooldown: '🪙 奶盖币结算冷却中，稍后再试即可领取',
+              daily_cap: '🪙 今日奶盖币已达上限，明天继续赚币',
+              game_daily_cap: '🪙 本游戏今日奶盖币已达上限，换款游戏也能继续赚币',
+              below_min_score: '🪙 本局得分未达奶盖币发放门槛，再接再厉'
+            };
+            const msg = reasonMap[coinInfo.reason];
+            if (msg) {
+              this.dom.naigaiBanner.textContent = msg;
+              this.dom.naigaiBanner.classList.add('is-muted');
+              this.dom.naigaiBanner.classList.remove('hidden');
+            }
           }
         } catch (_) {}
       }
@@ -986,9 +1199,14 @@
           b.y += b.vy * sdt;
 
           // 左右顶墙反弹
-          if (b.x - BALL_R < 4) { b.x = 4 + BALL_R; b.vx = Math.abs(b.vx); }
-          if (b.x + BALL_R > W - 4) { b.x = W - 4 - BALL_R; b.vx = -Math.abs(b.vx); }
-          if (b.y - BALL_R < 4) { b.y = 4 + BALL_R; b.vy = Math.abs(b.vy); }
+          let wallHit = false;
+          if (b.x - BALL_R < 4) { b.x = 4 + BALL_R; b.vx = Math.abs(b.vx); wallHit = true; }
+          if (b.x + BALL_R > W - 4) { b.x = W - 4 - BALL_R; b.vx = -Math.abs(b.vx); wallHit = true; }
+          if (b.y - BALL_R < 4) { b.y = 4 + BALL_R; b.vy = Math.abs(b.vy); wallHit = true; }
+          if (wallHit && this.destructibleLeft > 0 && this.destructibleLeft <= 5) {
+            b.noBrickHits = (b.noBrickHits || 0) + 1;
+            if (b.noBrickHits >= 6) this.nudgeStuckBall(b);
+          }
 
           // 底部挡板碰撞
           if (
@@ -1011,6 +1229,10 @@
             b.y = PADDLE_Y - PADDLE_H * 0.5 - BALL_R - 0.5;
             b.vx = Math.cos(bounceAngle) * b.speed;
             b.vy = Math.sin(bounceAngle) * b.speed;
+            if (this.destructibleLeft > 0 && this.destructibleLeft <= 5) {
+              b.noBrickHits = (b.noBrickHits || 0) + 1;
+              if (b.noBrickHits >= 6) this.nudgeStuckBall(b);
+            }
             this.sfx.paddle();
             this.spawnParticles(b.x, PADDLE_Y - PADDLE_H * 0.5, '#fde047', 4);
             continue;
@@ -1039,7 +1261,8 @@
               const distSq = dx * dx + dy * dy;
 
               if (distSq <= BALL_R * BALL_R) {
-                const shouldBounce = !isFire || br.type === B_STEEL;
+                const isSteel = br.type === B_STEEL;
+                const shouldBounce = !isFire || isSteel;
                 if (shouldBounce) {
                   if (Math.abs(dx) > Math.abs(dy)) {
                     b.x = dx > 0 ? rx + rw + BALL_R + 0.4 : rx - BALL_R - 0.4;
@@ -1051,6 +1274,12 @@
                   bounced = true;
                 }
                 this.hitBrick(r, c, false);
+                if (!isSteel) {
+                  b.noBrickHits = 0;
+                } else if (this.destructibleLeft > 0 && this.destructibleLeft <= 5) {
+                  b.noBrickHits = (b.noBrickHits || 0) + 1;
+                  if (b.noBrickHits >= 6) this.nudgeStuckBall(b);
+                }
               }
             }
           }
@@ -1102,16 +1331,39 @@
     }
 
     syncHud() {
-      this.dom.hudStage.textContent = String(this.stage);
-      this.dom.hudScore.textContent = this.score.toLocaleString();
-      this.dom.hudLeft.textContent = String(this.destructibleLeft);
-      this.dom.hudLives.textContent = '♥'.repeat(Math.max(0, this.lives)) || '—';
+      const cache = this._hudCache;
+      const stageStr = String(this.stage);
+      if (cache.stage !== stageStr) {
+        cache.stage = stageStr;
+        this.dom.hudStage.textContent = stageStr;
+      }
+      const scoreStr = this.score.toLocaleString();
+      if (cache.score !== scoreStr) {
+        cache.score = scoreStr;
+        this.dom.hudScore.textContent = scoreStr;
+      }
+      const leftStr = String(this.destructibleLeft);
+      if (cache.left !== leftStr) {
+        cache.left = leftStr;
+        this.dom.hudLeft.textContent = leftStr;
+      }
+      const livesStr = '♥'.repeat(Math.max(0, this.lives)) || '—';
+      if (cache.lives !== livesStr) {
+        cache.lives = livesStr;
+        this.dom.hudLives.textContent = livesStr;
+      }
 
-      if (this.combo >= 8) {
-        this.dom.comboBadge.textContent = '🔥 x' + this.combo + ' 碎砖连击';
-        this.dom.comboBadge.classList.remove('hidden');
-      } else {
-        this.dom.comboBadge.classList.add('hidden');
+      const showCombo = this.combo >= 8;
+      if (showCombo) {
+        const comboText = '🔥 x' + this.combo + ' 碎砖连击';
+        if (cache.comboText !== comboText) {
+          cache.comboText = comboText;
+          this.dom.comboBadge.textContent = comboText;
+        }
+      }
+      if (cache.comboVisible !== showCombo) {
+        cache.comboVisible = showCombo;
+        this.dom.comboBadge.classList.toggle('hidden', !showCombo);
       }
 
       const chips = [];
@@ -1119,11 +1371,18 @@
       if (this.buffs.wide > 0) chips.push('<span class="buff-chip">↔ 加宽 ' + this.buffs.wide.toFixed(1) + 's</span>');
       if (this.buffs.laser > 0) chips.push('<span class="buff-chip">⚡ 激光 ' + this.buffs.laser.toFixed(1) + 's</span>');
       if (this.buffs.magnet > 0) chips.push('<span class="buff-chip">🧲 磁力 ' + this.buffs.magnet.toFixed(1) + 's</span>');
-      if (chips.length) {
-        this.dom.buffBar.innerHTML = chips.join('');
-        this.dom.buffBar.classList.remove('hidden');
-      } else {
-        this.dom.buffBar.classList.add('hidden');
+      const buffHtml = chips.join('');
+      const showBuff = chips.length > 0;
+      if (showBuff && cache.buffHtml !== buffHtml) {
+        cache.buffHtml = buffHtml;
+        this.dom.buffBar.innerHTML = buffHtml;
+      } else if (!showBuff && cache.buffHtml !== '') {
+        cache.buffHtml = '';
+        this.dom.buffBar.innerHTML = '';
+      }
+      if (cache.buffVisible !== showBuff) {
+        cache.buffVisible = showBuff;
+        this.dom.buffBar.classList.toggle('hidden', !showBuff);
       }
     }
 
@@ -1199,6 +1458,7 @@
 
     render() {
       const ctx = this.ctx;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.save();
       ctx.clearRect(0, 0, W, H);
 
@@ -1287,12 +1547,12 @@
         }
       }
 
-      // 3. 双联霓虹激光束
+      // 3. 双联霓虹激光束（多层叠加光带替代阴影模糊）
       ctx.save();
-      ctx.shadowColor = '#ff2e93';
-      ctx.shadowBlur = 10;
       for (let i = 0; i < this.lasers.length; i++) {
         const lz = this.lasers[i];
+        ctx.fillStyle = 'rgba(255, 46, 147, 0.28)';
+        ctx.fillRect(lz.x - 5.5, lz.y - 15, 11, 24);
         ctx.fillStyle = '#ff2e93';
         ctx.fillRect(lz.x - 2.5, lz.y - 12, 5, 18);
         ctx.fillStyle = '#ffffff';
@@ -1300,20 +1560,21 @@
       }
       ctx.restore();
 
-      // 4. 霓虹发光掉落胶囊
+      // 4. 霓虹发光掉落胶囊（外圈低透明光环 + 兼容圆角路径）
       for (let i = 0; i < this.capsules.length; i++) {
         const cap = this.capsules[i];
         ctx.save();
-        ctx.shadowColor = cap.type.color;
-        ctx.shadowBlur = 12;
+        drawRoundedRect(ctx, cap.x - 20, cap.y - 10, 40, 20, 10);
+        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = cap.type.color;
+        ctx.lineWidth = 7;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
         ctx.fillStyle = '#0e1030';
+        ctx.fill();
         ctx.strokeStyle = cap.type.color;
         ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.roundRect(cap.x - 20, cap.y - 10, 40, 20, 10);
-        ctx.fill();
         ctx.stroke();
-        ctx.shadowBlur = 0;
         ctx.fillStyle = '#ffffff';
         ctx.font = '900 11px Consolas, sans-serif';
         ctx.textAlign = 'center';
@@ -1322,23 +1583,29 @@
         ctx.restore();
       }
 
-      // 5. 霓虹光管能量挡板（对齐霓虹弹珠台发光挡板质感）
+      // 5. 霓虹光管能量挡板（三层叠加光带保留赛博霓虹质感）
       ctx.save();
       const pLeft = this.paddleX - this.paddleW * 0.5;
       const pRight = this.paddleX + this.paddleW * 0.5;
       const glowCol = this.buffs.magnet > 0 ? '#ffd43b' : (this.buffs.laser > 0 ? '#ff2e93' : '#00f0ff');
-      ctx.shadowColor = glowCol;
-      ctx.shadowBlur = 16;
+      ctx.lineCap = 'round';
+      ctx.globalAlpha = 0.24;
+      ctx.strokeStyle = glowCol;
+      ctx.lineWidth = PADDLE_H + 10;
+      ctx.beginPath();
+      ctx.moveTo(pLeft + 8, PADDLE_Y);
+      ctx.lineTo(pRight - 8, PADDLE_Y);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = glowCol;
       ctx.lineWidth = PADDLE_H;
-      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(pLeft + 8, PADDLE_Y);
       ctx.lineTo(pRight - 8, PADDLE_Y);
       ctx.stroke();
 
       // 白炽核心激光条
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 4;
       ctx.beginPath();
@@ -1364,8 +1631,9 @@
       }
       ctx.restore();
 
-      // 6. 霓虹等离子弹球与彗星拖尾
+      // 6. 霓虹等离子弹球与彗星拖尾（预烘焙 32x32 离屏光晕贴图）
       const isFire = this.buffs.fire > 0;
+      const ballGlow = isFire ? this.ballGlowFire : this.ballGlowCyan;
       for (let i = 0; i < this.balls.length; i++) {
         const b = this.balls[i];
         for (let t = 0; t < b.trail.length; t++) {
@@ -1376,19 +1644,15 @@
           ctx.arc(tr.x, tr.y, BALL_R * (0.4 + 0.58 * (t / b.trail.length)), 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.save();
-        ctx.shadowColor = isFire ? '#ff7a2f' : '#00f0ff';
-        ctx.shadowBlur = 12;
+        ctx.drawImage(ballGlow, b.x - 16, b.y - 16, 32, 32);
         ctx.fillStyle = isFire ? '#ff7a2f' : '#00f0ff';
         ctx.beginPath();
         ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(b.x, b.y, BALL_R * 0.55, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
 
         if (b.stuck && this.state === 'playing') {
           ctx.font = '800 12px "Microsoft YaHei", sans-serif';
@@ -1435,11 +1699,13 @@
     }
 
     loop(now) {
+      this.rafId = null;
+      if (document.hidden) return;
       const dt = Math.min(0.033, Math.max(0.001, (now - this.lastTime) / 1000));
       this.lastTime = now;
       this.update(dt);
       this.render();
-      requestAnimationFrame(this.loop);
+      this.rafId = requestAnimationFrame(this.loop);
     }
   }
 

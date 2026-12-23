@@ -2,6 +2,9 @@
   'use strict';
 
   const BEST_KEY = 'naiwa_ski_safari_best_v2';
+  const MAX_PARTICLES = 180;
+  const MAX_POPUPS = 32;
+  const MAX_SNOWFLAKES = 55;
 
   // --- Web Audio Synthesizer (Zero external sound files) ---
   class SkiAudio {
@@ -167,6 +170,7 @@
       this.recoverBanner = document.getElementById('recoverBanner');
       this.recoverFill = document.getElementById('recoverFill');
       this.startOverlay = document.getElementById('startOverlay');
+      this.pauseModal = document.getElementById('pauseModal');
       this.overOverlay = document.getElementById('overOverlay');
       this.btnBoard = document.getElementById('btnBoard');
       this.btnMute = document.getElementById('btnMute');
@@ -192,7 +196,11 @@
 
     resize() {
       const rect = this.canvas.parentElement.getBoundingClientRect();
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+        || window.innerWidth <= 820
+        || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+      const maxDpr = isMobile ? 1.5 : 2;
+      this.dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       this.viewW = Math.max(320, rect.width);
       this.viewH = Math.max(240, rect.height);
       this.canvas.width = Math.round(this.viewW * this.dpr);
@@ -247,7 +255,7 @@
       this.entities = [];
       this.particles = [];
       this.popups = [];
-      this.snowflakes = Array.from({ length: 55 }, () => ({
+      this.snowflakes = Array.from({ length: MAX_SNOWFLAKES }, () => ({
         x: Math.random() * 1400,
         y: Math.random() * 800,
         r: 1.5 + Math.random() * 2.8,
@@ -325,9 +333,12 @@
         if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
           e.preventDefault();
           if (!e.repeat) pressDown();
-        } else if (e.code === 'KeyP') {
-          this.togglePause();
-        } else if (e.code === 'KeyR' && (this.phase === 'playing' || this.phase === 'gameover')) {
+        } else if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (this.phase === 'playing' || this.phase === 'paused') {
+            e.preventDefault();
+            this.togglePause();
+          }
+        } else if (e.code === 'KeyR' && (this.phase === 'playing' || this.phase === 'paused' || this.phase === 'gameover')) {
           this.startGame();
         }
       });
@@ -346,6 +357,20 @@
         this.audio.unlock();
         this.startGame();
       });
+      const btnResume = document.getElementById('btnResume');
+      if (btnResume) {
+        btnResume.addEventListener('click', () => {
+          this.audio.unlock();
+          this.resumeGame();
+        });
+      }
+      const btnPauseRestart = document.getElementById('btnPauseRestart');
+      if (btnPauseRestart) {
+        btnPauseRestart.addEventListener('click', () => {
+          this.audio.unlock();
+          this.startGame();
+        });
+      }
       this.btnRestart.addEventListener('click', () => {
         this.audio.unlock();
         this.startGame();
@@ -360,11 +385,38 @@
         this.btnMute.textContent = this.audio.muted ? '🔇' : '🔊';
         if (this.audio.muted) this.audio.updateSlide(false, 0, false);
       });
+
+      const handleBackgroundPause = () => {
+        this.clearInput();
+        if (this.phase === 'playing') {
+          this.pauseGame();
+        } else {
+          this.audio.updateSlide(false, 0, false);
+        }
+      };
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) handleBackgroundPause();
+      });
+      window.addEventListener('blur', handleBackgroundPause);
+    }
+
+    clearInput() {
+      this.isHolding = false;
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
     }
 
     startGame() {
+      this.clearInput();
       this.resetWorld();
       this.startOverlay.classList.add('hidden');
+      if (this.pauseModal) this.pauseModal.classList.add('hidden');
       this.overOverlay.classList.add('hidden');
       this.phase = 'playing';
       this.btnPause.textContent = '⏸';
@@ -377,17 +429,34 @@
       this.audio.cabinBreak();
       this.spawnWoodBurst(this.startCabinX, getTerrainY(this.startCabinX) - 42, 18);
       this.spawnPopup(this.player.x + 30, this.player.y - 55, '冲出木屋！', '#ffd43b');
+      if (this.rafId === null) this.startLoop();
+    }
+
+    pauseGame() {
+      if (this.phase !== 'playing') return;
+      this.phase = 'paused';
+      this.clearInput();
+      this.btnPause.textContent = '▶';
+      this.audio.updateSlide(false, 0, false);
+      if (this.pauseModal) this.pauseModal.classList.remove('hidden');
+      this.stopLoop();
+      this.render();
+    }
+
+    resumeGame() {
+      if (this.phase !== 'paused') return;
+      this.phase = 'playing';
+      this.clearInput();
+      this.btnPause.textContent = '⏸';
+      if (this.pauseModal) this.pauseModal.classList.add('hidden');
+      this.startLoop();
     }
 
     togglePause() {
       if (this.phase === 'playing') {
-        this.phase = 'paused';
-        this.btnPause.textContent = '▶';
-        this.audio.updateSlide(false, 0, false);
+        this.pauseGame();
       } else if (this.phase === 'paused') {
-        this.phase = 'playing';
-        this.btnPause.textContent = '⏸';
-        this.lastTs = performance.now();
+        this.resumeGame();
       }
     }
 
@@ -472,11 +541,18 @@
       }
     }
 
+    pushParticle(pt) {
+      if (this.particles.length >= MAX_PARTICLES) {
+        this.particles.splice(0, this.particles.length - MAX_PARTICLES + 1);
+      }
+      this.particles.push(pt);
+    }
+
     spawnSnowBurst(x, y, count, color = '#ffffff') {
       for (let i = 0; i < count; i++) {
         const a = -Math.PI * Math.random();
         const sp = 60 + Math.random() * 200;
-        this.particles.push({
+        this.pushParticle({
           x, y,
           vx: Math.cos(a) * sp - 40,
           vy: Math.sin(a) * sp - 30,
@@ -492,7 +568,7 @@
     spawnWoodBurst(x, y, count) {
       const colors = ['#a86832', '#7c481f', '#d49a5a', '#ffffff'];
       for (let i = 0; i < count; i++) {
-        this.particles.push({
+        this.pushParticle({
           x: x + (Math.random() - 0.5) * 60,
           y: y + (Math.random() - 0.5) * 30,
           vx: 110 + Math.random() * 280,
@@ -511,7 +587,7 @@
       const m = this.multiplier;
       const color = m >= 7 ? '#66f7ff' : (m >= 4 ? '#00c6ff' : '#ff9f1c');
       const core = m >= 4 ? '#ffffff' : '#ffe066';
-      this.particles.push({
+      this.pushParticle({
         x: x - 12 + (Math.random() - 0.5) * 10,
         y: y + (Math.random() - 0.5) * 10,
         vx: -90 - Math.random() * 110,
@@ -525,6 +601,9 @@
     }
 
     spawnPopup(x, y, text, color = '#ffd43b') {
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.splice(0, this.popups.length - MAX_POPUPS + 1);
+      }
       this.popups.push({ x, y, text, color, life: 1.05, maxLife: 1.05 });
     }
 
@@ -898,7 +977,7 @@
         }
 
         if (p.onGround && Math.random() < 0.65) {
-          this.particles.push({
+          this.pushParticle({
             x: p.x - 18,
             y: p.y + 18,
             vx: -p.vx * 0.28 - Math.random() * 60,
@@ -2017,17 +2096,21 @@
     }
 
     loop(ts) {
+      this.rafId = null;
+      if (this.phase === 'paused') return;
       if (!this.lastTs) this.lastTs = ts;
-      const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000));
       this.lastTs = ts;
 
       this.update(dt);
       this.render();
-      this.rafId = requestAnimationFrame((n) => this.loop(n));
+      if (this.phase !== 'paused') {
+        this.rafId = requestAnimationFrame((n) => this.loop(n));
+      }
     }
 
     startLoop() {
-      if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.stopLoop();
       this.lastTs = 0;
       this.rafId = requestAnimationFrame((n) => this.loop(n));
     }

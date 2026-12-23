@@ -20,6 +20,7 @@
         <div class="hud-pill"><span class="lbl">生命</span><strong id="hudLives">♥♥♥</strong></div>
       </div>
       <div class="action-group">
+        <button id="btnPause" class="icon-btn" type="button" title="暂停游戏 (Esc / P)">⏸</button>
         <button id="btnLeaderboard" class="icon-btn" type="button" title="排行榜">🏆</button>
         <button id="btnMute" class="icon-btn" type="button" title="音效开关">🔊</button>
       </div>
@@ -44,12 +45,31 @@
               操控电光青激光挡板，把等离子弹球送进钢铁窄缝，看数百块霓虹微砖在连击风暴中瞬间粉碎！接住掉落胶囊解锁 <strong>×3 分裂</strong>、<strong>烈焰穿透</strong> 与 <strong>双联激光</strong>。
             </p>
             <div class="control-tips">
-              <span>🖱️ 鼠标 / 触屏拖动挡板</span>
-              <span>⌨️ ← → / A D 移动 · 空格发球</span>
+              <span>🖱️ 鼠标 / 触屏在挡板下方拖动不遮挡视野</span>
+              <span>⌨️ ← → / A D 移动 · 空格发球 · Esc / P 暂停</span>
             </div>
             <div class="modal-actions">
               <button id="btnStart" class="primary-btn" type="button">开始碎砖</button>
               <button id="btnStartBoard" class="ghost-btn" type="button">🏆 排行榜</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 暂停弹窗 -->
+        <div id="pauseModal" class="overlay-modal hidden">
+          <div class="modal-card">
+            <div class="modal-badge">游戏暂停</div>
+            <h2>霓虹风暴已暂停</h2>
+            <p class="modal-desc">
+              当前进度已保留，按 <strong>Esc</strong> 或 <strong>P</strong> 键可随时回到战场。
+            </p>
+            <div class="pause-actions">
+              <button id="btnResume" class="primary-btn" type="button">▶ 继续游戏</button>
+              <div class="pause-sub-actions">
+                <button id="btnPauseRestart" class="ghost-btn" type="button">重新开始</button>
+                <button id="btnPauseBoard" class="ghost-btn" type="button">🏆 排行榜</button>
+                <a class="ghost-btn ghost-link" href="../../index.html">返回大厅</a>
+              </div>
             </div>
           </div>
         </div>
@@ -82,7 +102,7 @@
     </main>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="./game.js"></script>
 </body>
 </html>

@@ -16,6 +16,7 @@
 
   var matCache = {};
   var customGlbCache = {};
+  var proceduralTierCache = {};
 
   function matteMat(hex, rough) {
     var k = 'm_' + hex + '_' + (rough || 0.78);
@@ -125,6 +126,12 @@
       var custom = customGlbCache[def.id].clone(true);
       custom.userData = { tier: idx, radius: def.radius, squashTime: 0, isCustomGlb: true };
       return custom;
+    }
+
+    if (proceduralTierCache[idx]) {
+      var cached = proceduralTierCache[idx].clone(true);
+      cached.userData = { tier: idx, radius: def.radius, squashTime: 0 };
+      return cached;
     }
 
     var g = new THREE.Group();
@@ -270,8 +277,10 @@
       addFace(g, r, r * 0.24, r * 0.92);
     }
 
-    g.userData = { tier: idx, radius: def.radius, squashTime: 0 };
-    return g;
+    proceduralTierCache[idx] = g;
+    var inst = g.clone(true);
+    inst.userData = { tier: idx, radius: def.radius, squashTime: 0 };
+    return inst;
   }
 
   // 创建暖瓷烘焙玻璃罐容器
@@ -356,12 +365,37 @@
     if (t <= 0) mesh.scale.set(1, 1, 1);
   }
 
+  function disposeCaches() {
+    var disposedGeos = [];
+    function disposeGroup(grp) {
+      if (!grp || typeof grp.traverse !== 'function') return;
+      grp.traverse(function (obj) {
+        if (obj.geometry && typeof obj.geometry.dispose === 'function' && disposedGeos.indexOf(obj.geometry) === -1) {
+          disposedGeos.push(obj.geometry);
+          obj.geometry.dispose();
+        }
+      });
+    }
+    for (var k in proceduralTierCache) {
+      if (Object.prototype.hasOwnProperty.call(proceduralTierCache, k)) disposeGroup(proceduralTierCache[k]);
+    }
+    for (var gKey in customGlbCache) {
+      if (Object.prototype.hasOwnProperty.call(customGlbCache, gKey)) disposeGroup(customGlbCache[gKey]);
+    }
+    for (var mKey in matCache) {
+      if (Object.prototype.hasOwnProperty.call(matCache, mKey) && matCache[mKey] && typeof matCache[mKey].dispose === 'function') {
+        matCache[mKey].dispose();
+      }
+    }
+  }
+
   global.MochiModels = {
     TIER_DEFS: TIER_DEFS,
     createTierMesh: createTierMesh,
     createBakeryJar: createBakeryJar,
     preloadCustomGlbs: preloadCustomGlbs,
     triggerSquash: triggerSquash,
-    updateSquash: updateSquash
+    updateSquash: updateSquash,
+    disposeCaches: disposeCaches
   };
 })(window);

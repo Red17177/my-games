@@ -36,6 +36,7 @@
       </div>
 
       <div class="hud-right">
+        <button id="btnPause" class="hud-btn icon-btn" type="button" title="暂停游戏 (P / Esc)">⏸</button>
         <button id="retryBtn" class="hud-btn" type="button" title="重试本关 (R)">↻ 重试本关</button>
         <button id="settleBtn" class="hud-btn settle-btn" type="button">🪙 结算</button>
         <button id="rankBtn" class="hud-btn" type="button">🏆 排行榜</button>
@@ -77,6 +78,20 @@
         </div>
       </div>
 
+      <div id="pauseModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card pause-card">
+          <div class="badge-top">游戏已暂停 · 物理已冻结</div>
+          <h2 id="pauseTitle">暂停解谜</h2>
+          <p class="modal-desc">当前液体、岩浆、插销与鲨鱼均已冻结，点击继续即可恢复进度。</p>
+          <div class="modal-actions">
+            <button id="pauseResumeBtn" class="primary-btn" type="button">继续解谜</button>
+            <button id="pauseRetryBtn" class="ghost-btn" type="button">重玩本关</button>
+            <button id="pauseLevelBtn" class="ghost-btn" type="button">选关</button>
+            <button id="pauseSettleBtn" class="ghost-btn" type="button">结算</button>
+          </div>
+        </div>
+      </div>
+
       <div id="resultOverlay" class="overlay hidden">
         <div class="modal-card result-card">
           <div id="resultIcon" class="result-icon">🎉</div>
@@ -100,7 +115,7 @@
     </footer>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="./game.js"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
   const TILE_H = 156;
   const BASE_Y = LOGICAL_H - 36;
   const BEST_KEY = 'starlight_piano_tiles_best_v1';
+  const MAX_PARTICLES = 160;
+  const MAX_POPUPS = 28;
 
   const THEMES = {
     classic: {
@@ -262,6 +264,7 @@
       this.btnThemeCycle = document.getElementById('btnThemeCycle');
       this.btnMute = document.getElementById('btnMute');
       this.btnBoard = document.getElementById('btnBoard');
+      this.btnPause = document.getElementById('btnPause');
       this.btnRestart = document.getElementById('btnRestart');
       this.feverBanner = document.getElementById('feverBanner');
       this.feverTimerEl = document.getElementById('feverTimer');
@@ -270,6 +273,7 @@
       this.stageProgressChip = document.getElementById('stageProgressChip');
       this.startModal = document.getElementById('startModal');
       this.resultModal = document.getElementById('resultModal');
+      this.pauseModal = document.getElementById('pauseModal');
       this.keyCaps = Array.from(document.querySelectorAll('.key-cap'));
 
       // Preferences
@@ -309,6 +313,8 @@
       this.mistakeMarker = null; // { lane, y }
       this.missedTileId = null;
 
+      this.paused = false;
+      this.rafId = null;
       this.lastTs = 0;
       this.dpr = 1;
 
@@ -317,7 +323,9 @@
       this.applyTheme(this.themeId);
       this.prepareRound(true);
 
-      requestAnimationFrame((ts) => this.loop(ts));
+      if (!document.hidden) {
+        this.startLoop();
+      }
     }
 
     bindUI() {
@@ -375,10 +383,38 @@
       });
 
       this.btnBoard.addEventListener('click', () => {
+        if (this.phase === 'playing' && !this.paused) {
+          this.pauseGame();
+        }
         if (window.PlayroomStore && typeof window.PlayroomStore.openModal === 'function') {
           window.PlayroomStore.openModal('piano-tiles');
         }
       });
+
+      if (this.btnPause) {
+        this.btnPause.addEventListener('click', () => {
+          if (this.paused) {
+            this.resumeGame();
+          } else if (this.phase === 'playing' || this.phase === 'ready') {
+            this.pauseGame();
+          }
+        });
+      }
+
+      const btnResume = document.getElementById('btnResume');
+      if (btnResume) {
+        btnResume.addEventListener('click', () => this.resumeGame());
+      }
+
+      const btnPauseRestart = document.getElementById('btnPauseRestart');
+      if (btnPauseRestart) {
+        btnPauseRestart.addEventListener('click', () => {
+          this.audio.ensure();
+          this.startModal.classList.add('hidden');
+          this.resultModal.classList.add('hidden');
+          this.prepareRound(false);
+        });
+      }
 
       this.btnRestart.addEventListener('click', () => {
         this.audio.ensure();
@@ -389,7 +425,7 @@
 
       // Canvas multi-touch / mouse pointer input
       this.canvas.addEventListener('pointerdown', (e) => {
-        if (this.phase !== 'ready' && this.phase !== 'playing') return;
+        if (this.paused || (this.phase !== 'ready' && this.phase !== 'playing')) return;
         e.preventDefault();
         try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
         const pos = this.eventToLogical(e);
@@ -407,7 +443,7 @@
       this.keyCaps.forEach((cap) => {
         const lane = Number(cap.dataset.lane);
         cap.addEventListener('pointerdown', (e) => {
-          if (this.phase !== 'ready' && this.phase !== 'playing') return;
+          if (this.paused || (this.phase !== 'ready' && this.phase !== 'playing')) return;
           e.preventDefault();
           this.handleLaneDown(lane, null, `cap_${e.pointerId}`);
         });
@@ -417,16 +453,27 @@
         cap.addEventListener('pointerleave', endCap);
       });
 
-      // Keyboard D F J K (and Space/Enter on modals)
+      // Keyboard D F J K, Esc / P pause, R restart
       const KEY_TO_LANE = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3 };
       window.addEventListener('keydown', (e) => {
         if (e.repeat) return;
-        if (e.code === 'KeyR' && (this.phase === 'playing' || this.phase === 'ready' || this.phase === 'ended')) {
+        if (e.code === 'Escape' || e.code === 'KeyP') {
+          if (this.paused) {
+            e.preventDefault();
+            this.resumeGame();
+          } else if (this.phase === 'playing' || this.phase === 'ready') {
+            e.preventDefault();
+            this.pauseGame();
+          }
+          return;
+        }
+        if (e.code === 'KeyR' && (this.paused || this.phase === 'playing' || this.phase === 'ready' || this.phase === 'ended')) {
           this.resultModal.classList.add('hidden');
           this.startModal.classList.add('hidden');
           this.prepareRound(false);
           return;
         }
+        if (this.paused) return;
         const lane = KEY_TO_LANE[e.code];
         if (lane === undefined) return;
         if (this.phase !== 'ready' && this.phase !== 'playing') return;
@@ -438,6 +485,28 @@
         const lane = KEY_TO_LANE[e.code];
         if (lane === undefined) return;
         this.handleLaneUp(`k_${lane}`);
+      });
+
+      // Auto-pause & stop RAF when tab hidden or window blurred
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (this.phase === 'playing' && !this.paused) {
+            this.pauseGame();
+          } else {
+            this.clearActiveInputs();
+            this.stopLoop();
+          }
+        } else if (!this.paused) {
+          this.startLoop();
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        if (this.phase === 'playing' && !this.paused) {
+          this.pauseGame();
+        } else {
+          this.clearActiveInputs();
+        }
       });
     }
 
@@ -451,6 +520,62 @@
       this.dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.canvas.width = Math.max(1, Math.round(cssW * this.dpr));
       this.canvas.height = Math.max(1, Math.round(cssH * this.dpr));
+      if (this.paused) {
+        this.render();
+      }
+    }
+
+    clearActiveInputs() {
+      for (let i = 0; i < this.tiles.length; i++) {
+        if (this.tiles[i].state === 'holding') {
+          this.finishHoldTile(this.tiles[i]);
+        }
+      }
+      this.activePointers.clear();
+      this.activeKeyHolds.clear();
+      this.pressedLanes.clear();
+      this.keyCaps.forEach((c) => c.classList.remove('pressed'));
+    }
+
+    startLoop() {
+      if (this.rafId !== null) return;
+      this.lastTs = 0;
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    stopLoop() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.lastTs = 0;
+    }
+
+    pauseGame() {
+      if (this.paused || (this.phase !== 'playing' && this.phase !== 'ready')) return;
+      this.paused = true;
+      this.clearActiveInputs();
+      this.stopLoop();
+      this.render();
+      if (this.pauseModal) this.pauseModal.classList.remove('hidden');
+      if (this.btnPause) {
+        this.btnPause.textContent = '▶';
+        this.btnPause.classList.add('active-pause');
+      }
+    }
+
+    resumeGame() {
+      if (!this.paused) return;
+      this.paused = false;
+      if (this.pauseModal) this.pauseModal.classList.add('hidden');
+      if (this.btnPause) {
+        this.btnPause.textContent = '⏸';
+        this.btnPause.classList.remove('active-pause');
+      }
+      this.lastTs = 0;
+      if (!document.hidden) {
+        this.startLoop();
+      }
     }
 
     eventToLogical(e) {
@@ -479,6 +604,12 @@
     }
 
     prepareRound(stayInLobby) {
+      this.paused = false;
+      if (this.pauseModal) this.pauseModal.classList.add('hidden');
+      if (this.btnPause) {
+        this.btnPause.textContent = '⏸';
+        this.btnPause.classList.remove('active-pause');
+      }
       this.phase = stayInLobby ? 'lobby' : 'ready';
       this.tiles = [];
       this.particles = [];
@@ -486,6 +617,7 @@
       this.laneFlash = [0, 0, 0, 0];
       this.activePointers.clear();
       this.activeKeyHolds.clear();
+      this.pressedLanes.clear();
       this.keyCaps.forEach((c) => c.classList.remove('pressed'));
 
       this.scrollPx = 0;
@@ -517,6 +649,10 @@
 
       this.updateHud();
       this.stageProgressChip.textContent = '点击底部「开始」键启动';
+      this.render();
+      if (!document.hidden) {
+        this.startLoop();
+      }
     }
 
     spawnTile(isStartTile = false) {
@@ -776,8 +912,13 @@
     }
 
     spawnBurst(x, y, color, count) {
-      for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const spawnCount = Math.min(count, MAX_PARTICLES);
+      const overflow = this.particles.length + spawnCount - MAX_PARTICLES;
+      if (overflow > 0) {
+        this.particles.splice(0, overflow);
+      }
+      for (let i = 0; i < spawnCount; i++) {
+        const angle = (Math.PI * 2 * i) / spawnCount + (Math.random() - 0.5) * 0.4;
         const speed = 70 + Math.random() * 170;
         this.particles.push({
           x,
@@ -792,6 +933,9 @@
     }
 
     spawnPopup(x, y, text, color) {
+      if (this.popups.length >= MAX_POPUPS) {
+        this.popups.splice(0, this.popups.length - MAX_POPUPS + 1);
+      }
       this.popups.push({
         x: Math.max(58, Math.min(LOGICAL_W - 58, x)),
         y,
@@ -1054,7 +1198,7 @@
         if (blink) {
           const mx = this.mistakeMarker.lane * LANE_W + 3;
           const my = Math.max(8, Math.min(LOGICAL_H - TILE_H - 8, this.mistakeMarker.y - TILE_H * 0.5));
-          this.roundRect(ctx, mx, my, LANE_W - 6, TILE_H - 4, 10);
+          this.roundRectPath(ctx, mx, my, LANE_W - 6, TILE_H - 4, 10);
           ctx.fillStyle = 'rgba(230, 57, 86, 0.88)';
           ctx.fill();
           ctx.strokeStyle = '#FFFFFF';
@@ -1114,7 +1258,7 @@
       if (tile.state === 'hit') {
         ctx.save();
         ctx.globalAlpha = 0.28 + tile.hitAnim * 0.35;
-        this.roundRect(ctx, x, y, w, h, r);
+        this.roundRectPath(ctx, x, y, w, h, r);
         ctx.fillStyle = theme.normalHit;
         ctx.fill();
         if (tile.hitAnim > 0.05) {
@@ -1129,14 +1273,14 @@
       // Missed blinking tile
       if (tile.state === 'missed') {
         const blink = Math.sin(performance.now() * 0.035) > -0.2;
-        this.roundRect(ctx, x, y, w, h, r);
+        this.roundRectPath(ctx, x, y, w, h, r);
         ctx.fillStyle = blink ? '#E63956' : '#8F1D32';
         ctx.fill();
         return;
       }
 
       ctx.save();
-      this.roundRect(ctx, x, y, w, h, r);
+      this.roundRectPath(ctx, x, y, w, h, r);
 
       if (tile.type === 'hold') {
         const grad = ctx.createLinearGradient(x, y, x, y + h);
@@ -1181,7 +1325,7 @@
 
         ctx.strokeStyle = '#7CE8FF';
         ctx.lineWidth = 2;
-        this.roundRect(ctx, x, y, w, h, r);
+        this.roundRectPath(ctx, x, y, w, h, r);
         ctx.stroke();
       } else if (tile.type === 'fever') {
         const grad = ctx.createLinearGradient(x, y, x + w, y + h);
@@ -1242,13 +1386,13 @@
 
         // Top gloss bar
         ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        this.roundRect(ctx, x + 5, y + 5, w - 10, 14, 5);
+        this.roundRectPath(ctx, x + 5, y + 5, w - 10, 14, 5);
         ctx.fill();
 
         // Subtle rim border
         ctx.strokeStyle = theme.normalBorder;
         ctx.lineWidth = 1.5;
-        this.roundRect(ctx, x, y, w, h, r);
+        this.roundRectPath(ctx, x, y, w, h, r);
         ctx.stroke();
 
         if (tile.isStart && this.phase === 'ready') {
@@ -1266,7 +1410,7 @@
       ctx.restore();
     }
 
-    roundRect(ctx, x, y, w, h, r) {
+    roundRectPath(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
       ctx.beginPath();
       ctx.moveTo(x + rr, y);
@@ -1278,13 +1422,20 @@
     }
 
     loop(ts) {
+      this.rafId = null;
+      if (this.paused || document.hidden) {
+        this.lastTs = 0;
+        return;
+      }
       if (!this.lastTs) this.lastTs = ts;
-      const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000));
       this.lastTs = ts;
 
       this.update(dt);
       this.render();
-      requestAnimationFrame((next) => this.loop(next));
+      if (!this.paused && !document.hidden) {
+        this.rafId = requestAnimationFrame((next) => this.loop(next));
+      }
     }
   }
 

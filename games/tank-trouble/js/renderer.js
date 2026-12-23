@@ -3,6 +3,24 @@
 
   const TT = (global.TankTrouble = global.TankTrouble || {});
 
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const radius = Math.max(0, Math.min(r || 0, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, radius);
+      return;
+    }
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
   class Renderer {
     constructor(mainCanvas, minimapCanvas) {
       this.canvas = mainCanvas;
@@ -251,13 +269,14 @@
     _drawWalls(ctx, maze) {
       const walls = maze.walls;
 
-      // 外发光层
+      // 轻量外发光层（零 shadowBlur：半透明描边晕染）
       ctx.save();
-      ctx.shadowColor = maze.isBossArena ? 'rgba(0, 224, 255, 0.32)' : 'rgba(0, 224, 255, 0.42)';
-      ctx.shadowBlur = 12;
+      ctx.strokeStyle = maze.isBossArena ? 'rgba(0, 224, 255, 0.14)' : 'rgba(0, 224, 255, 0.2)';
+      ctx.lineWidth = 6;
       ctx.fillStyle = '#1b3556';
       for (let i = 0; i < walls.length; i++) {
         const w = walls[i];
+        ctx.strokeRect(w.x - 1, w.y - 1, w.w + 2, w.h + 2);
         ctx.fillRect(w.x, w.y, w.w, w.h);
       }
       ctx.restore();
@@ -368,18 +387,22 @@
         // 旋转菱形箱体底座
         ctx.globalAlpha = 1;
         ctx.rotate(Math.sin(t * 1.8 + pk.id) * 0.14);
-        ctx.shadowColor = spec.color;
-        ctx.shadowBlur = 14;
+        const r = pk.radius;
+        ctx.beginPath();
+        roundRectPath(ctx, -r - 2, -r - 2, (r + 2) * 2, (r + 2) * 2, 7);
+        ctx.strokeStyle = spec.color;
+        ctx.globalAlpha = 0.28;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
         ctx.fillStyle = 'rgba(12, 20, 38, 0.92)';
         ctx.strokeStyle = spec.color;
         ctx.lineWidth = 2;
 
-        const r = pk.radius;
         ctx.beginPath();
-        ctx.roundRect(-r, -r, r * 2, r * 2, 6);
+        roundRectPath(ctx, -r, -r, r * 2, r * 2, 6);
         ctx.fill();
         ctx.stroke();
-        ctx.shadowBlur = 0;
 
         // 武器专属矢量图标
         ctx.strokeStyle = '#ffffff';
@@ -522,7 +545,7 @@
       // 底部阴影
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.beginPath();
-      ctx.roundRect(-halfL + 2, -halfW + 3, cfg.bodyLength, cfg.bodyWidth, 5);
+      roundRectPath(ctx, -halfL + 2, -halfW + 3, cfg.bodyLength, cfg.bodyWidth, 5);
       ctx.fill();
 
       // 左右双履带
@@ -530,8 +553,8 @@
       ctx.strokeStyle = 'rgba(180, 210, 255, 0.28)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(-halfL - 1, -halfW - 2, cfg.bodyLength + 2, 6, 2);
-      ctx.roundRect(-halfL - 1, halfW - 4, cfg.bodyLength + 2, 6, 2);
+      roundRectPath(ctx, -halfL - 1, -halfW - 2, cfg.bodyLength + 2, 6, 2);
+      roundRectPath(ctx, -halfL - 1, halfW - 4, cfg.bodyLength + 2, 6, 2);
       ctx.fill();
       ctx.stroke();
 
@@ -542,19 +565,25 @@
         ctx.fillRect(tx, halfW - 3, 2, 4);
       }
 
-      // 坦克装甲车体
+      // 坦克装甲车体（零 shadowBlur：半透明霓虹外描边）
       ctx.save();
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = pal.secondary;
       const edgeStroke = pal.rim || pal.primary;
       const coreColor = pal.isBlackBoss ? '#ff3b5c' : pal.primary;
       const labelColor = pal.labelColor || pal.primary;
 
+      ctx.strokeStyle = pal.glow || edgeStroke;
+      ctx.globalAlpha = 0.26;
+      ctx.lineWidth = pal.isBlackBoss ? 7 : 6;
+      ctx.beginPath();
+      roundRectPath(ctx, -halfL, -halfW + 2, cfg.bodyLength, cfg.bodyWidth - 4, 5);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pal.secondary;
       ctx.strokeStyle = edgeStroke;
       ctx.lineWidth = pal.isBlackBoss ? 2.4 : 2;
       ctx.beginPath();
-      ctx.roundRect(-halfL, -halfW + 2, cfg.bodyLength, cfg.bodyWidth - 4, 5);
+      roundRectPath(ctx, -halfL, -halfW + 2, cfg.bodyLength, cfg.bodyWidth - 4, 5);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -576,7 +605,7 @@
         ctx.fillRect(4 - recoil * 0.5, 1.4, bLen, 2.6);
       } else {
         ctx.beginPath();
-        ctx.roundRect(4 - recoil * 0.5, -bW / 2, bLen, bW, 2);
+        roundRectPath(ctx, 4 - recoil * 0.5, -bW / 2, bLen, bW, 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -673,10 +702,12 @@
         ctx.strokeStyle = locked
           ? 'rgba(255, 46, 99, ' + (0.65 + pulse * 0.35).toFixed(2) + ')'
           : 'rgba(255, 77, 109, ' + (0.32 + pulse * 0.35).toFixed(2) + ')';
-        ctx.lineWidth = locked ? 5.5 : 2.5;
         if (!locked) ctx.setLineDash([12, 8]);
-        ctx.shadowColor = '#ff2e63';
-        ctx.shadowBlur = locked ? 18 : 8;
+        ctx.lineWidth = locked ? 11 : 6;
+        ctx.globalAlpha = 0.28;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = locked ? 5.5 : 2.5;
         ctx.stroke();
 
         // 激光蓄力端点闪烁圈
@@ -729,7 +760,7 @@
       // 底部阴影
       ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
       ctx.beginPath();
-      ctx.roundRect(-halfL + 4, -halfW + 5, boss.bodyLength, boss.bodyWidth, 10);
+      roundRectPath(ctx, -halfL + 4, -halfW + 5, boss.bodyLength, boss.bodyWidth, 10);
       ctx.fill();
 
       // 宽大重装双履带
@@ -737,8 +768,8 @@
       ctx.strokeStyle = 'rgba(255, 110, 140, 0.42)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.roundRect(-halfL - 3, -halfW - 5, boss.bodyLength + 6, 16, 4);
-      ctx.roundRect(-halfL - 3, halfW - 11, boss.bodyLength + 6, 16, 4);
+      roundRectPath(ctx, -halfL - 3, -halfW - 5, boss.bodyLength + 6, 16, 4);
+      roundRectPath(ctx, -halfL - 3, halfW - 11, boss.bodyLength + 6, 16, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -748,15 +779,18 @@
         ctx.fillRect(tx, halfW - 9, 4, 12);
       }
 
-      // 装甲主车身
+      // 装甲主车身（零 shadowBlur：双层光晕描边）
       ctx.save();
-      ctx.shadowColor = isPhase2 ? 'rgba(255, 46, 99, 0.85)' : 'rgba(255, 77, 109, 0.55)';
-      ctx.shadowBlur = isPhase2 ? 26 : 16;
+      ctx.strokeStyle = isPhase2 ? 'rgba(255, 46, 99, 0.36)' : 'rgba(255, 77, 109, 0.26)';
+      ctx.lineWidth = isPhase2 ? 12 : 9;
+      ctx.beginPath();
+      roundRectPath(ctx, -halfL, -halfW + 4, boss.bodyLength, boss.bodyWidth - 8, 9);
+      ctx.stroke();
       ctx.fillStyle = secondary;
       ctx.strokeStyle = primary;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.roundRect(-halfL, -halfW + 4, boss.bodyLength, boss.bodyWidth - 8, 9);
+      roundRectPath(ctx, -halfL, -halfW + 4, boss.bodyLength, boss.bodyWidth - 8, 9);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -781,15 +815,15 @@
       ctx.strokeStyle = '#1f0710';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(10 - sideRecoil, -20, boss.barrelLength * 0.72, 8, 3);
-      ctx.roundRect(10 - sideRecoil, 12, boss.barrelLength * 0.72, 8, 3);
+      roundRectPath(ctx, 10 - sideRecoil, -20, boss.barrelLength * 0.72, 8, 3);
+      roundRectPath(ctx, 10 - sideRecoil, 12, boss.barrelLength * 0.72, 8, 3);
       ctx.fill();
       ctx.stroke();
 
       // 中央主毁灭重炮管
       ctx.fillStyle = hitFlash ? '#ffffff' : accent;
       ctx.beginPath();
-      ctx.roundRect(8 - mainRecoil, -7, boss.barrelLength, 14, 4);
+      roundRectPath(ctx, 8 - mainRecoil, -7, boss.barrelLength, 14, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -815,8 +849,9 @@
         ctx.save();
         ctx.font = '800 13px Consolas, "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
-        ctx.shadowColor = boss.skillBanner.color || '#ff2e63';
-        ctx.shadowBlur = 10;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
+        ctx.strokeText(boss.skillBanner.text, boss.x, boss.y - boss.radius - 18);
         ctx.fillStyle = boss.skillBanner.color || '#ff2e63';
         ctx.fillText(boss.skillBanner.text, boss.x, boss.y - boss.radius - 18);
         ctx.restore();
@@ -848,11 +883,14 @@
         ctx.translate(p.x, p.y);
 
         if (p.kind === 'missile') {
-          // 追踪导弹：旋转流线型弹体 + 发光推进尾焰
+          // 追踪导弹：旋转流线型弹体 + 轻量外晕
           ctx.rotate(p.angle);
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 12;
           ctx.fillStyle = p.color;
+          ctx.globalAlpha = 0.28;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.moveTo(8, 0);
           ctx.lineTo(-5, -4.5);
@@ -869,8 +907,12 @@
           // 破片母弹：引爆倒计时脉动外环
           const ratio = Math.max(0, 1 - p.age / p.lifetime);
           const pulse = 0.5 + 0.5 * Math.sin(t * 28);
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = 14;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = 0.28;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius + 4 + 2 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.arc(0, 0, p.radius + 2.5 * pulse, 0, Math.PI * 2);
           ctx.strokeStyle = '#ffffff';
@@ -883,8 +925,12 @@
           ctx.fill();
         } else {
           // 标准弹 / 机枪弹 / 破片
-          ctx.shadowColor = p.color;
-          ctx.shadowBlur = p.kind === 'gatling' ? 7 : 10;
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = 0.26;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius * (p.kind === 'gatling' ? 1.65 : 1.9), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
           ctx.beginPath();
           ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
           ctx.fillStyle = p.color;
@@ -929,16 +975,18 @@
           continue;
         }
 
-        // 外层霓虹光晕
-        ctx.shadowColor = b.color;
-        ctx.shadowBlur = 22;
+        // 外层霓虹光晕（零 shadowBlur：多层叠加描边）
         ctx.strokeStyle = b.color;
-        ctx.globalAlpha = alpha * 0.85;
-        ctx.lineWidth = (9 * alpha + 2) * wScale;
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.lineWidth = (18 * alpha + 5) * wScale;
+        ctx.stroke();
+
+        ctx.strokeStyle = b.color;
+        ctx.globalAlpha = alpha * 0.78;
+        ctx.lineWidth = (8.5 * alpha + 2) * wScale;
         ctx.stroke();
 
         // 核心白炽激光束
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = '#ffffff';
         ctx.globalAlpha = alpha;
         ctx.lineWidth = (3.2 * alpha + 0.8) * wScale;
@@ -976,8 +1024,12 @@
           ctx.fillStyle = p.color;
           ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         } else if (p.kind === 'flash') {
-          ctx.shadowColor = p.glow || '#ffd166';
-          ctx.shadowBlur = 16;
+          ctx.fillStyle = p.glow || '#ffd166';
+          ctx.globalAlpha = alpha * 0.35;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 1.9 * alpha, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = alpha;
           ctx.fillStyle = p.color;
           ctx.beginPath();
           ctx.arc(0, 0, p.size * alpha, 0, Math.PI * 2);
@@ -1005,8 +1057,9 @@
         ctx.globalAlpha = alpha;
         ctx.font = '800 12px Consolas, monospace';
         ctx.textAlign = 'center';
-        ctx.shadowColor = ft.color;
-        ctx.shadowBlur = 8;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
+        ctx.strokeText(ft.text, ft.x, ft.y);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, ft.x, ft.y);
         ctx.restore();

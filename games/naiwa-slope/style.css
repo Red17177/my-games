@@ -375,6 +375,17 @@ html, body {
 
 .sub-btn:hover { background: rgba(255, 255, 255, 0.15); }
 
+.sub-btn.link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.pause-card {
+  width: min(100%, 360px);
+}
+
 .result-big {
   padding: 14px;
   margin-bottom: 12px;

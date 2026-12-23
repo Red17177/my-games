@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>奶蛙飞索 · Naiwa Hook</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=202612v3" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,6 +18,7 @@
         <div class="stat-pill"><span>连荡</span><strong id="hudCombo">x1</strong></div>
       </div>
       <div class="hud-right">
+        <button id="btnPause" class="hud-btn" type="button" title="暂停 (Esc / P)" aria-label="暂停">⏸</button>
         <button id="btnLeaderboard" class="hud-btn" type="button">🏆 排行榜</button>
         <button id="btnMute" class="hud-btn" type="button">🔊</button>
         <button id="btnRestart" class="hud-btn" type="button">↻</button>
@@ -42,6 +43,19 @@
       </div>
     </div>
 
+    <div id="pauseModal" class="modal-mask hidden">
+      <div class="modal-card">
+        <div class="modal-badge">PAUSED · 已暂停</div>
+        <h2>⏸ 游戏已暂停</h2>
+        <p class="modal-desc">当前飞索与摆荡状态已安全冻结，按 Esc / P 或点击下方按钮继续冲刺。</p>
+        <div class="modal-actions">
+          <button id="btnResume" class="btn-primary" type="button">▶ 继续游戏</button>
+          <button id="btnPauseRestart" class="btn-secondary" type="button">↻ 重新开始</button>
+          <a class="btn-secondary btn-link" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
     <div id="overModal" class="modal-mask hidden">
       <div class="modal-card">
         <div id="overBadge" class="modal-badge">掉下浮空云海啦！</div>
@@ -61,7 +75,7 @@
     </div>
   </div>
 
-  <script src="../../player-store.js?v=202612v7"></script>
-  <script src="./game.js?v=202612v2"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
+  <script src="./game.js?v=202612v3"></script>
 </body>
 </html>

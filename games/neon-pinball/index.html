@@ -27,6 +27,7 @@
 
       <div class="hud-right">
         <span id="hudCombo" class="combo-pill hidden">x1 COMBO</span>
+        <button id="btnPause" class="hud-btn" type="button" title="暂停 (Esc / P)">⏸</button>
         <button id="btnAudio" class="hud-btn" type="button" title="音效开关 (M)">🔊</button>
         <button id="btnLeaderboard" class="hud-btn" type="button" title="排行榜">🏆</button>
         <button id="btnRestart" class="hud-btn" type="button" title="重开 (R)">↻</button>
@@ -80,6 +81,20 @@
           </div>
         </div>
 
+        <!-- 暂停弹窗 -->
+        <div id="pauseModal" class="overlay-modal hidden">
+          <div class="modal-card pause-modal-card">
+            <div class="modal-kicker">GAME PAUSED</div>
+            <h2 class="modal-title">弹珠台已暂停</h2>
+            <p class="modal-desc">物理引擎与计时器已冻结，随时可继续挑战或查看排行榜。</p>
+            <div class="modal-actions">
+              <button id="btnResumeGame" class="btn-primary btn-lg" type="button">继续弹球 (Esc / P)</button>
+              <button id="btnPauseRestart" class="btn-secondary" type="button">重新开局</button>
+              <button id="btnPauseLeaderboard" class="btn-ghost" type="button">🏆 排行榜</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 结算弹窗 -->
         <div id="gameOverOverlay" class="overlay-modal hidden">
           <div class="modal-card">
@@ -99,6 +114,7 @@
                 <strong id="finalCombo" class="pink">0</strong>
               </div>
             </div>
+            <div id="finalCoinsBanner" class="coins-banner hidden"></div>
             <p id="finalSummary" class="modal-desc"></p>
             <div class="modal-actions">
               <button id="btnPlayAgain" class="btn-primary" type="button">再来一局 (R)</button>
@@ -111,7 +127,7 @@
     </main>
   </div>
 
-  <script src="../../player-store.js?v=202612v6"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="game.js"></script>
 </body>
 </html>

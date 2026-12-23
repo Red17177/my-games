@@ -2,6 +2,25 @@
   'use strict';
 
   const TT = (global.TankTrouble = global.TankTrouble || {});
+  const NET_CTRL_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+
+  function sanitizeNetName(raw, fallback, maxLen) {
+    const cleaned = String(raw == null ? '' : raw)
+      .replace(NET_CTRL_RE, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen || 16);
+    return cleaned || fallback || 'COMMANDER-01';
+  }
+
+  function sanitizeNetRoomCode(raw, maxLen) {
+    const cleaned = String(raw == null ? '' : raw)
+      .replace(NET_CTRL_RE, '')
+      .replace(/[^A-Za-z0-9_-]/g, '')
+      .toUpperCase()
+      .slice(0, maxLen || 12);
+    return cleaned || 'ROOM-001';
+  }
 
   /**
    * 联机状态同步适配器抽象基类（NetworkAdapter）
@@ -20,7 +39,7 @@
       this.role = 'none';          // none | host | client
       this.roomCode = '';
       this.playerId = this.options.playerId || 'p1';
-      this.playerName = this.options.playerName || 'COMMANDER-01';
+      this.playerName = sanitizeNetName(this.options.playerName, 'COMMANDER-01', 16);
       this.rttMs = null;
       this.listeners = Object.create(null);
     }
@@ -78,15 +97,17 @@
     }
 
     async hostRoom(roomCode) {
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'host';
-      this.roomCode = roomCode;
-      return { roomCode: roomCode, role: 'host' };
+      this.roomCode = safeCode;
+      return { roomCode: safeCode, role: 'host' };
     }
 
     async joinRoom(roomCode) {
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'client';
-      this.roomCode = roomCode;
-      return { roomCode: roomCode, role: 'client' };
+      this.roomCode = safeCode;
+      return { roomCode: safeCode, role: 'client' };
     }
 
     sendInput(tick, playerId, command) {
@@ -156,22 +177,24 @@
 
     async hostRoom(roomCode) {
       if (this.state !== 'connected') await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'host';
-      this.roomCode = roomCode;
-      this.setState('connected', '已创建房间 ' + roomCode);
-      this.log('[Loopback] Host 创建房间 [' + roomCode + '] 成功，等待成员加入或直接启动测试。');
-      this.emit('room_ready', { roomCode: roomCode, role: 'host', members: [this.playerName] });
-      return { roomCode: roomCode, role: 'host' };
+      this.roomCode = safeCode;
+      this.setState('connected', '已创建房间 ' + safeCode);
+      this.log('[Loopback] Host 创建房间 [' + safeCode + '] 成功，等待成员加入或直接启动测试。');
+      this.emit('room_ready', { roomCode: safeCode, role: 'host', members: [this.playerName] });
+      return { roomCode: safeCode, role: 'host' };
     }
 
     async joinRoom(roomCode) {
       if (this.state !== 'connected') await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'client';
-      this.roomCode = roomCode;
-      this.setState('connected', '已加入房间 ' + roomCode);
-      this.log('[Loopback] Client 加入本地回环房间 [' + roomCode + '] 成功。');
-      this.emit('room_ready', { roomCode: roomCode, role: 'client', members: ['HOST-LOCAL', this.playerName] });
-      return { roomCode: roomCode, role: 'client' };
+      this.roomCode = safeCode;
+      this.setState('connected', '已加入房间 ' + safeCode);
+      this.log('[Loopback] Client 加入本地回环房间 [' + safeCode + '] 成功。');
+      this.emit('room_ready', { roomCode: safeCode, role: 'client', members: ['HOST-LOCAL', this.playerName] });
+      return { roomCode: safeCode, role: 'client' };
     }
 
     sendInput(tick, playerId, command) {
@@ -327,20 +350,22 @@
 
     async hostRoom(roomCode) {
       if (this.state !== 'connected') await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'host';
-      this.roomCode = roomCode;
-      this._sendRaw({ t: 'host', roomCode: roomCode, name: this.playerName });
-      this.log('[WebSocket] 已发送建房请求 [' + roomCode + ']。');
-      return { roomCode: roomCode, role: 'host' };
+      this.roomCode = safeCode;
+      this._sendRaw({ t: 'host', roomCode: safeCode, name: this.playerName });
+      this.log('[WebSocket] 已发送建房请求 [' + safeCode + ']。');
+      return { roomCode: safeCode, role: 'host' };
     }
 
     async joinRoom(roomCode) {
       if (this.state !== 'connected') await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'client';
-      this.roomCode = roomCode;
-      this._sendRaw({ t: 'join', roomCode: roomCode, name: this.playerName });
-      this.log('[WebSocket] 已发送加房请求 [' + roomCode + ']。');
-      return { roomCode: roomCode, role: 'client' };
+      this.roomCode = safeCode;
+      this._sendRaw({ t: 'join', roomCode: safeCode, name: this.playerName });
+      this.log('[WebSocket] 已发送加房请求 [' + safeCode + ']。');
+      return { roomCode: safeCode, role: 'client' };
     }
 
     sendInput(tick, playerId, command) {
@@ -415,25 +440,27 @@
 
     async hostRoom(roomCode) {
       await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'host';
-      this.roomCode = roomCode;
+      this.roomCode = safeCode;
       if (this.pc) {
         const ch = this.pc.createDataChannel('tank-sync', { ordered: false, maxRetransmits: 0 });
         this._bindChannel(ch);
         const offer = await this.pc.createOffer();
         await this.pc.setLocalDescription(offer);
-        this.emit('signal_offer', { roomCode: roomCode, sdp: offer });
-        this.log('[WebRTC] 已生成房间 [' + roomCode + '] SDP Offer（监听 signal_offer 事件即可转发至信令服）。');
+        this.emit('signal_offer', { roomCode: safeCode, sdp: offer });
+        this.log('[WebRTC] 已生成房间 [' + safeCode + '] SDP Offer（监听 signal_offer 事件即可转发至信令服）。');
       }
-      return { roomCode: roomCode, role: 'host' };
+      return { roomCode: safeCode, role: 'host' };
     }
 
     async joinRoom(roomCode) {
       await this.connect();
+      const safeCode = sanitizeNetRoomCode(roomCode, 12);
       this.role = 'client';
-      this.roomCode = roomCode;
-      this.log('[WebRTC] 房间 [' + roomCode + '] 客户端就绪，等待远端 SDP Offer 注入 acceptOffer(sdp)。');
-      return { roomCode: roomCode, role: 'client' };
+      this.roomCode = safeCode;
+      this.log('[WebRTC] 房间 [' + safeCode + '] 客户端就绪，等待远端 SDP Offer 注入 acceptOffer(sdp)。');
+      return { roomCode: safeCode, role: 'client' };
     }
 
     async acceptOffer(remoteOffer) {

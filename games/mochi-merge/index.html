@@ -40,6 +40,7 @@
           </div>
           <button type="button" id="btnLeaderboardHud" class="hud-icon-btn" title="全服排行榜">🏆</button>
           <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-pressed="false">🔊</button>
+          <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-label="暂停游戏" aria-pressed="false" disabled>⏸</button>
           <button type="button" id="btnRestart" class="hud-icon-btn" title="重新开始 (R)">↻</button>
         </div>
       </header>
@@ -137,6 +138,7 @@
             <span class="final-label">本局烘焙总分</span>
             <strong id="finalScore" class="final-num tabular-nums">0</strong>
           </div>
+          <div id="coinRewardBanner" class="coin-banner hidden" role="status" aria-live="polite"></div>
 
           <div class="metrics-grid">
             <div class="metric-item">
@@ -162,10 +164,46 @@
           </div>
         </div>
       </section>
+
+      <!-- 暂停遮罩弹窗 -->
+      <section id="pauseModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="card pause-card">
+          <div class="badge-row">
+            <span class="card-badge">烘焙暂停</span>
+          </div>
+          <h2 id="pauseTitle" class="card-title">休息一下 ☕</h2>
+          <p class="card-desc">玻璃罐与物理已冻结，点击继续即可回到当前进度。</p>
+          <div class="pause-actions">
+            <button type="button" id="btnResume" class="btn-primary">继续烘焙</button>
+            <div class="btn-row">
+              <button type="button" id="btnPauseRestart" class="btn-secondary">↻ 重新开始</button>
+              <button type="button" id="btnPauseLeaderboard" class="btn-secondary">🏆 排行榜</button>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 重开二次确认弹窗 -->
+      <section id="confirmRestartModal" class="overlay overlay-top hidden" role="dialog" aria-modal="true" aria-labelledby="confirmRestartTitle">
+        <div class="card confirm-card">
+          <div class="badge-row">
+            <span class="card-badge">重新开始确认</span>
+          </div>
+          <h2 id="confirmRestartTitle" class="card-title">清空当前烘焙台？</h2>
+          <p class="card-desc">确定清空当前烘焙台重新开始？</p>
+          <div class="btn-row">
+            <button type="button" id="btnConfirmRestartNo" class="btn-secondary">继续当前局</button>
+            <button type="button" id="btnConfirmRestartYes" class="btn-danger">确定重开</button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="../naiwa-run-3d/vendor/three.min.js"></script>
   <script src="../naiwa-run-3d/vendor/GLTFLoader.js"></script>
   <script src="js/audio.js"></script>

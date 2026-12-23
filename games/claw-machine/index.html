@@ -37,6 +37,7 @@
           <button type="button" id="btnShelf" class="hud-text-btn" title="盲盒展示柜">🧸 <span id="shelfCount">0/6</span></button>
           <button type="button" id="btnLeaderboardHud" class="hud-icon-btn" title="全服排行榜">🏆</button>
           <button type="button" id="btnMute" class="hud-icon-btn" title="音效开关 (M)" aria-pressed="false">🔊</button>
+          <button type="button" id="btnPause" class="hud-icon-btn" title="暂停游戏 (P / Esc)" aria-pressed="false">⏸</button>
         </div>
       </header>
 
@@ -135,6 +136,24 @@
         </div>
       </section>
 
+      <!-- 暂停弹窗 -->
+      <section id="pauseModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="card">
+          <div class="badge-row">
+            <span class="card-badge">游戏已暂停</span>
+          </div>
+          <h2 id="pauseTitle" class="card-title">先歇口气再抓</h2>
+          <p class="card-desc">按 Esc / P 或点击下方按钮继续当前对局，已抓到的盲盒与剩余抓币均已保留。</p>
+          <div class="btn-row">
+            <button type="button" id="btnResume" class="btn-primary">继续抓机</button>
+            <button type="button" id="btnPauseRestart" class="btn-secondary">重新开局</button>
+          </div>
+          <div class="modal-foot">
+            <a class="btn-ghost" href="../../index.html">← 返回游戏大厅</a>
+          </div>
+        </div>
+      </section>
+
       <!-- 本局结算弹窗 -->
       <section id="gameOverModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="overTitle">
         <div class="card">
@@ -148,6 +167,11 @@
           <div class="final-score-box">
             <span class="final-label">本局盲盒收藏分</span>
             <strong id="finalScore" class="final-num tabular-nums">0</strong>
+          </div>
+
+          <div id="coinRewardBanner" class="coin-banner hidden" role="status" aria-live="polite">
+            <span id="coinRewardIcon" aria-hidden="true">🧋</span>
+            <span id="coinRewardText">本局获得 +0 奶盖币</span>
           </div>
 
           <div class="metrics-grid">
@@ -177,11 +201,11 @@
     </main>
   </div>
 
-  <script src="../../player-store.js?v=202612v7"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="../naiwa-run-3d/vendor/three.min.js"></script>
   <script src="../naiwa-run-3d/vendor/GLTFLoader.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/models.js?v=3"></script>
-  <script src="js/game.js?v=3"></script>
+  <script src="js/game.js?v=4"></script>
 </body>
 </html>

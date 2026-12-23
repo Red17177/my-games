@@ -35,7 +35,7 @@
       <div class="hud-right">
         <button type="button" class="icon-btn" id="btnBoard" title="排行榜">🏆</button>
         <button type="button" class="icon-btn" id="btnMute" title="开关音效">🔊</button>
-        <button type="button" class="icon-btn" id="btnPause" title="暂停/继续 (P)">⏸</button>
+        <button type="button" class="icon-btn" id="btnPause" title="暂停/继续 (P / Esc)">⏸</button>
         <button type="button" class="icon-btn" id="btnRestart" title="重开 (R)">↻</button>
       </div>
     </header>
@@ -71,6 +71,20 @@
       </div>
     </div>
 
+    <!-- Pause Overlay -->
+    <div class="overlay hidden" id="pauseModal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="card pause-card">
+        <div class="kicker">GAME PAUSED</div>
+        <h2 id="pauseTitle">游戏已暂停</h2>
+        <p class="desc">雪崩暂时被冻住啦！准备好后再继续冲刺。</p>
+        <div class="card-actions">
+          <button type="button" class="cta-btn" id="btnResume">继续游戏</button>
+          <button type="button" class="sub-btn" id="btnPauseRestart">↻ 重新开始</button>
+          <a class="sub-btn link-btn" id="btnPauseLobby" href="../../index.html">← 返回大厅</a>
+        </div>
+      </div>
+    </div>
+
     <!-- Game Over Overlay -->
     <div class="overlay hidden" id="overOverlay">
       <div class="card">
@@ -97,7 +111,7 @@
     </div>
   </div>
 
-  <script src="../../player-store.js"></script>
+  <script src="../../player-store.js?v=202612v8"></script>
   <script src="js/game.js"></script>
 </body>
 </html>
