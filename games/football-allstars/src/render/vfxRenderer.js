@@ -440,7 +440,172 @@
     }
   }
 
+  function emitGenericSprintVfx(ev, world) {
+    var player = findPlayerById(world, ev.playerId);
+    var x = typeof ev.x === 'number' && isFinite(ev.x) ? ev.x : (player ? player.x : 0);
+    var y = typeof ev.y === 'number' && isFinite(ev.y) ? ev.y : (player ? player.y : 0);
+    var facing = (player && typeof player.facing === 'number' && isFinite(player.facing))
+      ? player.facing
+      : (ev.team === 'red' ? Math.PI : 0);
+    var backAngle = facing + Math.PI;
+    var i;
+
+    // 脚底清爽青白色疾风脉冲环（0.4s，轻盈不挡视线，零 shadowBlur）
+    spawnShockwave({
+      x: x,
+      y: y,
+      z: 1,
+      angle: 0,
+      arcSpan: Math.PI * 2,
+      radius: 10,
+      maxRadius: 46,
+      lineWidth: 2.8,
+      color: '#67e8f9',
+      life: 0.40,
+      maxLife: 0.40,
+      kind: 'ring'
+    });
+    spawnShockwave({
+      x: x,
+      y: y,
+      z: 2,
+      angle: 0,
+      arcSpan: Math.PI * 2,
+      radius: 7,
+      maxRadius: 32,
+      lineWidth: 1.8,
+      color: '#ecfeff',
+      life: 0.34,
+      maxLife: 0.34,
+      kind: 'ring'
+    });
+
+    // 7 道向后喷射的短速度线粒子（持续 0.4s）
+    var lineCount = 7;
+    for (i = 0; i < lineCount; i++) {
+      var spread = ((i / (lineCount - 1)) - 0.5) * 0.72 + (Math.random() - 0.5) * 0.14;
+      var a = backAngle + spread;
+      var spd = 135 + Math.random() * 115;
+      var lateral = ((i / (lineCount - 1)) - 0.5) * 16;
+      var perpX = -Math.sin(facing) * lateral;
+      var perpY = Math.cos(facing) * lateral * 0.65;
+      spawnParticle({
+        x: x + perpX + Math.cos(backAngle) * 6,
+        y: y + perpY + Math.sin(backAngle) * 4,
+        z: 4 + Math.random() * 14,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.7,
+        vz: 8 + Math.random() * 18,
+        size: 1.7 + Math.random() * 0.9,
+        color: i % 2 === 0 ? '#ecfeff' : '#67e8f9',
+        life: 0.36 + Math.random() * 0.04,
+        maxLife: 0.40,
+        gravity: 35,
+        drag: 3.4,
+        kind: 'speedline'
+      });
+    }
+  }
+
+  function emitGkPuntVfx(ev, world) {
+    var player = findPlayerById(world, ev.playerId);
+    var x = typeof ev.x === 'number' && isFinite(ev.x) ? ev.x : (player ? player.x : 0);
+    var y = typeof ev.y === 'number' && isFinite(ev.y) ? ev.y : (player ? player.y : 0);
+    var z = typeof ev.z === 'number' && isFinite(ev.z) ? ev.z : 2;
+    var facing = typeof ev.angle === 'number' && isFinite(ev.angle)
+      ? ev.angle
+      : ((player && typeof player.facing === 'number' && isFinite(player.facing))
+        ? player.facing
+        : (ev.team === 'red' ? Math.PI : 0));
+    var i, a, spd;
+
+    // 门将脚下醒目的金白双层冲击扩散波（零 shadowBlur）
+    spawnShockwave({
+      x: x,
+      y: y,
+      z: z,
+      angle: 0,
+      arcSpan: Math.PI * 2,
+      radius: 16,
+      maxRadius: 90,
+      lineWidth: 4.4,
+      color: '#facc15',
+      life: 0.44,
+      maxLife: 0.44,
+      kind: 'ring'
+    });
+    spawnShockwave({
+      x: x,
+      y: y,
+      z: z + 2,
+      angle: 0,
+      arcSpan: Math.PI * 2,
+      radius: 12,
+      maxRadius: 64,
+      lineWidth: 3.0,
+      color: '#fef9c3',
+      life: 0.36,
+      maxLife: 0.36,
+      kind: 'ring'
+    });
+    spawnShockwave({
+      x: x,
+      y: y,
+      z: z + 4,
+      angle: 0,
+      arcSpan: Math.PI * 2,
+      radius: 9,
+      maxRadius: 42,
+      lineWidth: 2.0,
+      color: '#ffffff',
+      life: 0.28,
+      maxLife: 0.28,
+      kind: 'ring'
+    });
+
+    // 向上扬起的气流弧线（突出大脚解围吊射的升空爽感）
+    spawnTopSlash({
+      kind: 'gk_punt_updraft',
+      x: x,
+      y: y,
+      angle: facing,
+      radius: 54,
+      life: 0.42,
+      maxLife: 0.42
+    });
+
+    // 向上扬起的草屑与金白气流火花
+    for (i = 0; i < 12; i++) {
+      a = facing + (Math.random() - 0.5) * 1.6;
+      spd = 55 + Math.random() * 115;
+      var isSpark = i >= 8;
+      var isDirt = !isSpark && i % 3 === 0;
+      spawnParticle({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 8,
+        z: 2 + Math.random() * 8,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd * 0.65,
+        vz: 145 + Math.random() * 165,
+        size: isSpark ? (2.2 + Math.random() * 1.4) : (2.4 + Math.random() * 2.2),
+        color: isSpark
+          ? (i % 2 === 0 ? '#ffffff' : '#fde047')
+          : (isDirt ? '#a16207' : (i % 2 === 0 ? '#4ade80' : '#22c55e')),
+        life: 0.38 + Math.random() * 0.24,
+        maxLife: 0.62,
+        gravity: isSpark ? 220 : 520,
+        drag: 2.2,
+        kind: isSpark ? 'spark' : 'turf'
+      });
+    }
+  }
+
   function emitStarSkillVfx(ev, world) {
+    if (ev && (ev.mode === 'generic_sprint' || ev.skillId === 'generic_sprint')) {
+      emitGenericSprintVfx(ev, world);
+      return;
+    }
+
     var player = findPlayerById(world, ev.playerId);
     var x = typeof ev.x === 'number' && isFinite(ev.x) ? ev.x : (player ? player.x : 0);
     var y = typeof ev.y === 'number' && isFinite(ev.y) ? ev.y : (player ? player.y : 0);
@@ -725,10 +890,11 @@
             else if (ev.type === 'steal') emitStealOrSaveVfx(ev, false);
             else if (ev.type === 'save') emitStealOrSaveVfx(ev, true);
             else if (ev.type === 'player_switch') emitPlayerSwitchVfx(ev);
+            else if (ev.type === 'gk_punt') emitGkPuntVfx(ev, world);
             else if (ev.type === 'post') emitPostVfx(ev, pitch);
             else if (ev.type === 'goal') emitGoalVfx(ev, pitch);
             else if (ev.type === 'star_skill') {
-              var skillKey = ev.playerId || ev.starId || 'default';
+              var skillKey = ev.playerId || ev.starId || ev.mode || 'default';
               if (seenStarSkills[skillKey]) continue;
               seenStarSkills[skillKey] = true;
               emitStarSkillVfx(ev, world);
@@ -1155,6 +1321,29 @@
             ctx.lineTo(Math.cos(ba - 0.14) * hr, Math.sin(ba - 0.14) * (hr * 0.68));
             ctx.stroke();
           }
+        } else if (sl.kind === 'gk_punt_updraft') {
+          // 门将大脚吊射向上扬起的金白气流弧线
+          var dirSign = Math.cos(sl.angle || 0) >= 0 ? 1 : -1;
+          var lift = sp * 34;
+          var span = sl.radius * (0.48 + 0.52 * sp);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3.4 * (0.4 + 0.6 * sa);
+          ctx.beginPath();
+          ctx.moveTo(-dirSign * 14, 14 - lift * 0.4);
+          ctx.quadraticCurveTo(dirSign * (span * 0.35), -8 - lift, dirSign * (span * 0.85), -28 - lift * 1.15);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.2 * (0.4 + 0.6 * sa);
+          ctx.beginPath();
+          ctx.moveTo(-dirSign * 8, 18 - lift * 0.35);
+          ctx.quadraticCurveTo(dirSign * (span * 0.28), -2 - lift * 0.9, dirSign * (span * 0.68), -22 - lift * 1.05);
+          ctx.stroke();
+          ctx.strokeStyle = '#fef9c3';
+          ctx.lineWidth = 1.8 * sa;
+          ctx.beginPath();
+          ctx.moveTo(dirSign * 6, 12 - lift * 0.45);
+          ctx.quadraticCurveTo(dirSign * (span * 0.52), -12 - lift * 0.85, dirSign * (span * 0.96), -18 - lift * 0.95);
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -1179,6 +1368,16 @@
           ctx.beginPath();
           ctx.moveTo(pt.x, py);
           ctx.lineTo(pt.x - pt.vx * tail, py - (pt.vy - pt.vz * zScale) * tail);
+          ctx.stroke();
+        } else if (pt.kind === 'speedline') {
+          var sTail = 0.055;
+          ctx.globalAlpha = pa * 0.88;
+          ctx.strokeStyle = pt.color;
+          ctx.lineWidth = pt.size * (0.65 + 0.35 * pa);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pt.x, py);
+          ctx.lineTo(pt.x - pt.vx * sTail, py - (pt.vy - pt.vz * zScale) * sTail);
           ctx.stroke();
         } else if (pt.kind === 'star') {
           var sr = pt.size * (0.55 + 0.45 * pa);

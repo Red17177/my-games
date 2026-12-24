@@ -39,6 +39,11 @@
       player.starSkill = player.skills.skill2;
       return player.starSkill;
     }
+    // Ensure every generic outfield player automatically receives generic_sprint on the unified skill pipeline
+    if (!player.starId && player.role !== 'GK' && FAS.GenericRig && typeof FAS.GenericRig.createGenericSprintSkill === 'function') {
+      player.starSkill = FAS.GenericRig.createGenericSprintSkill();
+      return player.starSkill;
+    }
     return null;
   }
 
@@ -313,6 +318,7 @@
       return {
         hasStarSkill: false,
         starSkillName: '',
+        starSkillLabel: '',
         starSkillCooldown: 0,
         starSkillMaxCooldown: 0,
         starSkillActive: false
@@ -325,9 +331,12 @@
       (player._skillActiveTimer && player._skillActiveTimer > 0) ||
       (player._superArmorTimer && player._superArmorTimer > 0)
     );
+    var skillName = resolveSkillName(skill);
+    var skillLabel = (typeof skill.label === 'string' && skill.label.trim()) ? skill.label.trim() : skillName;
     return {
       hasStarSkill: true,
-      starSkillName: resolveSkillName(skill),
+      starSkillName: skillName,
+      starSkillLabel: skillLabel,
       starSkillCooldown: Math.max(0, player._starSkillCooldown || 0),
       starSkillMaxCooldown: Math.max(0.01, player._starSkillMaxCooldown || DEFAULT_COOLDOWN_SEC),
       starSkillActive: activeNow

@@ -45,30 +45,54 @@
 
   var MODE_PRESETS = [
     {
+      key: 'classic_1star',
+      title: '1星带队（推荐）',
+      sub: '门将 + 2 普通外场 + 1 球星',
+      engineMode: '1P_VS_AI'
+    },
+    {
+      key: 'pure_generic',
+      title: '纯普通对抗',
+      sub: '全普通球员 · 基础足球与冲刺加速',
+      engineMode: '1P_VS_AI'
+    },
+    {
       key: 'free_4v4',
       title: '自由全明星 4v4',
-      sub: '蓝红双方 3 外场 + 1 门将自由混搭',
+      sub: '3 外场自由混搭 · 专属技对抗',
       engineMode: '1P_VS_AI'
     },
     {
       key: 'dream_vs',
-      title: '足坛 vs 热梗梦幻对决',
+      title: '足坛 vs 热梗',
       sub: '梅西/C罗/哈兰德 vs 做题王/大肥鱼/奶蛙',
       engineMode: '1P_VS_AI'
     },
     {
       key: 'local_2p',
-      title: '2P 本地双人对打',
+      title: '2P 本地双人',
       sub: '同屏双人对抗 · P1 蓝队 vs P2 红队',
       engineMode: '2P_VS_2P'
     }
   ];
 
-  var DIFF_OPTIONS = [
-    { key: 'easy',   label: '简单', desc: '新手练球', color: '#4ade80' },
-    { key: 'normal', label: '标准', desc: '常规对抗', color: '#38bdf8' },
-    { key: 'legend', label: '传奇', desc: '高燃竞技 · AI 积极放技能', color: '#f97316' }
+  var AI_LEVELS = [
+    { key: 'rookie',  label: '新手', color: '#4ade80', bg: 'rgba(74, 222, 128, 0.16)', border: 'rgba(74, 222, 128, 0.65)' },
+    { key: 'amateur', label: '业余', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.65)' },
+    { key: 'pro',     label: '职业', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.16)', border: 'rgba(251, 146, 60, 0.65)' },
+    { key: 'master',  label: '大师', color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.18)',  border: 'rgba(244, 63, 94, 0.72)' }
   ];
+
+  var AI_LEVEL_ALIAS = {
+    rookie: 'rookie',
+    amateur: 'amateur',
+    pro: 'pro',
+    master: 'master',
+    easy: 'rookie',
+    normal: 'amateur',
+    hard: 'pro',
+    legend: 'master'
+  };
 
   var DURATION_OPTIONS = [
     { sec: 120, label: '2 分钟' },
@@ -76,21 +100,32 @@
     { sec: 300, label: '5 分钟' }
   ];
 
-  var DREAM_FOOTBALL = ['haaland', 'messi', 'ronaldo']; // DF/MF/FW 位置展示时覆盖梅西+C罗+哈兰德
-  var DREAM_MEME = ['exam_king', 'big_fat_fish', 'naiwa']; // 做题王+大肥鱼+奶蛙
+  var CLASSIC_BLUE = [null, null, 'messi'];
+  var CLASSIC_RED = [null, null, 'ronaldo'];
+  var FREE_DEFAULT_BLUE = ['messi', 'exam_king', 'naiwa'];
+  var FREE_DEFAULT_RED = ['ronaldo', 'haaland', 'stinky_penguin'];
+  var DREAM_FOOTBALL = ['haaland', 'messi', 'ronaldo'];
+  var DREAM_MEME = ['exam_king', 'big_fat_fish', 'naiwa'];
 
-  var ROLE_LABELS = ['DF', 'MF', 'FW'];
+  var OUTFIELD_ROLES = [
+    { short: 'DF', full: 'DF 后卫' },
+    { short: 'MF', full: 'MF 中场' },
+    { short: 'FW', full: 'FW 前锋' }
+  ];
+
+  var ALL_ROLE_LABELS = ['GK 门将', 'DF 后卫', 'MF 中场', 'FW 前锋'];
 
   var _state = {
     initialized: false,
     isOpen: false,
     hasStartedOnce: false,
-    presetKey: 'free_4v4',
+    presetKey: 'classic_1star',
     dreamFlipped: false,
-    difficulty: 'normal',
     durationSec: 180,
-    blueStars: ['messi', 'exam_king', 'naiwa'],
-    redStars: ['ronaldo', 'haaland', 'stinky_penguin'],
+    blueStars: CLASSIC_BLUE.slice(),
+    redStars: CLASSIC_RED.slice(),
+    blueAiLevels: ['amateur', 'amateur', 'amateur', 'amateur'],
+    redAiLevels: ['amateur', 'amateur', 'amateur', 'amateur'],
     activeSlot: { team: 'blue', index: 2 }, // 默认选中蓝队 FW 槽位
     toastTimer: null,
     styleEl: null,
@@ -100,6 +135,7 @@
     keybindBarEl: null,
     settingsBarEl: null,
     lineupBarEl: null,
+    genericWrapEl: null,
     gridAEl: null,
     gridBEl: null,
     countAEl: null,
@@ -129,7 +165,7 @@
   }
 
   function getStarById(id) {
-    if (!id) return null;
+    if (!id || id === 'generic') return null;
     if (FAS.Roster && typeof FAS.Roster.getStar === 'function') {
       return FAS.Roster.getStar(id);
     }
@@ -148,6 +184,41 @@
       }
     }
     return null;
+  }
+
+  function normalizeAiLevel(level) {
+    if (typeof level === 'string') {
+      var k = level.trim().toLowerCase();
+      if (AI_LEVEL_ALIAS[k]) return AI_LEVEL_ALIAS[k];
+    }
+    return 'amateur';
+  }
+
+  function getAiLevelInfo(level) {
+    var key = normalizeAiLevel(level);
+    for (var i = 0; i < AI_LEVELS.length; i++) {
+      if (AI_LEVELS[i].key === key) return AI_LEVELS[i];
+    }
+    return AI_LEVELS[1];
+  }
+
+  function getNextAiLevel(level) {
+    var key = normalizeAiLevel(level);
+    for (var i = 0; i < AI_LEVELS.length; i++) {
+      if (AI_LEVELS[i].key === key) {
+        return AI_LEVELS[(i + 1) % AI_LEVELS.length].key;
+      }
+    }
+    return 'amateur';
+  }
+
+  function normalizeAiQuad(arr, fallback) {
+    var def = normalizeAiLevel(fallback || 'amateur');
+    var out = [];
+    for (var i = 0; i < 4; i++) {
+      out.push(arr && arr[i] !== undefined && arr[i] !== null ? normalizeAiLevel(arr[i]) : def);
+    }
+    return out;
   }
 
   function resolveStarCamp(star) {
@@ -214,77 +285,105 @@
     for (var i = 0; i < MODE_PRESETS.length; i++) {
       if (MODE_PRESETS[i].key === key) return MODE_PRESETS[i].title;
     }
-    return '自由全明星 4v4';
+    return '1星带队（推荐）';
   }
 
   /**
-   * 将槽位数组按已注册列表做安全兜底（避免某个全明星尚未加载时出现空槽）
+   * 规范化 3 外场槽位数组：
+   * - 显式支持 null（代表普通球员，拥有冲刺加速技能）
+   * - 仅在 allowNull === false 时才用已注册球星兜底
    */
-  function normalizeStarTriple(preferredIds, fallbackOffset) {
+  function normalizeStarTriple(preferredIds, fallbackOffset, allowNull) {
     var all = getRegisteredStars();
+    var keepNull = allowNull !== false;
     var out = [];
     for (var i = 0; i < 3; i++) {
-      var pid = preferredIds && preferredIds[i];
-      if (pid && getStarById(pid)) {
+      var pid = preferredIds ? preferredIds[i] : null;
+      if (pid === null || pid === undefined || pid === '' || pid === 'generic') {
+        if (keepNull) {
+          out.push(null);
+        } else if (all.length > 0) {
+          out.push(all[(i + (fallbackOffset || 0)) % all.length].id);
+        } else {
+          out.push(null);
+        }
+      } else if (getStarById(pid)) {
         out.push(pid);
-      } else if (all.length > 0) {
+      } else if (!keepNull && all.length > 0) {
         out.push(all[(i + (fallbackOffset || 0)) % all.length].id);
       } else {
-        out.push(pid || null);
+        out.push(null);
       }
     }
     return out;
   }
 
   /**
-   * 从当前 world 同步已上场阵容、难度和模式
+   * 从当前 world 同步已上场阵容、逐球员 AI 水平、模式与时长
+   * （仅在开赛后再次打开面板时同步，首次开局保留默认「1星带队（推荐）」草案）
    */
   function syncFromWorld() {
     var world = getWorld();
-    if (!world) {
-      _state.blueStars = normalizeStarTriple(_state.blueStars, 0);
-      _state.redStars = normalizeStarTriple(_state.redStars, 3);
+    if (!world || !_state.hasStartedOnce) {
+      _state.blueStars = normalizeStarTriple(_state.blueStars, 0, true);
+      _state.redStars = normalizeStarTriple(_state.redStars, 3, true);
+      _state.blueAiLevels = normalizeAiQuad(_state.blueAiLevels, 'amateur');
+      _state.redAiLevels = normalizeAiQuad(_state.redAiLevels, 'amateur');
       return;
-    }
-
-    if (world.aiDifficulty === 'easy' || world.aiDifficulty === 'normal' || world.aiDifficulty === 'legend') {
-      _state.difficulty = world.aiDifficulty;
     }
 
     var is2P = world.mode === '2P_VS_2P' || world.mode === '2p' || world.mode === '2P' || world.twoPlayer === true;
     if (is2P) {
       _state.presetKey = 'local_2p';
-    } else if (world.matchPreset === 'dream_vs' || world.matchPreset === 'free_4v4') {
+    } else if (
+      world.matchPreset === 'classic_1star' ||
+      world.matchPreset === 'pure_generic' ||
+      world.matchPreset === 'free_4v4' ||
+      world.matchPreset === 'dream_vs'
+    ) {
       _state.presetKey = world.matchPreset;
     } else if (_state.presetKey === 'local_2p') {
-      _state.presetKey = 'free_4v4';
+      _state.presetKey = 'classic_1star';
     }
 
-    if (world.match && typeof world.match.durationSec === 'number' && Number.isFinite(world.match.durationSec) && world.match.durationSec > 0) {
-      _state.durationSec = Math.round(world.match.durationSec);
+    var matchDur = (world.match && (world.match.totalDurationSec || world.match.durationSec)) || world.durationSec;
+    if (typeof matchDur === 'number' && Number.isFinite(matchDur) && matchDur > 0) {
+      _state.durationSec = Math.round(matchDur);
     }
 
-    var blueIds = ['blue_1', 'blue_2', 'blue_3'];
-    var redIds = ['red_1', 'red_2', 'red_3'];
-    var bPicked = [];
-    var rPicked = [];
-    for (var i = 0; i < 3; i++) {
-      var bp = findPlayerById(world, blueIds[i]);
-      var rp = findPlayerById(world, redIds[i]);
-      bPicked.push((bp && bp.starId) || _state.blueStars[i]);
-      rPicked.push((rp && rp.starId) || _state.redStars[i]);
+    var fallbackDiff = normalizeAiLevel(world.aiDifficulty || 'amateur');
+    var blueSlotIds = ['blue_0', 'blue_1', 'blue_2', 'blue_3'];
+    var redSlotIds = ['red_0', 'red_1', 'red_2', 'red_3'];
+    var bStars = [];
+    var rStars = [];
+    var bAi = [];
+    var rAi = [];
+
+    for (var i = 0; i < 4; i++) {
+      var bp = findPlayerById(world, blueSlotIds[i]);
+      var rp = findPlayerById(world, redSlotIds[i]);
+      bAi.push(bp && bp.aiLevel ? normalizeAiLevel(bp.aiLevel) : (_state.blueAiLevels[i] || fallbackDiff));
+      rAi.push(rp && rp.aiLevel ? normalizeAiLevel(rp.aiLevel) : (_state.redAiLevels[i] || fallbackDiff));
+      if (i > 0) {
+        bStars.push(bp ? (bp.starId || null) : _state.blueStars[i - 1]);
+        rStars.push(rp ? (rp.starId || null) : _state.redStars[i - 1]);
+      }
     }
-    _state.blueStars = normalizeStarTriple(bPicked, 0);
-    _state.redStars = normalizeStarTriple(rPicked, 3);
+
+    _state.blueStars = normalizeStarTriple(bStars, 0, true);
+    _state.redStars = normalizeStarTriple(rStars, 3, true);
+    _state.blueAiLevels = normalizeAiQuad(bAi, fallbackDiff);
+    _state.redAiLevels = normalizeAiQuad(rAi, fallbackDiff);
   }
 
   function applyStarToPlayerSafe(player, starId) {
-    if (!player || !starId) return null;
+    if (!player) return null;
+    var targetId = (starId === null || starId === undefined || starId === '' || starId === 'generic') ? null : starId;
     var spec = null;
     if (FAS.Roster && typeof FAS.Roster.applyStarToPlayer === 'function') {
-      spec = FAS.Roster.applyStarToPlayer(player, starId);
-    } else {
-      spec = getStarById(starId);
+      spec = FAS.Roster.applyStarToPlayer(player, targetId);
+    } else if (targetId) {
+      spec = getStarById(targetId);
       if (spec) {
         player.starId = spec.id;
         player.name = spec.name || spec.id;
@@ -298,108 +397,150 @@
         player._starSkillActiveTimer = 0;
         player._starSkillActive = false;
       }
+    } else {
+      player.starId = null;
+      player.starSkill = null;
+      player.skills = null;
+      player._starSkillCooldown = 0;
+      player._starSkillActiveTimer = 0;
+      player._starSkillActive = false;
     }
     if (spec) {
       player.heightCm = resolveStarHeightCm(spec);
-      player.z = 0;
-      player._stunTimer = 0;
     }
+    player.z = 0;
+    player._stunTimer = 0;
     return spec;
   }
 
-  /**
-   * 仅把当前配置的阵容/难度/模式实时应用到场上（不重开比分与时钟）
-   */
-  function applyLineupToCurrentMatch() {
-    var world = getWorld();
-    if (!world) return false;
-
+  function buildMatchPayload() {
     var engineMode = resolveEngineMode();
-    if (FAS.Engine && typeof FAS.Engine.setMode === 'function') {
-      FAS.Engine.setMode(engineMode);
-    } else {
-      world.mode = engineMode;
-    }
+    var blueStars = normalizeStarTriple(_state.blueStars, 0, true);
+    var redStars = normalizeStarTriple(_state.redStars, 3, true);
+    var blueAiLevels = normalizeAiQuad(_state.blueAiLevels, 'amateur');
+    var redAiLevels = normalizeAiQuad(_state.redAiLevels, 'amateur');
+    return {
+      mode: engineMode,
+      preset: _state.presetKey,
+      difficulty: redAiLevels[3] || 'amateur',
+      durationSec: _state.durationSec,
+      blueStars: blueStars,
+      redStars: redStars,
+      blueAiLevels: blueAiLevels,
+      redAiLevels: redAiLevels
+    };
+  }
 
-    if (FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-      FAS.Engine.setDifficulty(_state.difficulty);
-    } else {
-      world.aiDifficulty = _state.difficulty;
-    }
+  function applyFallbackToWorld(world, payload) {
+    if (!world || !payload) return;
+    world.mode = payload.mode;
+    world.aiDifficulty = payload.difficulty;
+    world.matchPreset = payload.preset;
+    world.durationSec = payload.durationSec;
 
-    world.matchPreset = _state.presetKey;
-
-    var blueSlotIds = ['blue_1', 'blue_2', 'blue_3'];
-    var redSlotIds = ['red_1', 'red_2', 'red_3'];
-    for (var i = 0; i < 3; i++) {
+    var blueSlotIds = ['blue_0', 'blue_1', 'blue_2', 'blue_3'];
+    var redSlotIds = ['red_0', 'red_1', 'red_2', 'red_3'];
+    for (var i = 0; i < 4; i++) {
       var bp = findPlayerById(world, blueSlotIds[i]);
       var rp = findPlayerById(world, redSlotIds[i]);
-      if (bp && _state.blueStars[i]) applyStarToPlayerSafe(bp, _state.blueStars[i]);
-      if (rp && _state.redStars[i]) applyStarToPlayerSafe(rp, _state.redStars[i]);
+      if (bp) {
+        if (i > 0) applyStarToPlayerSafe(bp, payload.blueStars[i - 1]);
+        bp.aiLevel = payload.blueAiLevels[i];
+      }
+      if (rp) {
+        if (i > 0) applyStarToPlayerSafe(rp, payload.redStars[i - 1]);
+        rp.aiLevel = payload.redAiLevels[i];
+      }
+    }
+  }
+
+  /**
+   * 点击「应用阵容继续」：调用 FAS.Engine.startCustomMatch 完整传入阵容与 4 档 AI 水平，
+   * 若当前正在进行比赛则保留已有比分与剩余时间，无缝继续对战。
+   */
+  function applyLineupToCurrentMatch() {
+    var prevWorld = getWorld();
+    var keepScore = null;
+    var keepTimeLeft = null;
+    var keepOvertime = false;
+    if (prevWorld && prevWorld.match) {
+      var phase = prevWorld.match.phase || prevWorld.phase;
+      if (phase === 'PLAYING' || phase === 'OVERTIME' || phase === 'SET_PIECE') {
+        keepScore = prevWorld.score
+          ? { blue: prevWorld.score.blue || 0, red: prevWorld.score.red || 0 }
+          : null;
+        if (typeof prevWorld.match.timeLeftSec === 'number' && Number.isFinite(prevWorld.match.timeLeftSec)) {
+          keepTimeLeft = prevWorld.match.timeLeftSec;
+        }
+        keepOvertime = Boolean(prevWorld.match.isOvertime || phase === 'OVERTIME');
+      }
     }
 
-    showToast('已即时同步 4v4 阵容与赛制设置');
+    var payload = buildMatchPayload();
+    var usedCustom = false;
+    if (FAS.Engine && typeof FAS.Engine.startCustomMatch === 'function') {
+      FAS.Engine.startCustomMatch(payload);
+      usedCustom = true;
+    }
+
+    var world = getWorld();
+    if (world) {
+      world.matchPreset = payload.preset;
+      if (!usedCustom) {
+        if (FAS.Engine && typeof FAS.Engine.setMode === 'function') {
+          FAS.Engine.setMode(payload.mode);
+        }
+        applyFallbackToWorld(world, payload);
+      }
+      if (keepScore && world.score) {
+        world.score.blue = keepScore.blue;
+        world.score.red = keepScore.red;
+      }
+      if (keepTimeLeft !== null && world.match) {
+        world.match.timeLeftSec = keepTimeLeft;
+        if (keepOvertime) {
+          world.match.isOvertime = true;
+        }
+      }
+    }
+
+    _state.hasStartedOnce = true;
+    showToast('已同步阵容与逐球员 AI 水平');
     close();
     return true;
   }
 
   /**
-   * 点击“立即开赛”：优先调用 FAS.Engine.startCustomMatch，否则优雅兼容回退
+   * 点击「立即开赛」：调用 FAS.Engine.startCustomMatch(options) 完整传入阵容与逐球员 AI 水平
    */
   function startMatch() {
-    var engineMode = resolveEngineMode();
-    var blueStars = normalizeStarTriple(_state.blueStars, 0);
-    var redStars = normalizeStarTriple(_state.redStars, 3);
-
-    var payload = {
-      mode: engineMode,
-      preset: _state.presetKey,
-      difficulty: _state.difficulty,
-      durationSec: _state.durationSec,
-      blueStars: blueStars.slice(),
-      redStars: redStars.slice()
-    };
-
+    var payload = buildMatchPayload();
     var startedViaCustom = false;
     if (FAS.Engine && typeof FAS.Engine.startCustomMatch === 'function') {
       FAS.Engine.startCustomMatch(payload);
       startedViaCustom = true;
     } else {
       if (FAS.Engine && typeof FAS.Engine.setMode === 'function') {
-        FAS.Engine.setMode(engineMode);
-      }
-      if (FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-        FAS.Engine.setDifficulty(_state.difficulty);
+        FAS.Engine.setMode(payload.mode);
       }
       if (FAS.Engine && typeof FAS.Engine.restartMatch === 'function') {
         FAS.Engine.restartMatch();
       }
     }
 
-    // 兜底同步阵容、单局时长与玩法标识，确保立即生效
     var world = getWorld();
     if (world) {
-      world.mode = engineMode;
-      world.aiDifficulty = _state.difficulty;
-      world.matchPreset = _state.presetKey;
-      world.durationSec = _state.durationSec;
-
+      world.matchPreset = payload.preset;
       if (!startedViaCustom) {
-        var blueSlotIds = ['blue_1', 'blue_2', 'blue_3'];
-        var redSlotIds = ['red_1', 'red_2', 'red_3'];
-        for (var i = 0; i < 3; i++) {
-          var bp = findPlayerById(world, blueSlotIds[i]);
-          var rp = findPlayerById(world, redSlotIds[i]);
-          if (bp && blueStars[i]) applyStarToPlayerSafe(bp, blueStars[i]);
-          if (rp && redStars[i]) applyStarToPlayerSafe(rp, redStars[i]);
-        }
+        applyFallbackToWorld(world, payload);
         if (world.match) {
-          world.match.durationSec = _state.durationSec;
-          world.match.timeLeftSec = _state.durationSec;
-          world.match.timeRemaining = _state.durationSec;
+          world.match.totalDurationSec = payload.durationSec;
+          world.match.durationSec = payload.durationSec;
+          world.match.timeLeftSec = payload.durationSec;
+          world.match.timeRemaining = payload.durationSec;
         }
-        world.timeLeftSec = _state.durationSec;
-        world.timeRemaining = _state.durationSec;
+        world.timeLeftSec = payload.durationSec;
+        world.timeRemaining = payload.durationSec;
       }
     }
 
@@ -411,16 +552,22 @@
 
   function applyPreset(presetKey) {
     _state.presetKey = presetKey;
-    if (presetKey === 'dream_vs') {
+    if (presetKey === 'classic_1star') {
+      _state.blueStars = normalizeStarTriple(CLASSIC_BLUE, 0, true);
+      _state.redStars = normalizeStarTriple(CLASSIC_RED, 3, true);
+    } else if (presetKey === 'pure_generic') {
+      _state.blueStars = [null, null, null];
+      _state.redStars = [null, null, null];
+    } else if (presetKey === 'free_4v4') {
+      _state.blueStars = normalizeStarTriple(FREE_DEFAULT_BLUE, 0, false);
+      _state.redStars = normalizeStarTriple(FREE_DEFAULT_RED, 3, false);
+    } else if (presetKey === 'dream_vs') {
       _state.dreamFlipped = false;
-      _state.blueStars = normalizeStarTriple(DREAM_FOOTBALL, 0);
-      _state.redStars = normalizeStarTriple(DREAM_MEME, 3);
+      _state.blueStars = normalizeStarTriple(DREAM_FOOTBALL, 0, false);
+      _state.redStars = normalizeStarTriple(DREAM_MEME, 3, false);
     } else if (presetKey === 'local_2p') {
-      _state.blueStars = normalizeStarTriple(_state.blueStars, 0);
-      _state.redStars = normalizeStarTriple(_state.redStars, 3);
-    } else {
-      _state.blueStars = normalizeStarTriple(_state.blueStars, 0);
-      _state.redStars = normalizeStarTriple(_state.redStars, 3);
+      _state.blueStars = normalizeStarTriple(_state.blueStars, 0, true);
+      _state.redStars = normalizeStarTriple(_state.redStars, 3, true);
     }
     refresh();
   }
@@ -429,23 +576,55 @@
     var prevBlue = _state.blueStars.slice();
     _state.blueStars = _state.redStars.slice();
     _state.redStars = prevBlue;
+
+    var prevBlueAi = _state.blueAiLevels.slice();
+    _state.blueAiLevels = _state.redAiLevels.slice();
+    _state.redAiLevels = prevBlueAi;
+
     _state.dreamFlipped = !_state.dreamFlipped;
-    showToast(_state.dreamFlipped ? '已换边：热梗天团（蓝）vs 足坛群星（红）' : '已换边：足坛群星（蓝）vs 热梗天团（红）');
+    showToast('已互换蓝红双方阵容与 AI 水平');
+    refresh();
+  }
+
+  function setTeamAiLevel(teamKey, levelKey) {
+    var lv = normalizeAiLevel(levelKey);
+    var arr = teamKey === 'red' ? _state.redAiLevels : _state.blueAiLevels;
+    for (var i = 0; i < 4; i++) {
+      arr[i] = lv;
+    }
+    var info = getAiLevelInfo(lv);
+    showToast((teamKey === 'red' ? '红队' : '蓝队') + '全队已设为：' + info.label);
+    refresh();
+  }
+
+  function cyclePlayerAiLevel(teamKey, slotIndex4) {
+    var arr = teamKey === 'red' ? _state.redAiLevels : _state.blueAiLevels;
+    var next = getNextAiLevel(arr[slotIndex4]);
+    arr[slotIndex4] = next;
+    var info = getAiLevelInfo(next);
+    var roleText = ALL_ROLE_LABELS[slotIndex4] || '球员';
+    showToast((teamKey === 'red' ? '红队 ' : '蓝队 ') + roleText + ' AI → ' + info.label);
     refresh();
   }
 
   function assignStarToActiveSlot(starId) {
-    if (!starId || !getStarById(starId)) return;
+    var targetId = (starId === null || starId === undefined || starId === '' || starId === 'generic') ? null : starId;
+    if (targetId && !getStarById(targetId)) return;
+
     var slot = _state.activeSlot || { team: 'blue', index: 2 };
     var arr = slot.team === 'red' ? _state.redStars : _state.blueStars;
-    arr[slot.index] = starId;
+    arr[slot.index] = targetId;
 
-    var star = getStarById(starId);
     var teamLabel = slot.team === 'red' ? '红队' : '蓝队';
-    var roleLabel = ROLE_LABELS[slot.index] || 'FW';
-    showToast('已选 ' + teamLabel + ' ' + roleLabel + '：' + (star ? star.name : starId));
+    var roleInfo = OUTFIELD_ROLES[slot.index] || OUTFIELD_ROLES[2];
+    if (targetId) {
+      var star = getStarById(targetId);
+      showToast('已选 ' + teamLabel + ' ' + roleInfo.short + '：' + (star ? star.name : targetId));
+    } else {
+      showToast('已设 ' + teamLabel + ' ' + roleInfo.short + '：普通球员（冲刺加速）');
+    }
 
-    // 自动步进到下一个空/后续槽位，方便连点快速组队
+    // 自动步进到下一个外场槽位，方便连点组队
     if (slot.index < 2) {
       _state.activeSlot = { team: slot.team, index: slot.index + 1 };
     } else if (slot.team === 'blue') {
@@ -469,7 +648,7 @@
   }
 
   // =========================================================================
-  // 注入大厅样式（深空竞技风 · 零重度模糊 · 高可读对比度）
+  // 注入大厅样式（深空竞技风 · 零重度模糊 · 高可读对比度 · 手机/PC双端顺手）
   // =========================================================================
   function injectStyles(doc) {
     var old = doc.getElementById('fas-star-select-style');
@@ -485,7 +664,7 @@
       '  display: none;',
       '  align-items: center;',
       '  justify-content: center;',
-      '  padding: 14px;',
+      '  padding: 12px;',
       '  background: rgba(5, 10, 20, 0.80);',
       '  box-sizing: border-box;',
       '}',
@@ -493,8 +672,8 @@
       '  display: flex;',
       '}',
       '#fas-ss-panel {',
-      '  width: min(1060px, 96vw);',
-      '  max-height: min(92vh, 840px);',
+      '  width: min(1100px, 96vw);',
+      '  max-height: min(93vh, 860px);',
       '  display: flex;',
       '  flex-direction: column;',
       '  border-radius: 16px;',
@@ -509,8 +688,8 @@
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: space-between;',
-      '  gap: 12px;',
-      '  padding: 12px 18px;',
+      '  gap: 10px;',
+      '  padding: 11px 16px;',
       '  border-bottom: 1px solid rgba(148, 163, 184, 0.18);',
       '  background: rgba(15, 23, 42, 0.92);',
       '}',
@@ -522,10 +701,10 @@
       '}',
       '.fas-ss-title {',
       '  margin: 0;',
-      '  font-size: 18px;',
+      '  font-size: 17px;',
       '  font-weight: 900;',
       '  color: #fde047;',
-      '  letter-spacing: 0.6px;',
+      '  letter-spacing: 0.5px;',
       '}',
       '.fas-ss-subtitle {',
       '  font-size: 12px;',
@@ -535,13 +714,14 @@
       '  display: flex;',
       '  align-items: center;',
       '  gap: 8px;',
+      '  flex-shrink: 0;',
       '}',
       '.fas-ss-btn-ghost {',
       '  border: 1px solid rgba(148, 163, 184, 0.32);',
       '  background: rgba(30, 41, 59, 0.80);',
       '  color: #e2e8f0;',
       '  border-radius: 8px;',
-      '  padding: 6px 12px;',
+      '  padding: 6px 11px;',
       '  font-size: 12px;',
       '  font-weight: 700;',
       '  cursor: pointer;',
@@ -552,9 +732,9 @@
       '}',
       '.fas-ss-presets {',
       '  display: grid;',
-      '  grid-template-columns: repeat(3, minmax(0, 1fr));',
-      '  gap: 8px;',
-      '  padding: 10px 18px;',
+      '  grid-template-columns: repeat(5, minmax(0, 1fr));',
+      '  gap: 7px;',
+      '  padding: 9px 16px;',
       '  border-bottom: 1px solid rgba(148, 163, 184, 0.14);',
       '  background: rgba(15, 23, 42, 0.62);',
       '}',
@@ -562,14 +742,14 @@
       '  display: flex;',
       '  flex-direction: column;',
       '  gap: 3px;',
-      '  padding: 9px 12px;',
+      '  padding: 8px 10px;',
       '  border-radius: 10px;',
       '  border: 1px solid rgba(148, 163, 184, 0.24);',
       '  background: rgba(30, 41, 59, 0.56);',
       '  color: #cbd5e1;',
       '  text-align: left;',
       '  cursor: pointer;',
-      '  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;',
+      '  transition: border-color 0.14s ease, background 0.14s ease;',
       '}',
       '.fas-ss-preset-tab:hover {',
       '  border-color: rgba(250, 204, 21, 0.55);',
@@ -581,24 +761,26 @@
       '  color: #ffffff;',
       '}',
       '.fas-ss-preset-title {',
-      '  font-size: 13.5px;',
+      '  font-size: 13px;',
       '  font-weight: 800;',
       '  color: #f8fafc;',
+      '  line-height: 1.25;',
       '}',
       '.fas-ss-preset-tab.is-active .fas-ss-preset-title {',
       '  color: #fde047;',
       '}',
       '.fas-ss-preset-sub {',
-      '  font-size: 11px;',
+      '  font-size: 10.5px;',
       '  color: #94a3b8;',
+      '  line-height: 1.3;',
       '}',
       '.fas-ss-keybind-bar {',
       '  display: none;',
       '  align-items: center;',
       '  justify-content: center;',
-      '  gap: 18px;',
+      '  gap: 16px;',
       '  flex-wrap: wrap;',
-      '  padding: 7px 18px;',
+      '  padding: 7px 16px;',
       '  background: rgba(88, 28, 135, 0.28);',
       '  border-bottom: 1px solid rgba(192, 132, 252, 0.32);',
       '  font-size: 12px;',
@@ -621,9 +803,9 @@
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: space-between;',
-      '  gap: 12px;',
+      '  gap: 10px;',
       '  flex-wrap: wrap;',
-      '  padding: 9px 18px;',
+      '  padding: 8px 16px;',
       '  border-bottom: 1px solid rgba(148, 163, 184, 0.14);',
       '  background: rgba(11, 18, 32, 0.72);',
       '}',
@@ -643,7 +825,7 @@
       '  display: inline-flex;',
       '  align-items: center;',
       '  gap: 5px;',
-      '  padding: 5px 10px;',
+      '  padding: 4px 10px;',
       '  border-radius: 8px;',
       '  border: 1px solid rgba(148, 163, 184, 0.24);',
       '  background: rgba(30, 41, 59, 0.62);',
@@ -661,20 +843,29 @@
       '  border-color: #38bdf8;',
       '  color: #ffffff;',
       '}',
-      '.fas-ss-pill-desc {',
-      '  font-size: 10.5px;',
-      '  font-weight: 500;',
+      '.fas-ss-legend {',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  gap: 6px;',
+      '  flex-wrap: wrap;',
+      '  font-size: 11px;',
       '  color: #94a3b8;',
       '}',
-      '.fas-ss-pill.is-active .fas-ss-pill-desc {',
-      '  color: #e2e8f0;',
+      '.fas-ss-legend-chip {',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  gap: 4px;',
+      '  padding: 2px 7px;',
+      '  border-radius: 999px;',
+      '  font-size: 11px;',
+      '  font-weight: 800;',
       '}',
       '.fas-ss-lineups {',
       '  display: grid;',
       '  grid-template-columns: 1fr auto 1fr;',
       '  align-items: stretch;',
-      '  gap: 10px;',
-      '  padding: 10px 18px;',
+      '  gap: 9px;',
+      '  padding: 9px 16px;',
       '  border-bottom: 1px solid rgba(148, 163, 184, 0.16);',
       '  background: rgba(15, 23, 42, 0.50);',
       '}',
@@ -682,7 +873,7 @@
       '  display: flex;',
       '  flex-direction: column;',
       '  gap: 7px;',
-      '  padding: 9px 10px;',
+      '  padding: 8px 10px;',
       '  border-radius: 10px;',
       '  border: 1px solid rgba(148, 163, 184, 0.18);',
       '  background: rgba(15, 23, 42, 0.72);',
@@ -693,11 +884,38 @@
       '  display: flex;',
       '  align-items: center;',
       '  justify-content: space-between;',
+      '  gap: 6px;',
+      '  flex-wrap: wrap;',
       '  font-size: 12px;',
       '  font-weight: 800;',
       '}',
       '.fas-ss-team-head.is-blue { color: #93c5fd; }',
       '.fas-ss-team-head.is-red { color: #fca5a5; }',
+      '.fas-ss-team-ai-bar {',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  gap: 4px;',
+      '  flex-wrap: wrap;',
+      '}',
+      '.fas-ss-team-ai-label {',
+      '  font-size: 10.5px;',
+      '  font-weight: 600;',
+      '  color: #94a3b8;',
+      '}',
+      '.fas-ss-team-ai-btn {',
+      '  padding: 2px 7px;',
+      '  border-radius: 6px;',
+      '  border: 1px solid rgba(148, 163, 184, 0.28);',
+      '  background: rgba(30, 41, 59, 0.72);',
+      '  color: #cbd5e1;',
+      '  font-size: 10.5px;',
+      '  font-weight: 800;',
+      '  cursor: pointer;',
+      '  line-height: 1.35;',
+      '}',
+      '.fas-ss-team-ai-btn:hover {',
+      '  filter: brightness(1.14);',
+      '}',
       '.fas-ss-slots {',
       '  display: grid;',
       '  grid-template-columns: repeat(4, minmax(0, 1fr));',
@@ -706,7 +924,8 @@
       '.fas-ss-slot {',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 2px;',
+      '  justify-content: space-between;',
+      '  gap: 4px;',
       '  padding: 6px 7px;',
       '  border-radius: 8px;',
       '  border: 1px solid rgba(148, 163, 184, 0.24);',
@@ -714,6 +933,7 @@
       '  color: #f8fafc;',
       '  text-align: left;',
       '  cursor: pointer;',
+      '  user-select: none;',
       '}',
       '.fas-ss-slot:hover {',
       '  border-color: rgba(250, 204, 21, 0.72);',
@@ -727,14 +947,26 @@
       '  background: rgba(220, 38, 38, 0.34);',
       '}',
       '.fas-ss-slot.is-gk {',
-      '  opacity: 0.72;',
       '  cursor: default;',
-      '  background: rgba(15, 23, 42, 0.65);',
+      '  background: rgba(15, 23, 42, 0.74);',
+      '  border-style: dashed;',
+      '}',
+      '.fas-ss-slot.is-gk:hover {',
+      '  border-color: rgba(148, 163, 184, 0.42);',
+      '}',
+      '.fas-ss-slot-info {',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 2px;',
+      '  min-width: 0;',
       '}',
       '.fas-ss-slot-role {',
       '  font-size: 10px;',
       '  font-weight: 800;',
       '  color: #94a3b8;',
+      '  white-space: nowrap;',
+      '  overflow: hidden;',
+      '  text-overflow: ellipsis;',
       '}',
       '.fas-ss-slot-name {',
       '  font-size: 12px;',
@@ -743,9 +975,35 @@
       '  overflow: hidden;',
       '  text-overflow: ellipsis;',
       '}',
+      '.fas-ss-slot-name.is-generic {',
+      '  color: #7dd3fc;',
+      '}',
       '.fas-ss-slot-cm {',
-      '  font-size: 10.5px;',
+      '  font-size: 10px;',
       '  color: #fde68a;',
+      '  white-space: nowrap;',
+      '  overflow: hidden;',
+      '  text-overflow: ellipsis;',
+      '}',
+      '.fas-ss-ai-btn {',
+      '  width: 100%;',
+      '  display: inline-flex;',
+      '  align-items: center;',
+      '  justify-content: center;',
+      '  gap: 3px;',
+      '  padding: 3px 5px;',
+      '  margin-top: 2px;',
+      '  border-radius: 6px;',
+      '  border: 1px solid rgba(56, 189, 248, 0.6);',
+      '  background: rgba(56, 189, 248, 0.16);',
+      '  color: #38bdf8;',
+      '  font-size: 11px;',
+      '  font-weight: 800;',
+      '  cursor: pointer;',
+      '  line-height: 1.25;',
+      '}',
+      '.fas-ss-ai-btn:hover {',
+      '  filter: brightness(1.15);',
       '}',
       '.fas-ss-vs-col {',
       '  display: flex;',
@@ -753,10 +1011,10 @@
       '  align-items: center;',
       '  justify-content: center;',
       '  gap: 6px;',
-      '  min-width: 66px;',
+      '  min-width: 62px;',
       '}',
       '.fas-ss-vs-badge {',
-      '  font-size: 16px;',
+      '  font-size: 15px;',
       '  font-weight: 900;',
       '  color: #fde047;',
       '  letter-spacing: 1px;',
@@ -779,10 +1037,64 @@
       '  overflow-y: auto;',
       '  touch-action: pan-y;',
       '  -webkit-overflow-scrolling: touch;',
-      '  padding: 12px 18px 14px;',
+      '  padding: 11px 16px 14px;',
       '  display: flex;',
       '  flex-direction: column;',
-      '  gap: 14px;',
+      '  gap: 13px;',
+      '}',
+      '.fas-ss-generic-card {',
+      '  width: 100%;',
+      '  display: flex;',
+      '  align-items: center;',
+      '  justify-content: space-between;',
+      '  gap: 12px;',
+      '  flex-wrap: wrap;',
+      '  padding: 10px 14px;',
+      '  border-radius: 11px;',
+      '  border: 1.5px solid rgba(56, 189, 248, 0.62);',
+      '  background: linear-gradient(135deg, rgba(14, 116, 144, 0.30) 0%, rgba(30, 41, 59, 0.78) 100%);',
+      '  color: #f8fafc;',
+      '  text-align: left;',
+      '  cursor: pointer;',
+      '  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;',
+      '}',
+      '.fas-ss-generic-card:hover {',
+      '  transform: translateY(-1px);',
+      '  border-color: #fde047;',
+      '  background: linear-gradient(135deg, rgba(14, 116, 144, 0.44) 0%, rgba(38, 52, 74, 0.92) 100%);',
+      '}',
+      '.fas-ss-generic-card.is-current {',
+      '  border-color: #fde047;',
+      '  box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.35);',
+      '}',
+      '.fas-ss-generic-main {',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  gap: 3px;',
+      '}',
+      '.fas-ss-generic-title {',
+      '  font-size: 14px;',
+      '  font-weight: 900;',
+      '  color: #e0f2fe;',
+      '}',
+      '.fas-ss-generic-sub {',
+      '  font-size: 11.5px;',
+      '  color: #bae6fd;',
+      '}',
+      '.fas-ss-generic-right {',
+      '  display: flex;',
+      '  align-items: center;',
+      '  gap: 8px;',
+      '  flex-wrap: wrap;',
+      '}',
+      '.fas-ss-generic-cta {',
+      '  padding: 4px 10px;',
+      '  border-radius: 7px;',
+      '  border: 1px solid rgba(125, 211, 252, 0.55);',
+      '  background: rgba(15, 23, 42, 0.72);',
+      '  color: #7dd3fc;',
+      '  font-size: 11.5px;',
+      '  font-weight: 800;',
       '}',
       '.fas-ss-section-head {',
       '  display: flex;',
@@ -811,7 +1123,7 @@
       '}',
       '.fas-ss-grid {',
       '  display: grid;',
-      '  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));',
+      '  grid-template-columns: repeat(auto-fill, minmax(174px, 1fr));',
       '  gap: 8px;',
       '}',
       '.fas-ss-card {',
@@ -950,7 +1262,7 @@
       '  justify-content: space-between;',
       '  gap: 10px;',
       '  flex-wrap: wrap;',
-      '  padding: 11px 18px;',
+      '  padding: 10px 16px;',
       '  border-top: 1px solid rgba(148, 163, 184, 0.18);',
       '  background: rgba(15, 23, 42, 0.94);',
       '}',
@@ -1017,10 +1329,14 @@
       '  opacity: 1;',
       '  transform: translateX(-50%) translateY(0);',
       '}',
-      '@media (max-width: 780px) {',
-      '  .fas-ss-presets { grid-template-columns: 1fr; }',
+      '@media (max-width: 960px) {',
+      '  .fas-ss-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }',
       '  .fas-ss-lineups { grid-template-columns: 1fr; }',
       '  .fas-ss-vs-col { flex-direction: row; }',
+      '}',
+      '@media (max-width: 560px) {',
+      '  .fas-ss-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+      '  .fas-ss-slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
       '}',
       '@media (max-width: 720px), (max-height: 560px) {',
       '  #fas-ss-backdrop { padding: 6px; touch-action: pan-y; }',
@@ -1052,7 +1368,7 @@
     backdrop.id = 'fas-ss-backdrop';
     backdrop.setAttribute('role', 'dialog');
     backdrop.setAttribute('aria-modal', 'true');
-    backdrop.setAttribute('aria-label', '足球全明星玩法选择与 4v4 阵容大厅');
+    backdrop.setAttribute('aria-label', '足球全明星阵容与逐球员 AI 水平配置大厅');
 
     backdrop.addEventListener('pointerdown', function (e) {
       e.stopPropagation();
@@ -1071,8 +1387,8 @@
     panel.innerHTML =
       '<div class="fas-ss-header">' +
         '<div class="fas-ss-brand">' +
-          '<h2 class="fas-ss-title">《足球全明星》玩法与 4v4 阵容大厅</h2>' +
-          '<span class="fas-ss-subtitle">开局自由定制 · 比赛中按 Tab 随时调整</span>' +
+          '<h2 class="fas-ss-title">《足球全明星》阵容与 AI 水平大厅</h2>' +
+          '<span class="fas-ss-subtitle">支持普通球员与球星混搭 · 逐球员 4 档 AI 独立微调</span>' +
         '</div>' +
         '<div class="fas-ss-header-actions">' +
           '<button type="button" class="fas-ss-btn-ghost" id="fas-ss-close-btn">返回球场 [Tab]</button>' +
@@ -1080,12 +1396,13 @@
       '</div>' +
       '<div class="fas-ss-presets" id="fas-ss-presets"></div>' +
       '<div class="fas-ss-keybind-bar" id="fas-ss-keybind-bar">' +
-        '<span><strong style="color:#93c5fd;">P1 蓝队：</strong><span class="fas-ss-kbd">W A S D</span> 移动 · <span class="fas-ss-kbd">J</span> 传/射/抢 · <span class="fas-ss-kbd">K</span> 专属技</span>' +
-        '<span><strong style="color:#fca5a5;">P2 红队：</strong><span class="fas-ss-kbd">↑ ↓ ← →</span> 移动 · <span class="fas-ss-kbd">Enter</span> 传/射/抢 · <span class="fas-ss-kbd">Shift</span> 专属技</span>' +
+        '<span><strong style="color:#93c5fd;">P1 蓝队：</strong><span class="fas-ss-kbd">W A S D</span> 移动 · <span class="fas-ss-kbd">J</span> 传/射/抢 · <span class="fas-ss-kbd">K</span> 技能/加速</span>' +
+        '<span><strong style="color:#fca5a5;">P2 红队：</strong><span class="fas-ss-kbd">↑ ↓ ← →</span> 移动 · <span class="fas-ss-kbd">Enter</span> 传/射/抢 · <span class="fas-ss-kbd">Shift</span> 技能/加速</span>' +
       '</div>' +
       '<div class="fas-ss-settings" id="fas-ss-settings"></div>' +
       '<div class="fas-ss-lineups" id="fas-ss-lineups"></div>' +
       '<div class="fas-ss-body">' +
+        '<div id="fas-ss-generic-wrap"></div>' +
         '<div>' +
           '<div class="fas-ss-section-head">' +
             '<div class="fas-ss-section-title"><span class="fas-ss-camp-tag fas-ss-camp-a">A 阵营</span>足坛群星（9 人）</div>' +
@@ -1102,7 +1419,7 @@
         '</div>' +
       '</div>' +
       '<div class="fas-ss-footer">' +
-        '<div class="fas-ss-footer-tip">先点选上方蓝/红队位置槽（DF / MF / FW），再点下方全明星卡片即可替换</div>' +
+        '<div class="fas-ss-footer-tip">点选上方外场槽位后，点击下方「普通球员」或球星卡即可替换；点击槽位内色标可逐人调 AI 水平</div>' +
         '<div class="fas-ss-footer-btns">' +
           '<button type="button" class="fas-ss-btn-secondary" id="fas-ss-apply-live-btn">应用阵容继续</button>' +
           '<button type="button" class="fas-ss-btn-primary" id="fas-ss-start-btn">立即开赛</button>' +
@@ -1122,6 +1439,7 @@
     _state.keybindBarEl = panel.querySelector('#fas-ss-keybind-bar');
     _state.settingsBarEl = panel.querySelector('#fas-ss-settings');
     _state.lineupBarEl = panel.querySelector('#fas-ss-lineups');
+    _state.genericWrapEl = panel.querySelector('#fas-ss-generic-wrap');
     _state.gridAEl = panel.querySelector('#fas-ss-grid-a');
     _state.gridBEl = panel.querySelector('#fas-ss-grid-b');
     _state.countAEl = panel.querySelector('#fas-ss-count-a');
@@ -1188,36 +1506,6 @@
     if (!_state.settingsBarEl) return;
     _state.settingsBarEl.innerHTML = '';
 
-    // AI 难度三档
-    var diffGroup = doc.createElement('div');
-    diffGroup.className = 'fas-ss-setting-group';
-    var diffLabel = doc.createElement('span');
-    diffLabel.className = 'fas-ss-setting-label';
-    diffLabel.textContent = 'AI 难度：';
-    diffGroup.appendChild(diffLabel);
-
-    for (var i = 0; i < DIFF_OPTIONS.length; i++) {
-      (function (opt) {
-        var btn = doc.createElement('button');
-        btn.type = 'button';
-        var isActive = _state.difficulty === opt.key;
-        btn.className = 'fas-ss-pill' + (isActive ? ' is-active' : '');
-        if (isActive) {
-          btn.style.borderColor = opt.color;
-        }
-        btn.innerHTML =
-          '<span style="color:' + (isActive ? opt.color : '#e2e8f0') + ';">' + opt.label + '</span>' +
-          '<span class="fas-ss-pill-desc">' + opt.desc + '</span>';
-        btn.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          _state.difficulty = opt.key;
-          refresh();
-        });
-        diffGroup.appendChild(btn);
-      })(DIFF_OPTIONS[i]);
-    }
-
     // 单局时长三档
     var durGroup = doc.createElement('div');
     durGroup.className = 'fas-ss-setting-group';
@@ -1242,51 +1530,138 @@
       })(DURATION_OPTIONS[j]);
     }
 
-    _state.settingsBarEl.appendChild(diffGroup);
+    // 4 档逐球员 AI 水平色标说明
+    var legendGroup = doc.createElement('div');
+    legendGroup.className = 'fas-ss-legend';
+    var legendTitle = doc.createElement('span');
+    legendTitle.textContent = '逐球员 AI 水平：';
+    legendGroup.appendChild(legendTitle);
+
+    for (var k = 0; k < AI_LEVELS.length; k++) {
+      var lv = AI_LEVELS[k];
+      var chip = doc.createElement('span');
+      chip.className = 'fas-ss-legend-chip';
+      chip.style.color = lv.color;
+      chip.style.background = lv.bg;
+      chip.style.border = '1px solid ' + lv.border;
+      chip.textContent = lv.label;
+      legendGroup.appendChild(chip);
+    }
+
     _state.settingsBarEl.appendChild(durGroup);
+    _state.settingsBarEl.appendChild(legendGroup);
   }
 
-  function buildTeamBox(doc, teamKey, title, starIds) {
+  function createAiLevelButton(doc, teamKey, slotIndex4, levelKey) {
+    var info = getAiLevelInfo(levelKey);
+    var btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fas-ss-ai-btn';
+    btn.style.color = info.color;
+    btn.style.background = info.bg;
+    btn.style.borderColor = info.border;
+    btn.title = '点击切换该球员 AI 水平（新手 → 业余 → 职业 → 大师）';
+    btn.textContent = 'AI ' + info.label + ' ↻';
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      cyclePlayerAiLevel(teamKey, slotIndex4);
+    });
+    return btn;
+  }
+
+  function buildTeamBox(doc, teamKey, title, starIds, aiLevels) {
     var box = doc.createElement('div');
     box.className = 'fas-ss-team-box ' + (teamKey === 'blue' ? 'is-blue' : 'is-red');
 
+    // 队名 + 右侧全队一键 4 档 AI 快捷按钮
     var head = doc.createElement('div');
     head.className = 'fas-ss-team-head ' + (teamKey === 'blue' ? 'is-blue' : 'is-red');
-    head.innerHTML = '<span>' + title + '</span><span style="font-size:10.5px;color:#94a3b8;">3 外场全明星 + 1 门将</span>';
+
+    var titleSpan = doc.createElement('span');
+    titleSpan.textContent = title;
+    head.appendChild(titleSpan);
+
+    var quickBar = doc.createElement('div');
+    quickBar.className = 'fas-ss-team-ai-bar';
+
+    var quickLabel = doc.createElement('span');
+    quickLabel.className = 'fas-ss-team-ai-label';
+    quickLabel.textContent = '全队一键：';
+    quickBar.appendChild(quickLabel);
+
+    var unifiedLevel = (aiLevels[0] === aiLevels[1] && aiLevels[1] === aiLevels[2] && aiLevels[2] === aiLevels[3])
+      ? aiLevels[0]
+      : null;
+
+    for (var q = 0; q < AI_LEVELS.length; q++) {
+      (function (lv) {
+        var qBtn = doc.createElement('button');
+        qBtn.type = 'button';
+        qBtn.className = 'fas-ss-team-ai-btn';
+        var isUniform = unifiedLevel === lv.key;
+        qBtn.style.color = lv.color;
+        qBtn.style.borderColor = isUniform ? lv.color : 'rgba(148, 163, 184, 0.28)';
+        qBtn.style.background = isUniform ? lv.bg : 'rgba(30, 41, 59, 0.72)';
+        qBtn.textContent = lv.label;
+        qBtn.title = '将该队含门将在内的全部 4 名球员设为 ' + lv.label;
+        qBtn.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTeamAiLevel(teamKey, lv.key);
+        });
+        quickBar.appendChild(qBtn);
+      })(AI_LEVELS[q]);
+    }
+
+    head.appendChild(quickBar);
     box.appendChild(head);
 
     var slotsWrap = doc.createElement('div');
     slotsWrap.className = 'fas-ss-slots';
 
-    // 1. 门将固定槽
+    // 1. GK 门将槽位（锁定不可换球星，但可独立调节 4 档 AI 水平）
     var gkSlot = doc.createElement('div');
     gkSlot.className = 'fas-ss-slot is-gk';
     gkSlot.innerHTML =
-      '<span class="fas-ss-slot-role">GK 门将</span>' +
-      '<span class="fas-ss-slot-name">' + (teamKey === 'blue' ? '蓝队门将' : '红队门将') + '</span>' +
-      '<span class="fas-ss-slot-cm">自动守门</span>';
+      '<div class="fas-ss-slot-info">' +
+        '<span class="fas-ss-slot-role">GK 门将 · 锁定</span>' +
+        '<span class="fas-ss-slot-name">' + (teamKey === 'blue' ? '蓝队门将' : '红队门将') + '</span>' +
+        '<span class="fas-ss-slot-cm">自动守门</span>' +
+      '</div>';
+    gkSlot.appendChild(createAiLevelButton(doc, teamKey, 0, aiLevels[0]));
     slotsWrap.appendChild(gkSlot);
 
-    // 2. 3 个外场全明星槽（DF / MF / FW）
+    // 2. 3 个外场槽位（DF 后卫 / MF 中场 / FW 前锋），支持普通球员(null)与球星自由切换 + 独立 AI 水平
     for (var i = 0; i < 3; i++) {
       (function (idx) {
         var sid = starIds[idx];
         var star = getStarById(sid);
+        var isGeneric = !star;
         var isSelected = _state.activeSlot && _state.activeSlot.team === teamKey && _state.activeSlot.index === idx;
-        var slotBtn = doc.createElement('button');
-        slotBtn.type = 'button';
-        slotBtn.className = 'fas-ss-slot' + (isSelected ? (teamKey === 'blue' ? ' is-selected-blue' : ' is-selected-red') : '');
-        slotBtn.innerHTML =
-          '<span class="fas-ss-slot-role">' + ROLE_LABELS[idx] + (isSelected ? ' · 选人中' : '') + '</span>' +
-          '<span class="fas-ss-slot-name">' + (star ? star.name : (sid || '未选')) + '</span>' +
-          '<span class="fas-ss-slot-cm">' + (star ? (resolveStarHeightCm(star) + 'cm') : '--') + '</span>';
-        slotBtn.addEventListener('click', function (e) {
+        var roleInfo = OUTFIELD_ROLES[idx];
+
+        var slotCard = doc.createElement('div');
+        slotCard.className = 'fas-ss-slot' + (isSelected ? (teamKey === 'blue' ? ' is-selected-blue' : ' is-selected-red') : '');
+        slotCard.setAttribute('role', 'button');
+        slotCard.setAttribute('tabindex', '0');
+
+        slotCard.innerHTML =
+          '<div class="fas-ss-slot-info">' +
+            '<span class="fas-ss-slot-role">' + roleInfo.full + (isSelected ? ' · 选人中' : '') + '</span>' +
+            '<span class="fas-ss-slot-name' + (isGeneric ? ' is-generic' : '') + '">' + (star ? star.name : '⚽ 普通球员') + '</span>' +
+            '<span class="fas-ss-slot-cm">' + (star ? (resolveStarHeightCm(star) + 'cm') : '冲刺加速 5.5s') + '</span>' +
+          '</div>';
+
+        slotCard.appendChild(createAiLevelButton(doc, teamKey, idx + 1, aiLevels[idx + 1]));
+
+        slotCard.addEventListener('click', function (e) {
           e.preventDefault();
           e.stopPropagation();
           _state.activeSlot = { team: teamKey, index: idx };
           refresh();
         });
-        slotsWrap.appendChild(slotBtn);
+        slotsWrap.appendChild(slotCard);
       })(i);
     }
 
@@ -1301,8 +1676,8 @@
     var blueTitle = _state.presetKey === 'local_2p' ? '蓝队（P1 玩家）' : '蓝队（我方主控）';
     var redTitle = _state.presetKey === 'local_2p' ? '红队（P2 玩家）' : '红队（AI 对手）';
 
-    var blueBox = buildTeamBox(doc, 'blue', blueTitle, _state.blueStars);
-    var redBox = buildTeamBox(doc, 'red', redTitle, _state.redStars);
+    var blueBox = buildTeamBox(doc, 'blue', blueTitle, _state.blueStars, _state.blueAiLevels);
+    var redBox = buildTeamBox(doc, 'red', redTitle, _state.redStars, _state.redAiLevels);
 
     var vsCol = doc.createElement('div');
     vsCol.className = 'fas-ss-vs-col';
@@ -1312,7 +1687,7 @@
     flipBtn.type = 'button';
     flipBtn.className = 'fas-ss-flip-btn';
     flipBtn.textContent = '换边 ⇄';
-    flipBtn.title = '交换蓝队与红队全明星阵容';
+    flipBtn.title = '交换蓝队与红队阵容及 AI 水平';
     flipBtn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -1327,19 +1702,70 @@
 
   function collectPickBadges() {
     var map = Object.create(null);
+    map.__generic__ = { blue: [], red: [] };
     for (var i = 0; i < 3; i++) {
       var bid = _state.blueStars[i];
       if (bid) {
         if (!map[bid]) map[bid] = { blue: [], red: [] };
-        map[bid].blue.push('蓝' + ROLE_LABELS[i]);
+        map[bid].blue.push('蓝' + OUTFIELD_ROLES[i].short);
+      } else {
+        map.__generic__.blue.push('蓝' + OUTFIELD_ROLES[i].short);
       }
       var rid = _state.redStars[i];
       if (rid) {
         if (!map[rid]) map[rid] = { blue: [], red: [] };
-        map[rid].red.push('红' + ROLE_LABELS[i]);
+        map[rid].red.push('红' + OUTFIELD_ROLES[i].short);
+      } else {
+        map.__generic__.red.push('红' + OUTFIELD_ROLES[i].short);
       }
     }
     return map;
+  }
+
+  function renderGenericCard(doc, pickMap) {
+    if (!_state.genericWrapEl) return;
+    _state.genericWrapEl.innerHTML = '';
+
+    var slot = _state.activeSlot || { team: 'blue', index: 2 };
+    var currentArr = slot.team === 'red' ? _state.redStars : _state.blueStars;
+    var activeIsGeneric = !currentArr[slot.index];
+    var picks = (pickMap && pickMap.__generic__) || { blue: [], red: [] };
+
+    var card = doc.createElement('button');
+    card.type = 'button';
+    card.className = 'fas-ss-generic-card' + (activeIsGeneric ? ' is-current' : '');
+
+    var tagsHtml = '';
+    if (picks.blue.length > 0 || picks.red.length > 0) {
+      tagsHtml = '<div class="fas-ss-pick-tags">';
+      for (var b = 0; b < picks.blue.length; b++) {
+        tagsHtml += '<span class="fas-ss-pick-tag is-blue">' + picks.blue[b] + '</span>';
+      }
+      for (var r = 0; r < picks.red.length; r++) {
+        tagsHtml += '<span class="fas-ss-pick-tag is-red">' + picks.red[r] + '</span>';
+      }
+      tagsHtml += '</div>';
+    }
+
+    var targetLabel = (slot.team === 'red' ? '红队 ' : '蓝队 ') + (OUTFIELD_ROLES[slot.index] ? OUTFIELD_ROLES[slot.index].short : 'FW');
+
+    card.innerHTML =
+      '<div class="fas-ss-generic-main">' +
+        '<span class="fas-ss-generic-title">⚽ 普通球员（基础对抗 · 主动技：冲刺加速 CD 5.5s）</span>' +
+        '<span class="fas-ss-generic-sub">均衡身材与基础传射抢断，自带无球/持球冲刺加速，适合搭配 1 星带队或纯基础对抗</span>' +
+      '</div>' +
+      '<div class="fas-ss-generic-right">' +
+        tagsHtml +
+        '<span class="fas-ss-generic-cta">点击切换 ' + targetLabel + ' 为普通球员</span>' +
+      '</div>';
+
+    card.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      assignStarToActiveSlot(null);
+    });
+
+    _state.genericWrapEl.appendChild(card);
   }
 
   function buildStatRowHtml(label, val, color) {
@@ -1462,6 +1888,7 @@
     if (_state.countBEl) _state.countBEl.textContent = campB.length + ' / 5 已注册';
 
     var pickMap = collectPickBadges();
+    renderGenericCard(doc, pickMap);
     renderStarGrid(doc, _state.gridAEl, campA, pickMap);
     renderStarGrid(doc, _state.gridBEl, campB, pickMap);
 
@@ -1522,10 +1949,11 @@
       presetKey: _state.presetKey,
       presetTitle: resolvePresetTitle(_state.presetKey),
       mode: resolveEngineMode(),
-      difficulty: _state.difficulty,
       durationSec: _state.durationSec,
       blueStars: _state.blueStars.slice(),
-      redStars: _state.redStars.slice()
+      redStars: _state.redStars.slice(),
+      blueAiLevels: _state.blueAiLevels.slice(),
+      redAiLevels: _state.redAiLevels.slice()
     };
   }
 
@@ -1572,7 +2000,7 @@
     buildDom(doc);
     bindGlobalKeys();
 
-    // 开局自动弹出玩法与 4v4 阵容大厅（等待 Engine.init 完成后同步首发阵容）
+    // 开局自动弹出阵容与 AI 水平大厅（默认选中「1星带队（推荐）」）
     setTimeout(function () {
       if (!_state.hasStartedOnce && !_state.isOpen) {
         open();
@@ -1598,6 +2026,8 @@
     refresh: refresh,
     getConfig: getConfig,
     applyPreset: applyPreset,
+    setTeamAiLevel: setTeamAiLevel,
+    cyclePlayerAiLevel: cyclePlayerAiLevel,
     startMatch: startMatch,
     applyLineupToCurrentMatch: applyLineupToCurrentMatch
   };

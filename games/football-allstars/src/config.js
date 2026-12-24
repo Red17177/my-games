@@ -44,12 +44,12 @@
     CONTROLS: {
       tapPassMaxSec: 0.22,
       maxChargeSec: 1.05,
-      tackleCooldown: 1.1,
-      tackleDuration: 0.32,
-      tackleSpeed: 540,
-      burstCooldown: 4.2,
-      burstDuration: 1.15,
-      burstSpeedMult: 1.48
+      tackleCooldown: 0.78,
+      tackleDuration: 0.36,
+      tackleSpeed: 670,
+      burstCooldown: 5.5,
+      burstDuration: 1.35,
+      burstSpeedMult: 1.42
     },
     FREEROAM: {
       moveSpeed: 580,

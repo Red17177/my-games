@@ -10,71 +10,100 @@
    * PlayerSim rules, speeds, ranges & skill cooldowns as human players.
    */
 
-  var LEGEND_PROFILE = {
-    name: 'legend',
-    reactionInterval: 0.04,
-    moveSpeedScale: 1.0,
-    aimNoiseRad: 0.025,
-    tackleProb: 0.78,
-    tackleCheckInterval: 0.16,
-    skillProb: 0.82,
-    skillCheckInterval: 0.32,
-    throughPassProb: 0.80,
-    passCheckInterval: 0.28,
+  var ROOKIE_PROFILE = {
+    name: 'rookie',
+    reactionInterval: 0.36,
+    moveSpeedScale: 0.72,
+    aimNoiseRad: 0.28,
+    tackleProb: 0.16,
+    tackleCheckInterval: 0.62,
+    skillProb: 0.12,
+    skillCheckInterval: 1.6,
+    throughPassProb: 0.10,
+    passCheckInterval: 0.95,
+    supportAggression: 0.32,
+    helpDefendRadius: 0,
+    gkDiveRange: 290,
+    gkInterceptReach: 145,
+    gkSpeedScale: 0.82,
+    gkHoldTime: 0.72,
+    shootRange: 540,
+    passVisionRange: 490
+  };
+
+  var AMATEUR_PROFILE = {
+    name: 'amateur',
+    reactionInterval: 0.18,
+    moveSpeedScale: 0.86,
+    aimNoiseRad: 0.14,
+    tackleProb: 0.40,
+    tackleCheckInterval: 0.36,
+    skillProb: 0.35,
+    skillCheckInterval: 0.95,
+    throughPassProb: 0.36,
+    passCheckInterval: 0.62,
+    supportAggression: 0.65,
+    helpDefendRadius: 190,
+    gkDiveRange: 360,
+    gkInterceptReach: 195,
+    gkSpeedScale: 0.94,
+    gkHoldTime: 0.64,
+    shootRange: 640,
+    passVisionRange: 610
+  };
+
+  var PRO_PROFILE = {
+    name: 'pro',
+    reactionInterval: 0.09,
+    moveSpeedScale: 0.95,
+    aimNoiseRad: 0.06,
+    tackleProb: 0.64,
+    tackleCheckInterval: 0.22,
+    skillProb: 0.65,
+    skillCheckInterval: 0.52,
+    throughPassProb: 0.65,
+    passCheckInterval: 0.40,
+    supportAggression: 0.88,
+    helpDefendRadius: 290,
+    gkDiveRange: 440,
+    gkInterceptReach: 245,
+    gkSpeedScale: 1.02,
+    gkHoldTime: 0.58,
+    shootRange: 710,
+    passVisionRange: 710
+  };
+
+  var MASTER_PROFILE = {
+    name: 'master',
+    reactionInterval: 0.03,
+    moveSpeedScale: 1.02,
+    aimNoiseRad: 0.02,
+    tackleProb: 0.84,
+    tackleCheckInterval: 0.14,
+    skillProb: 0.86,
+    skillCheckInterval: 0.30,
+    throughPassProb: 0.85,
+    passCheckInterval: 0.26,
     supportAggression: 1.0,
-    helpDefendRadius: 340,
-    gkDiveRange: 420,
-    gkInterceptReach: 230,
-    gkHoldTime: 0.46,
-    gkSpeedScale: 1.0,
-    shootRange: 740,
-    passVisionRange: 760
+    helpDefendRadius: 380,
+    gkDiveRange: 520,
+    gkInterceptReach: 290,
+    gkSpeedScale: 1.08,
+    gkHoldTime: 0.52,
+    shootRange: 770,
+    passVisionRange: 790
   };
 
   var DIFFICULTY_PROFILES = {
-    easy: {
-      name: 'easy',
-      reactionInterval: 0.32,
-      moveSpeedScale: 0.76,
-      aimNoiseRad: 0.26,
-      tackleProb: 0.18,
-      tackleCheckInterval: 0.56,
-      skillProb: 0.12,
-      skillCheckInterval: 1.45,
-      throughPassProb: 0.08,
-      passCheckInterval: 0.95,
-      supportAggression: 0.35,
-      helpDefendRadius: 0,
-      gkDiveRange: 210,
-      gkInterceptReach: 95,
-      gkHoldTime: 0.85,
-      gkSpeedScale: 0.72,
-      shootRange: 540,
-      passVisionRange: 480
-    },
-    normal: {
-      name: 'normal',
-      reactionInterval: 0.13,
-      moveSpeedScale: 0.92,
-      aimNoiseRad: 0.09,
-      tackleProb: 0.48,
-      tackleCheckInterval: 0.30,
-      skillProb: 0.45,
-      skillCheckInterval: 0.72,
-      throughPassProb: 0.42,
-      passCheckInterval: 0.52,
-      supportAggression: 0.72,
-      helpDefendRadius: 240,
-      gkDiveRange: 320,
-      gkInterceptReach: 160,
-      gkHoldTime: 0.60,
-      gkSpeedScale: 0.92,
-      shootRange: 650,
-      passVisionRange: 630
-    },
-    pro: LEGEND_PROFILE,
-    legend: LEGEND_PROFILE,
-    hard: LEGEND_PROFILE
+    rookie: ROOKIE_PROFILE,
+    amateur: AMATEUR_PROFILE,
+    pro: PRO_PROFILE,
+    master: MASTER_PROFILE,
+    // Legacy aliases
+    easy: ROOKIE_PROFILE,
+    normal: AMATEUR_PROFILE,
+    hard: PRO_PROFILE,
+    legend: MASTER_PROFILE
   };
 
   // 14 位全明星专属技能战术分类
@@ -128,12 +157,30 @@
     return angle;
   }
 
-  function getDifficultyProfile(world) {
-    var key = world && typeof world.aiDifficulty === 'string' ? world.aiDifficulty.trim().toLowerCase() : 'normal';
-    if (key === 'legend' || key === 'pro' || key === 'hard') {
-      return DIFFICULTY_PROFILES.legend;
+  function normalizeDifficultyKey(raw) {
+    if (typeof raw !== 'string') return '';
+    var key = raw.trim().toLowerCase();
+    if (key === 'rookie' || key === 'easy') return 'rookie';
+    if (key === 'amateur' || key === 'normal') return 'amateur';
+    if (key === 'pro' || key === 'hard') return 'pro';
+    if (key === 'master' || key === 'legend') return 'master';
+    return '';
+  }
+
+  function getPlayerDifficultyProfile(world, player) {
+    var playerKey = player ? normalizeDifficultyKey(player.aiLevel) : '';
+    if (playerKey && DIFFICULTY_PROFILES[playerKey]) {
+      return DIFFICULTY_PROFILES[playerKey];
     }
-    return DIFFICULTY_PROFILES[key] || DIFFICULTY_PROFILES.normal;
+    var worldKey = world ? normalizeDifficultyKey(world.aiDifficulty) : '';
+    if (worldKey && DIFFICULTY_PROFILES[worldKey]) {
+      return DIFFICULTY_PROFILES[worldKey];
+    }
+    return DIFFICULTY_PROFILES.amateur;
+  }
+
+  function getDifficultyProfile(world) {
+    return getPlayerDifficultyProfile(world, null);
   }
 
   function getDeterministicRandom(world, salt) {
@@ -243,7 +290,7 @@
       return { x: 0, y: 0, dist: dist };
     }
 
-    var scale = clamp(speedScale, 0, 1);
+    var scale = clamp(speedScale, 0, 1.15);
     if (dist < stopDist * 3) {
       scale *= clamp((dist - stopDist) / (stopDist * 2), 0.25, 1);
     }
@@ -353,9 +400,29 @@
     return '';
   }
 
+  function getPlayerSkillObject(player) {
+    if (!player) return null;
+    if (player.starSkill && typeof player.starSkill === 'object') return player.starSkill;
+    if (player.skills && player.skills.skill2 && typeof player.skills.skill2 === 'object') return player.skills.skill2;
+    return null;
+  }
+
+  function hasGenericSprintSkill(player) {
+    var sk = getPlayerSkillObject(player);
+    if (!sk) return false;
+    var sid = (typeof sk.id === 'string' && sk.id) ||
+      (typeof sk.skillId === 'string' && sk.skillId) ||
+      (typeof sk.starId === 'string' && sk.starId) ||
+      '';
+    return sid.trim().toLowerCase() === 'generic_sprint';
+  }
+
   function isStarSkillReady(player) {
-    if (!player || !player.starSkill) return false;
-    if (typeof player.starSkill.trigger !== 'function') return false;
+    var sk = getPlayerSkillObject(player);
+    if (!sk) return false;
+    if (typeof sk.trigger !== 'function' && typeof sk.execute !== 'function' && typeof sk.onTrigger !== 'function') {
+      return false;
+    }
     if ((player._stunTimer || 0) > 0) return false;
     if ((player._tackleTimer || 0) > 0) return false;
     if ((player._starSkillCooldown || 0) > 0.001) return false;
@@ -365,15 +432,38 @@
   }
 
   /**
-   * Evaluate whether an AI all-star should trigger Key 2 (action2Pressed) on-ball.
+   * Evaluate whether an AI all-star or generic_sprint player should trigger Key 2 (action2Pressed) on-ball.
+   * - Generic sprint (generic_sprint): counter-attack dribbling with open space ahead.
    * - Shooter stars (messi, ronaldo, haaland, kane, yamal, exam_king):
    *   320 ~ 780u from opponent goal with relatively open shooting lane.
    * - Escape/Dribble/Shield stars (mbappe, neymar, vinicius, naiwa, big_fat_fish, stinky_penguin, hajimi_cat):
    *   Opponent pressing or slide-tackling within 110u.
-   * Returns { triggered: boolean, aimAngle: number|null, moveX: number, moveY: number }
    */
   function tryTriggerCarrierStarSkill(world, player, mem, players, pitch, diff, distToGoal, oppGoalX, midY, goalWidth, attackDir) {
     if (!isStarSkillReady(player) || mem.skillDecisionCd > 0) {
+      return null;
+    }
+
+    // 0. 普通球员冲刺技能（generic_sprint）：持球反击且前方空旷时自动触发
+    if (hasGenericSprintSkill(player)) {
+      if (distToGoal > 360) {
+        var sprintAngle = Math.atan2(midY - player.y, oppGoalX - player.x);
+        var probeX = player.x + Math.cos(sprintAngle) * 260;
+        var probeY = player.y + Math.sin(sprintAngle) * 260;
+        var blockedAhead = isBlockedAhead(players, player, sprintAngle, 210);
+        var laneClear = !blockedAhead && isCorridorClear(players, player.team, player.x, player.y, probeX, probeY, 64, true);
+        if (laneClear) {
+          mem.skillDecisionCd = diff.skillCheckInterval;
+          var sprintRoll = getDeterministicRandom(world, hashId(player.id) + 157);
+          if (sprintRoll < diff.skillProb) {
+            return {
+              aimAngle: sprintAngle,
+              moveX: Math.cos(sprintAngle) * diff.moveSpeedScale,
+              moveY: Math.sin(sprintAngle) * diff.moveSpeedScale
+            };
+          }
+        }
+      }
       return null;
     }
 
@@ -440,18 +530,35 @@
   }
 
   /**
-   * Evaluate whether an off-ball AI defender (bellingham, hajimi_cat) should trigger Key 2
-   * to intercept / dispossess an opposing ball carrier within 120u.
+   * Evaluate whether an off-ball AI defender (bellingham, hajimi_cat, or generic_sprint) should trigger Key 2.
    */
-  function tryTriggerDefendStarSkill(world, player, mem, ballOwner, diff) {
+  function tryTriggerDefendStarSkill(world, player, mem, ballOwner, diff, isChasingCarrier) {
     if (!ballOwner || ballOwner.team === player.team) return null;
     if (!isStarSkillReady(player) || mem.skillDecisionCd > 0) return null;
+
+    var distCarrier = Math.hypot(ballOwner.x - player.x, ballOwner.y - player.y);
+
+    // 普通球员冲刺技能（generic_sprint）：高速追防持球人时自动触发
+    if (hasGenericSprintSkill(player)) {
+      if (!isChasingCarrier) return null;
+      if (distCarrier < 130 || distCarrier > 560) return null;
+      mem.skillDecisionCd = diff.skillCheckInterval;
+      var chaseRoll = getDeterministicRandom(world, hashId(player.id) + 199);
+      if (chaseRoll < diff.skillProb) {
+        var chaseAngle = Math.atan2(ballOwner.y - player.y, ballOwner.x - player.x);
+        return {
+          aimAngle: chaseAngle,
+          moveX: Math.cos(chaseAngle) * diff.moveSpeedScale,
+          moveY: Math.sin(chaseAngle) * diff.moveSpeedScale
+        };
+      }
+      return null;
+    }
+
     if ((ballOwner._stealProtectTimer || 0) > 0) return null;
 
     var starId = getNormalizedStarId(player);
     if (!INTERCEPT_STARS[starId]) return null;
-
-    var distCarrier = Math.hypot(ballOwner.x - player.x, ballOwner.y - player.y);
     if (distCarrier > INTERCEPT_RANGE) return null;
 
     mem.skillDecisionCd = diff.skillCheckInterval;
@@ -608,8 +715,127 @@
   }
 
   /**
-   * Goalkeeper AI (blue GK near x=85, red GK near x=w-85).
-   * Save radius, reaction speed & distribution scale cleanly across easy / normal / legend.
+   * Pick the best outfield teammate near the midfield line (with lower opponent pressure)
+   * for a GK high-arc punt that strictly lands inside own half.
+   */
+  function findGkPuntTarget(players, gk, isBlue, w, h) {
+    var midX = w * 0.5;
+    var best = null;
+    var bestScore = -Infinity;
+
+    for (var i = 0; i < players.length; i++) {
+      var mate = players[i];
+      if (!mate || mate.id === gk.id || mate.team !== gk.team || mate.role === 'GK') continue;
+
+      var distToMid = Math.abs(mate.x - midX);
+      var inOwnHalfOrNearMid = isBlue ? (mate.x <= midX + 180) : (mate.x >= midX - 180);
+      var oppPressure = countNearbyOpponents(players, mate.x, mate.y, gk.team, 175);
+      var roleBonus = mate.role === 'MF' ? 95 : (mate.role === 'DF' ? 25 : 0);
+
+      var score = -distToMid - oppPressure * 240 + (inOwnHalfOrNearMid ? 180 : -140) + roleBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        best = mate;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Execute 2.5D high-arc GK punt directly to an own-half target (strictly never crossing midfield).
+   */
+  function executeGoalkeeperPunt(world, player, ball, players, pitch, diff) {
+    var w = pitch.width || 3600;
+    var h = pitch.height || 1600;
+    var midX = w * 0.5;
+    var midY = h * 0.5;
+    var isBlue = player.team === 'blue';
+
+    var mate = findGkPuntTarget(players, player, isBlue, w, h);
+    var noiseX = (getDeterministicRandom(world, hashId(player.id) + 11) - 0.5) * diff.aimNoiseRad * 140;
+    var noiseY = (getDeterministicRandom(world, hashId(player.id) + 29) - 0.5) * diff.aimNoiseRad * 180;
+
+    var targetX;
+    var targetY;
+    if (mate) {
+      targetX = mate.x + (mate.vx || 0) * 0.25 + noiseX;
+      targetY = mate.y + (mate.vy || 0) * 0.25 + noiseY;
+    } else {
+      targetX = isBlue ? (midX - 180) : (midX + 180);
+      targetY = midY + (player.y < midY ? -180 : 180) + noiseY;
+    }
+
+    // 中场线硬限制（铁律）：落点绝对在本方半场以内
+    if (isBlue) {
+      targetX = clamp(targetX, 420, midX - 60);
+    } else {
+      targetX = clamp(targetX, midX + 60, w - 420);
+    }
+    targetY = clamp(targetY, 160, h - 160);
+
+    var physConst = (FAS.Physics && FAS.Physics.CONSTANTS) || {};
+    var gravity = typeof physConst.GRAVITY === 'number' && physConst.GRAVITY > 0 ? physConst.GRAVITY : 980;
+    var airDrag = typeof physConst.AIR_DRAG_EXP === 'number' && physConst.AIR_DRAG_EXP >= 0 ? physConst.AIR_DRAG_EXP : 0.52;
+    var maxHorizSpeed = typeof physConst.MAX_BALL_HORIZ_SPEED === 'number' && physConst.MAX_BALL_HORIZ_SPEED > 0 ? physConst.MAX_BALL_HORIZ_SPEED : 1020;
+
+    var puntAngle = Math.atan2(targetY - player.y, targetX - player.x);
+    var launchX = player.x + Math.cos(puntAngle) * 18;
+    var launchY = player.y + Math.sin(puntAngle) * 18;
+    var dx = targetX - launchX;
+    var dy = targetY - launchY;
+    var dist = Math.hypot(dx, dy);
+
+    // 飞行时间 0.88s ~ 1.09s，对应抛物线高点 z ≈ 95 ~ 145
+    var flightTime = clamp(0.88 + dist / 4600, 0.88, 1.09);
+    var dragIntegral = airDrag > 0.0001 ? (1 - Math.exp(-airDrag * flightTime)) / airDrag : flightTime;
+
+    var vx = dx / dragIntegral;
+    var vy = dy / dragIntegral;
+    var horizSpeed = Math.hypot(vx, vy);
+    if (horizSpeed > maxHorizSpeed) {
+      var speedScale = maxHorizSpeed / horizSpeed;
+      vx *= speedScale;
+      vy *= speedScale;
+    }
+    var vz = 0.5 * gravity * flightTime;
+
+    ball.x = launchX;
+    ball.y = launchY;
+    ball.z = 2;
+    ball.vx = vx;
+    ball.vy = vy;
+    ball.vz = vz;
+    ball.spin = 0;
+    ball.ownerId = null;
+    ball.pickupCooldown = 0.24;
+    ball.lastTouchTeam = player.team;
+    ball.lastTouchPlayerId = player.id;
+    ball.lastKickerId = player.id;
+
+    player.facing = puntAngle;
+    player.animState = 'kick';
+    player.actionTimer = 0.22;
+
+    if (!Array.isArray(world.frameEvents)) {
+      world.frameEvents = [];
+    }
+    world.frameEvents.push({
+      type: 'gk_punt',
+      x: player.x,
+      y: player.y,
+      z: 0,
+      power: 1.0,
+      team: player.team,
+      playerId: player.id
+    });
+
+    return puntAngle;
+  }
+
+  /**
+   * Goalkeeper AI (blue GK near x=76, red GK near x=w-76).
+   * Enhanced shot prediction, diving saves, box-bounded rushing, rapid goal-line recovery,
+   * and high-arc own-half GK punt distribution.
    */
   function computeGoalkeeperCommand(world, player, mem, ball, players, pitch, diff, dt) {
     var cmd = makeIdleCommand(world, player);
@@ -617,11 +843,13 @@
     var h = pitch.height || 1600;
     var midY = h * 0.5;
     var goalWidth = pitch.goalWidth || 260;
+    var penaltyWidth = pitch.penaltyWidth || 360;
+    var penaltyHeight = pitch.penaltyHeight || 720;
 
     var isBlue = player.team === 'blue';
     var attackDir = isBlue ? 1 : -1;
     var ownGoalX = isBlue ? 0 : w;
-    var baseGkX = isBlue ? 85 : w - 85;
+    var baseGkX = isBlue ? 76 : w - 76;
     var hasBall = Boolean(ball && ball.ownerId === player.id);
 
     if (mem.diveTimer > 0) {
@@ -631,49 +859,18 @@
       }
     }
 
-    // 1. GK holds the ball -> pause then distribute safely
+    // 1. GK holds the ball -> stable pause (gkHoldTime) then execute high-arc own-half GK Punt
     if (hasBall) {
       mem.gkHoldTimer += dt;
+      mem.action1Mode = 'none';
+      mem.action1Timer = 0;
       var aimForward = isBlue ? 0 : Math.PI;
 
-      if (mem.action1Mode !== 'none') {
-        var act = stepAction1Machine(mem, dt, true);
-        cmd.action1Held = act.action1Held;
-        cmd.action1Pressed = act.action1Pressed;
-        cmd.action1Released = act.action1Released;
-        if (act.aimAngle !== null) {
-          cmd.aimX = Math.cos(act.aimAngle);
-          cmd.aimY = Math.sin(act.aimAngle);
-        }
-        return cmd;
-      }
-
       if (mem.gkHoldTimer >= diff.gkHoldTime) {
-        var mate = findOpenTeammate(players, player, attackDir, 860, false, diff.name === 'legend');
-        var noise = (getDeterministicRandom(world, hashId(player.id) + 11) - 0.5) * diff.aimNoiseRad;
-        if (mate) {
-          var mateDist = Math.hypot(mate.x - player.x, mate.y - player.y);
-          var mateAngle = Math.atan2(mate.y - player.y, mate.x - player.x) + noise;
-          if (mateDist <= 540) {
-            startTapPass(mem, mateAngle);
-          } else {
-            startChargedShot(mem, mateAngle, 0.36);
-          }
-        } else {
-          var wingOffset = player.y < midY ? -0.26 : 0.26;
-          var clearAngle = normalizeAngle(aimForward + wingOffset + noise);
-          startChargedShot(mem, clearAngle, 0.42);
-        }
-
-        var started = stepAction1Machine(mem, dt, true);
-        cmd.action1Held = started.action1Held;
-        cmd.action1Pressed = started.action1Pressed;
-        cmd.action1Released = started.action1Released;
-        if (started.aimAngle !== null) {
-          cmd.aimX = Math.cos(started.aimAngle);
-          cmd.aimY = Math.sin(started.aimAngle);
-        }
+        var puntAngle = executeGoalkeeperPunt(world, player, ball, players, pitch, diff);
         mem.gkHoldTimer = 0;
+        cmd.aimX = Math.cos(puntAngle);
+        cmd.aimY = Math.sin(puntAngle);
         return cmd;
       }
 
@@ -689,23 +886,29 @@
 
     if (!ball) return cmd;
 
+    var ballOwner = ball.ownerId ? findPlayerById(players, ball.ownerId) : null;
     var distBallToGoal = Math.hypot(ball.x - ownGoalX, ball.y - midY);
     var ballSpeed = Math.hypot(ball.vx || 0, ball.vy || 0);
-    var movingTowardGoal = (ball.vx || 0) * -attackDir > 110;
+    var towardGoalVx = (ball.vx || 0) * -attackDir;
+    var movingTowardGoal = !ballOwner && towardGoalVx > 60;
 
-    // 2. High-speed shot entering danger zone -> intercept / dive
-    if (movingTowardGoal && distBallToGoal < diff.gkDiveRange) {
-      var timeToLine = (baseGkX - ball.x) / (ball.vx || (-attackDir * 1));
-      if (timeToLine > 0 && timeToLine < 0.95) {
+    // 2. Incoming shot / fast ball toward goal -> aggressive prediction, intercept & dive
+    if (movingTowardGoal && distBallToGoal < diff.gkDiveRange + 120) {
+      var targetLineX = isBlue
+        ? Math.min(baseGkX, Math.max(24, ball.x))
+        : Math.max(baseGkX, Math.min(w - 24, ball.x));
+      var timeToLine = (targetLineX - ball.x) / (ball.vx || (-attackDir * 1));
+      if (timeToLine >= 0 && timeToLine < 1.35) {
         var predY = ball.y + (ball.vy || 0) * timeToLine;
-        var clampedPredY = clamp(predY, midY - goalWidth * 0.62, midY + goalWidth * 0.62);
+        var clampedPredY = clamp(predY, midY - goalWidth * 0.58, midY + goalWidth * 0.58);
+        var maxOutX = Math.min(200, penaltyWidth * 0.56);
         var interceptX = clamp(
-          ball.x + (ball.vx || 0) * Math.min(timeToLine, 0.25),
-          isBlue ? 32 : w - 210,
-          isBlue ? 210 : w - 32
+          ball.x + (ball.vx || 0) * Math.min(timeToLine, 0.22),
+          isBlue ? 24 : w - maxOutX,
+          isBlue ? maxOutX : w - 24
         );
 
-        var mvDive = computeMoveVector(player, interceptX, clampedPredY, diff.gkSpeedScale, 6);
+        var mvDive = computeMoveVector(player, interceptX, clampedPredY, diff.gkSpeedScale, 4);
         cmd.moveX = mvDive.x;
         cmd.moveY = mvDive.y;
 
@@ -714,10 +917,13 @@
         cmd.aimY = Math.sin(aimShot);
 
         var reachDist = Math.hypot(interceptX - player.x, clampedPredY - player.y);
-        if (ballSpeed > 320 && timeToLine < 0.42 && reachDist > 22 && reachDist < diff.gkInterceptReach) {
-          player.animState = 'dive';
-          mem.diveTimer = 0.32;
-          if (Math.hypot(ball.x - player.x, ball.y - player.y) < 105 && (player._tackleCooldown || 0) <= 0) {
+        var ballDist = Math.hypot(ball.x - player.x, ball.y - player.y);
+        if (ballSpeed > 220 && timeToLine < 0.58 && reachDist < diff.gkInterceptReach) {
+          if (reachDist > 16 || ballDist < 120) {
+            player.animState = 'dive';
+            mem.diveTimer = 0.30;
+          }
+          if (ballDist < Math.min(130, diff.gkInterceptReach * 0.55) && (player._tackleCooldown || 0) <= 0) {
             cmd.action1Pressed = true;
           }
         }
@@ -725,10 +931,12 @@
       }
     }
 
-    // 3. Slow loose ball inside box -> rush out and collect
-    var collectRadius = diff.name === 'easy' ? 190 : (diff.name === 'legend' ? 295 : 255);
-    if (!ball.ownerId && distBallToGoal < collectRadius && ballSpeed < 220 && (ball.z || 0) < 35) {
-      var mvCollect = computeMoveVector(player, ball.x, ball.y, diff.gkSpeedScale, 8);
+    // 3. Loose ball inside penalty box -> rush out and collect (strictly bounded to box)
+    var collectRadius = diff.name === 'rookie' ? 215 : (diff.name === 'amateur' ? 255 : (diff.name === 'pro' ? 295 : 330));
+    var ballInBoxX = Math.abs(ball.x - ownGoalX) <= penaltyWidth - 20;
+    var ballInBoxY = Math.abs(ball.y - midY) <= penaltyHeight * 0.5 - 20;
+    if (!ballOwner && ballInBoxX && ballInBoxY && distBallToGoal < collectRadius && ballSpeed < 290 && (ball.z || 0) < 44) {
+      var mvCollect = computeMoveVector(player, ball.x, ball.y, diff.gkSpeedScale, 6);
       cmd.moveX = mvCollect.x;
       cmd.moveY = mvCollect.y;
       var aimBall = Math.atan2(ball.y - player.y, ball.x - player.x);
@@ -737,17 +945,52 @@
       return cmd;
     }
 
-    // 4. Arc positioning across goal mouth to cut down the near-post angle
+    // 4. Opposing carrier penetrating penalty box -> step out to narrow angle (never over-commit outside box)
+    if (ballOwner && ballOwner.team !== player.team) {
+      var oppDistX = Math.abs(ballOwner.x - ownGoalX);
+      var oppDistY = Math.abs(ballOwner.y - midY);
+      var rushTriggerX = diff.name === 'rookie' ? 240 : (diff.name === 'amateur' ? 310 : 370);
+      if (oppDistX < rushTriggerX && oppDistY < penaltyHeight * 0.48) {
+        var maxRushX = Math.min(penaltyWidth - 95, 255);
+        var rushRatio = diff.name === 'rookie' ? 0.32 : (diff.name === 'amateur' ? 0.44 : (diff.name === 'pro' ? 0.54 : 0.62));
+        var cutX = ownGoalX + attackDir * clamp(oppDistX * rushRatio, 68, maxRushX);
+        var cutY = clamp(
+          midY + (ballOwner.y - midY) * 0.62,
+          midY - goalWidth * 0.72,
+          midY + goalWidth * 0.72
+        );
+        var mvCut = computeMoveVector(player, cutX, cutY, diff.gkSpeedScale, 6);
+        cmd.moveX = mvCut.x;
+        cmd.moveY = mvCut.y;
+        var aimCarrier = Math.atan2(ballOwner.y - player.y, ballOwner.x - player.x);
+        cmd.aimX = Math.cos(aimCarrier);
+        cmd.aimY = Math.sin(aimCarrier);
+
+        var distToCarrier = Math.hypot(ballOwner.x - player.x, ballOwner.y - player.y);
+        if (distToCarrier < 88 && (player._tackleCooldown || 0) <= 0 && (ballOwner._stealProtectTimer || 0) <= 0) {
+          var smotherRoll = getDeterministicRandom(world, hashId(player.id) + 211);
+          if (smotherRoll < Math.max(0.35, diff.tackleProb)) {
+            cmd.action1Pressed = true;
+          }
+        }
+        return cmd;
+      }
+    }
+
+    // 5. Arc positioning & rapid goal-line recovery when out of position
     var ballDy = ball.y - midY;
     var angleRatio = clamp(ballDy / (h * 0.45), -1, 1);
-    var nearPostOffset = angleRatio * (goalWidth * (diff.name === 'easy' ? 0.30 : 0.43));
+    var nearPostFactor = diff.name === 'rookie' ? 0.34 : (diff.name === 'amateur' ? 0.40 : (diff.name === 'pro' ? 0.44 : 0.47));
+    var nearPostOffset = angleRatio * (goalWidth * nearPostFactor);
     var targetY = midY + nearPostOffset;
 
-    var arcAdvance = (1 - Math.abs(angleRatio) * 0.72) * (diff.name === 'legend' ? 32 : 24);
-    var urgencyAdvance = distBallToGoal < 760 ? (diff.name === 'easy' ? 6 : 20) : 0;
-    var targetX = baseGkX + attackDir * (arcAdvance + urgencyAdvance - 8);
+    var arcAdvance = (1 - Math.abs(angleRatio) * 0.70) * (diff.name === 'master' ? 34 : (diff.name === 'pro' ? 28 : 22));
+    var urgencyAdvance = distBallToGoal < 820 ? (diff.name === 'rookie' ? 8 : 22) : 0;
+    var targetX = baseGkX + attackDir * (arcAdvance + urgencyAdvance - 6);
 
-    var mvArc = computeMoveVector(player, targetX, targetY, diff.gkSpeedScale, 8);
+    // Ensure GK always recovers rapidly back toward goal line if pulled out
+    var recoveryScale = Math.abs(player.x - ownGoalX) > 170 ? Math.max(diff.gkSpeedScale, 1.0) : diff.gkSpeedScale;
+    var mvArc = computeMoveVector(player, targetX, targetY, recoveryScale, 6);
     cmd.moveX = mvArc.x;
     cmd.moveY = mvArc.y;
 
@@ -878,7 +1121,7 @@
     // Check if blocked ahead -> look for an open teammate to short pass
     var blocker = isBlockedAhead(players, player, baseAngle, 165);
     if (blocker) {
-      var openMate = findOpenTeammate(players, player, attackDir, diff.passVisionRange, true, diff.name === 'legend');
+      var openMate = findOpenTeammate(players, player, attackDir, diff.passVisionRange, true, diff.name === 'pro' || diff.name === 'master');
       if (openMate) {
         var passNoise = (getDeterministicRandom(world, hashId(player.id) + 71) - 0.5) * diff.aimNoiseRad;
         var passAngle = Math.atan2(openMate.y - player.y, openMate.x - player.x) + passNoise;
@@ -1023,18 +1266,7 @@
       mem.skillDecisionCd = Math.max(0, mem.skillDecisionCd - dt);
     }
 
-    // 抢断/拦截型球星（bellingham, hajimi_cat 无球时）：贴近对方持球者 120 内智能触发技能断球
-    var defendSkill = tryTriggerDefendStarSkill(world, player, mem, ballOwner, diff);
-    if (defendSkill) {
-      cmd.action2Pressed = true;
-      cmd.moveX = defendSkill.moveX;
-      cmd.moveY = defendSkill.moveY;
-      cmd.aimX = Math.cos(defendSkill.aimAngle);
-      cmd.aimY = Math.sin(defendSkill.aimAngle);
-      return cmd;
-    }
-
-    // 标准/传奇档协防：当对方持球者闯入本方禁区前沿危险区域，近侧后卫/中场协同压迫封堵
+    // 协防判定：当对方持球者闯入本方禁区前沿危险区域，近侧后卫/中场协同压迫封堵
     var helpDefend = false;
     if (!isPresser && diff.helpDefendRadius > 0 && ballOwner && ballOwner.team !== player.team && player.role !== 'FW') {
       var carrierDistToOwnGoal = Math.abs(ballOwner.x - ownGoalX);
@@ -1042,6 +1274,17 @@
       if (carrierDistToOwnGoal < 820 && myDistToCarrier < diff.helpDefendRadius) {
         helpDefend = true;
       }
+    }
+
+    // 抢断/拦截型球星（bellingham, hajimi_cat）及普通球员追防冲刺（generic_sprint）无球技能判定
+    var defendSkill = tryTriggerDefendStarSkill(world, player, mem, ballOwner, diff, isPresser || helpDefend);
+    if (defendSkill) {
+      cmd.action2Pressed = true;
+      cmd.moveX = defendSkill.moveX;
+      cmd.moveY = defendSkill.moveY;
+      cmd.aimX = Math.cos(defendSkill.aimAngle);
+      cmd.aimY = Math.sin(defendSkill.aimAngle);
+      return cmd;
     }
 
     if ((isPresser || helpDefend) && ball) {
@@ -1162,7 +1405,6 @@
     var players = world.players;
     var ball = world.ball;
     var pitch = world.pitch || (FAS.Config && FAS.Config.PITCH) || { width: 3600, height: 1600, goalWidth: 260 };
-    var diff = getDifficultyProfile(world);
     var isFrozen = Boolean(FROZEN_PHASES[world.phase]);
 
     var ballOwner = ball && ball.ownerId ? findPlayerById(players, ball.ownerId) : null;
@@ -1186,6 +1428,7 @@
       var player = players[i];
       if (!player || isHumanControlled(world, player)) continue;
 
+      var diff = getPlayerDifficultyProfile(world, player);
       var mem = getPlayerMemory(player.id);
 
       if (isFrozen) {
@@ -1223,6 +1466,9 @@
 
   FAS.AI = {
     generateCommands: generateCommands,
+    computeCommands: generateCommands,
+    getPlayerDifficultyProfile: getPlayerDifficultyProfile,
+    getDifficultyProfile: getDifficultyProfile,
     reset: reset,
     DIFFICULTY_PROFILES: DIFFICULTY_PROFILES
   };

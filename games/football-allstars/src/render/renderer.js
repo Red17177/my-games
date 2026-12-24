@@ -10,6 +10,361 @@
   }
 
   /**
+   * 统一视口与横屏/全屏管理工具（挂在 window.FAS.Viewport）
+   * 严格复用 naiwa-crisis 成熟方案：原生全屏 + orientation.lock('landscape') + CSS 90° 虚拟横屏兜底
+   */
+  var Viewport = (function () {
+    var _appEl = null;
+    var _canvasEl = null;
+    var _btnEl = null;
+    var _virtualLandscape = false;
+    var _nativeLandscapeLocked = false;
+    var _resizeTimer1 = 0;
+    var _resizeTimer2 = 0;
+    var _bound = false;
+    var _safeBottomPx = -1;
+
+    function isPhysicalPortrait() {
+      var vw = global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 960;
+      var vh = global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 540;
+      return vh > vw;
+    }
+
+    function isFullscreenActive() {
+      if (typeof document === 'undefined') return false;
+      return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
+    function isVirtualLandscape() {
+      if (_appEl && _appEl.classList) {
+        return _virtualLandscape || _appEl.classList.contains('is-virtual-landscape');
+      }
+      return _virtualLandscape;
+    }
+
+    function isTouchDevice() {
+      if (FAS.Input && typeof FAS.Input.getTouchVisualState === 'function') {
+        var tv = FAS.Input.getTouchVisualState();
+        if (tv && tv.isTouchActive) return true;
+      }
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        if (window.matchMedia('(pointer: coarse)').matches) return true;
+      }
+      if (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) {
+        return true;
+      }
+      return false;
+    }
+
+    function getSafeAreaBottom() {
+      if (_safeBottomPx >= 0) return _safeBottomPx;
+      if (typeof document === 'undefined' || !document.body) return 0;
+      try {
+        var probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;bottom:0;left:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden;';
+        document.body.appendChild(probe);
+        _safeBottomPx = Math.max(0, Math.round(probe.getBoundingClientRect().height || 0));
+        document.body.removeChild(probe);
+      } catch (_err) {
+        _safeBottomPx = 0;
+      }
+      return _safeBottomPx;
+    }
+
+    function getLogicalSize() {
+      var vw = Math.max(1, Math.round(global.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280));
+      var vh = Math.max(1, Math.round(global.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 720));
+      var virt = isVirtualLandscape();
+
+      if (virt) {
+        // CSS 90° 虚拟横屏：优先取未受 transform 影响的 clientWidth/clientHeight，否则交换 innerHeight/innerWidth
+        var host = _appEl || _canvasEl;
+        if (host && host.clientWidth >= 120 && host.clientHeight >= 120 && host.clientWidth >= host.clientHeight) {
+          return { width: Math.round(host.clientWidth), height: Math.round(host.clientHeight) };
+        }
+        return { width: vh, height: vw };
+      }
+
+      return { width: vw, height: vh };
+    }
+
+    function toCanvasPoint(clientX, clientY, canvas) {
+      var target = canvas || _canvasEl || _appEl;
+      if (!target || typeof target.getBoundingClientRect !== 'function') {
+        return { x: clientX, y: clientY };
+      }
+      var rect = target.getBoundingClientRect();
+      if (isVirtualLandscape()) {
+        // CSS 90° 顺时针旋转后的逆向坐标换算
+        return {
+          x: clientY - rect.top,
+          y: rect.right - clientX
+        };
+      }
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function clearInputs() {
+      if (FAS.Input && typeof FAS.Input.clearState === 'function') {
+        FAS.Input.clearState();
+      }
+    }
+
+    function updateUI() {
+      var portrait = isPhysicalPortrait();
+
+      // 防双重旋转：设备已真实旋转为物理横屏时，立刻自动退出 CSS 90° 虚拟横屏
+      if (!portrait && _virtualLandscape) {
+        _virtualLandscape = false;
+        if (_appEl) _appEl.classList.remove('is-virtual-landscape');
+      }
+
+      var virt = isVirtualLandscape();
+      var active = Boolean(virt || _nativeLandscapeLocked || isFullscreenActive());
+
+      if (document.body) {
+        document.body.classList.toggle('is-portrait', portrait && !virt);
+        document.body.classList.toggle('is-virtual-landscape', virt);
+      }
+
+      if (_btnEl) {
+        _btnEl.classList.toggle('is-active', active);
+        _btnEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+        var label = active ? '✕ 退出' : (portrait ? '⛶ 横屏' : '⛶ 全屏');
+        if (_btnEl.textContent !== label) {
+          _btnEl.textContent = label;
+        }
+        _btnEl.title = active ? '退出横屏 / 全屏' : (portrait ? '切换横屏' : '切换全屏');
+        _btnEl.setAttribute('aria-label', _btnEl.title);
+      }
+    }
+
+    function performResize() {
+      _safeBottomPx = -1;
+      if (FAS.Renderer && typeof FAS.Renderer.resize === 'function') {
+        var size = getLogicalSize();
+        var dpr = Math.min(global.devicePixelRatio || 1, 2);
+        FAS.Renderer.resize(size.width, size.height, dpr);
+      }
+    }
+
+    function scheduleResizePass() {
+      performResize();
+      updateUI();
+      if (_resizeTimer1) {
+        global.clearTimeout(_resizeTimer1);
+        _resizeTimer1 = 0;
+      }
+      if (_resizeTimer2) {
+        global.clearTimeout(_resizeTimer2);
+        _resizeTimer2 = 0;
+      }
+      _resizeTimer1 = global.setTimeout(function () {
+        _resizeTimer1 = 0;
+        performResize();
+        updateUI();
+      }, 120);
+      _resizeTimer2 = global.setTimeout(function () {
+        _resizeTimer2 = 0;
+        performResize();
+        updateUI();
+      }, 350);
+    }
+
+    function applyVirtualLandscape(enable) {
+      _virtualLandscape = Boolean(enable);
+      if (_appEl) {
+        _appEl.classList.toggle('is-virtual-landscape', _virtualLandscape);
+      }
+      updateUI();
+      scheduleResizePass();
+    }
+
+    function tryExitNativeLandscape() {
+      try {
+        if (global.screen && global.screen.orientation && typeof global.screen.orientation.unlock === 'function') {
+          global.screen.orientation.unlock();
+        }
+      } catch (_err1) {}
+      try {
+        if (isFullscreenActive()) {
+          var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+          if (typeof exitFn === 'function') {
+            var p = exitFn.call(document);
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          }
+        }
+      } catch (_err2) {}
+    }
+
+    function toggleLandscape() {
+      clearInputs();
+
+      if (_virtualLandscape) {
+        _nativeLandscapeLocked = false;
+        tryExitNativeLandscape();
+        applyVirtualLandscape(false);
+        return;
+      }
+
+      if (_nativeLandscapeLocked || isFullscreenActive()) {
+        _nativeLandscapeLocked = false;
+        tryExitNativeLandscape();
+        updateUI();
+        scheduleResizePass();
+        return;
+      }
+
+      // 物理横屏点击：仅切换原生全屏，绝不误旋转 90° 变成竖屏
+      if (!isPhysicalPortrait()) {
+        try {
+          var docEl0 = document.documentElement;
+          var reqFs0 = docEl0 && (docEl0.requestFullscreen || docEl0.webkitRequestFullscreen);
+          if (typeof reqFs0 === 'function') {
+            var p0 = reqFs0.call(docEl0);
+            if (p0 && typeof p0.then === 'function') {
+              p0.then(function () {
+                updateUI();
+                scheduleResizePass();
+              }).catch(function () {
+                updateUI();
+              });
+            }
+          }
+        } catch (_errFs0) {}
+        updateUI();
+        scheduleResizePass();
+        return;
+      }
+
+      // 物理竖屏点击：先尝试 requestFullscreen + orientation.lock('landscape')，不支持/被拒/160ms后仍竖屏自动降级 CSS 90° 虚拟横屏
+      var settledFallback = false;
+      function fallbackToVirtual() {
+        if (settledFallback) return;
+        settledFallback = true;
+        if (!isPhysicalPortrait()) {
+          _nativeLandscapeLocked = true;
+          applyVirtualLandscape(false);
+        } else {
+          _nativeLandscapeLocked = false;
+          applyVirtualLandscape(true);
+        }
+      }
+
+      var canLock = Boolean(
+        global.screen &&
+        global.screen.orientation &&
+        typeof global.screen.orientation.lock === 'function'
+      );
+
+      if (!canLock) {
+        fallbackToVirtual();
+        return;
+      }
+
+      function attemptOrientationLock() {
+        try {
+          var lockPromise = global.screen.orientation.lock('landscape');
+          if (lockPromise && typeof lockPromise.then === 'function') {
+            lockPromise.then(function () {
+              global.setTimeout(function () {
+                if (!isPhysicalPortrait()) {
+                  settledFallback = true;
+                  _nativeLandscapeLocked = true;
+                  updateUI();
+                  scheduleResizePass();
+                } else {
+                  fallbackToVirtual();
+                }
+              }, 160);
+            }).catch(function () {
+              fallbackToVirtual();
+            });
+          } else {
+            global.setTimeout(fallbackToVirtual, 160);
+          }
+        } catch (_errLock) {
+          fallbackToVirtual();
+        }
+      }
+
+      try {
+        var docEl = document.documentElement;
+        var reqFs = docEl && (docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+        if (typeof reqFs === 'function') {
+          var fsRes = reqFs.call(docEl);
+          if (fsRes && typeof fsRes.then === 'function') {
+            fsRes.then(attemptOrientationLock).catch(attemptOrientationLock);
+          } else {
+            attemptOrientationLock();
+          }
+        } else {
+          attemptOrientationLock();
+        }
+      } catch (_errFs) {
+        attemptOrientationLock();
+      }
+    }
+
+    function onViewportChange() {
+      scheduleResizePass();
+    }
+
+    function onFullscreenChange() {
+      if (!isFullscreenActive() && _nativeLandscapeLocked) {
+        _nativeLandscapeLocked = false;
+      }
+      clearInputs();
+      scheduleResizePass();
+    }
+
+    function init(canvas) {
+      _canvasEl = canvas || document.getElementById('gameCanvas');
+      _appEl = document.getElementById('app') || (_canvasEl && _canvasEl.parentElement);
+      _btnEl = document.getElementById('btnLandscape');
+
+      if (!_bound && typeof global.addEventListener === 'function') {
+        global.addEventListener('resize', onViewportChange);
+        global.addEventListener('orientationchange', onViewportChange);
+        if (typeof document !== 'undefined') {
+          document.addEventListener('fullscreenchange', onFullscreenChange);
+          document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+        }
+        _bound = true;
+      }
+
+      if (_btnEl && !_btnEl._fasBound) {
+        _btnEl._fasBound = true;
+        _btnEl.addEventListener('click', function (e) {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          toggleLandscape();
+        });
+      }
+
+      updateUI();
+    }
+
+    return {
+      init: init,
+      isPhysicalPortrait: isPhysicalPortrait,
+      isFullscreenActive: isFullscreenActive,
+      isVirtualLandscape: isVirtualLandscape,
+      isTouchDevice: isTouchDevice,
+      getSafeAreaBottom: getSafeAreaBottom,
+      getLogicalSize: getLogicalSize,
+      toCanvasPoint: toCanvasPoint,
+      toggleLandscape: toggleLandscape,
+      updateUI: updateUI,
+      scheduleResizePass: scheduleResizePass
+    };
+  })();
+
+  FAS.Viewport = Viewport;
+
+  /**
    * 渲染总调度器（挂载至 window.FAS.Renderer）
    * 契约接口：init(canvas)、resize(width, height, dpr)、render(world, alpha)
    * 全程严禁使用 ctx.shadowBlur
@@ -25,6 +380,8 @@
     viewHeight: 720,
     dpr: 1,
 
+    _showDebugBar: false,
+    _debugKeyBound: false,
     _lastFrameTime: 0,
     _elapsedTime: 0,
     _fpsAccumTime: 0,
@@ -43,6 +400,9 @@
       this.camera = new FAS.Camera();
       this.pitchRenderer = new FAS.PitchRenderer();
       this.minimapRenderer = new FAS.MinimapRenderer();
+      if (FAS.Viewport && typeof FAS.Viewport.init === 'function') {
+        FAS.Viewport.init(canvas);
+      }
       if (FAS.HUD && typeof FAS.HUD.init === 'function') {
         FAS.HUD.init(canvas);
       }
@@ -50,11 +410,22 @@
         FAS.VFXRenderer.clear();
       }
 
-      var rect = canvas.getBoundingClientRect();
-      var w = rect.width || global.innerWidth || 1280;
-      var h = rect.height || global.innerHeight || 720;
+      if (!this._debugKeyBound && typeof global.addEventListener === 'function') {
+        var self = this;
+        this._debugKeyBound = true;
+        global.addEventListener('keydown', function (e) {
+          if (e && e.code === 'F3') {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            self._showDebugBar = !self._showDebugBar;
+          }
+        });
+      }
+
+      var size = (FAS.Viewport && typeof FAS.Viewport.getLogicalSize === 'function')
+        ? FAS.Viewport.getLogicalSize()
+        : { width: global.innerWidth || 1280, height: global.innerHeight || 720 };
       var dpr = Math.min(global.devicePixelRatio || 1, 2);
-      this.resize(w, h, dpr);
+      this.resize(size.width, size.height, dpr);
 
       this._lastFrameTime = (global.performance && global.performance.now)
         ? global.performance.now()
@@ -70,11 +441,14 @@
     },
 
     /**
-     * 响应视口变化
+     * 响应视口变化（强制使用 Viewport.getLogicalSize 防止 CSS 90° 旋转下宽高颠倒）
      */
     resize: function (width, height, dpr) {
-      var w = Math.max(1, Math.floor(width || this.viewWidth));
-      var h = Math.max(1, Math.floor(height || this.viewHeight));
+      var logical = (FAS.Viewport && typeof FAS.Viewport.getLogicalSize === 'function')
+        ? FAS.Viewport.getLogicalSize()
+        : null;
+      var w = Math.max(1, Math.floor((logical && logical.width) || width || this.viewWidth));
+      var h = Math.max(1, Math.floor((logical && logical.height) || height || this.viewHeight));
       var ratio = Math.max(1, Math.min(dpr || global.devicePixelRatio || 1, 2));
 
       this.viewWidth = w;
@@ -301,9 +675,13 @@
     },
 
     /**
-     * 左上角简洁调试条（FPS、当前坐标、缩放比、操作提示）
+     * 左下角极简调试条（默认关闭，PC 宽屏按 F3 切换显示；触屏设备或 viewW < 960 彻底隐藏）
      */
     _drawDebugBar: function (ctx, world) {
+      if (!this._showDebugBar) return;
+      var isTouch = Boolean(FAS.Viewport && typeof FAS.Viewport.isTouchDevice === 'function' && FAS.Viewport.isTouchDevice());
+      if (isTouch || this.viewWidth < 960) return;
+
       var cam = this.camera;
       var fp = (world && world.focusPoint) || cam;
       var fx = Math.round(fp ? fp.x : 0);
@@ -311,48 +689,48 @@
       var zoomText = cam ? cam.zoom.toFixed(2) + 'x' : '0.85x';
       var is2P = this._isTwoPlayerMode(world);
 
-      var line1 = 'FPS ' + this._fps + '  |  POS (' + fx + ', ' + fy + ')  |  ZOOM ' + zoomText;
+      var line1 = 'FPS ' + this._fps + '  |  POS (' + fx + ', ' + fy + ')  |  ZOOM ' + zoomText + '  [F3 隐藏]';
       var line2 = is2P
         ? 'P1: WASD + J/Space | P2: 方向键 + Enter | P 切换单人 | M 静音 | R 重开'
         : 'WASD + J/Space: 短传·长按射门·无球铲球 | P 切换双人 | M 静音 | 1/2/3 难度 | R 重开';
 
       ctx.save();
-      ctx.font = '600 12px "Consolas", "Segoe UI", monospace';
+      ctx.font = '600 11px "Consolas", "Segoe UI", monospace';
       var w1 = ctx.measureText(line1).width;
-      ctx.font = '500 11px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.font = '500 10px "Segoe UI", "Microsoft YaHei", sans-serif';
       var w2 = ctx.measureText(line2).width;
 
-      var padX = 12;
+      var padX = 10;
       var boxW = Math.max(w1, w2) + padX * 2;
-      var boxH = 44;
+      var boxH = 38;
       var bx = 14;
-      var by = 14;
+      var by = this.viewHeight - boxH - 12;
 
       // 半透明深色胶囊背景
       ctx.fillStyle = 'rgba(11, 18, 32, 0.72)';
       ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(bx, by, boxW, boxH, 8) : ctx.rect(bx, by, boxW, boxH);
+      ctx.roundRect ? ctx.roundRect(bx, by, boxW, boxH, 7) : ctx.rect(bx, by, boxW, boxH);
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
       ctx.lineWidth = 1;
       ctx.stroke();
 
       // 状态指示绿点
       ctx.fillStyle = this._fps >= 50 ? '#4ade80' : (this._fps >= 30 ? '#facc15' : '#f87171');
       ctx.beginPath();
-      ctx.arc(bx + padX + 3, by + 14, 3.5, 0, Math.PI * 2);
+      ctx.arc(bx + padX + 3, by + 12, 3, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.font = '600 12px "Consolas", "Segoe UI", monospace';
+      ctx.font = '600 11px "Consolas", "Segoe UI", monospace';
       ctx.fillStyle = '#f1f5f9';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(line1, bx + padX + 12, by + 14);
+      ctx.fillText(line1, bx + padX + 11, by + 12);
 
-      ctx.font = '500 11px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.font = '500 10px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText(line2, bx + padX, by + 32);
+      ctx.fillText(line2, bx + padX, by + 27);
 
       ctx.restore();
     },

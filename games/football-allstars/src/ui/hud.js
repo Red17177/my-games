@@ -3,12 +3,6 @@
 
   var FAS = (root.FAS = root.FAS || {});
 
-  var DIFF_ITEMS = [
-    { key: 'easy',   label: '1 简单', shortLabel: '简单', color: '#4ade80' },
-    { key: 'normal', label: '2 标准', shortLabel: '标准', color: '#38bdf8' },
-    { key: 'legend', label: '3 传奇', shortLabel: '传奇', color: '#f97316' }
-  ];
-
   var _boundCanvas = null;
   var _listenersBound = false;
   var _hitBoxes = [];
@@ -35,6 +29,47 @@
     return (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
   }
 
+  function findPlayerById(players, id) {
+    if (!id || !Array.isArray(players)) return null;
+    for (var i = 0; i < players.length; i++) {
+      if (players[i] && players[i].id === id) return players[i];
+    }
+    return null;
+  }
+
+  function getPlayerSkillObject(player) {
+    if (!player) return null;
+    if (player.starSkill && typeof player.starSkill === 'object') return player.starSkill;
+    if (player.skills && player.skills.skill2 && typeof player.skills.skill2 === 'object') {
+      return player.skills.skill2;
+    }
+    return null;
+  }
+
+  function isGenericSprintSkill(player, hud) {
+    var sk = getPlayerSkillObject(player);
+    if (sk) {
+      var sid = (typeof sk.id === 'string' && sk.id) ||
+        (typeof sk.skillId === 'string' && sk.skillId) ||
+        (typeof sk.starId === 'string' && sk.starId) ||
+        '';
+      if (sid.trim().toLowerCase() === 'generic_sprint') return true;
+    }
+    if (hud) {
+      var hid = (typeof hud.starSkillId === 'string' && hud.starSkillId) ||
+        (typeof hud.skillId === 'string' && hud.skillId) ||
+        '';
+      if (hid.trim().toLowerCase() === 'generic_sprint') return true;
+      var hname = (typeof hud.starSkillName === 'string' && hud.starSkillName) ||
+        (typeof hud.starSkillLabel === 'string' && hud.starSkillLabel) ||
+        '';
+      if (player && (!player.starId || player.starId === 'generic') && (hname === '冲刺加速' || hname === '加速')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function isLobbyOpen() {
     return Boolean(FAS.StarSelect && typeof FAS.StarSelect.isOpen === 'function' && FAS.StarSelect.isOpen());
   }
@@ -50,17 +85,20 @@
     return false;
   }
 
-  function resolveDifficultyInfo(diffKey) {
-    for (var i = 0; i < DIFF_ITEMS.length; i++) {
-      if (DIFF_ITEMS[i].key === diffKey) return DIFF_ITEMS[i];
-    }
-    return DIFF_ITEMS[1];
-  }
-
   function isSoundMuted() {
     if (!FAS.Sound) return false;
     if (typeof FAS.Sound.isMuted === 'function') return Boolean(FAS.Sound.isMuted());
     return Boolean(FAS.Sound.muted);
+  }
+
+  function isTouchModeActive() {
+    var touchVis = (FAS.Input && typeof FAS.Input.getTouchVisualState === 'function')
+      ? FAS.Input.getTouchVisualState()
+      : null;
+    return Boolean(
+      (FAS.Viewport && typeof FAS.Viewport.isTouchDevice === 'function' && FAS.Viewport.isTouchDevice()) ||
+      (touchVis && touchVis.isTouchActive)
+    );
   }
 
   function handleKeyDown(e) {
@@ -70,19 +108,7 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     var key = e.key;
-    if (key === '1') {
-      if (FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-        FAS.Engine.setDifficulty('easy');
-      }
-    } else if (key === '2') {
-      if (FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-        FAS.Engine.setDifficulty('normal');
-      }
-    } else if (key === '3') {
-      if (FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-        FAS.Engine.setDifficulty('legend');
-      }
-    } else if (key === 'r' || key === 'R') {
+    if (key === 'r' || key === 'R') {
       if (FAS.Engine && typeof FAS.Engine.restartMatch === 'function') {
         FAS.Engine.restartMatch();
       }
@@ -100,17 +126,21 @@
   function handleCanvasClick(e) {
     if (isLobbyOpen()) return;
     if (!_boundCanvas || _hitBoxes.length === 0) return;
-    var rect = _boundCanvas.getBoundingClientRect();
-    var x = e.clientX - rect.left;
-    var y = e.clientY - rect.top;
+    var pt;
+    if (FAS.Viewport && typeof FAS.Viewport.toCanvasPoint === 'function') {
+      pt = FAS.Viewport.toCanvasPoint(e.clientX, e.clientY, _boundCanvas);
+    } else {
+      var rect = _boundCanvas.getBoundingClientRect();
+      pt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+    var x = pt.x;
+    var y = pt.y;
 
     for (var i = 0; i < _hitBoxes.length; i++) {
       var box = _hitBoxes[i];
       if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
         if (box.action === 'openLobby' && FAS.StarSelect && typeof FAS.StarSelect.toggle === 'function') {
           FAS.StarSelect.toggle();
-        } else if (box.action === 'difficulty' && FAS.Engine && typeof FAS.Engine.setDifficulty === 'function') {
-          FAS.Engine.setDifficulty(box.value);
         } else if (box.action === 'restart' && FAS.Engine && typeof FAS.Engine.restartMatch === 'function') {
           FAS.Engine.restartMatch();
         } else if (box.action === 'toggleMode' && FAS.Engine && typeof FAS.Engine.toggleMode === 'function') {
@@ -138,17 +168,19 @@
     }
   }
 
+  var _portraitHintStartMs = 0;
+  var _wasPortraitHint = false;
+
   /**
-   * 顶部居中竞技比分牌 + 右侧“阵容/玩法 [Tab]”可点击入口 + 难度/模式/静音/重开快捷条
-   * 全程零模糊阴影 API
+   * 顶部居中竞技比分牌 + 精简 4 键快捷条（阵容/AI · 1PvsAI/2P · 音效 · 重开）
+   * 全程零模糊阴影 API，电脑与手机端均清爽不拥挤
    */
-  function drawScoreboard(ctx, world, viewW) {
+  function drawScoreboard(ctx, world, viewW, viewH) {
     var score = (world && world.score) || { blue: 0, red: 0 };
     var match = (world && world.match) || {};
     var phase = match.phase || (world && world.phase) || 'PLAYING';
     var isOvertime = Boolean(match.isOvertime || (world && world.isOvertime) || phase === 'OVERTIME');
 
-    // 优先读取 match.timeLeftSec，兼容 match.timeRemaining
     var timeRemain = (typeof match.timeLeftSec === 'number' && isFinite(match.timeLeftSec))
       ? match.timeLeftSec
       : ((typeof match.timeRemaining === 'number' && isFinite(match.timeRemaining))
@@ -159,20 +191,22 @@
             ? world.timeRemaining
             : 180)));
 
-    var boardW = Math.min(340, Math.max(256, viewW * 0.34));
-    var boardH = 46;
+    var isNarrow = viewW < 620;
+    var boardW = isNarrow
+      ? Math.min(236, Math.max(176, viewW - 140))
+      : Math.min(340, Math.max(264, viewW * 0.34));
+    var boardH = isNarrow ? 38 : 44;
     var bx = Math.round((viewW - boardW) * 0.5);
-    var by = 12;
+    var by = isNarrow ? 8 : 12;
 
-    var currentDiff = (world && world.aiDifficulty) || 'normal';
-    var diffInfo = resolveDifficultyInfo(currentDiff);
     var twoP = isTwoPlayerMode(world);
     var muted = isSoundMuted();
+    var isTouch = isTouchModeActive();
 
     ctx.save();
 
     // 主比分牌深色胶囊底座
-    drawRoundedRect(ctx, bx, by, boardW, boardH, 10);
+    drawRoundedRect(ctx, bx, by, boardW, boardH, isNarrow ? 8 : 10);
     ctx.fillStyle = 'rgba(11, 18, 32, 0.84)';
     ctx.fill();
     ctx.strokeStyle = isOvertime ? 'rgba(250, 204, 21, 0.82)' : 'rgba(148, 163, 184, 0.40)';
@@ -180,198 +214,256 @@
     ctx.stroke();
 
     // 左侧蓝队色条与比分
-    drawRoundedRect(ctx, bx + 4, by + 6, 5, boardH - 12, 2.5);
+    drawRoundedRect(ctx, bx + 4, by + 5, 4, boardH - 10, 2);
     ctx.fillStyle = '#3b82f6';
     ctx.fill();
 
-    ctx.font = '700 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.font = isNarrow ? '700 10.5px "Segoe UI", "Microsoft YaHei", sans-serif' : '700 12px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillStyle = '#93c5fd';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('蓝队', bx + 16, by + boardH * 0.5);
+    ctx.fillText(isNarrow ? '蓝' : '蓝队', bx + (isNarrow ? 12 : 16), by + boardH * 0.5);
 
-    ctx.font = '800 22px "Consolas", "Segoe UI", monospace';
+    ctx.font = isNarrow ? '800 18px "Consolas", "Segoe UI", monospace' : '800 22px "Consolas", "Segoe UI", monospace';
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'right';
-    ctx.fillText(String(score.blue || 0), bx + boardW * 0.36, by + boardH * 0.52);
+    ctx.fillText(String(score.blue || 0), bx + boardW * (isNarrow ? 0.34 : 0.36), by + boardH * 0.52);
 
     // 右侧红队色条与比分
-    drawRoundedRect(ctx, bx + boardW - 9, by + 6, 5, boardH - 12, 2.5);
+    drawRoundedRect(ctx, bx + boardW - 8, by + 5, 4, boardH - 10, 2);
     ctx.fillStyle = '#ef4444';
     ctx.fill();
 
-    ctx.font = '700 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.font = isNarrow ? '700 10.5px "Segoe UI", "Microsoft YaHei", sans-serif' : '700 12px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillStyle = '#fca5a5';
     ctx.textAlign = 'right';
-    ctx.fillText('红队', bx + boardW - 16, by + boardH * 0.5);
+    ctx.fillText(isNarrow ? '红' : '红队', bx + boardW - (isNarrow ? 12 : 16), by + boardH * 0.5);
 
-    ctx.font = '800 22px "Consolas", "Segoe UI", monospace';
+    ctx.font = isNarrow ? '800 18px "Consolas", "Segoe UI", monospace' : '800 22px "Consolas", "Segoe UI", monospace';
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
-    ctx.fillText(String(score.red || 0), bx + boardW * 0.64, by + boardH * 0.52);
+    ctx.fillText(String(score.red || 0), bx + boardW * (isNarrow ? 0.66 : 0.64), by + boardH * 0.52);
 
     // 中央时间区
     var midX = bx + boardW * 0.5;
-    var clockW = 76;
-    drawRoundedRect(ctx, midX - clockW * 0.5, by + 6, clockW, boardH - 12, 6);
+    var clockW = isNarrow ? 56 : 76;
+    drawRoundedRect(ctx, midX - clockW * 0.5, by + 5, clockW, boardH - 10, 6);
     ctx.fillStyle = isOvertime ? 'rgba(120, 53, 15, 0.70)' : 'rgba(30, 41, 59, 0.85)';
     ctx.fill();
 
     ctx.textAlign = 'center';
     if (isOvertime) {
-      ctx.font = '800 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.font = isNarrow ? '800 10.5px "Segoe UI", "Microsoft YaHei", sans-serif' : '800 12px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.fillStyle = '#fde047';
-      ctx.fillText('金球加时', midX, by + boardH * 0.52);
+      ctx.fillText(isNarrow ? '加时' : '金球加时', midX, by + boardH * 0.52);
     } else {
-      ctx.font = '700 15px "Consolas", "Segoe UI", monospace';
+      ctx.font = isNarrow ? '700 12.5px "Consolas", "Segoe UI", monospace' : '700 15px "Consolas", "Segoe UI", monospace';
       ctx.fillStyle = timeRemain <= 15 ? '#f87171' : '#f8fafc';
       ctx.fillText(formatClock(timeRemain), midX, by + boardH * 0.52);
     }
 
-    var isNarrow = viewW < 600;
+    // 顶部精简 4 键功能条：阵容/AI · 1PvsAI / 2P · 音效 · 重开
+    var pillH = isNarrow ? 25 : 23;
+    var pillY = by + boardH + (isNarrow ? 7 : 6);
+    var gap = isNarrow ? 6 : 7;
 
-    if (!isNarrow) {
-      // 比分牌右侧：“阵容/玩法 [Tab]”可点击入口（实时同步当前模式与难度状态）
-      var lobbyW = 132;
-      var lobbyH = boardH;
-      var lobbyX = bx + boardW + 10;
-      var lobbyY = by;
-      if (lobbyX + lobbyW > viewW - 8) {
-        lobbyX = Math.max(8, bx - lobbyW - 10);
-      }
+    var items = isNarrow
+      ? [
+          { w: 66, action: 'openLobby', label: '阵容/AI', fill: 'rgba(11, 18, 32, 0.90)', stroke: 'rgba(250, 204, 21, 0.82)', lw: 1.3, color: '#fde047', bold: true },
+          { w: 64, action: 'toggleMode', label: twoP ? '2P' : '1PvsAI', fill: twoP ? 'rgba(88, 28, 135, 0.78)' : 'rgba(11, 18, 32, 0.72)', stroke: twoP ? '#c084fc' : 'rgba(56, 189, 248, 0.45)', lw: 1.1, color: twoP ? '#f3e8ff' : '#bae6fd', bold: false },
+          { w: 50, action: 'toggleMute', label: muted ? '静音' : '音效', fill: muted ? 'rgba(127, 29, 29, 0.68)' : 'rgba(11, 18, 32, 0.72)', stroke: muted ? '#f87171' : 'rgba(74, 222, 128, 0.45)', lw: 1.0, color: muted ? '#fecaca' : '#bbf7d0', bold: false },
+          { w: 50, action: 'restart', label: '重开', fill: 'rgba(11, 18, 32, 0.72)', stroke: 'rgba(148, 163, 184, 0.38)', lw: 1.0, color: '#e2e8f0', bold: false }
+        ]
+      : [
+          { w: isTouch ? 74 : 96, action: 'openLobby', label: isTouch ? '阵容/AI' : '阵容/AI [Tab]', fill: 'rgba(11, 18, 32, 0.90)', stroke: 'rgba(250, 204, 21, 0.82)', lw: 1.4, color: '#fde047', bold: true },
+          { w: isTouch ? 68 : 78, action: 'toggleMode', label: isTouch ? (twoP ? '2P' : '1PvsAI') : (twoP ? 'P 2P' : 'P 1PvsAI'), fill: twoP ? 'rgba(88, 28, 135, 0.78)' : 'rgba(11, 18, 32, 0.72)', stroke: twoP ? '#c084fc' : 'rgba(56, 189, 248, 0.45)', lw: twoP ? 1.4 : 1.0, color: twoP ? '#f3e8ff' : '#bae6fd', bold: false },
+          { w: isTouch ? 56 : 64, action: 'toggleMute', label: isTouch ? (muted ? '静音' : '音效') : (muted ? 'M 静音' : 'M 音效'), fill: muted ? 'rgba(127, 29, 29, 0.68)' : 'rgba(11, 18, 32, 0.72)', stroke: muted ? '#f87171' : 'rgba(74, 222, 128, 0.45)', lw: 1.0, color: muted ? '#fecaca' : '#bbf7d0', bold: false },
+          { w: isTouch ? 56 : 60, action: 'restart', label: isTouch ? '重开' : 'R 重开', fill: 'rgba(11, 18, 32, 0.72)', stroke: 'rgba(148, 163, 184, 0.38)', lw: 1.0, color: '#e2e8f0', bold: false }
+        ];
 
-      var presetTag = twoP
-        ? '2P对打'
-        : ((world && world.matchPreset === 'dream_vs') ? '梦幻对决' : '1PvsAI');
-
-      drawRoundedRect(ctx, lobbyX, lobbyY, lobbyW, lobbyH, 10);
-      ctx.fillStyle = 'rgba(11, 18, 32, 0.88)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      // 左侧金点装饰
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.arc(lobbyX + 12, lobbyY + 15, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '800 11.5px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = '#fde047';
-      ctx.fillText('阵容/玩法 [Tab]', lobbyX + 20, lobbyY + 15);
-
-      // 第二行：实时同步模式与难度标签
-      ctx.font = '600 10.5px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = twoP ? '#e9d5ff' : '#bae6fd';
-      ctx.fillText(presetTag + ' · ', lobbyX + 12, lobbyY + 32);
-
-      var prefixW = ctx.measureText(presetTag + ' · ').width;
-      ctx.fillStyle = diffInfo.color;
-      ctx.fillText(diffInfo.shortLabel, lobbyX + 12 + prefixW, lobbyY + 32);
-
-      _hitBoxes.push({ x: lobbyX, y: lobbyY, w: lobbyW, h: lobbyH, action: 'openLobby' });
-    }
-
-    // 底部紧凑胶囊条：窄屏时将“阵容”按钮并入第二行居中，避免与比分牌重叠
-    var pillH = isNarrow ? 22 : 21;
-    var pillY = by + boardH + 6;
-    var lobbyPillW = isNarrow ? 46 : 0;
-    var pillW = isNarrow ? 38 : 50;
-    var modeW = isNarrow ? 58 : 74;
-    var muteW = isNarrow ? 42 : 60;
-    var restartW = isNarrow ? 42 : 50;
-    var gap = isNarrow ? 4 : 5;
-    var pillCount = DIFF_ITEMS.length + 3 + (isNarrow ? 1 : 0);
-    var totalStripW =
-      lobbyPillW + DIFF_ITEMS.length * pillW + modeW + muteW + restartW + (pillCount - 1) * gap;
-    var curX = Math.round((viewW - totalStripW) * 0.5);
+    var rawTotalW = 0;
+    for (var n = 0; n < items.length; n++) rawTotalW += items[n].w;
+    rawTotalW += (items.length - 1) * gap;
+    var maxAllowedW = Math.max(180, viewW - 16);
+    var fitScale = rawTotalW > maxAllowedW ? (maxAllowedW / rawTotalW) : 1;
+    var curGap = gap * fitScale;
+    var totalW = rawTotalW * fitScale;
+    var curX = Math.round((viewW - totalW) * 0.5);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    if (isNarrow) {
-      drawRoundedRect(ctx, curX, pillY, lobbyPillW, pillH, 5);
-      ctx.fillStyle = 'rgba(11, 18, 32, 0.90)';
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      var iw = Math.floor(it.w * fitScale);
+      drawRoundedRect(ctx, curX, pillY, iw, pillH, 6);
+      ctx.fillStyle = it.fill;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.82)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = it.stroke;
+      ctx.lineWidth = it.lw;
       ctx.stroke();
 
-      ctx.font = '800 10.5px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillStyle = '#fde047';
-      ctx.fillText('阵容', curX + lobbyPillW * 0.5, pillY + pillH * 0.52);
+      ctx.font = (it.bold ? '800 ' : '600 ') + (isNarrow ? '10.5px' : '11px') + ' "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = it.color;
+      ctx.fillText(it.label, curX + iw * 0.5, pillY + pillH * 0.52);
 
-      _hitBoxes.push({ x: curX, y: pillY, w: lobbyPillW, h: pillH, action: 'openLobby' });
-      curX += lobbyPillW + gap;
+      _hitBoxes.push({ x: curX, y: pillY, w: iw, h: pillH, action: it.action });
+      curX += iw + curGap;
     }
 
-    ctx.font = '600 10px "Segoe UI", "Microsoft YaHei", sans-serif';
-    for (var i = 0; i < DIFF_ITEMS.length; i++) {
-      var item = DIFF_ITEMS[i];
-      var active = currentDiff === item.key;
+    ctx.restore();
+  }
 
-      drawRoundedRect(ctx, curX, pillY, pillW, pillH, 5);
-      ctx.fillStyle = active ? 'rgba(30, 41, 59, 0.92)' : 'rgba(11, 18, 32, 0.62)';
-      ctx.fill();
-      ctx.strokeStyle = active ? item.color : 'rgba(148, 163, 184, 0.28)';
-      ctx.lineWidth = active ? 1.4 : 1;
-      ctx.stroke();
+  /**
+   * 底部/技能状态提示条（兼容普通球员的 generic_sprint「冲刺加速」与全明星专属技）
+   * 显示当前受控球员技能名称、冷却进度条与可用/生效高亮
+   */
+  function drawSkillBar(ctx, world, viewW, viewH) {
+    if (!world) return;
+    var hud = world.hudState || {};
+    var ctrlPlayer = findPlayerById(world.players, world.controlledPlayerId);
+    if (!ctrlPlayer) return;
 
-      ctx.fillStyle = active ? item.color : '#94a3b8';
-      ctx.textAlign = 'center';
+    var sk = getPlayerSkillObject(ctrlPlayer);
+    var isGenericSprint = isGenericSprintSkill(ctrlPlayer, hud);
+    var hasSkill = hud.hasStarSkill === true || isGenericSprint || Boolean(sk);
+    if (!hasSkill) return;
+
+    var skillName = isGenericSprint
+      ? '冲刺加速'
+      : (hud.starSkillName || hud.starSkillLabel || (sk && (sk.name || sk.label)) || '专属技');
+    var skillActive = Boolean(
+      hud.starSkillActive !== undefined
+        ? hud.starSkillActive
+        : (hud.action2Active !== undefined ? hud.action2Active : ctrlPlayer._starSkillActive)
+    );
+    var skillCd = Math.max(
+      0,
+      hud.starSkillCooldown !== undefined
+        ? hud.starSkillCooldown
+        : (hud.action2Cooldown !== undefined ? hud.action2Cooldown : (ctrlPlayer._starSkillCooldown || 0))
+    );
+    var skillMaxCd = Math.max(
+      0.01,
+      hud.starSkillMaxCooldown !== undefined
+        ? hud.starSkillMaxCooldown
+        : (hud.action2MaxCooldown !== undefined
+          ? hud.action2MaxCooldown
+          : (ctrlPlayer._starSkillMaxCooldown || (isGenericSprint ? 5.5 : 6.0)))
+    );
+
+    var onCd = !skillActive && skillCd > 0.05;
+    var readyRatio = onCd ? Math.max(0, Math.min(1, 1 - skillCd / skillMaxCd)) : 1;
+
+    var isTouch = isTouchModeActive();
+    var isNarrowPortrait = viewW < 520;
+    var safeBottom = (FAS.Viewport && typeof FAS.Viewport.getSafeAreaBottom === 'function')
+      ? FAS.Viewport.getSafeAreaBottom()
+      : 0;
+
+    var accentColor = skillActive
+      ? '#fde047'
+      : (isGenericSprint ? '#38bdf8' : '#c084fc');
+    var readyBorder = skillActive
+      ? 'rgba(250, 204, 21, 0.92)'
+      : (onCd ? 'rgba(100, 116, 139, 0.45)' : (isGenericSprint ? 'rgba(56, 189, 248, 0.82)' : 'rgba(192, 132, 252, 0.82)'));
+    var statusText = skillActive
+      ? '生效中'
+      : (onCd ? (skillCd.toFixed(1) + 's') : '就绪');
+    var statusColor = skillActive
+      ? '#fde047'
+      : (onCd ? '#94a3b8' : '#4ade80');
+
+    var barW, barH, bx, by;
+    if (isNarrowPortrait) {
+      // 手机窄竖屏：紧凑显示在顶部按钮栏正下方，彻底避开底部摇杆与技能圆钮
+      barW = Math.min(184, viewW - 24);
+      barH = 26;
+      bx = Math.round((viewW - barW) * 0.5);
+      by = 84;
+    } else if (isTouch || viewW < 620) {
+      // 触屏横屏：底部正中（位于左摇杆与右圆钮之间的安全区）
+      barW = 186;
+      barH = 34;
+      bx = Math.round((viewW - barW) * 0.5);
+      by = Math.round(viewH - Math.max(16, 12 + safeBottom) - barH);
+    } else {
+      // PC 宽屏：左下角清晰状态条（右侧避让小地图与主动圆钮）
+      barW = 220;
+      barH = 42;
+      bx = 18;
+      by = viewH - 18 - barH;
+    }
+
+    ctx.save();
+
+    // 底座胶囊
+    drawRoundedRect(ctx, bx, by, barW, barH, 9);
+    ctx.fillStyle = skillActive
+      ? 'rgba(30, 41, 59, 0.92)'
+      : (onCd ? 'rgba(11, 18, 32, 0.78)' : 'rgba(15, 28, 48, 0.88)');
+    ctx.fill();
+    ctx.strokeStyle = readyBorder;
+    ctx.lineWidth = onCd ? 1.1 : 1.6;
+    ctx.stroke();
+
+    // 左侧可用高亮竖条
+    drawRoundedRect(ctx, bx + 4, by + 5, 3.5, barH - 10, 2);
+    ctx.fillStyle = onCd ? 'rgba(100, 116, 139, 0.55)' : accentColor;
+    ctx.fill();
+
+    var innerX = bx + 13;
+    var innerW = barW - 22;
+
+    if (isNarrowPortrait) {
+      // 紧凑单行 + 底部细进度条
       ctx.textBaseline = 'middle';
-      ctx.fillText(isNarrow ? item.shortLabel : item.label, curX + pillW * 0.5, pillY + pillH * 0.52);
+      ctx.textAlign = 'left';
+      ctx.font = '800 10.5px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = onCd ? '#cbd5e1' : '#f8fafc';
+      ctx.fillText(skillName, innerX, by + 10.5);
 
-      _hitBoxes.push({ x: curX, y: pillY, w: pillW, h: pillH, action: 'difficulty', value: item.key });
-      curX += pillW + gap;
+      ctx.textAlign = 'right';
+      ctx.font = '700 10px "Consolas", "Segoe UI", monospace';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusText, bx + barW - 9, by + 10.5);
+
+      var pTrackY = by + barH - 6.5;
+      drawRoundedRect(ctx, innerX, pTrackY, innerW, 3.5, 2);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+      ctx.fill();
+      if (readyRatio > 0.01) {
+        drawRoundedRect(ctx, innerX, pTrackY, Math.max(4, innerW * readyRatio), 3.5, 2);
+        ctx.fillStyle = onCd ? '#64748b' : accentColor;
+        ctx.fill();
+      }
+    } else {
+      // 双行布局：上行（技能名 + 键位提示/状态） + 下行（CD 进度条）
+      var topTextY = by + (barH >= 40 ? 14 : 12);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.font = '800 ' + (barH >= 40 ? '12px' : '11px') + ' "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = onCd ? '#cbd5e1' : '#f8fafc';
+      var titlePrefix = (!isTouch && barH >= 40) ? '[K] ' : '';
+      ctx.fillText(titlePrefix + skillName, innerX, topTextY);
+
+      ctx.textAlign = 'right';
+      ctx.font = '700 ' + (barH >= 40 ? '11px' : '10.5px') + ' "Consolas", "Segoe UI", monospace';
+      ctx.fillStyle = statusColor;
+      ctx.fillText(statusText, bx + barW - 9, topTextY);
+
+      var trackH = barH >= 40 ? 6 : 5;
+      var trackY = by + barH - trackH - (barH >= 40 ? 8 : 6);
+      drawRoundedRect(ctx, innerX, trackY, innerW, trackH, 3);
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.88)';
+      ctx.fill();
+
+      if (readyRatio > 0.01) {
+        drawRoundedRect(ctx, innerX, trackY, Math.max(6, innerW * readyRatio), trackH, 3);
+        ctx.fillStyle = onCd ? '#64748b' : accentColor;
+        ctx.fill();
+      }
     }
-
-    // 模式切换开关（P 键或点击）
-    drawRoundedRect(ctx, curX, pillY, modeW, pillH, 5);
-    ctx.fillStyle = twoP ? 'rgba(88, 28, 135, 0.78)' : 'rgba(11, 18, 32, 0.68)';
-    ctx.fill();
-    ctx.strokeStyle = twoP ? '#c084fc' : 'rgba(56, 189, 248, 0.42)';
-    ctx.lineWidth = twoP ? 1.4 : 1;
-    ctx.stroke();
-    ctx.fillStyle = twoP ? '#f3e8ff' : '#bae6fd';
-    ctx.fillText(
-      isNarrow ? (twoP ? '2P对打' : '1PvsAI') : (twoP ? 'P 2P对打' : 'P 1PvsAI'),
-      curX + modeW * 0.5,
-      pillY + pillH * 0.52
-    );
-    _hitBoxes.push({ x: curX, y: pillY, w: modeW, h: pillH, action: 'toggleMode' });
-    curX += modeW + gap;
-
-    // 音效静音开关（M 键或点击）
-    drawRoundedRect(ctx, curX, pillY, muteW, pillH, 5);
-    ctx.fillStyle = muted ? 'rgba(127, 29, 29, 0.68)' : 'rgba(11, 18, 32, 0.68)';
-    ctx.fill();
-    ctx.strokeStyle = muted ? '#f87171' : 'rgba(74, 222, 128, 0.42)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = muted ? '#fecaca' : '#bbf7d0';
-    ctx.fillText(
-      isNarrow ? (muted ? '静音' : '音效') : (muted ? 'M 静音' : 'M 音效'),
-      curX + muteW * 0.5,
-      pillY + pillH * 0.52
-    );
-    _hitBoxes.push({ x: curX, y: pillY, w: muteW, h: pillH, action: 'toggleMute' });
-    curX += muteW + gap;
-
-    // 重开快捷按钮
-    drawRoundedRect(ctx, curX, pillY, restartW, pillH, 5);
-    ctx.fillStyle = 'rgba(11, 18, 32, 0.66)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(isNarrow ? '重开' : 'R 重开', curX + restartW * 0.5, pillY + pillH * 0.52);
-    _hitBoxes.push({ x: curX, y: pillY, w: restartW, h: pillH, action: 'restart' });
 
     ctx.restore();
   }
@@ -444,7 +536,7 @@
         : (typeof world.phaseTimer === 'number' ? world.phaseTimer : 1.4);
       var countNum = Math.ceil(timer);
       var text = match.bannerText || (countNum > 0 ? String(countNum) : '开球!');
-      var subText = match.bannerSubtext || '4v4 全明星开球准备';
+      var subText = match.bannerSubtext || '4v4 开球准备';
 
       var bw = 220;
       var bh = 74;
@@ -524,7 +616,7 @@
 
       var sw = 216;
       var sh = 42;
-      var sy = 108;
+      var sy = 122;
       drawRoundedRect(ctx, cx - sw * 0.5, sy - sh * 0.5, sw, sh, 10);
       ctx.fillStyle = 'rgba(11, 18, 32, 0.80)';
       ctx.fill();
@@ -571,7 +663,6 @@
       ctx.fillStyle = '#ffffff';
       ctx.fillText(blueS + '  :  ' + redS, cx, topY + 90);
 
-      // 简洁赛后数据对比（存在 world.stats 时显示）
       if (hasStats) {
         var shots = readStatPair(world.stats, ['shots', 'shot']);
         var passes = readStatPair(world.stats, ['passes', 'pass']);
@@ -610,7 +701,6 @@
         }
       }
 
-      // 高亮“按 R 再来一局”按钮
       var btnW = 166;
       var btnH = 30;
       var btnX = cx - btnW * 0.5;
@@ -633,6 +723,51 @@
     ctx.restore();
   }
 
+  function drawPortraitHint(ctx, viewW, viewH) {
+    var isVirt = Boolean(FAS.Viewport && typeof FAS.Viewport.isVirtualLandscape === 'function' && FAS.Viewport.isVirtualLandscape());
+    var isPortrait = viewH > viewW && !isVirt;
+
+    if (!isPortrait) {
+      _wasPortraitHint = false;
+      _portraitHintStartMs = 0;
+      return;
+    }
+
+    var now = Date.now();
+    if (!_wasPortraitHint) {
+      _wasPortraitHint = true;
+      _portraitHintStartMs = now;
+    }
+
+    var elapsed = (now - _portraitHintStartMs) * 0.001;
+    if (elapsed >= 5.0) return;
+
+    var alpha = elapsed > 4.0 ? Math.max(0, 1 - (elapsed - 4.0)) : 1;
+    var text = '建议点右上角「横屏」游玩，视野更爽';
+
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.88;
+    ctx.font = '600 11px "Segoe UI", "Microsoft YaHei", sans-serif';
+    var tw = ctx.measureText(text).width;
+    var pw = tw + 20;
+    var ph = 22;
+    var px = Math.round((viewW - pw) * 0.5);
+    var py = viewW < 620 ? 186 : 94;
+
+    drawRoundedRect(ctx, px, py, pw, ph, 11);
+    ctx.fillStyle = 'rgba(11, 18, 32, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillText(text, px + pw * 0.5, py + ph * 0.52);
+    ctx.restore();
+  }
+
   function init(canvas) {
     ensureBindings(canvas);
   }
@@ -644,7 +779,9 @@
     }
 
     _hitBoxes.length = 0;
-    drawScoreboard(ctx, world, viewW);
+    drawScoreboard(ctx, world, viewW, viewH);
+    drawSkillBar(ctx, world, viewW, viewH);
+    drawPortraitHint(ctx, viewW, viewH);
     drawCenterBanner(ctx, world, viewW, viewH, time);
   }
 

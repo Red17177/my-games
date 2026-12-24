@@ -42,18 +42,49 @@
     var pitchH = pitch.HEIGHT || pitch.height || 1600;
     var goalW = pitch.GOAL_WIDTH || pitch.goalWidth || 260;
 
-    // 响应式尺寸适配（小屏幕自动缩小，不遮挡操作区）
-    var mapPitchW = Math.min(this.baseWidth, Math.max(148, viewWidth * 0.22));
-    var scale = mapPitchW / pitchW;
-    var mapPitchH = pitchH * scale;
+    var isTouch = Boolean(
+      (FAS.Viewport && typeof FAS.Viewport.isTouchDevice === 'function' && FAS.Viewport.isTouchDevice()) ||
+      (FAS.Input && typeof FAS.Input.getTouchVisualState === 'function' && FAS.Input.getTouchVisualState().isTouchActive)
+    );
+    var isPortrait = viewHeight > viewWidth;
 
-    var boxW = mapPitchW + this.innerPad * 2;
-    var boxH = mapPitchH + this.innerPad * 2;
-    var boxX = viewWidth - boxW - this.padding;
-    var boxY = viewHeight - boxH - this.padding;
+    var innerPad = isTouch ? 6 : this.innerPad;
+    var mapPitchW, scale, mapPitchH, boxW, boxH, boxX, boxY;
 
-    var pitchX = boxX + this.innerPad;
-    var pitchY = boxY + this.innerPad;
+    if (isTouch && isPortrait) {
+      // 触屏竖屏：紧凑小地图置于顶部功能胶囊栏下方右侧，彻底避开左下摇杆和右下双按钮
+      mapPitchW = Math.min(116, Math.max(96, Math.round(viewWidth * 0.28)));
+      scale = mapPitchW / pitchW;
+      mapPitchH = pitchH * scale;
+      boxW = mapPitchW + innerPad * 2;
+      boxH = mapPitchH + innerPad * 2;
+      boxX = viewWidth - boxW - 10;
+      boxY = 92;
+    } else if (isTouch) {
+      // 触屏横屏 / CSS 90° 虚拟横屏：缩小并放在底部正中安全空档（左摇杆与右双按钮之间）
+      mapPitchW = Math.min(148, Math.max(112, Math.round(viewWidth * 0.19)));
+      scale = mapPitchW / pitchW;
+      mapPitchH = pitchH * scale;
+      boxW = mapPitchW + innerPad * 2;
+      boxH = mapPitchH + innerPad * 2;
+      var safeBottom = (FAS.Viewport && typeof FAS.Viewport.getSafeAreaBottom === 'function')
+        ? FAS.Viewport.getSafeAreaBottom()
+        : 0;
+      boxX = Math.round((viewWidth - boxW) * 0.5);
+      boxY = viewHeight - boxH - Math.max(10, safeBottom + 6);
+    } else {
+      // PC 键鼠模式：保留右下角经典位置
+      mapPitchW = Math.min(this.baseWidth, Math.max(148, viewWidth * 0.22));
+      scale = mapPitchW / pitchW;
+      mapPitchH = pitchH * scale;
+      boxW = mapPitchW + innerPad * 2;
+      boxH = mapPitchH + innerPad * 2;
+      boxX = viewWidth - boxW - this.padding;
+      boxY = viewHeight - boxH - this.padding;
+    }
+
+    var pitchX = boxX + innerPad;
+    var pitchY = boxY + innerPad;
 
     ctx.save();
 

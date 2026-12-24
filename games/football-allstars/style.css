@@ -21,10 +21,31 @@ body {
 }
 
 #app {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+  touch-action: none;
+}
+
+/* 内置 CSS 90° 虚拟横屏舞台模式（兜底不支持 orientation.lock 的手机） */
+#app.is-virtual-landscape {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  width: 100vh;
+  height: 100vw;
+  width: 100dvh;
+  height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+  --safe-left: env(safe-area-inset-bottom, 0px);
+  --safe-right: env(safe-area-inset-top, 0px);
 }
 
 #gameCanvas {
@@ -33,6 +54,46 @@ body {
   height: 100%;
   outline: none;
   background: #0b141a;
+  touch-action: none;
+}
+
+.fas-landscape-btn {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(11, 18, 32, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.fas-landscape-btn:hover,
+.fas-landscape-btn:active {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #bae6fd;
+  transform: translateY(-1px);
+}
+
+.fas-landscape-btn.is-active {
+  background: rgba(127, 29, 29, 0.82);
+  border-color: rgba(248, 113, 113, 0.85);
+  color: #fecaca;
 }
 
 .fas-ss-body {
@@ -63,17 +124,19 @@ body {
 }
 
 .fas-back-hall {
-  position: fixed;
-  top: 12px;
-  right: 14px;
+  position: absolute;
+  top: 10px;
+  left: 12px;
   z-index: 9999;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  padding: 6px 12px;
+  height: 28px;
+  padding: 0 11px;
   border-radius: 999px;
-  background: rgba(11, 18, 32, 0.74);
-  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(11, 18, 32, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.45);
   color: #f1f5f9;
   font-size: 12px;
   font-weight: 700;
@@ -91,4 +154,34 @@ body {
   border-color: rgba(250, 204, 21, 0.85);
   color: #fde047;
   transform: translateY(-1px);
+}
+
+.fas-back-short {
+  display: none;
+}
+
+@media (max-width: 620px) {
+  .fas-back-hall {
+    padding: 0 9px;
+    font-size: 11px;
+    top: 13px;
+    left: 10px;
+    height: 26px;
+  }
+
+  .fas-landscape-btn {
+    padding: 0 9px;
+    font-size: 11px;
+    top: 13px;
+    right: 10px;
+    height: 26px;
+  }
+
+  .fas-back-full {
+    display: none;
+  }
+
+  .fas-back-short {
+    display: inline;
+  }
 }

@@ -82,6 +82,25 @@
   Camera.prototype.resize = function (width, height) {
     if (width > 0) this.viewWidth = width;
     if (height > 0) this.viewHeight = height;
+
+    var isPortrait = this.viewHeight > this.viewWidth;
+    var prevPortrait = this._lastIsPortrait;
+    this._lastIsPortrait = isPortrait;
+
+    if (isPortrait) {
+      // 竖屏模式自动放宽最小缩放下限并适当拉远镜头（约 0.78x~0.85x 的相对视野），让横向可见范围更宽
+      this.minZoom = 0.45;
+      var portraitBase = 0.85 * 0.80; // ~0.68
+      if (prevPortrait !== true) {
+        this.targetZoom = clamp(Math.min(this.targetZoom, portraitBase), this.minZoom, this.maxZoom);
+      }
+    } else {
+      this.minZoom = 0.55;
+      if (prevPortrait === true) {
+        // 切回横屏/虚拟横屏时恢复正常开阔缩放
+        this.targetZoom = clamp(0.85, this.minZoom, this.maxZoom);
+      }
+    }
   };
 
   Camera.prototype.setPosition = function (x, y) {

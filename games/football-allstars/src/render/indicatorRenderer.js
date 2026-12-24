@@ -419,10 +419,44 @@
     ctx.restore();
   }
 
+  function getPlayerSkillObject(player) {
+    if (!player) return null;
+    if (player.starSkill && typeof player.starSkill === 'object') return player.starSkill;
+    if (player.skills && player.skills.skill2 && typeof player.skills.skill2 === 'object') {
+      return player.skills.skill2;
+    }
+    return null;
+  }
+
+  function isGenericSprintSkill(player, hud) {
+    var sk = getPlayerSkillObject(player);
+    if (sk) {
+      var sid = (typeof sk.id === 'string' && sk.id) ||
+        (typeof sk.skillId === 'string' && sk.skillId) ||
+        (typeof sk.starId === 'string' && sk.starId) ||
+        '';
+      if (sid.trim().toLowerCase() === 'generic_sprint') return true;
+    }
+    if (hud) {
+      var hid = (typeof hud.starSkillId === 'string' && hud.starSkillId) ||
+        (typeof hud.skillId === 'string' && hud.skillId) ||
+        '';
+      if (hid.trim().toLowerCase() === 'generic_sprint') return true;
+      var hname = (typeof hud.starSkillName === 'string' && hud.starSkillName) ||
+        (typeof hud.starSkillLabel === 'string' && hud.starSkillLabel) ||
+        '';
+      if (player && (!player.starId || player.starId === 'generic') && (hname === '冲刺加速' || hname === '加速')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * 5. 底部王者风核心主动键 HUD
-   * - 普通球员：仅显示单个清爽核心主动键 1（短传/长按射门 或 滑铲抢断）
-   * - 全明星球员（hud.hasStarSkill === true）：额外显示第 2 个专属技能按钮
+   * - 核心主动键 1（短传/长按射门 或 滑铲抢断）
+   * - 第 2 颗主动技能圆钮：普通球员拥有 generic_sprint 时显示「加速」，全明星显示专属技名
+   * - 触屏模式下不残留 PC 键盘标，冷却时显示扇形/数字倒计时
    * - 精确避让右下角 MinimapRenderer，零重叠
    */
   function drawActionHud(ctx, world, viewW, viewH, time) {
@@ -438,29 +472,48 @@
     var tackleCd = Math.max(0, hud.tackleCooldown !== undefined ? hud.tackleCooldown : (hud.action1Cooldown || 0));
     var tackleMaxCd = Math.max(0.01, hud.tackleMaxCooldown !== undefined ? hud.tackleMaxCooldown : (hud.action1MaxCooldown || 1.8));
 
-    var hasStarSkill = hud.hasStarSkill === true;
+    var isGenericSprint = isGenericSprintSkill(ctrlPlayer, hud);
+    var hasSkill2 = hud.hasStarSkill === true || isGenericSprint || Boolean(getPlayerSkillObject(ctrlPlayer));
     var touchVis = (FAS.Input && typeof FAS.Input.getTouchVisualState === 'function')
       ? FAS.Input.getTouchVisualState()
       : null;
 
+    var isTouchMode = Boolean(
+      (FAS.Viewport && typeof FAS.Viewport.isTouchDevice === 'function' && FAS.Viewport.isTouchDevice()) ||
+      (touchVis && touchVis.isTouchActive)
+    );
+    var isPortrait = viewH > viewW;
+    var safeBottom = (FAS.Viewport && typeof FAS.Viewport.getSafeAreaBottom === 'function')
+      ? FAS.Viewport.getSafeAreaBottom()
+      : 0;
     var compact = viewW < 820;
     var r1, r2, btn1X, btn1Y, btn2X, btn2Y;
 
-    if (compact) {
-      // 手机窄屏：双大圆按钮舒适放置在右下角拇指区（王者荣耀弧形布局）
-      r1 = Math.min(42, Math.max(34, Math.round(viewW * 0.095)));
-      r2 = Math.min(33, Math.max(27, Math.round(r1 * 0.78)));
-      btn1X = viewW - 22 - r1;
-      btn1Y = viewH - 26 - r1;
-      btn2X = btn1X - (r1 + r2 + 16);
+    if (isPortrait && compact) {
+      // 手机窄竖屏：略微缩小按钮半径并上移 24~28px + 安全底边距，防止被浏览器底部工具栏切边
+      r1 = Math.min(36, Math.max(30, Math.round(viewW * 0.088)));
+      r2 = Math.min(28, Math.max(24, Math.round(r1 * 0.78)));
+      var bottomPadP = Math.max(52, 28 + safeBottom + 24);
+      btn1X = viewW - 18 - r1;
+      btn1Y = viewH - bottomPadP - r1;
+      btn2X = btn1X - (r1 + r2 + 12);
       btn2Y = btn1Y - 12;
+    } else if (compact || isTouchMode) {
+      // 触屏横屏 / CSS 90° 虚拟横屏：双大圆按钮舒适放置在右下角拇指区（王者荣耀弧形布局）
+      r1 = Math.min(42, Math.max(34, Math.round(viewW * 0.075)));
+      r2 = Math.min(33, Math.max(27, Math.round(r1 * 0.78)));
+      var bottomPadL = Math.max(26, 22 + safeBottom);
+      btn1X = viewW - 24 - r1;
+      btn1Y = viewH - bottomPadL - r1;
+      btn2X = btn1X - (r1 + r2 + 16);
+      btn2Y = btn1Y - 14;
     } else {
       // PC 宽屏：精确避让右下角 MinimapRenderer（与 minimapRenderer.js 保持一致的宽度公式）
       var mapPitchW = Math.min(228, Math.max(148, viewW * 0.22));
       var minimapBoxW = mapPitchW + 20;
       var minimapLeft = viewW - minimapBoxW - 18;
       r1 = 46; // 核心主动键 1 大圆按钮
-      r2 = 34; // 全明星专属主动键 2 中圆按钮
+      r2 = 34; // 主动技能键 2 中圆按钮
       var safeGap = 24;
       btn1X = minimapLeft - safeGap - r1;
       btn1Y = viewH - 22 - r1;
@@ -468,10 +521,10 @@
       btn2Y = btn1Y - 14;
     }
 
-    if (hasStarSkill && btn2X - r2 < 14) {
+    if (hasSkill2 && btn2X - r2 < 14) {
       btn2X = 18 + r2;
       btn1X = btn2X + r2 + r1 + 16;
-    } else if (!hasStarSkill && btn1X - r1 < 14) {
+    } else if (!hasSkill2 && btn1X - r1 < 14) {
       btn1X = 18 + r1;
     }
 
@@ -479,7 +532,7 @@
     if (FAS.Input && typeof FAS.Input.setTouchButtonLayout === 'function') {
       FAS.Input.setTouchButtonLayout({
         action1: { x: btn1X, y: btn1Y, r: r1, visible: true },
-        action2: hasStarSkill ? { x: btn2X, y: btn2Y, r: r2, visible: true } : null
+        action2: hasSkill2 ? { x: btn2X, y: btn2Y, r: r2, visible: true } : null
       });
     }
 
@@ -490,7 +543,7 @@
       x: btn1X,
       y: btn1Y,
       r: r1,
-      keyLabel: 'J / SPACE',
+      keyLabel: isTouchMode ? '' : 'J / SPACE',
       titleLine1: hasBall ? '短传' : '滑铲',
       titleLine2: hasBall ? '长按射门' : '抢断',
       primaryColor: hasBall
@@ -506,30 +559,46 @@
       time: time
     });
 
-    // ---------- 仅当 hasStarSkill === true 时，绘制第 2 个全明星专属技能按钮 ----------
-    if (hasStarSkill) {
+    // ---------- 第 2 颗主动技能按钮（普通球员显示「加速」，全明星显示专属技名） ----------
+    if (hasSkill2) {
       var skillActive = Boolean(
-        hud.starSkillActive !== undefined ? hud.starSkillActive : hud.action2Active
+        hud.starSkillActive !== undefined
+          ? hud.starSkillActive
+          : (hud.action2Active !== undefined ? hud.action2Active : (ctrlPlayer && ctrlPlayer._starSkillActive))
       );
       var skillCd = Math.max(
         0,
-        hud.starSkillCooldown !== undefined ? hud.starSkillCooldown : (hud.action2Cooldown || 0)
+        hud.starSkillCooldown !== undefined
+          ? hud.starSkillCooldown
+          : (hud.action2Cooldown !== undefined ? hud.action2Cooldown : (ctrlPlayer && ctrlPlayer._starSkillCooldown ? ctrlPlayer._starSkillCooldown : 0))
       );
       var skillMaxCd = Math.max(
         0.01,
-        hud.starSkillMaxCooldown !== undefined ? hud.starSkillMaxCooldown : (hud.action2MaxCooldown || 6.0)
+        hud.starSkillMaxCooldown !== undefined
+          ? hud.starSkillMaxCooldown
+          : (hud.action2MaxCooldown !== undefined
+            ? hud.action2MaxCooldown
+            : (ctrlPlayer && ctrlPlayer._starSkillMaxCooldown ? ctrlPlayer._starSkillMaxCooldown : (isGenericSprint ? 5.5 : 6.0)))
       );
-      var skillName = hud.starSkillName || hud.starSkillLabel || '专属技';
+      var skillName = isGenericSprint
+        ? '加速'
+        : (hud.starSkillName || hud.starSkillLabel || '专属技');
 
       drawActionButton(ctx, {
         x: btn2X,
         y: btn2Y,
         r: r2,
-        keyLabel: 'K',
+        keyLabel: isTouchMode ? '' : 'K',
         titleLine1: skillName,
-        titleLine2: skillActive ? '生效中' : '专属技',
-        primaryColor: skillActive ? '#fde047' : '#a855f7',
-        bgTop: skillActive ? 'rgba(88, 28, 135, 0.92)' : 'rgba(38, 20, 62, 0.88)',
+        titleLine2: isGenericSprint
+          ? (skillActive ? '冲刺中' : '冲刺')
+          : (skillActive ? '生效中' : '专属技'),
+        primaryColor: skillActive
+          ? '#fde047'
+          : (isGenericSprint ? '#38bdf8' : '#a855f7'),
+        bgTop: skillActive
+          ? (isGenericSprint ? 'rgba(14, 116, 144, 0.92)' : 'rgba(88, 28, 135, 0.92)')
+          : (isGenericSprint ? 'rgba(15, 42, 68, 0.88)' : 'rgba(38, 20, 62, 0.88)'),
         bgBot: 'rgba(11, 18, 32, 0.92)',
         activeGlow: skillActive || Boolean(touchVis && touchVis.action2Pressed),
         progressRatio: 0,
@@ -641,19 +710,21 @@
       ctx.fillText(cfg.cooldown.toFixed(1), 0, 1);
     }
 
-    // 底部按键胶囊标签
-    var pillW = r >= 40 ? 64 : 44;
-    var pillH = 16;
-    drawRoundedRect(ctx, -pillW * 0.5, r - 7, pillW, pillH, 6);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    // 底部按键胶囊标签（触屏模式下隐藏 J/SPACE、K 键盘标签）
+    if (cfg.keyLabel) {
+      var pillW = r >= 40 ? 64 : 44;
+      var pillH = 16;
+      drawRoundedRect(ctx, -pillW * 0.5, r - 7, pillW, pillH, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 9px "Consolas", "Segoe UI", monospace';
-    ctx.fillText(cfg.keyLabel, 0, r + 1.5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 9px "Consolas", "Segoe UI", monospace';
+      ctx.fillText(cfg.keyLabel, 0, r + 1.5);
+    }
 
     ctx.restore();
   }
@@ -701,9 +772,14 @@
     if (!vis || !vis.isTouchActive) return;
 
     var active = Boolean(vis.joystickActive);
-    var maxR = vis.maxRadius || 56;
-    var baseX = active ? vis.originX : Math.max(76, Math.min(116, viewW * 0.14));
-    var baseY = active ? vis.originY : (viewH - Math.max(82, Math.min(116, viewH * 0.18)));
+    var isPortrait = viewH > viewW;
+    var safeBottom = (FAS.Viewport && typeof FAS.Viewport.getSafeAreaBottom === 'function')
+      ? FAS.Viewport.getSafeAreaBottom()
+      : 0;
+    var maxR = isPortrait ? 48 : (vis.maxRadius || 56);
+    var restBottomPad = isPortrait ? Math.max(52, 28 + safeBottom + 24) : Math.max(26, 22 + safeBottom);
+    var baseX = active ? vis.originX : (isPortrait ? (18 + maxR) : Math.max(76, Math.min(116, viewW * 0.14)));
+    var baseY = active ? vis.originY : (viewH - restBottomPad - maxR);
     var knobX = active ? vis.knobX : baseX;
     var knobY = active ? vis.knobY : baseY;
     var knobR = 22;

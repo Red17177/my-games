@@ -115,6 +115,48 @@
   }
 
   /**
+   * 门将持球无敌保护盾圈（双层半透明金白色描边圆环 + 微微呼吸缩放，零 shadowBlur）
+   */
+  function drawGkProtectedShield(ctx, x, y, widthScale, time) {
+    var wScale = typeof widthScale === 'number' && isFinite(widthScale) && widthScale > 0
+      ? clamp(widthScale, 0.85, 1.25)
+      : 1.0;
+    var t = typeof time === 'number' && isFinite(time) ? time : 0;
+    var breath = 1 + Math.sin(t * 6.0) * 0.055;
+    var rx = 24.5 * wScale * breath;
+    var ry = 14.8 * wScale * breath;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // 柔和金白色底晕（径向渐变替代 shadowBlur）
+    var glow = ctx.createRadialGradient(0, 1, 4, 0, 1, rx * 1.28);
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+    glow.addColorStop(0.55, 'rgba(253, 224, 71, 0.18)');
+    glow.addColorStop(1, 'rgba(253, 224, 71, 0.0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, rx * 1.28, ry * 1.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外层半透明金色护盾描边环
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.86)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 内层半透明亮白护盾描边环
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, rx * 0.78, ry * 0.78, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /**
    * 统一全明星渲染 Helpers（局部坐标系：原点 (0, 0) 为脚底地面）
    * 严禁使用 ctx.shadowBlur
    */
@@ -183,6 +225,11 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    // 2.5 若门将处于持球无敌保护态，绘制金白色安全护盾光环
+    if (player && player.role === 'GK' && player._gkProtected) {
+      drawGkProtectedShield(ctx, 0, 0, widthScale, time);
+    }
 
     // 3. 若当前受控，叠加王者风青金光环与朝向箭头
     if (isControlled) {
@@ -500,8 +547,20 @@
     }
   }
 
+  function resolveRoleLabel(role) {
+    switch (role) {
+      case 'GK': return '门将';
+      case 'DF': return '后卫';
+      case 'MF': return '中场';
+      case 'FW': return '前锋';
+      default: return '';
+    }
+  }
+
   /**
-   * 头顶简洁标识（仅受控球员或体力低于 85% 时显示极细迷你体力条 + 号码标）
+   * 头顶简洁标识（仅受控球员或体力低于 85% 时显示极细迷你体力条 + 身份号码标）
+   * - 球星：显示球星名 + 号码（如 梅西 #10、做题王 #100）
+   * - 普通球员：显示清晰简洁的中文位置 + 号码（如 后卫 #4、中场 #8、前锋 #11、门将 #1）
    */
   function drawOverheadBadge(ctx, x, topY, player, isControlled) {
     var stamina = typeof player.stamina === 'number' ? player.stamina : 100;
@@ -530,9 +589,13 @@
       ctx.fill();
     }
 
-    // 简洁姓名 + 号码小标（方便一眼认出全明星是谁）
-    var starLabel = player.name ? (player.name + ' ') : '';
-    var numStr = starLabel + '#' + (player.number !== undefined ? player.number : '');
+    // 简洁身份 + 号码小标（球星显示球星名，普通球员显示中文位置）
+    var isStar = Boolean(player && player.starId);
+    var displayName = isStar
+      ? (player.name || '')
+      : (resolveRoleLabel(player && player.role) || (player && player.name) || '');
+    var labelPrefix = displayName ? (displayName + ' ') : '';
+    var numStr = labelPrefix + '#' + (player.number !== undefined ? player.number : '');
     ctx.font = '700 9px "Segoe UI", "Microsoft YaHei", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -617,7 +680,12 @@
       accessories: visual.accessories || []
     };
 
-    // 2. 脚下受控光环（位于阴影下方，不遮挡人物）
+    // 2. 门将持球无敌保护盾圈（位于阴影下方，清晰柔和不遮挡人物）
+    if (isGK && player._gkProtected) {
+      drawGkProtectedShield(ctx, x, y, player.widthScale, time);
+    }
+
+    // 2.5 脚下受控光环（位于阴影下方，不遮挡人物）
     if (isControlled) {
       drawControlledRing(ctx, x, y, facing, time);
     }

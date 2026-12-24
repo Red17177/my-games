@@ -203,8 +203,11 @@
             height: typeof window !== 'undefined' ? window.innerHeight : 720
           };
 
-    var w = Math.max(1, rect.width || 1280);
-    var h = Math.max(1, rect.height || 720);
+    var logical = (FAS.Viewport && typeof FAS.Viewport.getLogicalSize === 'function')
+      ? FAS.Viewport.getLogicalSize()
+      : null;
+    var w = Math.max(1, (logical && logical.width) || rect.width || 1280);
+    var h = Math.max(1, (logical && logical.height) || rect.height || 720);
     var compact = Math.min(w, h) < 520 || w < 820;
     var r1 = compact ? 38 : 46;
     var r2 = compact ? 30 : 34;
@@ -325,17 +328,22 @@
 
     var layout = getTouchLayout();
     var rect = layout.rect;
+    var viewW = layout.viewW || layout.width || 1280;
     var viewH = layout.viewH || layout.height || 720;
-    var joyMinY = Math.max(88, viewH * 0.32);
+    var topGuardY = viewW < 620 ? 94 : 84;
+    var joyMinY = Math.max(topGuardY, viewH * 0.28);
     var handled = false;
 
     for (var i = 0; i < e.changedTouches.length; i++) {
       var t = e.changedTouches[i];
-      var lx = t.clientX - rect.left;
-      var ly = t.clientY - rect.top;
+      var pt = (FAS.Viewport && typeof FAS.Viewport.toCanvasPoint === 'function')
+        ? FAS.Viewport.toCanvasPoint(t.clientX, t.clientY, inputTarget)
+        : { x: t.clientX - rect.left, y: t.clientY - rect.top };
+      var lx = pt.x;
+      var ly = pt.y;
 
       // 顶部 HUD 区域直接放行，不拦截顶部按钮点击
-      if (ly < 88) {
+      if (ly < topGuardY) {
         continue;
       }
 
@@ -380,8 +388,11 @@
       var t = e.changedTouches[i];
       if (t.identifier !== touchState.joyTouchId) continue;
 
-      var lx = t.clientX - rect.left;
-      var ly = t.clientY - rect.top;
+      var pt = (FAS.Viewport && typeof FAS.Viewport.toCanvasPoint === 'function')
+        ? FAS.Viewport.toCanvasPoint(t.clientX, t.clientY, inputTarget)
+        : { x: t.clientX - rect.left, y: t.clientY - rect.top };
+      var lx = pt.x;
+      var ly = pt.y;
       touchState.joyCurrX = lx;
       touchState.joyCurrY = ly;
 

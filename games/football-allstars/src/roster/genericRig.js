@@ -100,19 +100,30 @@
     FW: { speed: 85, shoot: 86, pass: 76, dribble: 84, defense: 58, stamina: 82 }
   };
 
+  var ROLE_SHORT_NAMES = {
+    GK: '门将',
+    DF: '后卫',
+    MF: '中场',
+    FW: '前锋'
+  };
+
+  function getRoleShortName(role) {
+    return ROLE_SHORT_NAMES[role] || '球员';
+  }
+
   // 4v4 双方镜像对称初始站位（归一化比例坐标，蓝队左半场朝右，红队右半场朝左）
   var FORMATION_4V4 = {
     blue: [
-      { slot: 0, role: 'GK', number: 1, name: '蓝队门将', rx: 0.065, ry: 0.50, facing: 0 },
-      { slot: 1, role: 'DF', number: 4, name: '蓝队后卫', rx: 0.24,  ry: 0.50, facing: 0 },
-      { slot: 2, role: 'MF', number: 8, name: '蓝队中场', rx: 0.36,  ry: 0.34, facing: 0 },
-      { slot: 3, role: 'FW', number: 10, name: '蓝队前锋', rx: 0.44, ry: 0.64, facing: 0 }
+      { slot: 0, role: 'GK', number: 1, name: '门将', rx: 0.065, ry: 0.50, facing: 0 },
+      { slot: 1, role: 'DF', number: 4, name: '后卫', rx: 0.24,  ry: 0.50, facing: 0 },
+      { slot: 2, role: 'MF', number: 8, name: '中场', rx: 0.36,  ry: 0.34, facing: 0 },
+      { slot: 3, role: 'FW', number: 10, name: '前锋', rx: 0.44, ry: 0.64, facing: 0 }
     ],
     red: [
-      { slot: 0, role: 'GK', number: 1, name: '红队门将', rx: 0.935, ry: 0.50, facing: Math.PI },
-      { slot: 1, role: 'DF', number: 4, name: '红队后卫', rx: 0.76,  ry: 0.50, facing: Math.PI },
-      { slot: 2, role: 'MF', number: 8, name: '红队中场', rx: 0.64,  ry: 0.34, facing: Math.PI },
-      { slot: 3, role: 'FW', number: 10, name: '红队前锋', rx: 0.56, ry: 0.64, facing: Math.PI }
+      { slot: 0, role: 'GK', number: 1, name: '门将', rx: 0.935, ry: 0.50, facing: Math.PI },
+      { slot: 1, role: 'DF', number: 4, name: '后卫', rx: 0.76,  ry: 0.50, facing: Math.PI },
+      { slot: 2, role: 'MF', number: 8, name: '中场', rx: 0.64,  ry: 0.34, facing: Math.PI },
+      { slot: 3, role: 'FW', number: 10, name: '前锋', rx: 0.56, ry: 0.64, facing: Math.PI }
     ]
   };
 
@@ -200,6 +211,64 @@
     return result;
   }
 
+  /**
+   * 普通外场球员标准主动技「冲刺加速」
+   * 有球/无球均可释放：总时长 1.35s，前 1.1s 速度倍率 1.42，最后 0.25s 平滑衰减回 1.0
+   */
+  function createGenericSprintSkill() {
+    var ctrlCfg = (FAS.Config && FAS.Config.CONTROLS) || {};
+    var maxCd = typeof ctrlCfg.burstCooldown === 'number' && ctrlCfg.burstCooldown > 0 ? ctrlCfg.burstCooldown : 5.5;
+    var dur = typeof ctrlCfg.burstDuration === 'number' && ctrlCfg.burstDuration > 0 ? ctrlCfg.burstDuration : 1.35;
+    var peakMult = typeof ctrlCfg.burstSpeedMult === 'number' && ctrlCfg.burstSpeedMult > 1 ? ctrlCfg.burstSpeedMult : 1.42;
+    var decayTail = Math.min(0.25, dur);
+
+    return {
+      id: 'generic_sprint',
+      name: '冲刺加速',
+      label: '加速',
+      maxCooldown: maxCd,
+      cooldown: 0,
+      duration: dur,
+      trigger: function (world, player, ctx) {
+        if (!player) return false;
+        player._skillSpeedMult = peakMult;
+        if (ctx && typeof ctx.pushEvent === 'function') {
+          ctx.pushEvent({
+            type: 'star_skill',
+            mode: 'generic_sprint',
+            x: typeof player.x === 'number' && Number.isFinite(player.x) ? player.x : 0,
+            y: typeof player.y === 'number' && Number.isFinite(player.y) ? player.y : 0,
+            z: 0,
+            power: 0.75,
+            team: player.team || null,
+            playerId: player.id || null
+          });
+        }
+        return true;
+      },
+      onTick: function (world, player) {
+        if (!player) return;
+        var rem = typeof player._starSkillActiveTimer === 'number' ? player._starSkillActiveTimer : 0;
+        if (rem > decayTail) {
+          player._skillSpeedMult = peakMult;
+        } else if (decayTail > 0 && rem > 0) {
+          var ratio = rem / decayTail;
+          player._skillSpeedMult = 1.0 + (peakMult - 1.0) * ratio;
+        } else {
+          player._skillSpeedMult = 1.0;
+        }
+      },
+      onEnd: function (world, player) {
+        if (!player) return;
+        player._skillSpeedMult = 1.0;
+      },
+      reset: function (player) {
+        if (!player) return;
+        player._skillSpeedMult = 1.0;
+      }
+    };
+  }
+
   FAS.GenericRig = {
     DIMENSIONS: DIMENSIONS,
     RADIUS: DIMENSIONS.RADIUS,
@@ -209,10 +278,13 @@
     HAIR_STYLES: HAIR_STYLES,
     HAIR_COLORS: HAIR_COLORS,
     ROLE_STATS: ROLE_STATS,
+    ROLE_SHORT_NAMES: ROLE_SHORT_NAMES,
     FORMATION_4V4: FORMATION_4V4,
     getKit: getKit,
     getRoleStats: getRoleStats,
+    getRoleShortName: getRoleShortName,
     createGenericVisual: createGenericVisual,
+    createGenericSprintSkill: createGenericSprintSkill,
     getFormationPositions: getFormationPositions
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

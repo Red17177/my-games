@@ -10,11 +10,14 @@
   var rng = null;
 
   var VALID_DIFFICULTIES = {
-    easy: 'easy',
-    normal: 'normal',
-    legend: 'legend',
-    pro: 'legend',
-    hard: 'legend'
+    rookie: 'rookie',
+    amateur: 'amateur',
+    pro: 'pro',
+    master: 'master',
+    easy: 'rookie',
+    normal: 'amateur',
+    hard: 'pro',
+    legend: 'master'
   };
 
   var VALID_MODES = {
@@ -48,7 +51,7 @@
       var key = level.trim().toLowerCase();
       if (VALID_DIFFICULTIES[key]) return VALID_DIFFICULTIES[key];
     }
-    return 'normal';
+    return 'amateur';
   }
 
   function normalizeMode(mode) {
@@ -154,6 +157,57 @@
     }
   }
 
+  var ROLE_AI_INDEX = { GK: 0, DF: 1, MF: 2, FW: 3 };
+
+  function cloneAiLevels(levels) {
+    if (Array.isArray(levels)) {
+      var out = [];
+      for (var i = 0; i < levels.length; i++) {
+        out.push(levels[i] !== undefined && levels[i] !== null ? normalizeDifficulty(levels[i]) : null);
+      }
+      return out;
+    }
+    if (levels && typeof levels === 'object') {
+      var copy = {};
+      for (var key in levels) {
+        if (Object.prototype.hasOwnProperty.call(levels, key)) {
+          copy[key] = levels[key] !== undefined && levels[key] !== null ? normalizeDifficulty(levels[key]) : null;
+        }
+      }
+      return copy;
+    }
+    return null;
+  }
+
+  function applyTeamAiLevels(w, team, levelsOrMap, fallbackDifficulty) {
+    if (!w || !Array.isArray(w.players)) return;
+    var fallback = normalizeDifficulty(fallbackDifficulty || w.aiDifficulty);
+    var teamPlayers = [];
+    for (var i = 0; i < w.players.length; i++) {
+      var p = w.players[i];
+      if (p && p.team === team) {
+        teamPlayers.push(p);
+      }
+    }
+    for (var j = 0; j < teamPlayers.length; j++) {
+      var pl = teamPlayers[j];
+      var rawLevel;
+      if (Array.isArray(levelsOrMap)) {
+        var roleIdx = Object.prototype.hasOwnProperty.call(ROLE_AI_INDEX, pl.role) ? ROLE_AI_INDEX[pl.role] : j;
+        rawLevel = levelsOrMap[roleIdx] !== undefined ? levelsOrMap[roleIdx] : levelsOrMap[j];
+      } else if (levelsOrMap && typeof levelsOrMap === 'object') {
+        if (Object.prototype.hasOwnProperty.call(levelsOrMap, pl.role)) {
+          rawLevel = levelsOrMap[pl.role];
+        } else if (Object.prototype.hasOwnProperty.call(levelsOrMap, j)) {
+          rawLevel = levelsOrMap[j];
+        }
+      }
+      pl.aiLevel = (rawLevel !== undefined && rawLevel !== null && rawLevel !== '')
+        ? normalizeDifficulty(rawLevel)
+        : fallback;
+    }
+  }
+
   function resetAllPlayerSkillsAndGround(w) {
     if (!w || !Array.isArray(w.players)) return;
     for (var i = 0; i < w.players.length; i++) {
@@ -182,7 +236,7 @@
     rng = FAS.RNG.create(activeSeed);
     world = FAS.State.createWorld(activeSeed);
     world.time = 0;
-    world.aiDifficulty = 'normal';
+    world.aiDifficulty = 'amateur';
     world.mode = '1P_VS_AI';
     world.controlledPlayerId = 'blue_3';
     world.controlledPlayerIdP2 = 'red_3';
@@ -200,8 +254,8 @@
   }
 
   /**
-   * Start a customized match with chosen mode, difficulty, match duration, and star lineups.
-   * @param {Object} [options] { mode, difficulty, durationSec, blueStars, redStars, seed }
+   * Start a customized match with chosen mode, difficulty, match duration, star lineups, and per-player AI levels.
+   * @param {Object} [options] { mode, difficulty, durationSec, blueStars, redStars, blueAiLevels, redAiLevels, seed }
    * @returns {Object} world
    */
   function startCustomMatch(options) {
@@ -219,6 +273,8 @@
     var durationSec = (typeof opts.durationSec === 'number' && Number.isFinite(opts.durationSec) && opts.durationSec > 0)
       ? opts.durationSec
       : null;
+    var savedBlueAiLevels = cloneAiLevels(opts.blueAiLevels);
+    var savedRedAiLevels = cloneAiLevels(opts.redAiLevels);
 
     world.mode = mode;
     world.aiDifficulty = difficulty;
@@ -227,7 +283,9 @@
       difficulty: difficulty,
       durationSec: durationSec,
       blueStars: Array.isArray(opts.blueStars) ? opts.blueStars.slice() : (opts.blueStars || null),
-      redStars: Array.isArray(opts.redStars) ? opts.redStars.slice() : (opts.redStars || null)
+      redStars: Array.isArray(opts.redStars) ? opts.redStars.slice() : (opts.redStars || null),
+      blueAiLevels: savedBlueAiLevels,
+      redAiLevels: savedRedAiLevels
     };
 
     if (opts.blueStars) {
@@ -240,6 +298,9 @@
     if (FAS.MatchRules && typeof FAS.MatchRules.resetMatch === 'function') {
       FAS.MatchRules.resetMatch(world);
     }
+
+    applyTeamAiLevels(world, 'blue', savedBlueAiLevels, difficulty);
+    applyTeamAiLevels(world, 'red', savedRedAiLevels, difficulty);
 
     if (durationSec !== null && world.match) {
       world.match.timeLeftSec = durationSec;
@@ -276,6 +337,15 @@
 
     var keepDifficulty = normalizeDifficulty(world.aiDifficulty);
     var keepMode = normalizeMode(world.mode);
+    var keepAiLevelsById = {};
+    if (Array.isArray(world.players)) {
+      for (var li = 0; li < world.players.length; li++) {
+        var lp = world.players[li];
+        if (lp && lp.id && lp.aiLevel) {
+          keepAiLevelsById[lp.id] = normalizeDifficulty(lp.aiLevel);
+        }
+      }
+    }
     if (FAS.MatchRules && typeof FAS.MatchRules.resetMatch === 'function') {
       FAS.MatchRules.resetMatch(world);
       world.time = 0;
@@ -296,6 +366,14 @@
       world.mode = keepMode;
       world._a1DoubleTapTimerP1 = 0;
       world._a1DoubleTapTimerP2 = 0;
+    }
+    if (Array.isArray(world.players)) {
+      for (var ri = 0; ri < world.players.length; ri++) {
+        var rp = world.players[ri];
+        if (rp && rp.id && keepAiLevelsById[rp.id]) {
+          rp.aiLevel = keepAiLevelsById[rp.id];
+        }
+      }
     }
     if (FAS.VFXRenderer && typeof FAS.VFXRenderer.clear === 'function') {
       FAS.VFXRenderer.clear();

@@ -136,12 +136,12 @@
     return {
       tapPassMaxSec: typeof cfg.tapPassMaxSec === 'number' ? cfg.tapPassMaxSec : 0.22,
       maxChargeSec: typeof cfg.maxChargeSec === 'number' ? cfg.maxChargeSec : 1.05,
-      tackleCooldown: typeof cfg.tackleCooldown === 'number' ? cfg.tackleCooldown : 1.1,
-      tackleDuration: typeof cfg.tackleDuration === 'number' ? cfg.tackleDuration : 0.32,
-      tackleSpeed: typeof cfg.tackleSpeed === 'number' ? cfg.tackleSpeed : 540,
-      burstCooldown: typeof cfg.burstCooldown === 'number' ? cfg.burstCooldown : 4.2,
-      burstDuration: typeof cfg.burstDuration === 'number' ? cfg.burstDuration : 1.15,
-      burstSpeedMult: typeof cfg.burstSpeedMult === 'number' ? cfg.burstSpeedMult : 1.48
+      tackleCooldown: typeof cfg.tackleCooldown === 'number' ? cfg.tackleCooldown : 0.78,
+      tackleDuration: typeof cfg.tackleDuration === 'number' ? cfg.tackleDuration : 0.36,
+      tackleSpeed: typeof cfg.tackleSpeed === 'number' ? cfg.tackleSpeed : 670,
+      burstCooldown: typeof cfg.burstCooldown === 'number' ? cfg.burstCooldown : 5.5,
+      burstDuration: typeof cfg.burstDuration === 'number' ? cfg.burstDuration : 1.35,
+      burstSpeedMult: typeof cfg.burstSpeedMult === 'number' ? cfg.burstSpeedMult : 1.42
     };
   }
 
@@ -175,6 +175,7 @@
     if (typeof player._action1HoldTime !== 'number' || !Number.isFinite(player._action1HoldTime)) player._action1HoldTime = 0;
     if (typeof player._action1Tracking !== 'boolean') player._action1Tracking = false;
     if (typeof player._tackleHitDone !== 'boolean') player._tackleHitDone = false;
+    if (typeof player._gkProtected !== 'boolean') player._gkProtected = false;
   }
 
   function tickPlayerTimers(player, dt) {
@@ -362,17 +363,21 @@
 
     var dirX = Math.cos(tackler.facing);
     var dirY = Math.sin(tackler.facing);
-    var hitX = tackler.x + dirX * 14;
-    var hitY = tackler.y + dirY * 14;
+    var hitX = tackler.x + dirX * 18;
+    var hitY = tackler.y + dirY * 18;
     var bonusRadius = typeof tackler._tackleRadiusBonus === 'number' && Number.isFinite(tackler._tackleRadiusBonus)
       ? Math.max(0, tackler._tackleRadiusBonus)
       : 0;
-    var hitRadius = (tackler.role === 'GK' ? 40 : 34) + bonusRadius;
+    var hitRadius = (tackler.role === 'GK' ? 48 : 42) + bonusRadius;
 
     // 1. Check hitting an opponent carrying the ball
     if (ball.ownerId && ball.ownerId !== tackler.id) {
       var owner = findPlayerById(players, ball.ownerId);
       if (owner && owner.team !== tackler.team) {
+        // Goalkeeper holding the ball is completely immune to enemy tackles & steals
+        if (owner.role === 'GK' || owner._gkProtected) {
+          return;
+        }
         var distOwner = Math.hypot(owner.x - hitX, owner.y - hitY);
         var distBall = Math.hypot(ball.x - hitX, ball.y - hitY);
         if (distOwner < hitRadius + (owner.radius || 16) * 0.55 || distBall < hitRadius) {
@@ -615,6 +620,7 @@
     }
 
     owner.z = 0;
+    owner._gkProtected = owner.role === 'GK';
     var playerCfg = getPlayerConfig();
     var speed = Math.hypot(owner.vx || 0, owner.vy || 0);
     var speedRatio = clamp(speed / Math.max(1, playerCfg.baseSpeed), 0, 1.3);
@@ -744,7 +750,12 @@
     var isStunned = player._stunTimer > 0 && !hasSuperArmor(player);
 
     // Action 1: Context-sensitive (with ball -> pass / charge shot; without ball -> tackle)
-    if (hasBall && !isStunned && player._tackleTimer <= 0) {
+    // Goalkeeper holding the ball never triggers normal short-pass/charge-shot misfires; awaits GK punt
+    if (hasBall && player.role === 'GK') {
+      player._gkProtected = true;
+      player._action1Tracking = false;
+      player._action1HoldTime = 0;
+    } else if (hasBall && !isStunned && player._tackleTimer <= 0) {
       if (action1Pressed) {
         player._action1Tracking = true;
         player._action1HoldTime = 0;
@@ -938,7 +949,7 @@
 
     if (player._tackleTimer > 0) {
       var elapsedTackle = controlsCfg.tackleDuration - player._tackleTimer;
-      var tackleDecayRate = elapsedTackle > controlsCfg.tackleDuration * 0.62 ? 12.0 : 2.8;
+      var tackleDecayRate = elapsedTackle > controlsCfg.tackleDuration * 0.78 ? 4.5 : 1.9;
       var slideDecay = Math.exp(-tackleDecayRate * dt);
       player.vx *= slideDecay;
       player.vy *= slideDecay;
@@ -1020,6 +1031,11 @@
           ball.lastKickerId = null;
           ball.lastTouchPlayerId = player.id;
           ball.lastTouchTeam = player.team;
+          if (player.role === 'GK') {
+            player._gkProtected = true;
+            player._action1Tracking = false;
+            player._action1HoldTime = 0;
+          }
           player._stealProtectTimer = Math.max(
             player._stealProtectTimer || 0,
             player.role === 'GK' ? 0.55 : STEAL_PROTECT_SEC
@@ -1104,11 +1120,12 @@
       }
     }
 
-    // 1. Ensure player fields & tick all timers
+    // 1. Ensure player fields, GK protection flag & tick all timers
     for (var i = 0; i < players.length; i++) {
       var pl = players[i];
       if (!pl) continue;
       ensurePlayerFields(pl, playerCfg);
+      pl._gkProtected = Boolean(ball && ball.ownerId === pl.id && pl.role === 'GK');
       tickPlayerTimers(pl, dt);
     }
 
@@ -1209,6 +1226,9 @@
       p.z = 0; // Iron law post-step guard
     }
 
+    // 4.5 Goalkeeper holding-ball absolute protection & 52px soft enemy repulsion
+    enforceGoalkeeperProtection(world, players, ball);
+
     // Clear double-tap timers if controlled player gained possession during this tick
     if (ball && ball.ownerId) {
       if (ball.ownerId === world.controlledPlayerId) {
@@ -1258,7 +1278,7 @@
       starSkillCooldown: skillHud.starSkillCooldown,
       starSkillMaxCooldown: skillHud.starSkillMaxCooldown,
       starSkillActive: skillHud.starSkillActive,
-      starSkillLabel: skillHud.starSkillName,
+      starSkillLabel: skillHud.starSkillLabel || skillHud.starSkillName,
       chargeRatio: activeChargeRatio,
       isCharging: activeCharging,
       passTargetId: passTarget ? passTarget.id : null,
@@ -1275,10 +1295,119 @@
     return activeCtrl;
   }
 
+  /**
+   * Update _gkProtected flags and softly push enemy players outside 52px of a ball-holding GK.
+   */
+  function enforceGoalkeeperProtection(world, players, ball) {
+    if (!Array.isArray(players)) return;
+    var gkOwner = null;
+    var ownerId = ball && ball.ownerId ? ball.ownerId : null;
+
+    for (var i = 0; i < players.length; i++) {
+      var pl = players[i];
+      if (!pl) continue;
+      var isProtectedGk = Boolean(ownerId && pl.id === ownerId && pl.role === 'GK');
+      pl._gkProtected = isProtectedGk;
+      if (isProtectedGk) {
+        gkOwner = pl;
+      }
+    }
+
+    if (!gkOwner) return;
+
+    var MIN_DIST = 52;
+    var pitch = (world && world.pitch) || (FAS.Config && FAS.Config.PITCH) || null;
+    var maxW = pitch && typeof pitch.width === 'number' ? pitch.width : 3600;
+    var maxH = pitch && typeof pitch.height === 'number' ? pitch.height : 1600;
+
+    for (var j = 0; j < players.length; j++) {
+      var opp = players[j];
+      if (!opp || opp.team === gkOwner.team) continue;
+      var dx = opp.x - gkOwner.x;
+      var dy = opp.y - gkOwner.y;
+      var dist = Math.hypot(dx, dy);
+      if (dist < MIN_DIST) {
+        var nx;
+        var ny;
+        if (dist > 0.001) {
+          nx = dx / dist;
+          ny = dy / dist;
+        } else {
+          nx = gkOwner.team === 'blue' ? 1 : -1;
+          ny = 0;
+        }
+        opp.x = clamp(gkOwner.x + nx * MIN_DIST, 16, maxW - 16);
+        opp.y = clamp(gkOwner.y + ny * MIN_DIST, 16, maxH - 16);
+        var inwardVel = (opp.vx || 0) * nx + (opp.vy || 0) * ny;
+        if (inwardVel < 0) {
+          opp.vx -= inwardVel * nx;
+          opp.vy -= inwardVel * ny;
+        }
+      }
+    }
+  }
+
+  /**
+   * Dedicated high-arc punt launcher for a ball-holding goalkeeper.
+   */
+  function launchGoalkeeperPunt(world, gk, targetX, targetY) {
+    if (!world || !world.ball || !gk || gk.role !== 'GK') return false;
+    var ball = world.ball;
+    if (ball.ownerId !== gk.id) return false;
+
+    var pitch = world.pitch || (FAS.Config && FAS.Config.PITCH) || {};
+    var w = pitch.width || 3600;
+    var h = pitch.height || 1600;
+    var midX = w * 0.5;
+    var isBlue = gk.team === 'blue';
+    var tx = typeof targetX === 'number' && Number.isFinite(targetX)
+      ? targetX
+      : (isBlue ? midX - 180 : midX + 180);
+    var ty = typeof targetY === 'number' && Number.isFinite(targetY)
+      ? targetY
+      : h * 0.5;
+    tx = isBlue ? clamp(tx, 420, midX - 60) : clamp(tx, midX + 60, w - 420);
+    ty = clamp(ty, 160, h - 160);
+
+    var physConst = (FAS.Physics && FAS.Physics.CONSTANTS) || {};
+    var gravity = typeof physConst.GRAVITY === 'number' && physConst.GRAVITY > 0 ? physConst.GRAVITY : 980;
+    var airDrag = typeof physConst.AIR_DRAG_EXP === 'number' && physConst.AIR_DRAG_EXP >= 0 ? physConst.AIR_DRAG_EXP : 0.52;
+    var puntAngle = Math.atan2(ty - gk.y, tx - gk.x);
+    var dx = tx - (gk.x + Math.cos(puntAngle) * 18);
+    var dy = ty - (gk.y + Math.sin(puntAngle) * 18);
+    var dist = Math.hypot(dx, dy);
+    var flightTime = clamp(0.88 + dist / 4600, 0.88, 1.09);
+    var dragIntegral = airDrag > 0.0001 ? (1 - Math.exp(-airDrag * flightTime)) / airDrag : flightTime;
+    var vx = dx / dragIntegral;
+    var vy = dy / dragIntegral;
+    var vz = 0.5 * gravity * flightTime;
+
+    ball.x = gk.x + Math.cos(puntAngle) * 18;
+    ball.y = gk.y + Math.sin(puntAngle) * 18;
+    ball.z = 2;
+    kickBallSafe(ball, vx, vy, vz, 0, puntAngle, gk.id, 0.24);
+    ball.lastTouchTeam = gk.team;
+    gk.facing = puntAngle;
+    gk._gkProtected = false;
+    gk._kickTimer = 0.24;
+    emitEvent(world, {
+      type: 'gk_punt',
+      x: gk.x,
+      y: gk.y,
+      z: 0,
+      power: 1.0,
+      team: gk.team,
+      playerId: gk.id
+    });
+    return true;
+  }
+
   FAS.PlayerSim = {
     step: step,
     stepSinglePlayer: stepSinglePlayer,
     syncDribble: syncDribble,
-    findBestPassTarget: findBestPassTarget
+    findBestPassTarget: findBestPassTarget,
+    enforceGoalkeeperProtection: enforceGoalkeeperProtection,
+    launchGoalkeeperPunt: launchGoalkeeperPunt
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

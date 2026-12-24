@@ -464,9 +464,30 @@
   }
 
   /**
-   * 14 位全明星专属技能差异化 Web Audio 合成音效（音量克制不刺耳）
+   * 门将大脚吊射开球音效：厚实饱满的“嘭——呼”（低频击球声 + 轻微升空风声）
+   */
+  function playGkPunt(ctx, now) {
+    // 1. 厚实低频击球主冲击（嘭）
+    scheduleTone(ctx, now, 0.24, 'triangle', 175, 34, 0.36);
+    scheduleTone(ctx, now, 0.16, 'sine', 120, 42, 0.24);
+    scheduleNoiseSweep(ctx, now, 0.09, 920, 360, 1.1, 0.22);
+
+    // 2. 轻微升空风声尾韵（——呼）
+    scheduleNoiseSweep(ctx, now + 0.04, 0.34, 420, 1550, 1.5, 0.15);
+    scheduleTone(ctx, now + 0.05, 0.26, 'sine', 240, 520, 0.05);
+  }
+
+  /**
+   * 14 位全明星专属技能 & 普通球员疾风冲刺差异化 Web Audio 合成音效（音量克制不刺耳）
    */
   function playStarSkill(ctx, now, ev) {
+    // 普通球员「冲刺加速」：短促轻快的疾风冲刺音
+    if (ev && (ev.mode === 'generic_sprint' || ev.skillId === 'generic_sprint')) {
+      scheduleNoiseSweep(ctx, now, 0.16, 720, 2150, 1.8, 0.14);
+      scheduleTone(ctx, now, 0.11, 'sine', 420, 680, 0.08);
+      return;
+    }
+
     var starId = (ev && ev.starId) || '';
 
     switch (starId) {
@@ -601,6 +622,9 @@
       case 'goal':
         playGoalCrowd(ctx, now);
         break;
+      case 'gk_punt':
+        playGkPunt(ctx, now);
+        break;
       case 'star_skill':
         playStarSkill(ctx, now, ev);
         break;
@@ -628,7 +652,7 @@
     for (var i = 0; i < events.length; i++) {
       var ev = events[i];
       var t = typeof ev === 'string' ? ev : (ev && ev.type);
-      var dedupeKey = t === 'star_skill' ? ('star_skill:' + ((ev && (ev.starId || ev.playerId)) || '')) : t;
+      var dedupeKey = t === 'star_skill' ? ('star_skill:' + ((ev && (ev.playerId || ev.starId || ev.mode)) || '')) : t;
       if (!t || playedTypesThisTick[dedupeKey]) continue;
       playedTypesThisTick[dedupeKey] = true;
       try {

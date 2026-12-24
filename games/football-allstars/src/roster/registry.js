@@ -10,9 +10,37 @@
   var DEFAULT_WIDTH_SCALE = 1.0;
   var DEFAULT_RADIUS = 16;
 
-  // 默认双方外场全明星首发偏好（按实际已注册列表安全兜底）
-  var DEFAULT_BLUE_PREFERRED = ['messi', 'exam_king', 'naiwa'];
-  var DEFAULT_RED_PREFERRED = ['ronaldo', 'haaland', 'stinky_penguin'];
+  // 默认双方外场首发：1 门将 + 2 普通外场 + 1 球星（null / '' / 'generic' 严格生成普通球员）
+  var DEFAULT_BLUE_PREFERRED = [null, null, 'messi'];
+  var DEFAULT_RED_PREFERRED = [null, null, 'ronaldo'];
+
+  var VALID_AI_LEVELS = {
+    rookie: true,
+    amateur: true,
+    pro: true,
+    master: true
+  };
+
+  function normalizeAiLevel(level) {
+    if (typeof level === 'string') {
+      var key = level.trim().toLowerCase();
+      if (VALID_AI_LEVELS[key]) return key;
+    }
+    return 'amateur';
+  }
+
+  function isGenericSlotValue(val) {
+    return val === null || val === undefined || val === '' || val === 'generic';
+  }
+
+  function attachGenericOutfieldSkill(player) {
+    if (!player) return;
+    if (player.role !== 'GK' && FAS.GenericRig && typeof FAS.GenericRig.createGenericSprintSkill === 'function') {
+      player.starSkill = FAS.GenericRig.createGenericSprintSkill();
+    } else {
+      player.starSkill = null;
+    }
+  }
 
   function cloneStats(stats, fallbackRole) {
     var base = (FAS.GenericRig && FAS.GenericRig.getRoleStats)
@@ -202,23 +230,27 @@
       ? rig.createGenericVisual(teamKey, player.role || 'FW', slotIndex, fallbackNumber)
       : cloneVisual({ number: fallbackNumber }, null);
 
-    // 传入 null 或 'generic' 时还原为普通球员
-    if (starId === null || starId === 'generic') {
+    // 传入 null / '' / 'generic' 时还原为普通球员
+    if (isGenericSlotValue(starId)) {
       player.starId = null;
+      if (rig && typeof rig.getRoleShortName === 'function') {
+        player.name = rig.getRoleShortName(player.role || 'FW');
+      }
       player.visualHeight = DEFAULT_VISUAL_HEIGHT;
       player.widthScale = DEFAULT_WIDTH_SCALE;
       player.radius = (rig && rig.RADIUS) || DEFAULT_RADIUS;
       player.stats = cloneStats(null, player.role || 'FW');
+      baseVisual.customDraw = null;
       player.visual = baseVisual;
-      player.starSkill = null;
+      attachGenericOutfieldSkill(player);
       player.skills = null;
       if (FAS.SkillSystem && typeof FAS.SkillSystem.resetPlayerSkill === 'function') {
         FAS.SkillSystem.resetPlayerSkill(player);
       } else {
         player._starSkillCooldown = 0;
-        player._starSkillMaxCooldown = 0;
+        player._starSkillMaxCooldown = player.starSkill ? (player.starSkill.maxCooldown || 5.5) : 0;
         player._starSkillActiveTimer = 0;
-        player._starSkillDuration = 0;
+        player._starSkillDuration = player.starSkill ? (player.starSkill.duration || 1.35) : 0;
         player._starSkillActive = false;
       }
       return null;
@@ -261,52 +293,69 @@
   }
 
   /**
-   * 为指定阵营解析 3 名外场默认全明星 ID（按实际已注册列表安全兜底）
+   * 为指定阵营解析外场默认槽位（null / '' / 'generic' 严格保留为普通外场球员，不强行塞入其他全明星）
    */
   function resolveDefaultOutfieldStars(teamKey, count) {
     var result = [];
-    if (_starOrder.length === 0) return result;
-
     var preferred = teamKey === 'red' ? DEFAULT_RED_PREFERRED : DEFAULT_BLUE_PREFERRED;
     var otherPreferred = teamKey === 'red' ? DEFAULT_BLUE_PREFERRED : DEFAULT_RED_PREFERRED;
     var used = Object.create(null);
 
-    // 1. 优先使用本队推荐名单中已注册的全明星
-    for (var i = 0; i < preferred.length && result.length < count; i++) {
-      var pid = preferred[i];
+    for (var i = 0; i < count; i++) {
+      var pid = i < preferred.length ? preferred[i] : null;
+      if (isGenericSlotValue(pid)) {
+        result.push(null);
+        continue;
+      }
       if (_starsById[pid] && !used[pid]) {
         result.push(pid);
         used[pid] = true;
+        continue;
       }
-    }
-
-    // 2. 不足时从未被对方默认占用的已注册列表中补齐
-    for (var j = 0; j < _starOrder.length && result.length < count; j++) {
-      var sid = _starOrder[j];
-      if (used[sid]) continue;
-      if (otherPreferred.indexOf(sid) !== -1 && _starOrder.length >= count * 2) continue;
-      result.push(sid);
-      used[sid] = true;
-    }
-
-    // 3. 若已注册人数较少，直接从已注册列表顺序补齐（允许复选兜底）
-    var wrapIdx = 0;
-    while (result.length < count && _starOrder.length > 0) {
-      var fallbackId = _starOrder[wrapIdx % _starOrder.length];
-      result.push(fallbackId);
-      wrapIdx++;
+      // 仅当显式配置的球星 ID 尚未注册时，才尝试从已注册全明星中安全兜底
+      var fallback = null;
+      for (var j = 0; j < _starOrder.length; j++) {
+        var sid = _starOrder[j];
+        if (used[sid]) continue;
+        if (otherPreferred.indexOf(sid) !== -1 && _starOrder.length >= 2) continue;
+        fallback = sid;
+        break;
+      }
+      if (!fallback && _starOrder.length > 0) {
+        fallback = _starOrder[0];
+      }
+      if (fallback) { used[fallback] = true; }
+      result.push(fallback);
     }
 
     return result;
+  }
+
+  function resolveSlotAiLevel(aiLevels, slotIndex, role) {
+    if (!aiLevels) return 'amateur';
+    if (typeof aiLevels === 'string') return normalizeAiLevel(aiLevels);
+    if (Array.isArray(aiLevels)) {
+      return normalizeAiLevel(aiLevels[slotIndex]);
+    }
+    if (typeof aiLevels === 'object') {
+      if (Object.prototype.hasOwnProperty.call(aiLevels, slotIndex)) {
+        return normalizeAiLevel(aiLevels[slotIndex]);
+      }
+      if (Object.prototype.hasOwnProperty.call(aiLevels, role)) {
+        return normalizeAiLevel(aiLevels[role]);
+      }
+    }
+    return 'amateur';
   }
 
   /**
    * 创建单支球队的 4v4 球员状态对象数组
    * @param {'blue'|'red'} team
    * @param {Object} [pitch] 球场配置（默认读取 FAS.Config.PITCH）
-   * @param {Object} [starOverrides] 可选全明星替换映射，如 { FW: 'messi' } 或 { 3: 'messi' }
+   * @param {Object|Array} [customSlots] 可选槽位配置，支持对象 { FW: 'messi' } / { 3: 'messi' } 或数组 [null, null, 'messi'] / [null, null, null, 'messi']
+   * @param {Array|Object|string} [aiLevels] 可选 AI 难度配置（索引 0=GK, 1=DF, 2=MF, 3=FW，合法值 rookie|amateur|pro|master，默认 amateur）
    */
-  function createTeamPlayers(team, pitch, starOverrides) {
+  function createTeamPlayers(team, pitch, customSlots, aiLevels) {
     var teamKey = team === 'red' ? 'red' : 'blue';
     var rig = FAS.GenericRig;
     var radius = (rig && rig.RADIUS) || DEFAULT_RADIUS;
@@ -314,13 +363,14 @@
     var formation = (rig && rig.getFormationPositions)
       ? rig.getFormationPositions(teamKey, pitch)
       : [
-          { slot: 0, role: 'GK', number: 1, name: teamKey + '_GK', x: teamKey === 'blue' ? 169 : 2431, y: 800, facing: teamKey === 'blue' ? 0 : Math.PI },
-          { slot: 1, role: 'DF', number: 4, name: teamKey + '_DF', x: teamKey === 'blue' ? 624 : 1976, y: 800, facing: teamKey === 'blue' ? 0 : Math.PI },
-          { slot: 2, role: 'MF', number: 8, name: teamKey + '_MF', x: teamKey === 'blue' ? 936 : 1664, y: 544, facing: teamKey === 'blue' ? 0 : Math.PI },
-          { slot: 3, role: 'FW', number: 10, name: teamKey + '_FW', x: teamKey === 'blue' ? 1144 : 1456, y: 1024, facing: teamKey === 'blue' ? 0 : Math.PI }
+          { slot: 0, role: 'GK', number: 1, name: '门将', x: teamKey === 'blue' ? 169 : 2431, y: 800, facing: teamKey === 'blue' ? 0 : Math.PI },
+          { slot: 1, role: 'DF', number: 4, name: '后卫', x: teamKey === 'blue' ? 624 : 1976, y: 800, facing: teamKey === 'blue' ? 0 : Math.PI },
+          { slot: 2, role: 'MF', number: 8, name: '中场', x: teamKey === 'blue' ? 936 : 1664, y: 544, facing: teamKey === 'blue' ? 0 : Math.PI },
+          { slot: 3, role: 'FW', number: 10, name: '前锋', x: teamKey === 'blue' ? 1144 : 1456, y: 1024, facing: teamKey === 'blue' ? 0 : Math.PI }
         ];
 
-    var outfieldDefaults = resolveDefaultOutfieldStars(teamKey, Math.max(0, formation.length - 1));
+    var outfieldCount = Math.max(0, formation.length - 1);
+    var outfieldDefaults = resolveDefaultOutfieldStars(teamKey, outfieldCount);
     var outfieldCursor = 0;
     var players = [];
 
@@ -329,6 +379,7 @@
       var baseVisual = (rig && rig.createGenericVisual)
         ? rig.createGenericVisual(teamKey, slot.role, i, slot.number)
         : cloneVisual({ number: slot.number }, null);
+      baseVisual.customDraw = null;
 
       var player = {
         id: teamKey + '_' + i,
@@ -337,6 +388,7 @@
         number: slot.number,
         name: slot.name,
         starId: null,
+        aiLevel: resolveSlotAiLevel(aiLevels, i, slot.role),
         x: slot.x,
         y: slot.y,
         z: 0,
@@ -359,12 +411,20 @@
 
       var overrideId = null;
       var hasExplicitOverride = false;
-      if (starOverrides) {
-        if (Object.prototype.hasOwnProperty.call(starOverrides, slot.role)) {
-          overrideId = starOverrides[slot.role];
+      if (Array.isArray(customSlots)) {
+        if (customSlots.length >= formation.length) {
+          overrideId = customSlots[i];
           hasExplicitOverride = true;
-        } else if (Object.prototype.hasOwnProperty.call(starOverrides, i)) {
-          overrideId = starOverrides[i];
+        } else if (slot.role !== 'GK' && outfieldCursor < customSlots.length) {
+          overrideId = customSlots[outfieldCursor];
+          hasExplicitOverride = true;
+        }
+      } else if (customSlots && typeof customSlots === 'object') {
+        if (Object.prototype.hasOwnProperty.call(customSlots, slot.role)) {
+          overrideId = customSlots[slot.role];
+          hasExplicitOverride = true;
+        } else if (Object.prototype.hasOwnProperty.call(customSlots, i)) {
+          overrideId = customSlots[i];
           hasExplicitOverride = true;
         }
       }
@@ -372,13 +432,19 @@
       var targetStarId = null;
       if (hasExplicitOverride) {
         targetStarId = overrideId;
+        if (slot.role !== 'GK') outfieldCursor++;
       } else if (slot.role !== 'GK') {
         targetStarId = outfieldDefaults[outfieldCursor] || null;
         outfieldCursor++;
       }
 
-      if (targetStarId) {
+      if (!isGenericSlotValue(targetStarId)) {
         applyStarToPlayer(player, targetStarId);
+      } else {
+        attachGenericOutfieldSkill(player);
+        if (FAS.SkillSystem && typeof FAS.SkillSystem.resetPlayerSkill === 'function') {
+          FAS.SkillSystem.resetPlayerSkill(player);
+        }
       }
 
       players.push(player);
@@ -412,6 +478,9 @@
   }
 
   FAS.Roster = {
+    DEFAULT_BLUE_PREFERRED: DEFAULT_BLUE_PREFERRED,
+    DEFAULT_RED_PREFERRED: DEFAULT_RED_PREFERRED,
+    normalizeAiLevel: normalizeAiLevel,
     registerStar: registerStar,
     getStar: getStar,
     listStars: listStars,
