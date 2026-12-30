@@ -300,7 +300,7 @@
     if (cfg && cfg.FINAL_BOSS && cfg.FINAL_BOSS.finaleLaughAudioPath) {
       return cfg.FINAL_BOSS.finaleLaughAudioPath;
     }
-    return '../laughing-naiwa/assets/finale-laugh.mp3';
+    return 'assets/finale-laugh.mp3';
   }
 
   function ensureFinaleAudio() {

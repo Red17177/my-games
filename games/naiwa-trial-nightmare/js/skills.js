@@ -51,6 +51,7 @@
   var player = null;
   var grantedRelicLocks = {};
   var nextSkillProjId = 1;
+  var nextBoomerangWaveId = 1;
   var lastDamageSource = null;
   var killedBy = null;
 
@@ -76,7 +77,8 @@
       boomerang: 0.8,
       gravityPulse: 0
     },
-    hitCooldowns: {}      // 防止旋转飞剑/回旋斧每帧重复判定同一敌人
+    hitCooldowns: {},     // 防止旋转飞剑/回旋斧/芝士拖尾每帧重复判定同一敌人
+    boomerangWaveHits: {} // 记录同一波回旋年糕去程/回程对同 Boss 的命中次数
   };
 
   // 三选一面板运行时状态
@@ -330,8 +332,9 @@
       hitFlash: 0,
       vignetteTimer: 0,
 
-      // 周期免伤/重力护盾
+      // 周期免伤/重力护盾（已移除周期奶盾机制，恒为 false）
       hasShield: false,
+      shieldReady: false,
       shieldCooldown: 0,
       shieldInterval: 0,
 
@@ -344,6 +347,9 @@
       // 全局派生倍率
       moveSpeed: pCfg.moveSpeed || 222,
       pickupRadius: pCfg.pickupRadius || 82,
+      candyBlockCharges: 0,
+      candyBlockTimer: 0,
+      candyBlockMaxTimer: 1.0,
       damageMult: 1.0,
       cooldownMult: 1.0,
       areaMult: 1.0,
@@ -459,9 +465,21 @@
     if (typeof out.knockback === 'number') {
       out.knockback = Math.round(out.knockback * 1.08);
     }
-    if (skillId === 'orbit_blade' || skillId === 'gale_slash' ||
-        skillId === 'flame_ring' || skillId === 'thunder_strike') {
-      out.desc = out.desc.replace(String(raw.damage), String(out.damage));
+    if (typeof out.desc === 'string') {
+      if (skillId === 'orbit_blade' || skillId === 'gale_slash' ||
+          skillId === 'flame_ring' || skillId === 'thunder_strike' ||
+          skillId === 'boomerang') {
+        if (typeof raw.damage === 'number' && typeof out.damage === 'number') {
+          out.desc = out.desc.replace(String(raw.damage), String(out.damage));
+        }
+      } else if (skillId === 'blizzard') {
+        if (typeof raw.orbDamage === 'number' && typeof out.orbDamage === 'number') {
+          out.desc = out.desc.replace(String(raw.orbDamage), String(out.orbDamage));
+        }
+        if (typeof raw.damage === 'number' && typeof out.damage === 'number') {
+          out.desc = out.desc.replace(String(raw.damage), String(out.damage));
+        }
+      }
     }
     out.isMaxLevel = true;
     out.maxBonusApplied = true;
@@ -471,6 +489,11 @@
   function applyPassiveMaxLevelBonus(skillId, raw) {
     var out = cloneLevelData(raw);
     if (!out) return null;
+    // 严禁恢复 vitality 周期奶盾：无论配置如何均强制无护盾
+    if (skillId === 'vitality') {
+      out.shieldInterval = 0;
+      out.hasShield = false;
+    }
     if (out.maxBonusApplied || out.isMaxLevelBonus || out.capstoneApplied) {
       out.isMaxLevel = true;
       return out;
@@ -498,6 +521,29 @@
     }
     if (typeof out.expMult === 'number') {
       out.expMult = Number((out.expMult + 0.06).toFixed(2));
+    }
+    if (typeof out.desc === 'string') {
+      if (skillId === 'vitality') {
+        if (typeof raw.maxHpAdd === 'number' && typeof out.maxHpAdd === 'number') {
+          out.desc = out.desc.replace('+' + raw.maxHpAdd, '+' + out.maxHpAdd);
+        }
+        if (typeof raw.regenAdd === 'number' && typeof out.regenAdd === 'number') {
+          out.desc = out.desc.replace(String(raw.regenAdd), String(out.regenAdd));
+        }
+        if (typeof raw.instantHeal === 'number' && typeof out.instantHeal === 'number') {
+          out.desc = out.desc.replace(String(raw.instantHeal), String(out.instantHeal));
+        }
+      } else if (skillId === 'swiftness' && typeof raw.speedMult === 'number' && typeof out.speedMult === 'number') {
+        out.desc = out.desc.replace(Math.round(raw.speedMult * 100) + '%', Math.round(out.speedMult * 100) + '%');
+      } else if (skillId === 'might' && typeof raw.damageMult === 'number' && typeof out.damageMult === 'number') {
+        out.desc = out.desc.replace(Math.round(raw.damageMult * 100) + '%', Math.round(out.damageMult * 100) + '%');
+      } else if (skillId === 'haste' && typeof raw.cooldownReduce === 'number' && typeof out.cooldownReduce === 'number') {
+        out.desc = out.desc.replace(Math.round(raw.cooldownReduce * 100) + '%', Math.round(out.cooldownReduce * 100) + '%');
+      } else if (skillId === 'magnet' && typeof raw.pickupMult === 'number' && typeof out.pickupMult === 'number') {
+        out.desc = out.desc.replace(Math.round(raw.pickupMult * 100) + '%', Math.round(out.pickupMult * 100) + '%');
+      } else if (skillId === 'wisdom' && typeof raw.expMult === 'number' && typeof out.expMult === 'number') {
+        out.desc = out.desc.replace(Math.round(raw.expMult * 100) + '%', Math.round(out.expMult * 100) + '%');
+      }
     }
     out.isMaxLevel = true;
     out.maxBonusApplied = true;
@@ -667,7 +713,6 @@
     var holyFeatherHealPct = 0.038;
     var holyFeatherRadius = 90;
     var areaMultAdd = player.overflowBonus.areaMultAdd;
-    var shieldInterval = 0;
 
     // 1) 汇总所有被动技能（按配置 maxLevel 查表，满级触发破格微增）
     var pMap = cfg.PASSIVE_SKILL_MAP || {};
@@ -685,13 +730,6 @@
       if (lvData.cooldownReduce) cooldownReduce += lvData.cooldownReduce;
       if (lvData.pickupMult) pickupMultAdd += lvData.pickupMult;
       if (lvData.expMult) expMultAdd += lvData.expMult;
-    }
-
-    // 生命恢复被动达到 3 级及以上时解锁周期重力击退护盾，满级缩短至 10.5s
-    var vitLv = player.passiveSkills.vitality || 0;
-    var vitMax = getSkillMaxLevel(pMap.vitality, true);
-    if (vitLv >= 3) {
-      shieldInterval = vitLv >= vitMax ? 10.5 : 15;
     }
 
     // 2) 汇总彩蛋 Boss 专属永久圣物（支持 maxHpMultAdd 等精准加成）
@@ -714,9 +752,6 @@
         if (fx.holyFeatherInterval) holyFeatherInterval = fx.holyFeatherInterval;
         if (fx.holyFeatherHealPct) holyFeatherHealPct = fx.holyFeatherHealPct;
         if (fx.holyFeatherRadius) holyFeatherRadius = fx.holyFeatherRadius;
-      }
-      if (fx.shieldInterval) {
-        shieldInterval = shieldInterval > 0 ? Math.min(shieldInterval, fx.shieldInterval) : fx.shieldInterval;
       }
     }
 
@@ -742,10 +777,10 @@
     player.holyFeatherInterval = holyFeatherInterval;
     player.holyFeatherHealPct = holyFeatherHealPct;
     player.holyFeatherRadius = holyFeatherRadius;
-    player.shieldInterval = shieldInterval;
-    if (shieldInterval > 0 && !player.hasShield && player.shieldCooldown <= 0) {
-      player.hasShield = true;
-    }
+    player.shieldInterval = 0;
+    player.shieldCooldown = 0;
+    player.hasShield = false;
+    player.shieldReady = false;
 
     syncMaxedSkillFlags();
     updateHudSlots();
@@ -763,6 +798,7 @@
     resetJoystick();
     grantedRelicLocks = {};
     nextSkillProjId = 1;
+    nextBoomerangWaveId = 1;
     resetDeathCause();
 
     player = createFreshPlayer(cb.startingSkill);
@@ -787,6 +823,7 @@
       gravityPulse: 0
     };
     skillState.hitCooldowns = {};
+    skillState.boomerangWaveHits = {};
     skillState.simTime = 0;
 
     var cfg = getCfg();
@@ -878,35 +915,26 @@
 
   function damagePlayer(rawAmount, srcX, srcY, enemyList, opts) {
     if (!player || player.dead || !Number.isFinite(rawAmount) || rawAmount <= 0) return false;
-    if (player.invulnTimer > 0 && !(opts && opts.isPoisonOrb)) return false;
+    var isSkillTrack = !!(opts && (
+      opts.isProjectile || opts.isBeam || opts.isSkillHit || opts.isPoisonOrb || opts.bypassInvuln
+    ));
+    if (player.invulnTimer > 0 && !isSkillTrack) return false;
 
     var W = global.NaiwaWorld;
     var A = global.NaiwaAudio;
 
-    // 重力/奶蛋免伤护盾格挡并弹开周围小兵（穿盾毒气弹 bypassShield 可无视护盾斩杀）
-    if (player.hasShield && !(opts && opts.bypassShield)) {
-      if (runStats) runStats.shieldBlocks++;
-      player.hasShield = false;
-      player.shieldCooldown = player.shieldInterval || 12;
-      player.invulnTimer = 0.55;
-      if (A && A.playPickup) A.playPickup('magnet');
-      if (W) {
-        W.spawnRing(player.x, player.y, 145, '#FFE066', 6, 0.38);
-        W.spawnFloatingText(player.x, player.y - 24, '护盾格挡！', '#FFE066', true);
+    // 满级磁铁专属【糖衣格挡】：格挡远程弹幕、毒气弹及激光/龙息/光柱（无无敌帧），绝不挡接触撞击/反伤/必杀斩杀
+    if (player.candyBlockCharges > 0 && opts && (opts.isProjectile || opts.isPoisonOrb || opts.isBeam) && !opts.bypassShield) {
+      player.candyBlockCharges = 0;
+      player.candyBlockTimer = 0;
+      if (A) {
+        if (A.playShieldBlock) A.playShieldBlock();
+        else if (A.playPickup) A.playPickup('relic');
       }
-      if (enemyList) {
-        for (var i = 0; i < enemyList.length; i++) {
-          var en = enemyList[i];
-          if (!en || en.dead || en.roosterEggLocked) continue;
-          var dx = en.x - player.x;
-          var dy = en.y - player.y;
-          var d = Math.hypot(dx, dy) || 1;
-          if (d < 165) {
-            var push = en.isBoss ? 36 : 110;
-            en.x += (dx / d) * push;
-            en.y += (dy / d) * push;
-          }
-        }
+      if (W) {
+        if (W.spawnRing) W.spawnRing(player.x, player.y, 44, '#FDE68A', 4, 0.36);
+        if (W.spawnBurst) W.spawnBurst(player.x, player.y, 12, '#FDE68A', 155, 'dot');
+        if (W.spawnFloatingText) W.spawnFloatingText(player.x, player.y - 26, '🍬 糖衣格挡！', '#FDE68A', true);
       }
       return false;
     }
@@ -918,10 +946,29 @@
     var pierce = opts && opts.pierceDrRatio > 0 ? Math.min(1, opts.pierceDrRatio) : 0;
     var effectiveDr = player.damageReduce * (1 - pierce);
     var finalDmg = Math.max(1, Math.round(rawAmount * (1 - effectiveDr)));
-    if (runStats) runStats.totalDamageTaken += Math.min(player.hp, finalDmg);
-    player.hp = Math.max(0, player.hp - finalDmg);
-    recordDamageSource(sourceInfo, player.hp <= 0);
-    player.invulnTimer = player.invulnDuration;
+    var isNonLethal = !!(opts && opts.nonLethal);
+    if (isNonLethal) {
+      if (player.hp <= 1) {
+        finalDmg = 0;
+        player.hp = Math.max(1, player.hp);
+      } else {
+        finalDmg = Math.min(finalDmg, Math.max(0, player.hp - 1));
+        if (runStats) runStats.totalDamageTaken += finalDmg;
+        player.hp = Math.max(1, player.hp - finalDmg);
+      }
+    } else {
+      if (runStats) runStats.totalDamageTaken += Math.min(player.hp, finalDmg);
+      player.hp = Math.max(0, player.hp - finalDmg);
+    }
+    recordDamageSource(sourceInfo, !isNonLethal && player.hp <= 0);
+    if (!isSkillTrack) {
+      var nextInvuln = finalDmg < player.maxHp * 0.08 ? 0.16 : player.invulnDuration;
+      if (opts && typeof opts.invulnOverride === 'number' && opts.invulnOverride > 0) {
+        var overrideInvuln = Math.min(player.invulnDuration, opts.invulnOverride);
+        nextInvuln = Math.min(nextInvuln, overrideInvuln);
+      }
+      player.invulnTimer = nextInvuln;
+    }
     player.hitFlash = 0.16;
     player.vignetteTimer = 0.24;
 
@@ -933,7 +980,7 @@
     }
     if (onDamageShakeCb) onDamageShakeCb(7.5);
 
-    if (player.hp <= 0) {
+    if (!isNonLethal && player.hp <= 0) {
       player.dead = true;
     }
     return true;
@@ -1087,10 +1134,6 @@
     var fx = cloned.effects || {};
     if (fx.instantHealPct) {
       healPlayer(Math.round(player.maxHp * fx.instantHealPct));
-    }
-    if (fx.shieldInterval) {
-      player.hasShield = true;
-      player.shieldCooldown = 0;
     }
     if (fx.triggerBomb && typeof onTriggerBomb === 'function') {
       onTriggerBomb(560);
@@ -1535,7 +1578,7 @@
             (maxed ? ' data-maxed="true"' : '') +
             ' title="' + escapeHtml(def.name + ' LV.' + lv + (maxed ? ' (MAX)' : '')) + '">' +
             escapeHtml(def.icon) +
-            '<span class="skill-lv-tag">' + (maxed ? 'MAX' : lv) + '</span></div>';
+            (maxed ? '' : ('<span class="skill-lv-tag">' + lv + '</span>')) + '</div>';
         } else {
           html += '<div class="skill-slot empty"></div>';
         }
@@ -1556,7 +1599,7 @@
           (pMax ? ' data-maxed="true"' : '') +
           ' title="' + escapeHtml(pDef.name + ' LV.' + pLv + (pMax ? ' (MAX)' : '')) + '">' +
           escapeHtml(pDef.icon) +
-          '<span class="skill-lv-tag">' + (pMax ? 'MAX' : pLv) + '</span></div>';
+          (pMax ? '' : ('<span class="skill-lv-tag">' + pLv + '</span>')) + '</div>';
       }
       for (var r = 0; r < player.relics.length; r++) {
         var rel = player.relics[r];
@@ -1635,7 +1678,8 @@
   }
 
   function isSheepHornShieldFrontHit(enemy, srcX, srcY) {
-    if (!isSheepEnemy(enemy)) return false;
+    if (!enemy) return false;
+    if (!(isSheepEnemy(enemy) || (enemy.bossCategory === 'final' && (enemy.hornShieldTimer || 0) > 0))) return false;
     if (!((enemy.hornShieldTimer || 0) > 0)) return false;
     var ax = srcX != null ? srcX : (player ? player.x : enemy.x);
     var ay = srcY != null ? srcY : (player ? player.y : enemy.y);
@@ -1949,7 +1993,7 @@
       var dist = Math.hypot(dx, dy);
       if (dist > range + er) continue;
 
-      var inArc = (dist <= er + 26); // 贴脸必中，杜绝零距离漏刀
+      var inArc = (dist <= 130 + er); // 近身防空挥保护，免受正反面切角漏判
       if (!inArc) {
         var angDiff = Math.abs(normalizeAngle(Math.atan2(dy, dx) - angle));
         var angularPad = Math.asin(Math.min(1, er / Math.max(1, dist)));
@@ -2042,6 +2086,14 @@
       }
     }
     if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    if (player.candyBlockTimer > 0) {
+      player.candyBlockTimer = Math.max(0, player.candyBlockTimer - dt);
+      if (player.candyBlockTimer <= 0) {
+        player.candyBlockCharges = 0;
+      }
+    } else if (player.candyBlockCharges > 0) {
+      player.candyBlockCharges = 0;
+    }
     if (player.hitFlash > 0) player.hitFlash = Math.max(0, player.hitFlash - dt);
     if (player.vignetteTimer > 0) {
       player.vignetteTimer = Math.max(0, player.vignetteTimer - dt);
@@ -2071,13 +2123,8 @@
         }
       }
     }
-    if (player.shieldInterval > 0 && !player.hasShield) {
-      player.shieldCooldown -= dt;
-      if (player.shieldCooldown <= 0) {
-        player.hasShield = true;
-        if (W) W.spawnRing(player.x, player.y, 46, '#FFE066', 3, 0.25);
-      }
-    }
+    player.hasShield = false;
+    player.shieldReady = false;
   }
 
   function update(dt, enemies, viewRect, elapsedSec, callbacks) {
@@ -2108,7 +2155,7 @@
     var bladeCfg = getActiveLvCfg('orbit_blade');
     skillState.orbitBlades.length = 0;
     if (bladeCfg) {
-      var rotSpeed = bladeCfg.rotSpeed / Math.max(0.55, cdMult);
+      var rotSpeed = bladeCfg.rotSpeed / Math.max(0.42, cdMult);
       skillState.orbitAngle = (skillState.orbitAngle + rotSpeed * dt) % TWO_PI;
       var orbitR = bladeCfg.radius * area;
       var bladeSize = bladeCfg.bladeSize * (0.88 + 0.12 * area);
@@ -2162,7 +2209,7 @@
     if (galeCfg) {
       skillState.timers.galeSlash -= dt;
       if (skillState.timers.galeSlash <= 0) {
-        skillState.timers.galeSlash = Math.max(0.28, galeCfg.cooldown * cdMult);
+        skillState.timers.galeSlash = Math.max(0.22, galeCfg.cooldown * cdMult);
 
         // 优先沿主角面朝方向挥砍；静止时若近身存在目标则自动顺势朝向最近目标
         var slashBaseAngle = typeof player.aimAngle === 'number'
@@ -2176,7 +2223,7 @@
         }
 
         var totalSlashes = galeCfg.slashes || 1;
-        var interval = (galeCfg.slashInterval || 0.12) * Math.max(0.65, cdMult);
+        var interval = (galeCfg.slashInterval || 0.12) * Math.max(0.55, cdMult);
 
         for (var si = 0; si < totalSlashes; si++) {
           var segAngle = slashBaseAngle;
@@ -2190,10 +2237,11 @@
             if (si === 1) segAngle = slashBaseAngle + Math.PI;
             if (si === 2) { rangeScale = 1.10; dmgScale = 1.15; }
           } else if (totalSlashes >= 4) {
-            // 4 连斩（满级）：正面 -> 背后 -> 正面重斩 -> 背后终结巨斩，前后 360° 无死角横扫
+            // 4~5 连斩：正面 -> 背后 -> 正面重斩 -> 背后巨斩 -> 正面终结巨斩，前后 360° 无死角横扫
             if (si === 1) segAngle = slashBaseAngle + Math.PI;
             if (si === 2) { rangeScale = 1.08; dmgScale = 1.10; }
             if (si === 3) { segAngle = slashBaseAngle + Math.PI; rangeScale = 1.16; dmgScale = 1.22; }
+            if (si === 4) { rangeScale = 1.22; dmgScale = 1.30; }
           }
 
           var slashSpec = {
@@ -2269,7 +2317,7 @@
 
       skillState.timers.flameTick -= dt;
       if (skillState.timers.flameTick <= 0) {
-        skillState.timers.flameTick = flameCfg.tick * Math.max(0.55, cdMult);
+        skillState.timers.flameTick = flameCfg.tick * Math.max(0.45, cdMult);
         if (W) W.cutGrassInCircle(player.x, player.y, fRadius * 0.94, elapsedSec);
 
         var anyFlameHit = false;
@@ -2317,10 +2365,14 @@
         for (var tei = 0; tei < enemies.length; tei++) {
           var ten = enemies[tei];
           if (!ten || ten.dead) continue;
+          var ftHitKey = ten.rootUid || ten.uid;
+          var ftCdKey = 'ft_' + ftHitKey;
+          if (skillState.hitCooldowns[ftCdKey]) continue;
           var trr = tr.radius + (ten.radius || 14);
           var tdx = ten.x - tr.x;
           var tdy = ten.y - tr.y;
           if (tdx * tdx + tdy * tdy <= trr * trr) {
+            skillState.hitCooldowns[ftCdKey] = 0.20;
             dealDamage(ten, tr.damage, {
               skillId: 'flame_trail',
               color: '#FDBA74',
@@ -2367,7 +2419,7 @@
             timer: blizCfg.duration,
             tickTimer: 0.08
           });
-          if (skillState.blizzards.length > 12) skillState.blizzards.shift();
+          if (skillState.blizzards.length > 18) skillState.blizzards.shift();
         }
         triggerAttackAnim('cast', 0.30, blizCastAngle, '#60A5FA', 2);
       }
@@ -2375,7 +2427,7 @@
       // 同步周期发射 QQ 弹力珍珠（在当前屏幕视野边界内高频弹射并挤压变形）
       skillState.timers.sonicOrb -= dt;
       if (skillState.timers.sonicOrb <= 0) {
-        skillState.timers.sonicOrb = Math.max(0.95, blizCfg.cooldown * 0.68 * cdMult);
+        skillState.timers.sonicOrb = Math.max(0.45, blizCfg.cooldown * 0.68 * cdMult);
         var orbCount = Math.min(6, blizCfg.orbCount || Math.ceil(blizCfg.count * 0.85));
         var orbTarget = findNearestEnemy(enemies, player.x, player.y, 680);
         var firstOrbAng = orbTarget
@@ -2401,7 +2453,7 @@
             squashAngle: oAng,
             hitCd: {}
           });
-          if (skillState.sonicOrbs.length > 14) skillState.sonicOrbs.shift();
+          if (skillState.sonicOrbs.length > 20) skillState.sonicOrbs.shift();
         }
       }
     }
@@ -2616,7 +2668,11 @@
       skillState.timers.boomerang -= dt;
       if (skillState.timers.boomerang <= 0) {
         var bTarget = findNearestEnemy(enemies, player.x, player.y, 700);
-        skillState.timers.boomerang = boomCfg.cooldown * cdMult;
+        skillState.timers.boomerang = Math.max(0.26, boomCfg.cooldown * cdMult);
+        var boomWaveId = nextBoomerangWaveId++;
+        if (skillState.projectiles.length === 0) {
+          skillState.boomerangWaveHits = {};
+        }
         var dirBase = bTarget
           ? Math.atan2(bTarget.y - player.y, bTarget.x - player.x)
           : (player.facing < 0 ? Math.PI : 0);
@@ -2627,6 +2683,7 @@
           var bAng = dirBase + (bci - (boomCfg.count - 1) * 0.5) * bSpread;
           skillState.projectiles.push({
             id: nextSkillProjId++,
+            waveId: boomWaveId,
             kind: 'boomerang',
             slotId: bci,
             x: player.x,
@@ -2700,13 +2757,23 @@
             var boomDistToEnemy = Math.hypot(pr.x - ben2.x, pr.y - ben2.y);
             var boomSrcX = boomDistToEnemy > 4 ? pr.x : (pr.x - pr.vx * dt);
             var boomSrcY = boomDistToEnemy > 4 ? pr.y : (pr.y - pr.vy * dt);
-            var boomIsSheep = isSheepEnemy(ben2);
+            var boomIsSheep = isSheepEnemy(ben2) || (ben2.bossCategory === 'final' && (ben2.hornShieldTimer || 0) > 0);
             var boomAbsorbedBySheep = isSheepHornShieldFrontHit(ben2, boomSrcX, boomSrcY);
             pr.hitMap[ben2RootId] = true;
             pr.squashTimer = 0.22;
+            var boomDmg = pr.damage;
+            if (ben2.isBoss && pr.waveId != null) {
+              var waveHitKey = pr.waveId + '_' + (pr.returning ? 'r' : 'o') + '_' + ben2RootId;
+              var curWaveHits = (skillState.boomerangWaveHits[waveHitKey] || 0) + 1;
+              skillState.boomerangWaveHits[waveHitKey] = curWaveHits;
+              if (curWaveHits >= 3) {
+                boomDmg = pr.damage * 0.35;
+              }
+            }
             if (W && !boomAbsorbedBySheep) W.spawnBurst(ben2.x, ben2.y, 4, '#FEF08A', 135, 'dot');
-            dealDamage(ben2, pr.damage, {
+            dealDamage(ben2, boomDmg, {
               skillId: 'boomerang_' + (pr.id != null ? pr.id : pi) + (pr.returning ? '_r' : '_o'),
+              baseSkillId: 'boomerang',
               color: '#FEF9C3',
               knockback: ben2.isBoss ? 6 : 26,
               originX: boomIsSheep ? boomSrcX : player.x,
@@ -2881,12 +2948,37 @@
     return Math.max(30, Math.round(total / count));
   }
 
+  function triggerMagnetPickupBoost() {
+    return false;
+  }
+
+  function grantMagnetCandyBlock() {
+    if (!player || player.dead) return false;
+    var magnetLv = (player.passiveSkills && player.passiveSkills.magnet) || 0;
+    var cfg = getCfg();
+    var pMap = cfg.PASSIVE_SKILL_MAP || {};
+    var maxLv = pMap.magnet ? getSkillMaxLevel(pMap.magnet, true) : 4;
+    if (magnetLv >= maxLv && magnetLv >= 4) {
+      player.candyBlockCharges = 1;
+      player.candyBlockTimer = 1.0;
+      player.candyBlockMaxTimer = 1.0;
+      var W = global.NaiwaWorld;
+      if (W && W.spawnFloatingText) {
+        W.spawnFloatingText(player.x, player.y - 28, '🍬 糖衣格挡就绪', '#FDE68A', false);
+      }
+      return true;
+    }
+    return false;
+  }
+
   global.NaiwaSkills = {
     reset: reset,
     getPlayer: getPlayer,
     getSkillVisualState: getSkillVisualState,
     isLevelUpOpen: isLevelUpOpen,
     getAverageWeaponHitDamage: getAverageWeaponHitDamage,
+    triggerMagnetPickupBoost: triggerMagnetPickupBoost,
+    grantMagnetCandyBlock: grantMagnetCandyBlock,
     getSkillMaxLevel: getSkillMaxLevel,
     getActiveSkillStats: getActiveSkillStats,
     getPassiveSkillStats: getPassiveSkillStats,

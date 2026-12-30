@@ -837,7 +837,7 @@
         slot.classList.toggle('maxed', maxed);
         if (maxed) {
           var tag = slot.querySelector('.skill-lv-tag');
-          if (tag) tag.textContent = 'MAX';
+          if (tag) tag.remove();
         }
       }
     }
@@ -854,7 +854,7 @@
         pSlot.classList.toggle('maxed', pMaxed);
         if (pMaxed) {
           var pTag = pSlot.querySelector('.skill-lv-tag');
-          if (pTag) pTag.textContent = 'MAX';
+          if (pTag) pTag.remove();
         }
       }
 

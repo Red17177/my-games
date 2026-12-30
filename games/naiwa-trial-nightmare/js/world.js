@@ -949,42 +949,13 @@
     var cfg = getCfg();
     var E = global.NaiwaEnemies;
     var isNaichong = !!(E && typeof E.isNaichongActive === 'function' && E.isNaichongActive());
-    var ncObj = (isNaichong && E && typeof E.getNaichong === 'function') ? E.getNaichong() : null;
-    var isNaichongPhase2 = !!(isNaichong && ncObj && (ncObj.phase || 1) >= 2);
-    var isTrueBattle = !!(E && typeof E.isTrueBattleActive === 'function' && E.isTrueBattleActive());
-    var fb = (!isNaichong && E && typeof E.getFinalBoss === 'function') ? E.getFinalBoss() : null;
-    var isPhase3 = !isNaichong && (isTrueBattle || !!(fb && !fb.dead && ((fb.phase || 1) >= 3 || fb.trueForm)));
-
-    var ncCandy = (cfg.NAICHONG && cfg.NAICHONG.candy) || {};
-    var fbCandy = (cfg.FINAL_BOSS && cfg.FINAL_BOSS.candy) || {};
-    var src = isNaichong ? ncCandy : fbCandy;
-
-    var interval;
-    var maxActive;
-    var maxTotalActive;
-    if (isNaichong) {
-      if (isNaichongPhase2) {
-        interval = ncCandy.phase2Interval != null ? ncCandy.phase2Interval : 4.2;
-        maxActive = ncCandy.phase2MaxActive != null ? ncCandy.phase2MaxActive : 5;
-      } else {
-        interval = ncCandy.interval != null ? ncCandy.interval : 4.8;
-        maxActive = ncCandy.maxActive != null ? ncCandy.maxActive : 4;
-      }
-      maxTotalActive = ncCandy.maxTotalActive != null ? ncCandy.maxTotalActive : 7;
-    } else if (isPhase3) {
-      interval = fbCandy.trueBattleInterval != null ? fbCandy.trueBattleInterval : 5.2;
-      maxActive = fbCandy.trueBattleMaxActive != null ? fbCandy.trueBattleMaxActive : 4;
-      maxTotalActive = fbCandy.maxTotalActive != null ? fbCandy.maxTotalActive : 6;
-    } else {
-      interval = fbCandy.interval != null ? fbCandy.interval : 6.5;
-      maxActive = fbCandy.maxActive != null ? fbCandy.maxActive : 3;
-      maxTotalActive = fbCandy.maxTotalActive != null ? fbCandy.maxTotalActive : 6;
-    }
-
+    var ncCandy = cfg.NAICHONG && cfg.NAICHONG.candy;
+    var fbCandy = cfg.FINAL_BOSS && cfg.FINAL_BOSS.candy;
+    var src = (isNaichong && ncCandy) ? ncCandy : (fbCandy || {});
+    var defaultInterval = isNaichong ? 7.0 : 7.5;
     return {
-      interval: interval,
-      maxActive: maxActive,
-      maxTotalActive: maxTotalActive,
+      interval: src.interval != null ? src.interval : defaultInterval,
+      maxActive: src.maxActive != null ? src.maxActive : 2,
       minDist: src.minDist != null ? src.minDist : 150,
       maxDist: src.maxDist != null ? src.maxDist : 370,
       instantHeal: src.instantHeal != null ? src.instantHeal : 0.30,
@@ -1066,14 +1037,12 @@
     var o = opts || {};
     var cCfg = getMilkCandyCfg();
     var isTimed = o.isTimed !== false;
-    var maxTimed = o.maxActive != null ? o.maxActive : (cCfg.maxActive || 3);
-    var maxTotal = o.maxTotalActive != null ? o.maxTotalActive : (cCfg.maxTotalActive || 6);
+    var maxTimed = o.maxActive != null ? o.maxActive : (cCfg.maxActive || 2);
 
     if (isTimed && countTimedMilkCandies() >= maxTimed) {
       evictFarthestOrOldestTimedCandy(player, true);
-    }
-    if (milkCandies.length >= maxTotal) {
-      evictFarthestOrOldestTimedCandy(player, isTimed);
+    } else if (!isTimed && milkCandies.length >= 6) {
+      evictFarthestOrOldestTimedCandy(player, false);
     }
 
     var minD = o.minDist != null ? o.minDist : (cCfg.minDist || 150);
@@ -1107,13 +1076,8 @@
     var x = clamp(Number(xOrPlayer) || worldWidth * 0.5, 48, worldWidth - 48);
     var y = clamp(Number(yOrOpts) || worldHeight * 0.5, 48, worldHeight - 48);
     var o = extraOpts || {};
-    var cCfg = getMilkCandyCfg();
-    var maxTotal = o.maxTotalActive != null ? o.maxTotalActive : (cCfg.maxTotalActive || 6);
-    if (milkCandies.length >= maxTotal) {
-      var curP = global.NaiwaSkills && global.NaiwaSkills.getPlayer ? global.NaiwaSkills.getPlayer() : null;
-      if (!evictFarthestOrOldestTimedCandy(curP, true)) {
-        milkCandies.shift();
-      }
+    if (milkCandies.length >= 6) {
+      milkCandies.shift();
     }
     var candy = {
       id: nextCandySeq++,
@@ -1187,18 +1151,13 @@
         wasLateCandyStage = true;
         lateMilkCandyTimer = Math.min(lateMilkCandyTimer, 1.5);
       }
-      var targetLateInterval = cCfg.interval || 6.5;
-      if (lateMilkCandyTimer > targetLateInterval) {
-        lateMilkCandyTimer = targetLateInterval;
-      }
       lateMilkCandyTimer -= dt;
       if (lateMilkCandyTimer <= 0) {
-        lateMilkCandyTimer = targetLateInterval;
+        lateMilkCandyTimer = cCfg.interval || 7.5;
         spawnMilkCandyNearPlayer(player, {
           isTimed: true,
           isEarly: false,
-          maxActive: cCfg.maxActive || 3,
-          maxTotalActive: cCfg.maxTotalActive || 6,
+          maxActive: cCfg.maxActive || 2,
           minDist: cCfg.minDist || 150,
           maxDist: cCfg.maxDist || 370
         });
@@ -1207,6 +1166,11 @@
 
     var ally = getAliveAllyDounai();
     var pRadius = player.radius || 15;
+    var pickupR = (player && player.pickupRadius) ? player.pickupRadius : 82;
+    var baseSupplyR = 76;
+    var extraPickup = Math.max(0, pickupR - baseSupplyR);
+    var supplyR = baseSupplyR + extraPickup * 0.50;
+    var canPullCandy = (player.hp < (player.maxHp || 110)) || (tSec > 0) || isFinalBossBattleActive();
     for (var i = milkCandies.length - 1; i >= 0; i--) {
       var candy = milkCandies[i];
       if (!candy) {
@@ -1226,7 +1190,18 @@
 
       // 主角拾取奶糖：主角吃满回血 + 狂飙加速，同时若场上存在存活盟友豆奶也同步给她回 22% 血
       var playerTouchR = (candy.radius || 16) + pRadius + 7;
-      if (Math.hypot(player.x - candy.x, player.y - candy.y) > playerTouchR) continue;
+      var cdx = player.x - candy.x;
+      var cdy = player.y - candy.y;
+      var cDist = Math.hypot(cdx, cdy);
+      if (canPullCandy && cDist > playerTouchR && cDist < supplyR) {
+        var pullStep = Math.min(cDist, 260 * dt);
+        if (cDist > 0.0001) {
+          candy.x += (cdx / cDist) * pullStep;
+          candy.y += (cdy / cDist) * pullStep;
+          cDist -= pullStep;
+        }
+      }
+      if (cDist > playerTouchR) continue;
 
       milkCandies.splice(i, 1);
       stats.milkCandiesCollected++;
@@ -1236,6 +1211,7 @@
       player.candyTimer = cCfg.buffDuration || 4.5;
       player.candyHealRate = cCfg.healPerSecond || 0.08;
       player.candySpeedBoost = cCfg.speedBoost || 0.45;
+      if (global.NaiwaSkills && typeof global.NaiwaSkills.grantMagnetCandyBlock === 'function') global.NaiwaSkills.grantMagnetCandyBlock();
 
       spawnBurst(candy.x, candy.y, 12, '#FEF08A', 160, 'dot');
       spawnRing(candy.x, candy.y, 110, '#FDE047', 4.5, 0.42);
@@ -1562,15 +1538,33 @@
       return;
     }
 
-    // 普通小兵按当前波次权重掉落绿/蓝/紫经验球
-    var weights = (waveCfg && waveCfg.orbWeights) || { green: 0.9, blue: 0.1, purple: 0 };
-    var r = Math.random();
-    var tier = 'green';
-    if (r < (weights.green || 0)) tier = 'green';
-    else if (r < (weights.green || 0) + (weights.blue || 0)) tier = 'blue';
-    else tier = 'purple';
+    // 35 秒主线 Boss 滞留防拖怪：滞留期间普通小怪经验球产出降至 bossStallMinionExpMult (20%)
+    var shouldDropExp = true;
+    if (global.NaiwaEnemies && typeof global.NaiwaEnemies.isMainBossStalling === 'function' && global.NaiwaEnemies.isMainBossStalling()) {
+      var cfg = getCfg();
+      var bossStallMinionExpMult =
+        (cfg.DYNAMIC_PACING && typeof cfg.DYNAMIC_PACING.stallMinionExpMult === 'number') ? cfg.DYNAMIC_PACING.stallMinionExpMult :
+        (cfg.BALANCE && typeof cfg.BALANCE.bossStallMinionExpMult === 'number') ? cfg.BALANCE.bossStallMinionExpMult :
+        (cfg.SPAWN && typeof cfg.SPAWN.bossStallMinionExpMult === 'number') ? cfg.SPAWN.bossStallMinionExpMult :
+        (cfg.GAME && typeof cfg.GAME.bossStallMinionExpMult === 'number') ? cfg.GAME.bossStallMinionExpMult :
+        (cfg.ENEMIES && typeof cfg.ENEMIES.bossStallMinionExpMult === 'number') ? cfg.ENEMIES.bossStallMinionExpMult :
+        (cfg.PICKUPS && typeof cfg.PICKUPS.bossStallMinionExpMult === 'number') ? cfg.PICKUPS.bossStallMinionExpMult :
+        (cfg.WORLD && typeof cfg.WORLD.bossStallMinionExpMult === 'number') ? cfg.WORLD.bossStallMinionExpMult :
+        (typeof cfg.bossStallMinionExpMult === 'number') ? cfg.bossStallMinionExpMult : 0.20;
+      shouldDropExp = Math.random() < bossStallMinionExpMult;
+    }
 
-    spawnExpOrb(x, y, tier);
+    if (shouldDropExp) {
+      // 普通小兵按当前波次权重掉落绿/蓝/紫经验球
+      var weights = (waveCfg && waveCfg.orbWeights) || { green: 0.9, blue: 0.1, purple: 0 };
+      var r = Math.random();
+      var tier = 'green';
+      if (r < (weights.green || 0)) tier = 'green';
+      else if (r < (weights.green || 0) + (weights.blue || 0)) tier = 'blue';
+      else tier = 'purple';
+
+      spawnExpOrb(x, y, tier);
+    }
 
     // 小兵额外掉落金币或红心（回血概率按 1.5x / 终战 3x 提升）
     var bonus = Math.random();
@@ -1856,6 +1850,10 @@
     var py = player ? player.y : worldHeight * 0.5;
     var pickupR = (player && player.pickupRadius) ? player.pickupRadius : 82;
     var pickupR2 = pickupR * pickupR;
+    var baseSupplyR = 76;
+    var extraPickup = Math.max(0, pickupR - baseSupplyR);
+    var supplyR = baseSupplyR + extraPickup * 0.50;
+    var supplyR2 = supplyR * supplyR;
     var collectR = (player && player.radius ? player.radius : 15) + 14;
     var collectR2 = collectR * collectR;
 
@@ -1880,10 +1878,10 @@
       var dy = py - item.y;
       var d2 = dx * dx + dy * dy;
 
-      // 经验球、金币与神装支持强磁吸附；红心/磁铁/炸弹在较近距离吸附防止误触发
+      // 经验球、金币与神装支持强磁吸附；血包/红心/磁铁/炸弹享受基础 76px + 磁铁增量 50% 的平滑吸附
       var effectiveR2 = (item.kind === 'exp' || item.kind === 'coin' || item.kind === 'relic')
         ? pickupR2
-        : Math.min(pickupR2, 76 * 76);
+        : supplyR2;
 
       if (!item.magnetized && d2 <= effectiveR2) {
         item.magnetized = true;

@@ -16,7 +16,26 @@
   var NICK_STORAGE_KEY = STORAGE_PREFIX + 'playroom_player_nick_v1';
   // 升级为 v2 新赛季存储键：自动隔离旧版低难度本地高分，仅记录新赛季成绩（玩家 UID 与昵称保留）
   var BOARD_STORAGE_KEY = STORAGE_PREFIX + 'playroom_leaderboards_v2';
+  // 奶蛙的试炼（普通/噩梦）新版本榜单起始时间：仅隔离这两款的旧版本成绩，不影响其他游戏
+  var BOARD_MIN_CREATED_AT = {
+    'naiwa-trial': '2026-12-30T11:20:00Z',
+    'naiwa-trial-nightmare': '2026-12-30T11:20:00Z'
+  };
   var TOP_LIMIT = 10;
+
+  function getBoardCutoffIso(gameId) {
+    return (gameId && Object.prototype.hasOwnProperty.call(BOARD_MIN_CREATED_AT, gameId))
+      ? BOARD_MIN_CREATED_AT[gameId]
+      : '';
+  }
+
+  function isEntryInCurrentBoard(gameId, tsMs) {
+    var cutoffIso = getBoardCutoffIso(gameId);
+    if (!cutoffIso) return true;
+    var cutoffMs = Date.parse(cutoffIso);
+    var ts = safeNum(tsMs, 0);
+    return !isFinite(cutoffMs) || isNaN(cutoffMs) || ts >= cutoffMs;
+  }
 
   // -------------------- 【奶盖】全站统一货币配置 --------------------
   var WALLET_STORAGE_KEY = STORAGE_PREFIX + 'playroom_wallet_v1';
@@ -1294,28 +1313,32 @@
     if (gameId === 'naiwa-trial') {
       var t1 = safeNum(m.timeSec, 0);
       var tStr1 = t1 > 0 ? formatDuration(t1) : '--';
+      var tShort1 = t1 > 0 ? (Math.floor(t1 / 60) + ':' + (Math.floor(t1 % 60) < 10 ? '0' : '') + Math.floor(t1 % 60)) : '--';
       if (m.naichongDefeated || (m.badge && String(m.badge).indexOf('弑神') !== -1)) {
-        col0 = '🐛弑神';
+        col0 = '🐛弑神·' + tStr1;
       } else if (m.trueEnding || (m.badge && String(m.badge).indexOf('真结局') !== -1)) {
-        col0 = '👑真结局';
+        col0 = '👑真结局·' + tStr1;
       } else {
         col0 = tStr1;
       }
       col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀';
+      if (col0.length + col1.length > 19) col0 = col0.replace(tStr1, tShort1);
       return packCloudBadge(col0, col1, 20);
     }
 
     if (gameId === 'naiwa-trial-nightmare') {
       var t2 = safeNum(m.timeSec, 0);
       var tStr2 = t2 > 0 ? formatDuration(t2) : '--';
+      var tShort2 = t2 > 0 ? (Math.floor(t2 / 60) + ':' + (Math.floor(t2 % 60) < 10 ? '0' : '') + Math.floor(t2 % 60)) : '--';
       if (m.naichongDefeated || (m.badge && String(m.badge).indexOf('弑神') !== -1)) {
-        col0 = '🌌弑神';
+        col0 = '🌌弑神·' + tStr2;
       } else if (m.trueEnding || (m.badge && String(m.badge).indexOf('三兄弟') !== -1)) {
-        col0 = '🔥三兄弟';
+        col0 = '🔥三兄弟·' + tStr2;
       } else {
         col0 = tStr2;
       }
       col1 = Math.max(0, Math.floor(safeNum(m.kills, 0))) + '杀';
+      if (col0.length + col1.length > 19) col0 = col0.replace(tStr2, tShort2);
       return packCloudBadge(col0, col1, 20);
     }
 
@@ -1696,8 +1719,11 @@
     var patchTag = item.clientPatch || item.syncEpoch;
     if (patchTag !== CURRENT_SYNC_EPOCH) return false;
     var body = item.body;
-    return !!body && typeof body === 'object' && !Array.isArray(body) &&
-      Object.keys(body).length === 4 &&
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+    if (getBoardCutoffIso(body.game_id) && (!item.queuedAt || !isEntryInCurrentBoard(body.game_id, item.queuedAt))) {
+      return false;
+    }
+    return Object.keys(body).length === 4 &&
       typeof body.game_id === 'string' && !!body.game_id.trim() && body.game_id.length <= 40 &&
       allowsCloudScore(body.game_id) &&
       typeof body.nickname === 'string' && !!body.nickname && body.nickname.length <= 16 &&
@@ -1795,7 +1821,9 @@
     if (!gameId) return Promise.resolve(getLeaderboard(gameId));
     cloudStatus.syncing = true;
     var rowLimit = gameId === COIN_BOARD_ID ? 50 : TOP_LIMIT;
+    var cutoffIso = getBoardCutoffIso(gameId);
     var query = '?game_id=eq.' + encodeURIComponent(gameId) +
+      (cutoffIso ? ('&created_at=gte.' + encodeURIComponent(cutoffIso)) : '') +
       '&select=id,game_id,nickname,score,badge,created_at' +
       '&order=score.desc,created_at.asc&limit=' + rowLimit;
 
@@ -1843,7 +1871,9 @@
 
     var successCount = 0;
     var tasks = targetGames.map(function (gameId) {
+      var gCutoffIso = getBoardCutoffIso(gameId);
       var query = '?game_id=eq.' + encodeURIComponent(gameId) +
+        (gCutoffIso ? ('&created_at=gte.' + encodeURIComponent(gCutoffIso)) : '') +
         '&select=id,game_id,nickname,score,badge,created_at' +
         '&order=score.desc,created_at.asc&limit=' + TOP_LIMIT;
 
@@ -1936,7 +1966,7 @@
     var clean = [];
     for (var i = 0; i < list.length; i++) {
       var item = normalizeEntry(list[i]);
-      if (item) clean.push(item);
+      if (item && isEntryInCurrentBoard(gameId, item.updatedAt)) clean.push(item);
     }
     clean.sort(function (a, b) {
       if (b.score !== a.score) return b.score - a.score;
@@ -1957,7 +1987,7 @@
 
     for (var i = 0; i < rawCloudList.length; i++) {
       var cItem = normalizeCloudRow(rawCloudList[i], myCloudIds, myUid, gameId);
-      if (cItem) {
+      if (cItem && isEntryInCurrentBoard(gameId, cItem.updatedAt)) {
         if (cItem.cloudId) {
           if (seenCloudIds[cItem.cloudId]) continue;
           seenCloudIds[cItem.cloudId] = true;
@@ -2742,6 +2772,7 @@
       var uploadItem = {
         clientPatch: CURRENT_SYNC_EPOCH,
         syncEpoch: CURRENT_SYNC_EPOCH,
+        queuedAt: now,
         body: {
           game_id: cloudGameId,
           nickname: currentRunRecord.nickname.trim().slice(0, 16) || '奶蛙玩家',

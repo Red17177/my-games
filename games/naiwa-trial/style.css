@@ -632,10 +632,7 @@ body {
 
 .skill-slot.maxed .skill-lv-tag,
 .skill-slot.skill-slot-max .skill-lv-tag {
-  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
-  border-color: #fef9c3;
-  color: #2b1904;
-  box-shadow: 0 0 6px rgba(244, 208, 63, 0.55);
+  display: none;
 }
 
 /* ---------- 小地图左侧：Boss 主血条、怒气条与副血条 ---------- */
